@@ -5,6 +5,12 @@
 #include "Components/SpotLightComponent.h"
 #include "Components/RectLightComponent.h"
 #include "Components/SceneComponent.h"
+#include "Components/MeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
+#include "Serialization/Archive.h"
 
 ADestructibleLight::ADestructibleLight()
 {
@@ -73,67 +79,42 @@ void ADestructibleLight::OnConstruction(const FTransform& Transform)
 
 void ADestructibleLight::BreakObject(const FVector& HitLocation, const FVector& HitDirection)
 {
-	if (bDestroyed)
-	{
-		return;
-	}
+	if (bDestroyed) { return; }
 
-	GetWorldTimerManager().ClearTimer(MalfunctionFlickerTimerHandle);
-
+	ClearMalfunctionFlickerTimer();
 	bIsMalfunctioning = false;
-	bFlickerOutputEnabled = false;
-
-	//SetLightEnabled(false);
+	bFlickerOutputEnabled = true;
 	SetLightOutputEnabled(false);
 
+	// Preserve the user's switch setting. The base owns destruction and health.
 	Super::BreakObject(HitLocation, HitDirection);
 }
 
 void ADestructibleLight::InitializeEmissiveMaterials()
 {
-	if (!bUseEmissiveMaterial)
-	{
-		return;
-	}
-
 	UMeshComponent* TargetMesh = GetEmissiveTargetMesh();
-
-	if (!TargetMesh)
-	{
-		return;
-	}
+	if (!bUseEmissiveMaterial || !IsValid(TargetMesh)) { return; }
 
 	for (FLightEmissiveMaterial& MaterialData : EmissiveMaterials)
 	{
-		if (MaterialData.MaterialIndex < 0)
+		if (MaterialData.MaterialIndex < 0 || MaterialData.MaterialIndex >= TargetMesh->GetNumMaterials())
+		{
+			MaterialData.DynamicMaterial = nullptr;
+			UE_LOG(LogTemp, Warning, TEXT("Invalid emissive material index. Actor=%s Index=%d"),
+				*GetName(), MaterialData.MaterialIndex);
+			continue;
+		}
+
+		// OnAfterLoad may run repeatedly in the same world. Do not create a
+		// new MID for a slot that is already using our cached MID.
+		if (IsValid(MaterialData.DynamicMaterial.Get()) &&
+			TargetMesh->GetMaterial(MaterialData.MaterialIndex) == MaterialData.DynamicMaterial.Get())
 		{
 			continue;
 		}
 
-		if (MaterialData.MaterialIndex >= TargetMesh->GetNumMaterials())
-		{
-			UE_LOG(
-				LogTemp,
-				Warning,
-				TEXT(
-					"Invalid emissive material index. "
-					"Actor=%s Index=%d"
-				),
-				*GetName(),
-				MaterialData.MaterialIndex
-			);
-
-			continue;
-		}
-
-		UMaterialInstanceDynamic* DynamicMaterial = TargetMesh->CreateAndSetMaterialInstanceDynamic(MaterialData.MaterialIndex);
-
-		if (!DynamicMaterial)
-		{
-			continue;
-		}
-
-		MaterialData.DynamicMaterial = DynamicMaterial;
+		MaterialData.DynamicMaterial =
+			TargetMesh->CreateAndSetMaterialInstanceDynamic(MaterialData.MaterialIndex);
 	}
 
 	UpdateEmissiveMaterials();
@@ -141,9 +122,8 @@ void ADestructibleLight::InitializeEmissiveMaterials()
 
 void ADestructibleLight::UpdateEmissiveMaterials()
 {
-	const bool bEnableOutput = CanProduceLight();
-
-	SetEmissiveOutputEnabled(bEnableOutput);
+	SetEmissiveOutputEnabled(CanProduceLight() &&
+		(!bIsMalfunctioning || bFlickerOutputEnabled));
 }
 
 UMeshComponent* ADestructibleLight::GetEmissiveTargetMesh() const
@@ -158,8 +138,9 @@ bool ADestructibleLight::CanProduceLight() const
 
 void ADestructibleLight::SetLightOutputEnabled(bool bEnabled)
 {
-	SetLightComponentOutputEnabled(bEnabled);
-	SetEmissiveOutputEnabled(bEnabled);
+	const bool bOutput = bEnabled && CanProduceLight();
+	SetLightComponentOutputEnabled(bOutput);
+	SetEmissiveOutputEnabled(bOutput);
 }
 
 void ADestructibleLight::SetLightComponentOutputEnabled(bool bEnabled)
@@ -185,24 +166,12 @@ void ADestructibleLight::SetLightComponentOutputEnabled(bool bEnabled)
 
 void ADestructibleLight::SetEmissiveOutputEnabled(bool bEnabled)
 {
-	UE_LOG(LogTemp, Error, TEXT("void ADestructibleLight::SetEmissiveOutputEnabled(bool bEnabled)"));
-
-
-	if (!bUseEmissiveMaterial)
-	{
-
-		UE_LOG(LogTemp, Error, TEXT("bUseEmissiveMaterial == false!!!"));
-		return;
-	}
-
 	for (FLightEmissiveMaterial& MaterialData : EmissiveMaterials)
 	{
-		if (!MaterialData.DynamicMaterial)
-		{
-			continue;
-		}
+		if (!IsValid(MaterialData.DynamicMaterial.Get())) { continue; }
 
-		const float TargetIntensity = bEnabled ? MaterialData.EmissiveIntensity : 0.f;
+		const float TargetIntensity = bEnabled && bUseEmissiveMaterial
+			? MaterialData.EmissiveIntensity : 0.f;
 		MaterialData.DynamicMaterial->SetScalarParameterValue(EmissiveIntensityParameterName, TargetIntensity);
 	}
 }
@@ -225,43 +194,25 @@ void ADestructibleLight::ToggleLight()
 
 void ADestructibleLight::SetLightEnabled(bool bEnabled)
 {
-	/*
-	 * 파괴된 조명은 다시 켜지지 않도록 합니다.
-	 */
-	if (bDestroyed && bEnabled)
-	{
-		return;
-	}
+	if (bDestroyed && bEnabled) { return; }
 
 	bLightEnabled = bEnabled;
-
-	////-------------------
-	//if (!bLightEnabled)
-	//{
-	//	GetWorldTimerManager().ClearTimer(
-	//		MalfunctionFlickerTimerHandle
-	//	);
-	//}
-	//else if (
-	//	bIsMalfunctioning &&
-	//	bHasExternalPower
-	//	)
-	//{
-	//	ScheduleNextFlicker();
-	//}
-	////-------------------
-
-	UpdateActiveLightType();
+	EvaluateMalfunctionState();
 }
 
 void ADestructibleLight::SetLightIntensity(float NewIntensity)
 {
+	if (!FMath::IsFinite(NewIntensity)) { return; }
 	LightIntensity = FMath::Max(0.f, NewIntensity);
 	ApplyCommonLightSettings();
 }
 
 void ADestructibleLight::SetLightColor(const FLinearColor& NewColor)
 {
+	if (!FMath::IsFinite(NewColor.R) || !FMath::IsFinite(NewColor.G) ||
+		!FMath::IsFinite(NewColor.B) || !FMath::IsFinite(NewColor.A)) {
+		return;
+	}
 	LightColor = NewColor;
 	ApplyCommonLightSettings();
 }
@@ -294,26 +245,10 @@ ADestructibleLight::GetActiveLightComponent() const
 
 void ADestructibleLight::SetExternalPowerAvailable(bool bAvailable)
 {
-	if (bHasExternalPower == bAvailable)
-	{
-		return;
-	}
-
+	// A Generator may synchronize power before or after our OnAfterLoad.
+	// Honor the latest notification, including repeated same-value updates.
 	bHasExternalPower = bAvailable;
-
-	if (!bHasExternalPower)
-	{
-		GetWorldTimerManager().ClearTimer(MalfunctionFlickerTimerHandle);
-		SetLightOutputEnabled(false);
-		return;
-	}
-
-	UpdateActiveLightType();
-
-	if (bIsMalfunctioning && bLightEnabled && !bDestroyed)
-	{
-		ScheduleNextFlicker();
-	}
+	EvaluateMalfunctionState();
 }
 
 void ADestructibleLight::UpdateLightSettings()
@@ -326,30 +261,12 @@ void ADestructibleLight::UpdateLightSettings()
 	UpdateActiveLightType();
 }
 
-void ADestructibleLight::UpdateActiveLightType() //TODO: 수정
+void ADestructibleLight::UpdateActiveLightType()
 {
-	const bool bCanActivateLight = bLightEnabled && !bDestroyed;
-
-	if (PointLightComponent)
-	{
-		const bool bEnablePointLight = bCanActivateLight && LightType == EDestructibleLightType::Point;
-		PointLightComponent->SetVisibility(bEnablePointLight, true);
-	}
-
-	if (SpotLightComponent)
-	{
-		const bool bEnableSpotLight = bCanActivateLight && LightType == EDestructibleLightType::Spot;
-		SpotLightComponent->SetVisibility(bEnableSpotLight, true);
-	}
-
-	if (RectLightComponent)
-	{
-		const bool bEnableRectLight = bCanActivateLight && LightType == EDestructibleLightType::Rect;
-		RectLightComponent->SetVisibility(bEnableRectLight, true);
-	}
-
-	//----------
-	//SetLightOutputEnabled(CanProduceLight());
+	// Switch intent, external power, destruction and flicker phase all gate
+	// both the actual light and the emissive material.
+	SetLightOutputEnabled(CanProduceLight() &&
+		(!bIsMalfunctioning || bFlickerOutputEnabled));
 }
 
 void ADestructibleLight::ApplyCommonLightSettings()
@@ -426,145 +343,179 @@ void ADestructibleLight::ApplyRectLightSettings()
 
 void ADestructibleLight::EvaluateMalfunctionState()
 {
-	if (!bEnableMalfunctionFlicker)
-	{
-		StopMalfunctionFlicker();
-		return;
-	}
-
-	if (bDestroyed || MaxHealth <= 0.f)
-	{
-		StopMalfunctionFlicker();
-		return;
-	}
-
-	const float CurrentHealthRatio = CurrentHealth / MaxHealth;
-
-	const bool bShouldMalfunction = CurrentHealthRatio <= MalfunctionHealthRatio;
-
-	if (bShouldMalfunction && !bIsMalfunctioning)
+	if (ShouldMalfunction())
 	{
 		StartMalfunctionFlicker();
 	}
-	else if (!bShouldMalfunction && bIsMalfunctioning)
+	else
 	{
-		/*
-		 * 나중에 수리 기능으로 체력이 회복되는 경우를 고려합니다.
-		 */
 		StopMalfunctionFlicker();
-
-		if (bStartsEnabled)
-		{
-			SetLightEnabled(true);
-		}
 	}
 }
 
 void ADestructibleLight::StartMalfunctionFlicker()
 {
-	UE_LOG(LogTemp, Error, TEXT("void ADestructibleLight::StartMalfunctionFlicker()"));
-
-	if (bIsMalfunctioning || bDestroyed)
+	if (!ShouldMalfunction()) { StopMalfunctionFlicker(); return; }
+	if (!bIsMalfunctioning)
 	{
-		return;
+		bIsMalfunctioning = true;
+		bFlickerOutputEnabled = true;
 	}
 
-	bIsMalfunctioning = true;
-
-	if (bHasExternalPower && bLightEnabled)
-	{
-		ScheduleNextFlicker();
-	}
+	RefreshLightOutputAndFlicker();
 }
 
 void ADestructibleLight::StopMalfunctionFlicker()
 {
-	GetWorldTimerManager().ClearTimer(MalfunctionFlickerTimerHandle);
-
+	ClearMalfunctionFlickerTimer();
 	bIsMalfunctioning = false;
 	bFlickerOutputEnabled = true;
-
-	if (!bDestroyed)
-	{
-		UpdateActiveLightType();
-	}
+	// Repair/recovery must not turn a manually switched-off light back on.
+	UpdateActiveLightType();
 }
 
 void ADestructibleLight::UpdateMalfunctionFlicker()
 {
-	if (!bIsMalfunctioning || bDestroyed || !bHasExternalPower || !bLightEnabled)
+	if (!ShouldMalfunction()) { StopMalfunctionFlicker(); return; }
+	if (!bIsMalfunctioning || !CanProduceLight())
 	{
-		SetLightOutputEnabled(false);
+		RefreshLightOutputAndFlicker();
 		return;
 	}
 
-	//ULightComponent* ActiveLight = GetActiveLightComponent();
-
-	//if (!ActiveLight)
-	//{
-	//	return;
-	//}
-
-	//const bool bNewVisible = !ActiveLight->IsVisible();
-
-	//ActiveLight->SetVisibility(bNewVisible, true);
-
-	//float NextDelay = 0.f;
-
-	//if (bNewVisible)
-	//{
-	//	NextDelay = FMath::FRandRange(
-	//		MinFlickerOnDuration,
-	//		FMath::Max(
-	//			MinFlickerOnDuration,
-	//			MaxFlickerOnDuration
-	//		)
-	//	);
-	//}
-	//else
-	//{
-	//	NextDelay = FMath::FRandRange(
-	//		MinFlickerOffDuration,
-	//		FMath::Max(
-	//			MinFlickerOffDuration,
-	//			MaxFlickerOffDuration
-	//		)
-	//	);
-	//}
-
-	//GetWorldTimerManager().SetTimer(
-	//	MalfunctionFlickerTimerHandle,
-	//	this,
-	//	&ADestructibleLight::UpdateMalfunctionFlicker,
-	//	FMath::Max(0.01f, NextDelay),
-	//	false
-	//);
-
-
-
 	bFlickerOutputEnabled = !bFlickerOutputEnabled;
-
-	SetLightOutputEnabled(bFlickerOutputEnabled);
+	UpdateActiveLightType();
 	ScheduleNextFlicker();
 }
 
 void ADestructibleLight::ScheduleNextFlicker()
 {
-	if (!bIsMalfunctioning || bDestroyed || !bHasExternalPower || !bLightEnabled)
-	{
-		return;
-	}
+	if (!GetWorld() || !HasActorBegunPlay() || !bIsMalfunctioning || !CanProduceLight()) { return; }
 
-	const float ValidMinInterval = FMath::Max(0.01f, MinFlickerInterval);
-	const float ValidMaxInterval = FMath::Max(ValidMinInterval, MaxFlickerInterval);
-
+	const float ValidMinInterval = FMath::IsFinite(MinFlickerInterval)
+		? FMath::Max(0.01f, MinFlickerInterval) : 0.05f;
+	const float ValidMaxInterval = FMath::IsFinite(MaxFlickerInterval)
+		? FMath::Max(ValidMinInterval, MaxFlickerInterval) : ValidMinInterval;
 	const float NextFlickerDelay = FMath::FRandRange(ValidMinInterval, ValidMaxInterval);
 
-	GetWorldTimerManager().SetTimer(
-		MalfunctionFlickerTimerHandle,
-		this,
-		&ADestructibleLight::UpdateMalfunctionFlicker,
-		NextFlickerDelay,
-		false
-	);
+	GetWorldTimerManager().SetTimer(MalfunctionFlickerTimerHandle, this,
+		&ADestructibleLight::UpdateMalfunctionFlicker, NextFlickerDelay, false);
+}
+
+bool ADestructibleLight::ShouldMalfunction() const
+{
+	return bEnableMalfunctionFlicker && !bDestroyed && MaxHealth > 0.f &&
+		(CurrentHealth / MaxHealth <= MalfunctionHealthRatio);
+}
+
+void ADestructibleLight::ClearMalfunctionFlickerTimer()
+{
+	if (GetWorld()) { GetWorldTimerManager().ClearTimer(MalfunctionFlickerTimerHandle); }
+}
+
+void ADestructibleLight::RefreshLightOutputAndFlicker()
+{
+	if (!bIsMalfunctioning || !CanProduceLight())
+	{
+		ClearMalfunctionFlickerTimer();
+		// Switching off or losing power ends the old flicker cycle. On power
+		// restoration the first phase is ON, followed by the normal interval.
+		bFlickerOutputEnabled = true;
+	}
+	else if (GetWorld() && HasActorBegunPlay() &&
+		!GetWorldTimerManager().TimerExists(MalfunctionFlickerTimerHandle))
+	{
+		ScheduleNextFlicker();
+	}
+
+	UpdateActiveLightType();
+}
+
+void ADestructibleLight::Serialize(FArchive& Ar)
+{
+	if (Ar.IsSaveGame() && Ar.IsLoading())
+	{
+		// Missing fields in legacy saves must not reuse a newer flicker
+		// snapshot left by a previous in-place load or save.
+		SavedLightRuntimeState = FDestructibleLightRuntimeSaveState();
+	}
+	Super::Serialize(Ar);
+}
+
+void ADestructibleLight::OnBeforeSave()
+{
+	Super::OnBeforeSave();
+
+	SavedLightRuntimeState = FDestructibleLightRuntimeSaveState();
+	SavedLightRuntimeState.Version = 1;
+	if (ShouldMalfunction() && bIsMalfunctioning && CanProduceLight())
+	{
+		SavedLightRuntimeState.bFlickerOutputEnabled = bFlickerOutputEnabled;
+		if (GetWorld())
+		{
+			const float Remaining = GetWorldTimerManager().GetTimerRemaining(MalfunctionFlickerTimerHandle);
+			SavedLightRuntimeState.FlickerTimeRemaining = FMath::IsFinite(Remaining) && Remaining >= 0.f
+				? Remaining : -1.f;
+		}
+	}
+}
+
+void ADestructibleLight::OnAfterLoad()
+{
+	// Clear the previous light timer before restoring parent state.
+	ClearMalfunctionFlickerTimer();
+	bIsMalfunctioning = false;
+	bFlickerOutputEnabled = true;
+
+	// The base restores health, destruction, transform, fire and debris ONCE.
+	// Do not call BreakObject(), ReceiveDamage() or RestoreDestructibleObject().
+	Super::OnAfterLoad();
+
+	// Recompute malfunction using the restored parent health, not a second
+	// serialized health or malfunction flag. Preserve the deserialized switch
+	// and power settings; a Generator's later power notification still wins.
+	bIsMalfunctioning = ShouldMalfunction();
+	const bool bCanResumeFlicker = bIsMalfunctioning && CanProduceLight();
+	const bool bHasSnapshot = SavedLightRuntimeState.Version >= 1;
+	if (bCanResumeFlicker && bHasSnapshot)
+	{
+		bFlickerOutputEnabled = SavedLightRuntimeState.bFlickerOutputEnabled;
+	}
+
+	InitializeEmissiveMaterials();
+	UpdateLightSettings();
+
+	if (!bCanResumeFlicker || !GetWorld() || !HasActorBegunPlay()) { return; }
+
+	const float Remaining = SavedLightRuntimeState.FlickerTimeRemaining;
+	if (bHasSnapshot && FMath::IsFinite(Remaining) && Remaining >= 0.f)
+	{
+		// SetTimer with zero clears a timer; use a tiny positive delay for
+		// a transition that was due exactly at the save boundary.
+		GetWorldTimerManager().SetTimer(MalfunctionFlickerTimerHandle, this,
+			&ADestructibleLight::UpdateMalfunctionFlicker,
+			FMath::Max(KINDA_SMALL_NUMBER, Remaining), false);
+	}
+	else
+	{
+		// Legacy save or no pending timer: start a fresh flicker interval.
+		ScheduleNextFlicker();
+	}
+}
+
+void ADestructibleLight::RestoreDestructibleObject()
+{
+	ClearMalfunctionFlickerTimer();
+	bIsMalfunctioning = false;
+	bFlickerOutputEnabled = true;
+	Super::RestoreDestructibleObject();
+	InitializeEmissiveMaterials();
+	UpdateLightSettings();
+	EvaluateMalfunctionState();
+}
+
+void ADestructibleLight::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	ClearMalfunctionFlickerTimer();
+	Super::EndPlay(EndPlayReason);
 }

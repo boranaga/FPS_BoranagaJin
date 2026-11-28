@@ -34,6 +34,27 @@ public:
 	TObjectPtr<UMaterialInstanceDynamic> DynamicMaterial = nullptr;
 };
 
+/** Light-only runtime state not represented by existing SaveGame properties.
+ *  Health, destruction, fire, transforms and durability belong to the base class.
+ *  The malfunction flag itself is derived from the restored health/settings.
+ */
+USTRUCT(BlueprintType)
+struct FPS_BORANAGAJIN_API FDestructibleLightRuntimeSaveState
+{
+	GENERATED_BODY()
+
+	// Zero means that the save predates the light flicker snapshot.
+	UPROPERTY(SaveGame)
+	int32 Version = 0;
+
+	UPROPERTY(SaveGame)
+	bool bFlickerOutputEnabled = true;
+
+	// -1 means no timer was pending (off, unpowered, destroyed or healthy).
+	UPROPERTY(SaveGame)
+	float FlickerTimeRemaining = -1.f;
+};
+
 UCLASS()
 class FPS_BORANAGAJIN_API ADestructibleLight : public ADestructibleObject
 {
@@ -41,8 +62,17 @@ class FPS_BORANAGAJIN_API ADestructibleLight : public ADestructibleObject
 public:
 	ADestructibleLight();
 	virtual float ReceiveDamage(const FDamageParams& DamageData) override;
+	virtual void RestoreDestructibleObject() override;
+
+#pragma region SaveableActorInterface
+	// Inherited ISaveableActorInterface: do not add another interface or GUID.
+	virtual void OnBeforeSave() override;
+	virtual void OnAfterLoad() override;
+	virtual void Serialize(FArchive& Ar) override;
+#pragma endregion
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void OnConstruction(const FTransform& Transform) override;
 
 	virtual void BreakObject(const FVector& HitLocation, const FVector& HitDirection) override;
@@ -87,11 +117,14 @@ protected:
 
 #pragma region Malfunction
 protected:
+	bool ShouldMalfunction() const;
 	void EvaluateMalfunctionState();
 	void StartMalfunctionFlicker();
 	void StopMalfunctionFlicker();
 	void UpdateMalfunctionFlicker();
 	void ScheduleNextFlicker();
+	void RefreshLightOutputAndFlicker();
+	void ClearMalfunctionFlickerTimer();
 #pragma endregion
 
 #pragma region Output
@@ -132,9 +165,9 @@ protected:
 	bool bStartsEnabled = true;
 	UPROPERTY(VisibleAnywhere, SaveGame, BlueprintReadOnly, Category = "Light|Settings")
 	bool bLightEnabled = true;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Light|Settings", meta = (ClampMin = "0.0"))
+	UPROPERTY(SaveGame, EditAnywhere, BlueprintReadWrite, Category = "Light|Settings", meta = (ClampMin = "0.0"))
 	float LightIntensity = 5000.f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Light|Settings")
+	UPROPERTY(SaveGame, EditAnywhere, BlueprintReadWrite, Category = "Light|Settings")
 	FLinearColor LightColor = FLinearColor::White;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Light|Settings", meta = (ClampMin = "0.0", Units = "cm"))
 	float AttenuationRadius = 1000.f;
@@ -175,7 +208,7 @@ protected:
 
 #pragma region Power
 protected:
-	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Light|Power")
+	UPROPERTY(SaveGame, VisibleInstanceOnly, BlueprintReadOnly, Category = "Light|Power")
 	bool bHasExternalPower = true;
 #pragma endregion
 
@@ -263,6 +296,9 @@ protected:
 	bool bIsMalfunctioning = false;
 
 private:
+	UPROPERTY(VisibleInstanceOnly, SaveGame, Category = "Light|Save")
+	FDestructibleLightRuntimeSaveState SavedLightRuntimeState;
+
 	FTimerHandle MalfunctionFlickerTimerHandle;
 	bool bFlickerOutputEnabled = true;
 };
