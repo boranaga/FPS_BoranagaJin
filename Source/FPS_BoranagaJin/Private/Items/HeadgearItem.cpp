@@ -2,6 +2,7 @@
 #include "Items/ItemPickUp.h"
 #include "Characters/Player/CharacterPlayer.h"
 #include "Components/SceneComponent.h"
+#include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 
@@ -99,6 +100,10 @@ USceneComponent* AHeadgearItem::ResolveAttachmentComponent(ACharacterPlayer* Tar
 
     if (AttachmentComponentName.IsNone())
     {
+        if (AttachmentSocketName.IsNone())
+        {
+            return TargetCharacter->GetCameraComponent();
+        }
         return TargetCharacter->GetArmMesh();
     }
 

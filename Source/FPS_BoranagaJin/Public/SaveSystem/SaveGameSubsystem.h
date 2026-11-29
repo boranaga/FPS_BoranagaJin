@@ -141,7 +141,7 @@ private:
 	int32 SaveUserIndex = 0;
 
 	UPROPERTY()
-	int32 CurrentSaveVersion = 4; // v4: character component state; older saves remain readable.
+	int32 CurrentSaveVersion = 5; // v5: Headgear inventory; older saves remain readable.
 
 	UPROPERTY()
 	bool bIsSaving = false;

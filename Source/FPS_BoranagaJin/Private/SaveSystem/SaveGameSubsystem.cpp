@@ -1,4 +1,4 @@
-#include "SaveSystem/SaveGameSubsystem.h"
+ï»¿#include "SaveSystem/SaveGameSubsystem.h"
 
 #include "SaveSystem/SaveGameCustom.h"
 #include "SaveSystem/SaveSlotIndexSaveGame.h"
@@ -14,6 +14,7 @@
 #include "Characters/BloodTrailComponent.h"
 #include "Characters/HealthComponent.h"
 #include "Items/Item.h"
+#include "Items/HeadgearItem.h"
 #include "Items/ItemPickUp.h"
 #include "Items/InventorySystemComponent.h"
 #include "SaveSystem/InventorySaveData.h"
@@ -92,6 +93,7 @@ namespace
 		Collect(Save.PlayerData.PrimaryWeaponInventorySlots);
 		Collect(Save.PlayerData.SecondaryWeaponInventorySlots);
 		Collect(Save.PlayerData.ThrowableWeaponInventorySlots);
+		Collect(Save.PlayerData.HeadgearInventorySlots);
 	}
 
 	bool ShouldSkipWorldItem(AActor* Actor, const TSet<AItem*>& InventoryItems, const TSet<FGuid>& LegacyLinkedIDs)
@@ -111,6 +113,42 @@ namespace
 			if (IsValid(Pickup) && Pickup->IsActiveInPool() && Pickup->GetLegacyItemInstanceID().IsValid())
 				OutIDs.Add(Pickup->GetLegacyItemInstanceID());
 		}
+	}
+
+	// Validate the new equipment record before the world or player is mutated.
+	// v1-v4 did not have HeadgearInventorySlots. An absent field is an empty slot.
+	bool ValidateHeadgearSaveData(const UFPSGameSave& Save)
+	{
+		const FPlayerSaveData& Data = Save.PlayerData;
+		const TArray<FInventorySlotSaveData>& Slots = Data.HeadgearInventorySlots;
+		if (Save.SaveVersion < 5 && Slots.IsEmpty()) return true;
+		if (Slots.Num() != UInventorySystemComponent::HeadgearSlotCount) return false;
+
+		const FInventorySlotSaveData& Slot = Slots[0];
+		if (Slot.MaxStackCount != 1 || !Slot.Items.IsEmpty() || Slot.Count != 0) return false;
+		if (Slot.IsEmpty()) return Slot.Item.SerializedState.IsEmpty() && Slot.Item.PickupClass.IsNull();
+
+		const FItemInstanceSaveData& Item = Slot.Item;
+		if (!Item.IsValid() || !Item.InstanceID.IsValid() || Item.ItemNum != 1) return false;
+		UClass* ItemClass = Item.ItemClass.LoadSynchronous();
+		if (!IsValid(ItemClass) || !ItemClass->IsChildOf(AHeadgearItem::StaticClass()) ||
+			ItemClass->HasAnyClassFlags(CLASS_Abstract)) return false;
+
+		// The equipped actor must not also belong to an ordinary/weapon inventory.
+		const auto ContainsID = [&Item](const TArray<FInventorySlotSaveData>& OtherSlots)
+			{
+				for (const FInventorySlotSaveData& OtherSlot : OtherSlots)
+				{
+					if (OtherSlot.Item.InstanceID == Item.InstanceID) return true;
+					for (const FItemInstanceSaveData& LegacyItem : OtherSlot.Items)
+						if (LegacyItem.InstanceID == Item.InstanceID) return true;
+				}
+				return false;
+			};
+		return !ContainsID(Data.ItemInventorySlots) &&
+			!ContainsID(Data.PrimaryWeaponInventorySlots) &&
+			!ContainsID(Data.SecondaryWeaponInventorySlots) &&
+			!ContainsID(Data.ThrowableWeaponInventorySlots);
 	}
 
 	bool ValidateInventorySnapshot(ACharacterPlayer* Player, const UFPSGameSave& Save)
@@ -134,7 +172,10 @@ namespace
 		return Matches(EInventoryName::Item, Save.PlayerData.ItemInventorySlots) &&
 			Matches(EInventoryName::PrimaryWeapon, Save.PlayerData.PrimaryWeaponInventorySlots) &&
 			Matches(EInventoryName::SecondaryWeapon, Save.PlayerData.SecondaryWeaponInventorySlots) &&
-			Matches(EInventoryName::ThrowableWeapon, Save.PlayerData.ThrowableWeaponInventorySlots);
+			Matches(EInventoryName::ThrowableWeapon, Save.PlayerData.ThrowableWeaponInventorySlots) &&
+			Matches(EInventoryName::Headgear, Save.PlayerData.HeadgearInventorySlots) &&
+			ValidateHeadgearSaveData(Save) &&
+			(!Inventory->IsHeadgearSlotOccupied() || Inventory->IsHeadgearActuallyEquipped());
 	}
 
 	void CollectRuntimeInventoryItems(ACharacterPlayer* Player, TSet<AItem*>& OutItems)
@@ -142,7 +183,7 @@ namespace
 		if (!IsValid(Player)) return;
 		UInventorySystemComponent* Inventory = Player->GetInventorySystemComponent();
 		if (!IsValid(Inventory)) return;
-		for (EInventoryName Type : { EInventoryName::Item, EInventoryName::PrimaryWeapon, EInventoryName::SecondaryWeapon, EInventoryName::ThrowableWeapon })
+		for (EInventoryName Type : { EInventoryName::Item, EInventoryName::PrimaryWeapon, EInventoryName::SecondaryWeapon, EInventoryName::ThrowableWeapon, EInventoryName::Headgear })
 		{
 			if (const TArray<FInventorySlot>* Slots = Inventory->GetInventoryConst(Type))
 				for (const FInventorySlot& Slot : *Slots)
@@ -223,8 +264,8 @@ bool USaveGameSubsystem::SaveGameAsync()
 	}
 
 	/*
-	 * ºñµ¿±â ÀúÀåÀÌ ³¡³¯ ¶§±îÁö GCµÇÁö ¾Êµµ·Ï
-	 * UPROPERTY Æ÷ÀÎÅÍ·Î º¸°üÇÕ´Ï´Ù.
+	 * ï¿½ñµ¿±ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ GCï¿½ï¿½ï¿½ï¿½ ï¿½Êµï¿½ï¿½ï¿½
+	 * UPROPERTY ï¿½ï¿½ï¿½ï¿½ï¿½Í·ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Õ´Ï´ï¿½.
 	 */
 	SaveGameBeingWritten = NewSaveGame;
 	bIsSaving = true;
@@ -477,13 +518,13 @@ bool USaveGameSubsystem::ApplyLoadedGame()
 	}
 
 	/*
-	 * ¿ùµå ¿ÀºêÁ§Æ®¸¦ ¸ÕÀú º¹¿øÇÑ ÈÄ ÇÃ·¹ÀÌ¾î¸¦ º¹¿øÇÕ´Ï´Ù.
+	 * ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Æ®ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ ï¿½Ã·ï¿½ï¿½Ì¾î¸¦ ï¿½ï¿½ï¿½ï¿½ï¿½Õ´Ï´ï¿½.
 	 *
-	 * ¿¹¸¦ µé¾î ¹ßÀü±â, ¹®, Ã¼Å©Æ÷ÀÎÆ®°¡ ÇÃ·¹ÀÌ¾î »óÅÂ¿¡ ¿µÇâÀ» ÁØ´Ù¸é
-	 * ¿ùµå »óÅÂ°¡ ¸ÕÀú ÁØºñµÇ´Â ÆíÀÌ ¾ÈÀüÇÕ´Ï´Ù.
+	 * ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½, ï¿½ï¿½, Ã¼Å©ï¿½ï¿½ï¿½ï¿½Æ®ï¿½ï¿½ ï¿½Ã·ï¿½ï¿½Ì¾ï¿½ ï¿½ï¿½ï¿½Â¿ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ø´Ù¸ï¿½
+	 * ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½Â°ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Øºï¿½Ç´ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Õ´Ï´ï¿½.
 	 */
-	 //TODO: Map¿¡ ¼³Ä¡µÇ¾î ÀÖ´Â ItemPickUpÀÇ °æ¿ì´Â ¾î¶»°Ô Ã³¸®ÇØ¾ßÇÏ³ª? 
-	 // ItemPickUp°ú »ý¼ºµÈ Itme°úÀÇ ¸ÅÄªÀ» ¾î¶»°Ô Ã³¸®ÇØ¾ßÇÒÁö °í·ÁÇØ¾ßÇÔ
+	 //TODO: Mapï¿½ï¿½ ï¿½ï¿½Ä¡ï¿½Ç¾ï¿½ ï¿½Ö´ï¿½ ItemPickUpï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½î¶»ï¿½ï¿½ Ã³ï¿½ï¿½ï¿½Ø¾ï¿½ï¿½Ï³ï¿½? 
+	 // ItemPickUpï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Itmeï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Äªï¿½ï¿½ ï¿½î¶»ï¿½ï¿½ Ã³ï¿½ï¿½ï¿½Ø¾ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ø¾ï¿½ï¿½ï¿½
 	RestoreRuntimeSpawnedWorldActorData(*LoadedSaveGame);
 	RestoreWorldActorData(*LoadedSaveGame);
 	// Legacy dropped pickups stored an actor ID instead of a self-contained snapshot.
@@ -1099,7 +1140,7 @@ bool USaveGameSubsystem::RestorePlayerData(const UFPSGameSave& SaveObject)
 
 	FTransform TargetTransform = SaveObject.PlayerData.PlayerTransform;
 
-	// TODO: ÇâÈÄ Respawn ±â´É ±¸Çö½Ã »ç¿ë.
+	// TODO: ï¿½ï¿½ï¿½ï¿½ Respawn ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½.
 	//if (SaveObject.CheckpointData.IsValid())
 	//{
 	//	TargetTransform = SaveObject.CheckpointData.RespawnTransform;
@@ -1111,7 +1152,7 @@ bool USaveGameSubsystem::RestorePlayerData(const UFPSGameSave& SaveObject)
 		nullptr,
 		ETeleportType::TeleportPhysics);
 
-	//TODO: PlayerMovementComponent¿¡¼­ PlayerÀÇ ÀÌÀü ¼Óµµ°¡ ³²Áö ¾Êµµ·Ï ÃÊ±âÈ­ÇØ¾ßÇÔ
+	//TODO: PlayerMovementComponentï¿½ï¿½ï¿½ï¿½ Playerï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Óµï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Êµï¿½ï¿½ï¿½ ï¿½Ê±ï¿½È­ï¿½Ø¾ï¿½ï¿½ï¿½
 
 	return true;
 }
@@ -1402,6 +1443,13 @@ bool USaveGameSubsystem::ValidateLoadedSave(const UFPSGameSave* SaveObject) cons
 	{
 		return false;
 	}
+
+	if (!ValidateHeadgearSaveData(*SaveObject))
+	{
+		UE_LOG(LogSaveGameSubsystem, Error, TEXT("Load failed: invalid or duplicate Headgear inventory snapshot."));
+		return false;
+	}
+
 	return true;
 }
 

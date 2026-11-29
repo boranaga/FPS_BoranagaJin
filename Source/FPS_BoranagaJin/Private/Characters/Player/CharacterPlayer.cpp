@@ -387,6 +387,8 @@ void ACharacterPlayer::NotifyThrowableWeaponRelease()
 
 void ACharacterPlayer::WritePlayerSaveData(FPlayerSaveData& OutSaveData) const
 {
+	// Never retain a previous equipment snapshot when writing into reused save data.
+	OutSaveData.HeadgearInventorySlots.Reset();
 	OutSaveData.PlayerTransform = GetActorTransform();
 
 	if (HealthComponent)
@@ -415,6 +417,12 @@ void ACharacterPlayer::WritePlayerSaveData(FPlayerSaveData& OutSaveData) const
 		const_cast<UInventorySystemComponent*>(InventorySystem.Get())->WriteInventorySaveData(OutSaveData.PrimaryWeaponInventorySlots, EInventoryName::PrimaryWeapon);
 		const_cast<UInventorySystemComponent*>(InventorySystem.Get())->WriteInventorySaveData(OutSaveData.SecondaryWeaponInventorySlots, EInventoryName::SecondaryWeapon);
 		const_cast<UInventorySystemComponent*>(InventorySystem.Get())->WriteInventorySaveData(OutSaveData.ThrowableWeaponInventorySlots, EInventoryName::ThrowableWeapon);
+		if (!InventorySystem->WriteInventorySaveData(OutSaveData.HeadgearInventorySlots, EInventoryName::Headgear))
+		{
+			// The v5 snapshot validator rejects a missing Headgear array, even if the slot is empty.
+			OutSaveData.HeadgearInventorySlots.Reset();
+			UE_LOG(LogTemp, Error, TEXT("Failed to capture Headgear inventory."));
+		}
 		OutSaveData.EquippedQuickSlotIndex = InventorySystem->GetCurrentWeaponIndex();
 
 		//OutSaveData.EquippedWeaponID = InventorySystem->GetCurrentWeaponID();
@@ -434,6 +442,15 @@ void ACharacterPlayer::LoadPlayerSaveData(const FPlayerSaveData& SaveData)
 		InventorySystem->RestoreInventoryFromSaveData(SaveData.PrimaryWeaponInventorySlots, EInventoryName::PrimaryWeapon);
 		InventorySystem->RestoreInventoryFromSaveData(SaveData.SecondaryWeaponInventorySlots, EInventoryName::SecondaryWeapon);
 		InventorySystem->RestoreInventoryFromSaveData(SaveData.ThrowableWeaponInventorySlots, EInventoryName::ThrowableWeapon);
+
+		if (!InventorySystem->WasInventoryRestoreSuccessful()) return;
+
+		// An absent pre-v5 array restores one empty slot. Do not use pickup auto-equip policy.
+		if (!InventorySystem->RestoreInventoryFromSaveData(SaveData.HeadgearInventorySlots, EInventoryName::Headgear))
+		{
+			UE_LOG(LogTemp, Error, TEXT("Failed to restore Headgear inventory."));
+			return; // RestoreInventoryFromSaveData sets the shared failure status.
+		}
 
 		InventorySystem->RestoreEquippedQuickSlot(SaveData.EquippedQuickSlotIndex);
 		if (!InventorySystem->WasInventoryRestoreSuccessful()) return;

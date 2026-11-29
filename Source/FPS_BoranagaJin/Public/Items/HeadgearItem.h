@@ -39,7 +39,7 @@ protected:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Headgear|Mesh")
     TObjectPtr<UStaticMeshComponent> HeadgearMesh;
 
-    // None uses the character's default skeletal mesh component (GetMesh()).
+    // None uses the player camera for direct attachment, or ArmMesh for a named socket.
     // Otherwise, use the exact object name of a scene component on the character.
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Headgear|Attachment")
     FName AttachmentComponentName = NAME_None;

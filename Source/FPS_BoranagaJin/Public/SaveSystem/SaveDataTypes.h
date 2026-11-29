@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 
 #include "CoreMinimal.h"
 #include "SaveSystem/InventorySaveData.h"
@@ -60,11 +60,15 @@ public:
     UPROPERTY(SaveGame)
     TArray<FInventorySlotSaveData> ThrowableWeaponInventorySlots;
 
+    // One owning equipment slot. Empty array is the legacy (pre-v5) representation.
+    UPROPERTY(SaveGame)
+    TArray<FInventorySlotSaveData> HeadgearInventorySlots;
+
     UPROPERTY(SaveGame)
     int32 EquippedQuickSlotIndex = INDEX_NONE;
 
     //UPROPERTY(SaveGame, BlueprintReadOnly)
-    //FName EquippedWeaponID = NAME_None; //TODO: ±»ÀÌ?
+    //FName EquippedWeaponID = NAME_None; //TODO: ï¿½ï¿½ï¿½ï¿½?
 
     void Reset()
     {
@@ -72,6 +76,10 @@ public:
         CurrentHealth = 0.0f;
         BloodTrailData = FBloodTrailComponentSaveData();
         ItemInventorySlots.Reset();
+        PrimaryWeaponInventorySlots.Reset();
+        SecondaryWeaponInventorySlots.Reset();
+        ThrowableWeaponInventorySlots.Reset();
+        HeadgearInventorySlots.Reset();
         EquippedQuickSlotIndex = INDEX_NONE;
         //EquippedWeaponID = NAME_None;
     }
@@ -92,7 +100,7 @@ public:
     FTransform ActorTransform = FTransform::Identity;
 
     /**
-     * UPROPERTY(SaveGame) µ¥ÀÌÅÍÀÇ Á÷·ÄÈ­ °á°úÀÔ´Ï´Ù.
+     * UPROPERTY(SaveGame) ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½È­ ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½.
      */
     UPROPERTY(SaveGame, BlueprintReadOnly)
     TArray<uint8> ActorData;
