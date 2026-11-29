@@ -1,38 +1,37 @@
-
 #include "UI/ItemActionWidget.h"
-
 #include "Components/Button.h"
 #include "Components/TextBlock.h"
 
 void UItemActionWidget::NativePreConstruct()
 {
-	Super::NativePreConstruct();
-	SetUIType(EUIType::Inventory);
-
-
-	TxtTextBlock->SetText(ActionText);
-
-	if (ButtonItemAction)
-	{
-		ButtonItemAction->OnHovered.AddDynamic(this, &UItemActionWidget::OnButtonHovered);
-		ButtonItemAction->OnClicked.AddDynamic(this, &UItemActionWidget::OnButtonClicked);
-	}
+    Super::NativePreConstruct();
+    SetUIType(EUIType::Inventory);
+    if (TxtTextBlock) TxtTextBlock->SetText(ActionText);
 }
 
 void UItemActionWidget::NativeConstruct()
 {
-	Super::NativeConstruct();
+    Super::NativeConstruct();
+    if (ButtonItemAction)
+    {
+        ButtonItemAction->OnHovered.AddUniqueDynamic(this, &ThisClass::OnButtonHovered);
+        ButtonItemAction->OnClicked.AddUniqueDynamic(this, &ThisClass::OnButtonClicked);
+    }
 }
 
-void UItemActionWidget::OnButtonHovered()
+void UItemActionWidget::NativeDestruct()
 {
-	
-	//TxtTextBlock->SetColorAndOpacity();
+    if (ButtonItemAction)
+    {
+        ButtonItemAction->OnHovered.RemoveDynamic(this, &ThisClass::OnButtonHovered);
+        ButtonItemAction->OnClicked.RemoveDynamic(this, &ThisClass::OnButtonClicked);
+    }
+    Super::NativeDestruct();
 }
 
+void UItemActionWidget::OnButtonHovered() { PlayUISound(ESoundID::UI_Hover); }
 void UItemActionWidget::OnButtonClicked()
 {
-	UE_LOG(LogTemp, Error, TEXT("void UItemActionWidget::OnButtonClicked()"));
-
-	OnItemActionClicked.Broadcast();
+    PlayUISound(ESoundID::UI_Click);
+    OnItemActionClicked.Broadcast();
 }

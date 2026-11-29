@@ -29,6 +29,7 @@ public:
 
 	virtual void NativePreConstruct() override;
 	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
 	//virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime);
 	virtual void NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 	virtual void NativeOnMouseLeave(const FPointerEvent& InMouseEvent) override;
@@ -47,7 +48,9 @@ public:
 protected:
 	bool bMouseHovered = false;
 public:
-	bool IsHoveredToolWidget() const { return bMouseHovered; }
+	bool IsHoveredToolWidget() const { return bMouseHovered && IsVisible(); }
+	void ResetHoverState() { bMouseHovered = false; }
+	FVector2D GetToolDesiredSize() const;
 
 protected:
 	FName ItemName;

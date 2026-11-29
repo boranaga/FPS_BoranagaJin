@@ -6,6 +6,9 @@
 #include "InventorySlotWidget.generated.h"
 
 class UInventoryUIWidget;
+class AItem;
+struct FInventorySlot;
+class UTexture2D;
 class UThrowableWeaponInventoryWidget;
 
 class UTextBlock;
@@ -25,9 +28,7 @@ public:
 	virtual void NativePreConstruct() override;
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
-	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
-	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 	virtual FReply NativeOnPreviewMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 	virtual void NativeOnDragDetected(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent, UDragDropOperation*& OutOperation) override;
 	virtual void NativeOnDragCancelled(const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation) override;
@@ -56,10 +57,10 @@ public:
 	FVector2D ItemToolOffset = FVector2D(-50.f, -50.f);
 
 public:
-	void SetIndex(int32 InIndex) { Index = InIndex; }
+	void SetIndex(int32 InIndex);
 	int32 GetIndex() const { return Index; }
 
-	void SetOwnerInventoryWidget(UInventoryUIWidget* InOwner) { OwnerInventoryWidget = InOwner; }
+	void SetOwnerInventoryWidget(UInventoryUIWidget* InOwner);
 	void SetOwnerThrowableWeaponInventoryWidget() {}
 
 protected:
@@ -79,6 +80,15 @@ protected:
 public:
 	void ClearItemSlotData();
 	void SetItemSlotData(FName ItemDataRowName, int32 InItemNum = 1);
+	void SetItemSlotSnapshot(const FInventorySlot& Slot);
+	bool HasItem() const;
+	uint64 GetDataRevision() const { return DataRevision; }
+	UInventoryUIWidget* GetOwnerInventoryWidget() const { return OwnerInventoryWidget; }
+	void ResetInteractionState();
+	void CloseItemTool() { HideItemTool(); }
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ItemTool", meta = (ClampMin = "0.01"))
+	float ToolHideDelay = 0.15f;
 
 protected:
 	EItemName ItemName = EItemName::ItemName_None;
@@ -109,7 +119,22 @@ protected:
 
 protected:
 	bool bMouseHoveredOnSlotWidget = false;
-	bool bMouseHoveredOnToolWidget = false;
+	bool bHasItem = false;
+	bool bHasRuntimeItem = false;
+	bool bDragArmed = false;
+	uint64 DataRevision = 1;
+	uint64 ArmedRevision = 0;
+	uint64 ToolRevision = 0;
+	FName CurrentItemID = NAME_None;
+	FGuid CurrentInstanceID;
+	TWeakObjectPtr<AItem> CurrentItem;
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> CurrentIcon = nullptr;
+	bool CanInteract() const;
+	void ApplySnapshot(FName RowName, EItemName Name, int32 Quantity, AItem* Item, UTexture2D* Icon, bool bOccupied);
+	void RefreshSlotVisuals();
+	void ScheduleHideTool();
+	void DestroyItemTool();
 
 	FTimerHandle HideToolWidgetTimerHandle;
 

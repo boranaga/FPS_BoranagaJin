@@ -2,390 +2,344 @@
 #include "UI/InventoryUIWidget.h"
 #include "UI/ThrowableWeaponInventoryWidget.h"
 #include "UI/ItemToolWidget.h"
-#include "UI/UIType.h"
 #include "UI/InventoryDragDropOperation.h"
+#include "Items/InventorySlot.h"
 #include "Data/ItemData.h"
-
 #include "Components/Button.h"
 #include "Components/TextBlock.h"
 #include "Components/Image.h"
 #include "Components/Overlay.h"
-#include "Components/CanvasPanel.h"
-#include "Components/CanvasPanelSlot.h"
-
-#include "Blueprint/SlateBlueprintLibrary.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
+#include "Engine/DataTable.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "TimerManager.h"
 
 void UInventorySlotWidget::NativePreConstruct()
 {
-	Super::NativePreConstruct();
-
-	if (OverlayInventorySlot)
-	{
-		OverlayInventorySlot->SetVisibility(ESlateVisibility::Visible);
-	}
-
-	LoadItemDataTable();
-
-	// ItemToolWidget은 여기서 생성하지 않는다.
-	// 일반 Inventory Slot이 실제로 Hover 되었을 때 필요한 경우에만 생성한다.
+    Super::NativePreConstruct();
+    if (!IsDesignTime()) RefreshSlotVisuals();
 }
 
 void UInventorySlotWidget::NativeConstruct()
 {
-	Super::NativeConstruct();
-
-	// Blueprint 등에서 설정되어 있을 수 있는 원래 Tint를 저장한다.
-	DefaultSlotColor = GetColorAndOpacity();
+    Super::NativeConstruct();
+    DefaultSlotColor = GetColorAndOpacity();
+    RefreshSlotVisuals();
 }
 
 void UInventorySlotWidget::NativeDestruct()
 {
-	if (UWorld* World = GetWorld()) World->GetTimerManager().ClearTimer(HideToolWidgetTimerHandle);
-	if (IsValid(ItemToolWidget))
-	{
-		ItemToolWidget->OnToolWidgetEnter.RemoveAll(this);
-		ItemToolWidget->OnToolWidgetLeave.RemoveAll(this);
-		ItemToolWidget->OnUseItemRequested.RemoveAll(this);
-		ItemToolWidget->OnDropItemRequested.RemoveAll(this);
-		ItemToolWidget->RemoveFromParent();
-		ItemToolWidget = nullptr;
-	}
-	Super::NativeDestruct();
+    ResetInteractionState();
+    DestroyItemTool();
+    Super::NativeDestruct();
 }
 
-void UInventorySlotWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+void UInventorySlotWidget::SetIndex(int32 InIndex)
 {
-	Super::NativeTick(MyGeometry, InDeltaTime);
+    if (Index == InIndex) return;
+    ResetInteractionState();
+    Index = InIndex;
+}
+
+void UInventorySlotWidget::SetOwnerInventoryWidget(UInventoryUIWidget* InOwner)
+{
+    if (OwnerInventoryWidget == InOwner && !bIsThrowableWeaponSlot) return;
+    ResetInteractionState();
+    OwnerInventoryWidget = InOwner;
+    OwnerThrowableWeaponInventoryWidget = nullptr;
+    bIsThrowableWeaponSlot = false;
 }
 
 void UInventorySlotWidget::ConfigureAsThrowableWeaponSlot(UThrowableWeaponInventoryWidget* InOwner)
 {
-	bIsThrowableWeaponSlot = true;
-	OwnerThrowableWeaponInventoryWidget = InOwner;
-
-	// 혹시 이미 만들어진 ItemToolWidget이 있다면 제거한다.
-	if (IsValid(ItemToolWidget))
-	{
-		ItemToolWidget->RemoveFromParent();
-		ItemToolWidget = nullptr;
-	}
+    ResetInteractionState();
+    DestroyItemTool();
+    OwnerInventoryWidget = nullptr;
+    OwnerThrowableWeaponInventoryWidget = InOwner;
+    bIsThrowableWeaponSlot = true;
 }
 
-FReply UInventorySlotWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+bool UInventorySlotWidget::HasItem() const
 {
-	return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
+    if (!bHasItem) return false;
+    if (!bHasRuntimeItem) return true; // legacy row-only API
+    const AItem* Item = CurrentItem.Get();
+    return IsValid(Item) && Item->GetInstanceID() == CurrentInstanceID && Item->GetStackItemNum() > 0;
 }
 
-FReply UInventorySlotWidget::NativeOnPreviewMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+bool UInventorySlotWidget::CanInteract() const
 {
-	if (InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton)
-	{
-		// -----------------------------------------------------
-		// Throwable Weapon Inventory
-		// -----------------------------------------------------
-		if (bIsThrowableWeaponSlot)
-		{
-			PlayUISound(ESoundID::UI_Click);
-
-			if (IsValid(OwnerThrowableWeaponInventoryWidget))
-			{
-				OwnerThrowableWeaponInventoryWidget->RequestEquipSlot(Index);
-			}
-
-			return FReply::Handled();
-		}
-
-		// -----------------------------------------------------
-		// 기존 Inventory Slot
-		// 기존 Drag & Drop 기능 유지
-		// -----------------------------------------------------
-		return UWidgetBlueprintLibrary::DetectDragIfPressed(
-			InMouseEvent,
-			this,
-			EKeys::LeftMouseButton
-		).NativeReply;
-	}
-
-	PlayUISound(ESoundID::UI_Click);
-
-	return Super::NativeOnPreviewMouseButtonDown(InGeometry, InMouseEvent);
+    if (!IsVisible() || Index < 0) return false;
+    if (bIsThrowableWeaponSlot)
+        return IsValid(OwnerThrowableWeaponInventoryWidget) && OwnerThrowableWeaponInventoryWidget->IsVisible();
+    return IsValid(OwnerInventoryWidget) && OwnerInventoryWidget->IsInteractionEnabled() &&
+        OwnerInventoryWidget->IsCurrentSlot(Index, this);
 }
 
-void UInventorySlotWidget::NativeOnDragDetected(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent, UDragDropOperation*& OutOperation)
+FReply UInventorySlotWidget::NativeOnPreviewMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event)
 {
-	// Throwable Weapon Slot은 클릭 선택 전용이므로 Drag하지 않는다.
-	if (bIsThrowableWeaponSlot) { return; }
-
-	Super::NativeOnDragDetected(InGeometry, InMouseEvent, OutOperation);
-
-	UInventoryDragDropOperation* DragOperation = NewObject<UInventoryDragDropOperation>();
-
-	if (!DragOperation) { return; }
-
-	DragOperation->DraggedSlotWidget = this;
-	DragOperation->FromIndex = Index;
-
-	DragOperation->DefaultDragVisual = this;
-	DragOperation->Pivot = EDragPivot::MouseDown;
-
-	OutOperation = DragOperation;
+    if (Event.GetEffectingButton() == EKeys::LeftMouseButton)
+    {
+        bDragArmed = false;
+        if (!CanInteract() || !HasItem()) return FReply::Handled();
+        if (bIsThrowableWeaponSlot)
+        {
+            PlayUISound(ESoundID::UI_Click);
+            OwnerThrowableWeaponInventoryWidget->RequestEquipSlot(Index);
+            return FReply::Handled();
+        }
+        if (UWidgetBlueprintLibrary::IsDragDropping()) return FReply::Handled();
+        bDragArmed = true;
+        ArmedRevision = DataRevision;
+        return UWidgetBlueprintLibrary::DetectDragIfPressed(Event, this, EKeys::LeftMouseButton).NativeReply;
+    }
+    return Super::NativeOnPreviewMouseButtonDown(Geometry, Event);
 }
 
-void UInventorySlotWidget::NativeOnDragCancelled(const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation)
+void UInventorySlotWidget::NativeOnDragDetected(const FGeometry& Geometry, const FPointerEvent& Event, UDragDropOperation*& OutOperation)
 {
-	if (bIsThrowableWeaponSlot) { return; }
+    OutOperation = nullptr;
+    const bool bReady = bDragArmed && ArmedRevision == DataRevision;
+    bDragArmed = false;
+    if (!bReady || bIsThrowableWeaponSlot || !CanInteract() || !HasItem() ||
+        !Event.IsMouseButtonDown(EKeys::LeftMouseButton)) return;
 
-	Super::NativeOnDragCancelled(InDragDropEvent, InOperation);
-
-	UInventoryDragDropOperation* DragOperation = Cast<UInventoryDragDropOperation>(InOperation);
-
-	if (!DragOperation) { return; }
-	if (!OwnerInventoryWidget) { return; }
-
-	const FVector2D ScreenPosition = InDragDropEvent.GetScreenSpacePosition();
-	const bool bInsideInventory = OwnerInventoryWidget->IsScreenPositionInsideInventory(ScreenPosition);
-	if (!bInsideInventory)
-	{
-		OwnerInventoryWidget->RequestDropInventorySlot(DragOperation->FromIndex);
-	}
+    auto* Operation = NewObject<UInventoryDragDropOperation>();
+    Operation->InitializeSource(this, OwnerInventoryWidget);
+    // Never reuse the live slot's Slate widget as a drag decorator.
+    UImage* Visual = NewObject<UImage>(Operation);
+    if (ItemIcon) Visual->SetBrush(ItemIcon->GetBrush());
+    else Visual->SetBrushFromTexture(CurrentIcon.Get());
+    Visual->SetDesiredSizeOverride(FVector2D(64.f, 64.f));
+    Visual->SetColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, 0.85f));
+    Visual->SetVisibility(ESlateVisibility::HitTestInvisible);
+    Operation->DefaultDragVisual = Visual;
+    Operation->Pivot = EDragPivot::CenterCenter;
+    OwnerInventoryWidget->CloseActiveItemTool();
+    HideItemTool();
+    OutOperation = Operation;
 }
 
-bool UInventorySlotWidget::NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation)
+void UInventorySlotWidget::NativeOnDragCancelled(const FDragDropEvent& Event, UDragDropOperation* InOperation)
 {
-	if (bIsThrowableWeaponSlot) { return false; }
-
-	UInventoryDragDropOperation* DragOperation = Cast<UInventoryDragDropOperation>(InOperation);
-
-	if (!DragOperation) { return false; }
-
-	if (!OwnerInventoryWidget) { return false; }
-
-	const int32 FromIndex = DragOperation->FromIndex;
-	const int32 ToIndex = Index;
-
-	OwnerInventoryWidget->RequestSwapInventorySlots(FromIndex, ToIndex);
-
-	return true;
+    if (auto* Operation = Cast<UInventoryDragDropOperation>(InOperation))
+    {
+        Operation->Invalidate();
+        ResetInteractionState();
+        return; // ESC, capture loss and unhandled drop never destroy inventory items.
+    }
+    Super::NativeOnDragCancelled(Event, InOperation);
 }
 
-void UInventorySlotWidget::NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+bool UInventorySlotWidget::NativeOnDrop(const FGeometry& Geometry, const FDragDropEvent& Event, UDragDropOperation* InOperation)
 {
-	Super::NativeOnMouseEnter(InGeometry, InMouseEvent);
-
-	bMouseHoveredOnSlotWidget = true;
-
-	// -----------------------------------------------------
-	// Throwable Weapon Slot
-	// -----------------------------------------------------
-	if (bIsThrowableWeaponSlot)
-	{
-		SetColorAndOpacity(ThrowableWeaponHoveredColor);
-
-		PlayUISound(ESoundID::UI_Hover);
-
-		return;
-	}
-
-	// -----------------------------------------------------
-	// 기존 Inventory Slot
-	// -----------------------------------------------------
-	InitializeItemToolWidget();
-
-	if (ItemToolWidget)
-	{
-		SetItemToolPosition(InGeometry);
-		DisplayItemTool();
-	}
-
-	PlayUISound(ESoundID::UI_Hover);
+    auto* Operation = Cast<UInventoryDragDropOperation>(InOperation);
+    if (!Operation) return Super::NativeOnDrop(Geometry, Event, InOperation);
+    if (!bIsThrowableWeaponSlot && CanInteract() && OwnerInventoryWidget == Operation->GetSourceInventory() &&
+        Event.GetEffectingButton() == EKeys::LeftMouseButton && Operation->TryConsume())
+    {
+        OwnerInventoryWidget->RequestSwapInventorySlots(Operation->FromIndex, Index);
+    }
+    // Consume rejected cross-inventory drops too, so they cannot become world drops.
+    Operation->Invalidate();
+    return true;
 }
 
-void UInventorySlotWidget::NativeOnMouseLeave(const FPointerEvent& InMouseEvent)
+void UInventorySlotWidget::NativeOnMouseEnter(const FGeometry& Geometry, const FPointerEvent& Event)
 {
-	Super::NativeOnMouseLeave(InMouseEvent);
-
-	bMouseHoveredOnSlotWidget = false;
-
-	// -----------------------------------------------------
-	// Throwable Weapon Slot
-	// -----------------------------------------------------
-	if (bIsThrowableWeaponSlot)
-	{
-		SetColorAndOpacity(DefaultSlotColor);
-		return;
-	}
-
-	// -----------------------------------------------------
-	// 기존 Inventory Slot
-	// -----------------------------------------------------
-	GetWorld()->GetTimerManager().SetTimer(
-		HideToolWidgetTimerHandle,
-		this,
-		&UInventorySlotWidget::CheckHideToolWidget,
-		0.05f,
-		false
-	);
+    Super::NativeOnMouseEnter(Geometry, Event);
+    bMouseHoveredOnSlotWidget = true;
+    if (UWorld* World = GetWorld()) World->GetTimerManager().ClearTimer(HideToolWidgetTimerHandle);
+    if (!CanInteract() || !HasItem() || UWidgetBlueprintLibrary::IsDragDropping()) return;
+    if (bIsThrowableWeaponSlot) SetColorAndOpacity(DefaultSlotColor * ThrowableWeaponHoveredColor);
+    else
+    {
+        InitializeItemToolWidget();
+        if (IsValid(ItemToolWidget))
+        {
+            DisplayItemTool();
+            SetItemToolPosition(Geometry);
+        }
+    }
+    PlayUISound(ESoundID::UI_Hover);
 }
 
-void UInventorySlotWidget::InitializeItemToolWidget()
+void UInventorySlotWidget::NativeOnMouseLeave(const FPointerEvent& Event)
 {
-	if (bIsThrowableWeaponSlot) { return; }
-	if (IsValid(ItemToolWidget)) { return; }
-	if (!ItemToolWidgetClass) { return; }
+    Super::NativeOnMouseLeave(Event);
+    bMouseHoveredOnSlotWidget = false;
+    if (bIsThrowableWeaponSlot) SetColorAndOpacity(DefaultSlotColor);
+    else ScheduleHideTool();
+}
 
-	ItemToolWidget = CreateWidget<UItemToolWidget>(GetWorld(), ItemToolWidgetClass);
-	if (!ItemToolWidget) { return; }
-	ItemToolWidget->AddToViewport(static_cast<int32>(EUIZOrder::ItemTool));
-	ItemToolWidget->SetVisibility(ESlateVisibility::Hidden);
-
-	ItemToolWidget->OnToolWidgetEnter.AddUObject(this, &UInventorySlotWidget::OnMouseEnterToToolWidget);
-	ItemToolWidget->OnToolWidgetLeave.AddUObject(this, &UInventorySlotWidget::OnMouseLeaveFromToolWidget);
-	ItemToolWidget->OnUseItemRequested.AddUObject(this, &UInventorySlotWidget::OnUseItemRequested);
-	ItemToolWidget->OnDropItemRequested.AddUObject(this, &UInventorySlotWidget::OnDropItemRequested);
+void UInventorySlotWidget::ResetInteractionState()
+{
+    ++DataRevision;
+    bDragArmed = false;
+    bMouseHoveredOnSlotWidget = false;
+    if (bIsThrowableWeaponSlot) SetColorAndOpacity(DefaultSlotColor);
+    HideItemTool();
 }
 
 void UInventorySlotWidget::LoadItemDataTable()
 {
-	if (ItemDataTable.IsNull()) return;
-	LoadedItemTable = ItemDataTable.LoadSynchronous();
+    if (!IsValid(LoadedItemTable) && !ItemDataTable.IsNull()) LoadedItemTable = ItemDataTable.LoadSynchronous();
 }
 
 void UInventorySlotWidget::ClearItemSlotData()
 {
-	ItemNum = 0;
-	ItemName = EItemName::ItemName_None;
-	HideItemTool();
-
-	if (TextItemQuantity)
-	{
-		TextItemQuantity->SetText(FText::GetEmpty());
-	}
-
-	if (ItemIcon)
-	{
-		ItemIcon->SetBrushFromTexture(nullptr);
-	}
-
-	if (OverlayInventorySlot)
-	{
-		OverlayInventorySlot->SetVisibility(ESlateVisibility::Collapsed);
-	}
+    ApplySnapshot(NAME_None, EItemName::ItemName_None, 0, nullptr, nullptr, false);
 }
 
-void UInventorySlotWidget::SetItemSlotData(FName ItemDataRowName, int32 InItemNum)
+void UInventorySlotWidget::SetItemSlotSnapshot(const FInventorySlot& slot)
 {
-	if (!LoadedItemTable) LoadItemDataTable();
-	if (!LoadedItemTable) { ClearItemSlotData(); return; }
-	FItemData* ItemData = LoadedItemTable->FindRow<FItemData>(ItemDataRowName, TEXT("LoadItemData"));
-	if (!ItemData) { ClearItemSlotData(); return; }
-
-	if (ItemIcon)
-	{
-		ItemIcon->SetBrushFromTexture(ItemData->ItemImage);
-	}
-
-	ItemNum = FMath::Max(0, InItemNum);
-
-	if (TextItemQuantity)
-	{
-		TextItemQuantity->SetText(FText::FromString(FString::Printf(TEXT("%d"), ItemNum)));
-	}
-
-	if (OverlayInventorySlot)
-	{
-		OverlayInventorySlot->SetVisibility(ESlateVisibility::Visible);
-	}
+    AItem* Item = slot.GetItem();
+    if (slot.IsEmpty() || !IsValid(Item)) { ClearItemSlotData(); return; }
+    UTexture2D* Icon = Item->ItemImage;
+    if (!Icon && !slot.ItemID.IsNone())
+    {
+        LoadItemDataTable();
+        if (LoadedItemTable)
+            if (const FItemData* Row = LoadedItemTable->FindRow<FItemData>(slot.ItemID, TEXT("InventorySlotUI"), false)) Icon = Row->ItemImage;
+    }
+    ApplySnapshot(slot.ItemID, slot.ItemName, slot.Num(), Item, Icon, true);
 }
 
-void UInventorySlotWidget::SetItemData()
+void UInventorySlotWidget::SetItemSlotData(FName RowName, int32 Quantity)
 {
+    // Legacy throwable widget API: zero ammunition does not mean an empty launcher slot.
+    if (RowName.IsNone() || (!bIsThrowableWeaponSlot && Quantity <= 0)) { ClearItemSlotData(); return; }
+    LoadItemDataTable();
+    const FItemData* Row = LoadedItemTable ? LoadedItemTable->FindRow<FItemData>(RowName, TEXT("InventorySlotUI"), false) : nullptr;
+    if (!Row) { ClearItemSlotData(); return; }
+    ApplySnapshot(RowName, EItemName::ItemName_None, Quantity, nullptr, Row->ItemImage, true);
 }
 
-void UInventorySlotWidget::SetItemToolPosition(const FGeometry& InGeometry)
+void UInventorySlotWidget::ApplySnapshot(FName RowName, EItemName Name, int32 Quantity, AItem* Item, UTexture2D* Icon, bool bOccupied)
 {
-	if (!ItemToolWidget) { return; }
+    Quantity = FMath::Max(0, Quantity);
+    const FGuid ID = IsValid(Item) ? Item->GetInstanceID() : FGuid();
+    if (bHasItem == bOccupied && CurrentItemID == RowName && ItemName == Name && ItemNum == Quantity &&
+        CurrentItem == TWeakObjectPtr<AItem>(Item) && CurrentInstanceID == ID && CurrentIcon.Get() == Icon) return;
+    ResetInteractionState();
+    bHasItem = bOccupied;
+    bHasRuntimeItem = IsValid(Item);
+    CurrentItemID = RowName;
+    CurrentInstanceID = ID;
+    CurrentItem = Item;
+    CurrentIcon = Icon;
+    ItemName = Name;
+    ItemNum = Quantity;
+    RefreshSlotVisuals();
+}
 
-	const FVector2D SlotSize = InGeometry.GetLocalSize();
-	const FVector2D SlotRightBottomAbsolute = InGeometry.LocalToAbsolute(SlotSize);
+void UInventorySlotWidget::RefreshSlotVisuals()
+{
+    if (TextItemQuantity) TextItemQuantity->SetText(bHasItem ? FText::AsNumber(ItemNum) : FText::GetEmpty());
+    if (ItemIcon) ItemIcon->SetBrushFromTexture(bHasItem ? CurrentIcon.Get() : nullptr);
+    // Keep layout and slot hit area stable even when content is empty.
+    // The overlay may also contain the slot button/background in existing WBP assets.
+    if (OverlayInventorySlot) OverlayInventorySlot->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+    if (ItemIcon) ItemIcon->SetVisibility(bHasItem ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+    if (TextItemQuantity) TextItemQuantity->SetVisibility(bHasItem ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+}
 
-	FVector2D PixelPosition;
-	FVector2D ViewportPosition;
+void UInventorySlotWidget::SetItemData() { RefreshSlotVisuals(); }
 
-	USlateBlueprintLibrary::AbsoluteToViewport(
-		GetWorld(),
-		SlotRightBottomAbsolute,
-		PixelPosition,
-		ViewportPosition
-	);
-
-	const FVector2D ToolPosition = ViewportPosition + ItemToolOffset;
-	ItemToolWidget->SetPositionInViewport(ToolPosition, false);
+void UInventorySlotWidget::InitializeItemToolWidget()
+{
+    if (bIsThrowableWeaponSlot || IsValid(ItemToolWidget) || !ItemToolWidgetClass || !GetOwningPlayer()) return;
+    ItemToolWidget = CreateWidget<UItemToolWidget>(GetOwningPlayer(), ItemToolWidgetClass);
+    if (!IsValid(ItemToolWidget)) return;
+    ItemToolWidget->OnToolWidgetEnter.AddUObject(this, &ThisClass::OnMouseEnterToToolWidget);
+    ItemToolWidget->OnToolWidgetLeave.AddUObject(this, &ThisClass::OnMouseLeaveFromToolWidget);
+    ItemToolWidget->OnUseItemRequested.AddUObject(this, &ThisClass::OnUseItemRequested);
+    ItemToolWidget->OnDropItemRequested.AddUObject(this, &ThisClass::OnDropItemRequested);
 }
 
 void UInventorySlotWidget::DisplayItemTool()
 {
-	if (bIsThrowableWeaponSlot)
-	{
-		return;
-	}
+    if (!CanInteract() || !HasItem() || !IsValid(ItemToolWidget) || bIsThrowableWeaponSlot || UWidgetBlueprintLibrary::IsDragDropping()) return;
+    OwnerInventoryWidget->ClaimItemTool(this);
+    ToolRevision = DataRevision;
+    if (!ItemToolWidget->IsInViewport()) ItemToolWidget->ResetHoverState();
+    ItemToolWidget->SetVisibility(ESlateVisibility::Visible);
+    if (!ItemToolWidget->IsInViewport() && !ItemToolWidget->AddToPlayerScreen(4)) { HideItemTool(); return; }
+    ItemToolWidget->ForceLayoutPrepass();
+}
 
-	if (ItemToolWidget)
-	{
-		ItemToolWidget->SetVisibility(
-			ESlateVisibility::Visible
-		);
-	}
+void UInventorySlotWidget::SetItemToolPosition(const FGeometry& Geometry)
+{
+    if (!IsValid(ItemToolWidget) || !ItemToolWidget->IsInViewport() || !GetOwningPlayer()) return;
+    const FGeometry Screen = UWidgetLayoutLibrary::GetPlayerScreenWidgetGeometry(GetOwningPlayer());
+    const FVector2D ScreenSize = Screen.GetLocalSize();
+    if (ScreenSize.X <= 0.f || ScreenSize.Y <= 0.f) return;
+    FVector2D Position = Screen.AbsoluteToLocal(Geometry.LocalToAbsolute(Geometry.GetLocalSize())) + ItemToolOffset;
+    const FVector2D Size = ItemToolWidget->GetToolDesiredSize();
+    if (Size.X > 0.f && Size.Y > 0.f) ItemToolWidget->SetDesiredSizeInViewport(Size);
+    Position.X = FMath::Clamp(Position.X, 0.0, FMath::Max(0.0, ScreenSize.X - Size.X));
+    Position.Y = FMath::Clamp(Position.Y, 0.0, FMath::Max(0.0, ScreenSize.Y - Size.Y));
+    ItemToolWidget->SetAlignmentInViewport(FVector2D::ZeroVector);
+    ItemToolWidget->SetPositionInViewport(Position, false);
 }
 
 void UInventorySlotWidget::HideItemTool()
 {
-	if (ItemToolWidget)
-	{
-		ItemToolWidget->SetVisibility(ESlateVisibility::Hidden);
-	}
+    if (UWorld* World = GetWorld()) World->GetTimerManager().ClearTimer(HideToolWidgetTimerHandle);
+    ToolRevision = 0;
+    if (IsValid(OwnerInventoryWidget)) OwnerInventoryWidget->ReleaseItemTool(this);
+    if (IsValid(ItemToolWidget))
+    {
+        ItemToolWidget->ResetHoverState();
+        ItemToolWidget->SetVisibility(ESlateVisibility::Collapsed);
+        if (ItemToolWidget->IsInViewport()) ItemToolWidget->RemoveFromParent();
+    }
+}
+
+void UInventorySlotWidget::DestroyItemTool()
+{
+    HideItemTool();
+    if (!IsValid(ItemToolWidget)) return;
+    ItemToolWidget->OnToolWidgetEnter.RemoveAll(this);
+    ItemToolWidget->OnToolWidgetLeave.RemoveAll(this);
+    ItemToolWidget->OnUseItemRequested.RemoveAll(this);
+    ItemToolWidget->OnDropItemRequested.RemoveAll(this);
+    ItemToolWidget = nullptr;
+}
+
+void UInventorySlotWidget::ScheduleHideTool()
+{
+    if (!IsValid(ItemToolWidget) || !ItemToolWidget->IsInViewport() || ToolRevision == 0) return;
+    if (UWorld* World = GetWorld()) World->GetTimerManager().SetTimer(HideToolWidgetTimerHandle, this, &ThisClass::CheckHideToolWidget, FMath::Max(0.01f, ToolHideDelay), false);
+    else HideItemTool();
 }
 
 void UInventorySlotWidget::CheckHideToolWidget()
 {
-	// ItemTool이 없는 슬롯에서도 안전하게 동작하도록 한다.
-	if (!ItemToolWidget) { return; }
-	if (!bMouseHoveredOnSlotWidget && !ItemToolWidget->IsHoveredToolWidget())
-	{
-		HideItemTool();
-	}
+    if (!CanInteract() || !HasItem() || ToolRevision != DataRevision || UWidgetBlueprintLibrary::IsDragDropping() ||
+        (!bMouseHoveredOnSlotWidget && (!IsValid(ItemToolWidget) || !ItemToolWidget->IsHoveredToolWidget()))) HideItemTool();
 }
 
 void UInventorySlotWidget::OnMouseEnterToToolWidget()
 {
+    if (UWorld* World = GetWorld()) World->GetTimerManager().ClearTimer(HideToolWidgetTimerHandle);
 }
 
-void UInventorySlotWidget::OnMouseLeaveFromToolWidget()
-{
-	if (!bMouseHoveredOnSlotWidget)
-	{
-		HideItemTool();
-	}
-}
+void UInventorySlotWidget::OnMouseLeaveFromToolWidget() { ScheduleHideTool(); }
 
 void UInventorySlotWidget::OnUseItemRequested()
 {
-	if (!OwnerInventoryWidget)
-	{
-		return;
-	}
-
-	OwnerInventoryWidget->RequestUseInventorySlot(Index);
+    const bool bValid = CanInteract() && HasItem() && ToolRevision == DataRevision && !UWidgetBlueprintLibrary::IsDragDropping();
+    HideItemTool();
+    if (bValid) OwnerInventoryWidget->RequestUseInventorySlot(Index);
 }
 
 void UInventorySlotWidget::OnDropItemRequested()
 {
-	if (!OwnerInventoryWidget)
-	{
-		return;
-	}
-
-	OwnerInventoryWidget->RequestDropInventorySlot(Index);
+    const bool bValid = CanInteract() && HasItem() && ToolRevision == DataRevision && !UWidgetBlueprintLibrary::IsDragDropping();
+    HideItemTool();
+    if (bValid) OwnerInventoryWidget->RequestDropInventorySlot(Index);
 }

@@ -5,6 +5,8 @@
 #include "PlayerDisplayWidget.generated.h"
 
 class UInventoryUIWidget;
+class UInventorySlotWidget;
+class UDragDropOperation;
 
 struct FInventorySlot;
 
@@ -15,13 +17,28 @@ class FPS_BORANAGAJIN_API UPlayerDisplayWidget : public UBaseUIWidget
 public:
 	virtual void NativePreConstruct() override;
 	virtual void NativeConstruct() override;
-	virtual EUIType GetUIType() const { return EUIType::Inventory; }
+	virtual void NativeDestruct() override;
+	virtual bool NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation) override;
+	virtual EUIType GetUIType() const override { return EUIType::Inventory; }
 	UInventoryUIWidget* GetItemInventoryUIWidget() { return ItemInventoryUIWidget; }
 	UInventoryUIWidget* GetPrimaryWeaponInventoryUIWidget() { return PrimaryWeaponInventoryUIWidget; }
 	UInventoryUIWidget* GetSecondaryWeaponInventoryUIWidget() { return SecondaryWeaponInventoryUIWidget; }
 public:
 	void OpenInventory();
 	void CloseInventory();
+	bool IsInventoryOpen() const { return bInventoryOpen && IsInViewport() && IsVisible(); }
+	void ResetInventoryInteraction();
+	void ClaimItemTool(UInventorySlotWidget* Slot);
+	void ReleaseItemTool(UInventorySlotWidget* Slot);
+	void CloseActiveItemTool();
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory|DragDrop")
+	bool bAllowDropOnInventoryBackground = true;
+private:
+	bool bInventoryOpen = false;
+	TWeakObjectPtr<UInventorySlotWidget> ActiveToolSlot;
+	void ConfigureInventories();
+	void SetInventoryInteractionEnabled(bool bEnabled);
+	bool IsInventoryPanelPosition(const FVector2D& ScreenPosition) const;
 protected:
 	void ShowMouseCursor();
 	void HideMouseCursor();

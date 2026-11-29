@@ -16,7 +16,8 @@ class FPS_BORANAGAJIN_API UItemActionWidget : public UBaseUIWidget
 public:
 	virtual void NativePreConstruct() override;
 	virtual void NativeConstruct() override;
-	virtual EUIType GetUIType() const { return EUIType::Inventory; }
+	virtual void NativeDestruct() override;
+	virtual EUIType GetUIType() const override { return EUIType::Inventory; }
 public:
 	FOnItemActionClicked OnItemActionClicked;
 protected:
@@ -24,7 +25,7 @@ protected:
 	UButton* ButtonItemAction;
 	UPROPERTY(EditAnyWhere, BlueprintReadWrite, meta = (BindWidget))
 	UTextBlock* TxtTextBlock;
-	UPROPERTY(EditAnyWhere, BlueprintReadWrite, meta = (BindWidget))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ItemAction")
 	FText ActionText;
 protected:
 	UFUNCTION()

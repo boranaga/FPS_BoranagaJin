@@ -10,6 +10,7 @@ DECLARE_MULTICAST_DELEGATE_TwoParams(FOnDropInventorySlotRequested, FName Target
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnUseInventorySlotRequested, FName TargetInventoryName, int32 SlotIndex);
 
 class UInventorySlotWidget;
+class UPlayerDisplayWidget;
 
 class UWrapBox;
 
@@ -20,10 +21,7 @@ class FPS_BORANAGAJIN_API UInventoryUIWidget : public UBaseUIWidget
 {
 	GENERATED_BODY()
 public:
-	virtual void NativePreConstruct() override;
-protected:
-	FGeometry CachedGeometry;
-	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
+	virtual void NativeDestruct() override;
 public:
 	FOnSwapInventorySlotsRequested OnSwapInventorySlotsRequestedDelegate;
 	FOnDropInventorySlotRequested OnDropInventorySlotRequestedDelegate;
@@ -55,4 +53,18 @@ public:
 	void RequestDropInventorySlot(int32 SlotIndex);
 	void RequestUseInventorySlot(int32 SlotIndex);
 	bool IsScreenPositionInsideInventory(const FVector2D& ScreenPosition) const;
+	void SetOwnerDisplay(UPlayerDisplayWidget* Display);
+	UPlayerDisplayWidget* GetOwnerDisplay() const;
+	bool IsInteractionEnabled() const;
+	bool IsCurrentSlot(int32 SlotIndex, const UInventorySlotWidget* Slot) const;
+	void SetInteractionEnabled(bool bEnabled);
+	void ResetSlotInteractions();
+	void ClaimItemTool(UInventorySlotWidget* Slot);
+	void ReleaseItemTool(UInventorySlotWidget* Slot);
+	void CloseActiveItemTool();
+private:
+	UPROPERTY(Transient)
+	TWeakObjectPtr<UPlayerDisplayWidget> OwnerDisplay;
+	TWeakObjectPtr<UInventorySlotWidget> ActiveToolSlot;
+	bool bInteractionEnabled = true;
 };

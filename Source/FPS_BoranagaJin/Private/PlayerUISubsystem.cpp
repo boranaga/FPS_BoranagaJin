@@ -10,6 +10,8 @@
 #include "UI/StaminaWidget.h"
 #include "UI/InventoryUIWidget.h"
 #include "UI/PlayerDisplayWidget.h"
+#include "Items/InventorySystemComponent.h"
+#include "Items/InventorySlot.h"
 #include "UI/ThrowableWeaponInventoryWidget.h"
 #include "UI/InteractionWidget.h"
 #include "UI/QuickSlotWidget.h"
@@ -105,6 +107,7 @@ void UPlayerUISubsystem::UnregisterUIWidget(UBaseUIWidget* Widget)
             It.RemoveCurrent();
         }
     }
+    if (UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(Widget)) Display->ResetInventoryInteraction();
     Widget->RemoveFromParent();
 }
 
@@ -366,8 +369,8 @@ void UPlayerUISubsystem::HideUI(EUIType UIType)
     {
         if (IsValid(Widget))
         {
+            if (UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(Widget)) Display->ResetInventoryInteraction();
             Widget->SetVisibility(ESlateVisibility::Collapsed);
-            //Widget->SetVisibility(ESlateVisibility::Hidden);
         }
     }
 }
@@ -386,8 +389,8 @@ void UPlayerUISubsystem::HideUI(UBaseUIWidget* UIPtr)
 {
     if (IsValid(UIPtr))
     {
+        if (UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(UIPtr)) Display->ResetInventoryInteraction();
         UIPtr->SetVisibility(ESlateVisibility::Collapsed);
-        //Widget->SetVisibility(ESlateVisibility::Hidden);
     }
 }
 
@@ -584,6 +587,7 @@ void UPlayerUISubsystem::ReleaseWidgetsOfType(EUIType UIType)
         }
         if (UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(Widget))
         {
+            Display->ResetInventoryInteraction();
             auto UnbindInventory = [this](auto Inventory)
                 {
                     if (!Inventory) { return; }
@@ -748,7 +752,7 @@ bool UPlayerUISubsystem::IsPauseMenuOpened() const
         UE_LOG(LogTemp, Error, TEXT("UPlayerUISubsystem::IsPauseMenuOpened(): PauseMenuWidget is invalid"));
     }
 
-    return PauseMenuWidget->GetVisibility() != ESlateVisibility::Collapsed;
+    return PauseMenuWidget->IsVisible();
 }
 
 template<typename TWidget>
@@ -853,6 +857,19 @@ void UPlayerUISubsystem::InitInteractionWidget(TSubclassOf<UInteractionWidget> W
     CharacterPlayer->OnInteractionUIUpdatedDelegate.AddUObject(this, &UPlayerUISubsystem::UpdateInteractionUI);
 }
 
+namespace
+{
+    void RefreshInventoryDisplay(ACharacterPlayer* Player, UPlayerDisplayWidget* Display)
+    {
+        if (!IsValid(Player) || !IsValid(Display)) return;
+        const UInventorySystemComponent* Inventory = Player->GetInventorySystemComponent();
+        if (!IsValid(Inventory)) return;
+        if (const auto* Slots = Inventory->GetInventoryConst(EInventoryName::Item)) Display->UpdateItemInventorySlots(*Slots);
+        if (const auto* Slots = Inventory->GetInventoryConst(EInventoryName::PrimaryWeapon)) Display->UpdatePrimaryWeaponInventorySlots(*Slots);
+        if (const auto* Slots = Inventory->GetInventoryConst(EInventoryName::SecondaryWeapon)) Display->UpdateSecondaryWeaponInventorySlots(*Slots);
+    }
+}
+
 void UPlayerUISubsystem::InitInventoryUI(TSubclassOf<UPlayerDisplayWidget> WidgetClass)
 {
     if (!WidgetClass || !IsValid(CharacterPlayer) || GetUIWidget(EUIType::Inventory)) { return; }
@@ -892,6 +909,8 @@ void UPlayerUISubsystem::InitInventoryUI(TSubclassOf<UPlayerDisplayWidget> Widge
 
     CharacterPlayer->OnSecondaryWeaponInventoryCreatedDelegate.AddUObject(InventoryWidget, &UPlayerDisplayWidget::CreateSecondaryWeaponInventorySlots);
     CharacterPlayer->OnSecondaryWeaponInventoryUpdated.AddUObject(InventoryWidget, &UPlayerDisplayWidget::UpdateSecondaryWeaponInventorySlots);
+    // Delegates do not replay updates emitted before widget creation.
+    RefreshInventoryDisplay(CharacterPlayer, InventoryWidget);
 }
 
 void UPlayerUISubsystem::InitThrowableWeaponInventoryUI(TSubclassOf<UThrowableWeaponInventoryWidget> WidgetClass)
@@ -941,6 +960,8 @@ void UPlayerUISubsystem::OpenGameOverUI(EGameEndReason EndReason)
     APlayerController* PlayerController = GetCustomPlayerController();
     if (!IsValid(PlayerController)) { return; }
 
+    CloseInventory();
+    CloseThrowableWeaponInventory();
     ShowUI(EUIType::GameOver);
     //PlayUISound(ESoundID::);
 
@@ -987,7 +1008,7 @@ bool UPlayerUISubsystem::IsGameOverUIOpened() const
     {
         return false;
     }
-    return GameOverWidget->GetVisibility() != ESlateVisibility::Collapsed;
+    return GameOverWidget->IsVisible();
 }
 
 void UPlayerUISubsystem::TogglePauseMenu()
@@ -1029,6 +1050,8 @@ void UPlayerUISubsystem::OpenPauseMenu()
     //TODO: GamePause�� ���ϴ� ����� ���� ����
     //UGameplayStatics::SetGamePaused(this, true);
 
+    CloseInventory();
+    CloseThrowableWeaponInventory();
     ShowUI(EUIType::PauseMenu);
     PlayUISound(ESoundID::UI_Open);
 
@@ -1304,10 +1327,12 @@ void UPlayerUISubsystem::UpdateStaminaBar(float maxstamina, float currstamina)
 
 void UPlayerUISubsystem::OpenInventory()
 {
-    if (IsExitDoorUIOpen()) { CloseExitDoorUI(); }
+    if (IsPauseMenuOpened() || IsGameOverUIOpened()) return;
     UPlayerDisplayWidget* InventoryWidget = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory));
-    if (!IsValid(InventoryWidget)) { return; }
-
+    if (!IsValid(InventoryWidget) || !IsValid(CharacterPlayer) || InventoryWidget->IsInventoryOpen()) return;
+    if (IsExitDoorUIOpen()) CloseExitDoorUI();
+    CloseThrowableWeaponInventory();
+    RefreshInventoryDisplay(CharacterPlayer, InventoryWidget);
     ShowUI(InventoryWidget);
     InventoryWidget->OpenInventory();
 }
@@ -1316,8 +1341,13 @@ void UPlayerUISubsystem::CloseInventory()
     UPlayerDisplayWidget* InventoryWidget = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory));
     if (!IsValid(InventoryWidget)) { return; }
 
-    HideUI(InventoryWidget);
+    if (!InventoryWidget->IsVisible())
+    {
+        InventoryWidget->ResetInventoryInteraction();
+        return;
+    }
     InventoryWidget->CloseInventory();
+    HideUI(InventoryWidget);
     // Restore the proximity UI cursor if the exit is still active.
     if (AExitDoor* Door = ActiveExitDoor.Get())
     {
@@ -1327,7 +1357,8 @@ void UPlayerUISubsystem::CloseInventory()
 
 void UPlayerUISubsystem::RequestDropInventorySlot(FName InventoryName, int32 SlotIndex)
 {
-    if (CharacterPlayer)
+    const UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory));
+    if (IsValid(CharacterPlayer) && IsValid(Display) && Display->IsInventoryOpen() && !InventoryName.IsNone())
     {
         CharacterPlayer->OnInventorySlotDropRequestedDelegate.Broadcast(InventoryName, SlotIndex);
     }
@@ -1335,8 +1366,8 @@ void UPlayerUISubsystem::RequestDropInventorySlot(FName InventoryName, int32 Slo
 
 void UPlayerUISubsystem::RequestUseInventorySlot(FName InventoryName, int32 SlotIndex)
 {
-    UE_LOG(LogTemp, Error, TEXT("void UUIManagerComponent::RequestUseInventorySlot(FName InventoryName, int32 SlotIndex)"));
-    if (CharacterPlayer)
+    const UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory));
+    if (IsValid(CharacterPlayer) && IsValid(Display) && Display->IsInventoryOpen() && !InventoryName.IsNone())
     {
         CharacterPlayer->OnInventorySlotUseRequestedDelegate.Broadcast(InventoryName, SlotIndex);
     }
@@ -1344,7 +1375,8 @@ void UPlayerUISubsystem::RequestUseInventorySlot(FName InventoryName, int32 Slot
 
 void UPlayerUISubsystem::RequestSwapInventorySlots(FName InventoryName, int32 FromIndex, int32 ToIndex)
 {
-    if (CharacterPlayer)
+    const UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory));
+    if (IsValid(CharacterPlayer) && IsValid(Display) && Display->IsInventoryOpen() && !InventoryName.IsNone())
     {
         CharacterPlayer->OnInventorySwapRequestedDelegate.Broadcast(InventoryName, FromIndex, ToIndex);
     }
@@ -1360,13 +1392,15 @@ void UPlayerUISubsystem::HandleThrowableWeaponEquipRequested(int32 SlotIndex)
 
 void UPlayerUISubsystem::OpenThrowableWeaponInventory()
 {
-    if (IsExitDoorUIOpen()) { CloseExitDoorUI(); }
+    if (IsPauseMenuOpened() || IsGameOverUIOpened()) return;
     UThrowableWeaponInventoryWidget* ThrowableWeaponInventoryWidget = Cast<UThrowableWeaponInventoryWidget>(GetUIWidget(EUIType::ThrowableWeaponInventory));
     if (!IsValid(ThrowableWeaponInventoryWidget)) { return; }
     APlayerController* PlayerController = GetCustomPlayerController();
     if (!IsValid(PlayerController)) { return; }
 
     if (!IsValid(CharacterPlayer)) { return; }
+    if (IsExitDoorUIOpen()) CloseExitDoorUI();
+    CloseInventory();
     CharacterPlayer->OnThrowableWeaponInventoryUpdateRequestedDelegate.Broadcast();
 
     ShowUI(EUIType::ThrowableWeaponInventory);
@@ -1390,6 +1424,8 @@ void UPlayerUISubsystem::CloseThrowableWeaponInventory()
 {
     APlayerController* PlayerController = GetCustomPlayerController();
     if (!IsValid(PlayerController)) { return; }
+    UBaseUIWidget* Widget = GetUIWidget(EUIType::ThrowableWeaponInventory);
+    if (!IsValid(Widget) || !Widget->IsVisible()) return;
     HideUI(EUIType::ThrowableWeaponInventory);
     //PlayUISound(ESoundID::UI_Close);
 

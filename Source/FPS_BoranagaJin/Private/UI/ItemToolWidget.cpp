@@ -1,75 +1,67 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
-
 #include "UI/ItemToolWidget.h"
 #include "UI/ItemActionWidget.h"
-
 #include "Blueprint/WidgetLayoutLibrary.h"
 #include "Components/Border.h"
 #include "Components/CanvasPanelSlot.h"
+#include "Engine/World.h"
 
-void UItemToolWidget::NativePreConstruct()
-{
-    Super::NativePreConstruct();
-}
+void UItemToolWidget::NativePreConstruct() { Super::NativePreConstruct(); }
 
 void UItemToolWidget::NativeConstruct()
 {
     Super::NativeConstruct();
-    //SetItemToolPosition();
-
+    ResetHoverState();
     if (ItemAction_Use)
     {
-        ItemAction_Use->OnItemActionClicked.AddUObject(this, &UItemToolWidget::OnUseClicked);
+        ItemAction_Use->OnItemActionClicked.RemoveAll(this);
+        ItemAction_Use->OnItemActionClicked.AddUObject(this, &ThisClass::OnUseClicked);
     }
-
     if (ItemAction_Drop)
     {
-        ItemAction_Drop->OnItemActionClicked.AddUObject(this, &UItemToolWidget::OnDropClicked);
+        ItemAction_Drop->OnItemActionClicked.RemoveAll(this);
+        ItemAction_Drop->OnItemActionClicked.AddUObject(this, &ThisClass::OnDropClicked);
     }
 }
 
-void UItemToolWidget::NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+void UItemToolWidget::NativeDestruct()
 {
-    Super::NativeOnMouseEnter(InGeometry, InMouseEvent);
+    ResetHoverState();
+    if (ItemAction_Use) ItemAction_Use->OnItemActionClicked.RemoveAll(this);
+    if (ItemAction_Drop) ItemAction_Drop->OnItemActionClicked.RemoveAll(this);
+    Super::NativeDestruct();
+}
+
+void UItemToolWidget::NativeOnMouseEnter(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+    Super::NativeOnMouseEnter(Geometry, Event);
+    if (bMouseHovered) return;
     bMouseHovered = true;
     OnToolWidgetEnter.Broadcast();
 }
 
-void UItemToolWidget::NativeOnMouseLeave(const FPointerEvent& InMouseEvent)
+void UItemToolWidget::NativeOnMouseLeave(const FPointerEvent& Event)
 {
-    Super::NativeOnMouseLeave(InMouseEvent);
+    Super::NativeOnMouseLeave(Event);
+    if (!bMouseHovered) return;
     bMouseHovered = false;
     OnToolWidgetLeave.Broadcast();
-
-    //SetVisibility(ESlateVisibility::Hidden);
-    //RemoveFromParent();
 }
 
-//void UItemToolWidget::SetInventoryIndex(int32 NewIndex)
-//{
-//    InventoryIndex = NewIndex;
-//}
+void UItemToolWidget::OnUseClicked() { if (IsVisible()) OnUseItemRequested.Broadcast(); }
+void UItemToolWidget::OnDropClicked() { if (IsVisible()) OnDropItemRequested.Broadcast(); }
 
-void UItemToolWidget::OnUseClicked()
+FVector2D UItemToolWidget::GetToolDesiredSize() const
 {
-    UE_LOG(LogTemp, Error, TEXT("void UItemToolWidget::OnUseClicked()"));
-    OnUseItemRequested.Broadcast();
-}
-
-void UItemToolWidget::OnDropClicked()
-{
-    UE_LOG(LogTemp, Error, TEXT("void UItemToolWidget::OnDropClicked()"));
-    OnDropItemRequested.Broadcast();
+    const FVector2D Size = GetDesiredSize();
+    return Size.X > 0.f && Size.Y > 0.f ? Size : (Border_ItemTool ? Border_ItemTool->GetDesiredSize() : FVector2D::ZeroVector);
 }
 
 void UItemToolWidget::SetItemToolPosition()
 {
-    if (UWorld* World = GetWorld())
-    {
-        FVector2D MousePosition = UWidgetLayoutLibrary::GetMousePositionOnViewport(World);
-        UWidgetLayoutLibrary::SlotAsCanvasSlot(Border_ItemTool)->SetPosition(MousePosition);
-
-        //UE_LOG(LogTemp, Warning, TEXT("DPI Scaled Mouse Position: X= %f, Y= %f"), MousePosition.X, MousePosition.Y);
-    }
+    // Legacy API; the slot normally positions the top-level popup in player-screen units.
+    if (GetWorld() && Border_ItemTool)
+        if (UCanvasPanelSlot* slot = UWidgetLayoutLibrary::SlotAsCanvasSlot(Border_ItemTool))
+            slot->SetPosition(UWidgetLayoutLibrary::GetMousePositionOnViewport(GetWorld()));
 }
+
+void UItemToolWidget::DisplayItemData() {}
