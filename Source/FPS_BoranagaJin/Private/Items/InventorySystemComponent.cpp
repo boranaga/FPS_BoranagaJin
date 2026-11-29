@@ -2250,6 +2250,7 @@ void UInventorySystemComponent::RestorePreviousHeadgear(AHeadgearItem* Previous)
 
 void UInventorySystemComponent::NotifyHeadgearInventoryChanged()
 {
+	OnHeadgearSlotChanged.Broadcast(GetHeadgearSlot());
 	OnHeadgearInventoryChanged.Broadcast(GetEquippedHeadgear());
 }
 

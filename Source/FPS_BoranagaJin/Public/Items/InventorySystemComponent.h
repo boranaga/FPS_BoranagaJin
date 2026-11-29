@@ -32,6 +32,7 @@ class AItemPickUp;
 class AWeaponPickUp;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnHeadgearInventoryChanged, AHeadgearItem*, Headgear);
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnHeadgearSlotChanged, const FInventorySlot&);
 
 struct FInputActionValue;
 struct FInventorySlot;
@@ -209,6 +210,7 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "Inventory|Headgear")
 	FOnHeadgearInventoryChanged OnHeadgearInventoryChanged;
+	FOnHeadgearSlotChanged OnHeadgearSlotChanged;
 
 	UFUNCTION(BlueprintPure, Category = "Inventory|Headgear")
 	AHeadgearItem* GetEquippedHeadgear() const; // Owning slot occupant; may be detached if rollback failed.

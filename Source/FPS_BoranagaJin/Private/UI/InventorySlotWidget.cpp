@@ -1,5 +1,6 @@
 #include "UI/InventorySlotWidget.h"
 #include "UI/InventoryUIWidget.h"
+#include "UI/PlayerDisplayWidget.h"
 #include "UI/ThrowableWeaponInventoryWidget.h"
 #include "UI/ItemToolWidget.h"
 #include "UI/InventoryDragDropOperation.h"
@@ -138,12 +139,21 @@ bool UInventorySlotWidget::NativeOnDrop(const FGeometry& Geometry, const FDragDr
 {
     auto* Operation = Cast<UInventoryDragDropOperation>(InOperation);
     if (!Operation) return Super::NativeOnDrop(Geometry, Event, InOperation);
-    if (!bIsThrowableWeaponSlot && CanInteract() && OwnerInventoryWidget == Operation->GetSourceInventory() &&
+    if (!bIsThrowableWeaponSlot && CanInteract() &&
         Event.GetEffectingButton() == EKeys::LeftMouseButton && Operation->TryConsume())
     {
-        OwnerInventoryWidget->RequestSwapInventorySlots(Operation->FromIndex, Index);
+        UInventoryUIWidget* Source = Operation->GetSourceInventory();
+        if (Source == OwnerInventoryWidget)
+        {
+            OwnerInventoryWidget->RequestSwapInventorySlots(Operation->FromIndex, Index);
+        }
+        else if (UPlayerDisplayWidget* Display = OwnerInventoryWidget->GetOwnerDisplay();
+            IsValid(Source) && Display && Source->GetOwnerDisplay() == Display)
+        {
+            Display->RequestInventorySlotTransfer(*Source, Operation->FromIndex, *OwnerInventoryWidget, Index);
+        }
     }
-    // Consume rejected cross-inventory drops too, so they cannot become world drops.
+    // Consume rejected slot drops too, so they cannot become world drops.
     Operation->Invalidate();
     return true;
 }

@@ -11,6 +11,8 @@ class FNavigationConfig;
 
 struct FInventorySlot;
 
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnHeadgearSlotTransferRequested, int32 ItemSlotIndex, bool bEquip);
+
 UCLASS()
 class FPS_BORANAGAJIN_API UPlayerDisplayWidget : public UBaseUIWidget
 {
@@ -25,6 +27,11 @@ public:
 	UInventoryUIWidget* GetItemInventoryUIWidget() { return ItemInventoryUIWidget; }
 	UInventoryUIWidget* GetPrimaryWeaponInventoryUIWidget() { return PrimaryWeaponInventoryUIWidget; }
 	UInventoryUIWidget* GetSecondaryWeaponInventoryUIWidget() { return SecondaryWeaponInventoryUIWidget; }
+	UInventoryUIWidget* GetHeadgearInventoryUIWidget() { return HeadgearInventoryUIWidget; }
+
+	FOnHeadgearSlotTransferRequested OnHeadgearSlotTransferRequested;
+	void RequestInventorySlotTransfer(const UInventoryUIWidget& Source, int32 FromIndex,
+		const UInventoryUIWidget& Destination, int32 ToIndex);
 public:
 	void OpenInventory();
 	void CloseInventory();
@@ -66,6 +73,7 @@ public:
 	void CreateSecondaryWeaponInventorySlots(int32 InventorySlotCount);
 	UFUNCTION()
 	void UpdateSecondaryWeaponInventorySlots(const TArray<FInventorySlot>& Inventory);
+	void UpdateHeadgearInventorySlot(const FInventorySlot& HeadgearSlot);
 protected:
 	UPROPERTY(EditAnywhere, BlueprintreadWrite, Category = "ItemInventoryUIWidget")
 	TSubclassOf<UInventoryUIWidget> ItemInventoryUIWidgetClass;
@@ -79,4 +87,6 @@ protected:
 	TSubclassOf<UInventoryUIWidget> SecondaryWeaponInventoryUIWidgetClass;
 	UPROPERTY(meta = (BindWidget))
 	UInventoryUIWidget* SecondaryWeaponInventoryUIWidget = nullptr;
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UInventoryUIWidget> HeadgearInventoryUIWidget = nullptr;
 };

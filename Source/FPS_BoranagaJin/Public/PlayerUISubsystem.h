@@ -31,6 +31,7 @@ class UStaminaComponent;
 class UGameAudioSubsystem;
 
 struct FPlayableMapInfo;
+struct FInventorySlot;
 
 USTRUCT()
 struct FUIWidgetArray
@@ -130,6 +131,8 @@ private:
     void RefreshStaminaUI();
     void HandleHealthChanged(float MaxHealth, float CurrentHealth);
     void HandleStaminaChanged(float CurrentStamina, float MaxStamina);
+    void HandleHeadgearSlotChanged(const FInventorySlot& HeadgearSlot);
+    void RequestHeadgearSlotTransfer(int32 ItemSlotIndex, bool bEquip);
 
     TWeakObjectPtr<UHealthComponent> BoundHealthComponent;
     TWeakObjectPtr<UStaminaComponent> BoundStaminaComponent;

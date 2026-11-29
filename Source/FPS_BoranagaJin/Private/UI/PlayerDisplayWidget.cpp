@@ -88,11 +88,12 @@ void UPlayerDisplayWidget::ConfigureInventories()
     Configure(ItemInventoryUIWidget, TEXT("ItemInventory"));
     Configure(PrimaryWeaponInventoryUIWidget, TEXT("PrimaryWeaponInventory"));
     Configure(SecondaryWeaponInventoryUIWidget, TEXT("SecondaryWeaponInventory"));
+    Configure(HeadgearInventoryUIWidget, TEXT("HeadgearInventory"));
 }
 
 void UPlayerDisplayWidget::SetInventoryInteractionEnabled(bool bEnabled)
 {
-    for (UInventoryUIWidget* Inventory : { ItemInventoryUIWidget, PrimaryWeaponInventoryUIWidget, SecondaryWeaponInventoryUIWidget })
+    for (UInventoryUIWidget* Inventory : { ItemInventoryUIWidget, PrimaryWeaponInventoryUIWidget, SecondaryWeaponInventoryUIWidget, HeadgearInventoryUIWidget.Get() })
         if (IsValid(Inventory)) Inventory->SetInteractionEnabled(bEnabled);
 }
 
@@ -173,7 +174,7 @@ void UPlayerDisplayWidget::CloseActiveItemTool()
 
 bool UPlayerDisplayWidget::IsInventoryPanelPosition(const FVector2D& ScreenPosition) const
 {
-    for (const UInventoryUIWidget* Inventory : { ItemInventoryUIWidget, PrimaryWeaponInventoryUIWidget, SecondaryWeaponInventoryUIWidget })
+    for (const UInventoryUIWidget* Inventory : { ItemInventoryUIWidget, PrimaryWeaponInventoryUIWidget, SecondaryWeaponInventoryUIWidget, HeadgearInventoryUIWidget.Get() })
         if (IsValid(Inventory) && Inventory->IsScreenPositionInsideInventory(ScreenPosition)) return true;
     return false;
 }
@@ -191,6 +192,21 @@ bool UPlayerDisplayWidget::NativeOnDrop(const FGeometry& Geometry, const FDragDr
     }
     Operation->Invalidate();
     return true;
+}
+
+void UPlayerDisplayWidget::RequestInventorySlotTransfer(const UInventoryUIWidget& Source, int32 FromIndex,
+    const UInventoryUIWidget& Destination, int32 ToIndex)
+{
+    if (!IsInventoryOpen() || FromIndex < 0 || ToIndex < 0) return;
+
+    if (&Source == ItemInventoryUIWidget && &Destination == HeadgearInventoryUIWidget.Get() && ToIndex == 0)
+    {
+        OnHeadgearSlotTransferRequested.Broadcast(FromIndex, true);
+    }
+    else if (&Source == HeadgearInventoryUIWidget.Get() && &Destination == ItemInventoryUIWidget && FromIndex == 0)
+    {
+        OnHeadgearSlotTransferRequested.Broadcast(ToIndex, false);
+    }
 }
 
 void UPlayerDisplayWidget::CreateItemInventorySlots(int32 InventorySlotCount)
@@ -250,5 +266,15 @@ void UPlayerDisplayWidget::UpdateSecondaryWeaponInventorySlots(const TArray<FInv
         SecondaryWeaponInventoryUIWidget->InventoryName = TEXT("SecondaryWeaponInventory");
         SecondaryWeaponInventoryUIWidget->SetOwnerDisplay(this);
         SecondaryWeaponInventoryUIWidget->UpdateInventorySlots(Inventory);
+    }
+}
+
+void UPlayerDisplayWidget::UpdateHeadgearInventorySlot(const FInventorySlot& HeadgearSlot)
+{
+    if (IsValid(HeadgearInventoryUIWidget))
+    {
+        HeadgearInventoryUIWidget->InventoryName = TEXT("HeadgearInventory");
+        HeadgearInventoryUIWidget->SetOwnerDisplay(this);
+        HeadgearInventoryUIWidget->UpdateInventorySlots(TArray<FInventorySlot>{HeadgearSlot});
     }
 }

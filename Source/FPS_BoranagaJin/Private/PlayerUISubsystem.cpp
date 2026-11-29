@@ -494,6 +494,14 @@ void UPlayerUISubsystem::BindCharacterDelegates()
 {
     if (!IsValid(CharacterPlayer)) { return; }
 
+    if (UInventorySystemComponent* Inventory = CharacterPlayer->GetInventorySystemComponent())
+    {
+        if (!Inventory->OnHeadgearSlotChanged.IsBoundToObject(this))
+        {
+            Inventory->OnHeadgearSlotChanged.AddUObject(this, &ThisClass::HandleHeadgearSlotChanged);
+        }
+    }
+
     UHealthComponent* Health = CharacterPlayer->GetHealthComponent();
     UStaminaComponent* Stamina = CharacterPlayer->GetStaminaComponent();
 
@@ -548,6 +556,10 @@ void UPlayerUISubsystem::UnbindCharacterDelegates()
     // These pre-existing gameplay widgets still subscribe directly to the Pawn.
     // Detach them before releasing the old Pawn's widgets on a possession change.
     if (!IsValid(CharacterPlayer)) { return; }
+    if (UInventorySystemComponent* Inventory = CharacterPlayer->GetInventorySystemComponent())
+    {
+        Inventory->OnHeadgearSlotChanged.RemoveAll(this);
+    }
     CharacterPlayer->OnInteractionUIPopUpDelegate.RemoveAll(this);
     CharacterPlayer->OnInteractionUIUpdatedDelegate.RemoveAll(this);
     if (const FUIWidgetArray* Array = UIWidgets.Find(EUIType::Inventory))
@@ -600,6 +612,7 @@ void UPlayerUISubsystem::ReleaseWidgetsOfType(EUIType UIType)
         if (UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(Widget))
         {
             Display->ResetInventoryInteraction();
+            Display->OnHeadgearSlotTransferRequested.RemoveAll(this);
             auto UnbindInventory = [this](auto Inventory)
                 {
                     if (!Inventory) { return; }
@@ -610,6 +623,7 @@ void UPlayerUISubsystem::ReleaseWidgetsOfType(EUIType UIType)
             UnbindInventory(Display->GetItemInventoryUIWidget());
             UnbindInventory(Display->GetPrimaryWeaponInventoryUIWidget());
             UnbindInventory(Display->GetSecondaryWeaponInventoryUIWidget());
+            UnbindInventory(Display->GetHeadgearInventoryUIWidget());
         }
         Widget->OnVisibilityChanged.RemoveDynamic(this, &ThisClass::HandleModalVisibilityChanged);
         Widget->RemoveFromParent();
@@ -885,6 +899,15 @@ namespace
         if (const auto* Slots = Inventory->GetInventoryConst(EInventoryName::Item)) Display->UpdateItemInventorySlots(*Slots);
         if (const auto* Slots = Inventory->GetInventoryConst(EInventoryName::PrimaryWeapon)) Display->UpdatePrimaryWeaponInventorySlots(*Slots);
         if (const auto* Slots = Inventory->GetInventoryConst(EInventoryName::SecondaryWeapon)) Display->UpdateSecondaryWeaponInventorySlots(*Slots);
+        Display->UpdateHeadgearInventorySlot(Inventory->GetHeadgearSlot());
+    }
+}
+
+void UPlayerUISubsystem::HandleHeadgearSlotChanged(const FInventorySlot& HeadgearSlot)
+{
+    if (UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory)))
+    {
+        Display->UpdateHeadgearInventorySlot(HeadgearSlot);
     }
 }
 
@@ -919,6 +942,12 @@ void UPlayerUISubsystem::InitInventoryUI(TSubclassOf<UPlayerDisplayWidget> Widge
         InventoryWidget->GetSecondaryWeaponInventoryUIWidget()->OnSwapInventorySlotsRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestSwapInventorySlots);
         InventoryWidget->GetSecondaryWeaponInventoryUIWidget()->OnUseInventorySlotRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestUseInventorySlot);
     }
+    if (UInventoryUIWidget* HeadgearInventory = InventoryWidget->GetHeadgearInventoryUIWidget())
+    {
+        HeadgearInventory->OnDropInventorySlotRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestDropInventorySlot);
+        HeadgearInventory->OnUseInventorySlotRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestUseInventorySlot);
+    }
+    InventoryWidget->OnHeadgearSlotTransferRequested.AddUObject(this, &UPlayerUISubsystem::RequestHeadgearSlotTransfer);
 
     CharacterPlayer->OnInventoryCreatedDelegate.AddUObject(InventoryWidget, &UPlayerDisplayWidget::CreateItemInventorySlots);
     CharacterPlayer->OnInventoryUpdatedDelegate.AddUObject(InventoryWidget, &UPlayerDisplayWidget::UpdateItemInventorySlots);
@@ -1399,6 +1428,24 @@ void UPlayerUISubsystem::RequestSwapInventorySlots(FName InventoryName, int32 Fr
     if (IsValid(CharacterPlayer) && IsValid(Display) && Display->IsInventoryOpen() && !InventoryName.IsNone())
     {
         CharacterPlayer->OnInventorySwapRequestedDelegate.Broadcast(InventoryName, FromIndex, ToIndex);
+    }
+}
+
+void UPlayerUISubsystem::RequestHeadgearSlotTransfer(int32 ItemSlotIndex, bool bEquip)
+{
+    const UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory));
+    if (!IsValid(CharacterPlayer) || !IsValid(Display) || !Display->IsInventoryOpen() || ItemSlotIndex < 0) return;
+
+    if (UInventorySystemComponent* Inventory = CharacterPlayer->GetInventorySystemComponent())
+    {
+        if (bEquip)
+        {
+            Inventory->TryEquipHeadgearFromItemInventory(ItemSlotIndex);
+        }
+        else
+        {
+            Inventory->TryUnequipHeadgearToItemInventory(ItemSlotIndex);
+        }
     }
 }
 
