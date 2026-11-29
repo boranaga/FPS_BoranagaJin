@@ -289,6 +289,12 @@ protected:
 
 	//---------------------------------------
 protected:
+	// Destruction policy hooks used by both gameplay destruction and save restore.
+	// Defaults preserve the original behavior for every existing subclass.
+	virtual bool ShouldKeepIntactMeshAfterBreak() const { return false; }
+	virtual EDestructionMeshType GetEffectiveDestructionMeshType() const { return DestructionMeshType; }
+	virtual bool ShouldSimulateBrokenStaticMesh() const { return true; }
+
 	void BreakStaticMesh(const FVector& HitLocation, const FVector& HitDirection);
 	void BreakGeometryCollection(const FVector& HitLocation, const FVector& HitDirection, bool bPlayFractureAnimation = true);
 

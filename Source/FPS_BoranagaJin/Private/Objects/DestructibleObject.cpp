@@ -219,7 +219,8 @@ void ADestructibleObject::OnBeforeSave()
 		? Timers.GetTimerRemaining(BurnDamageTimerHandle) : -1.f;
 
 	const bool bSaveStaticDebris = bDestroyed && !bBrokenMeshHidden &&
-		DestructionMeshType == EDestructionMeshType::StaticMesh &&
+		!ShouldKeepIntactMeshAfterBreak() && ShouldSimulateBrokenStaticMesh() &&
+		GetEffectiveDestructionMeshType() == EDestructionMeshType::StaticMesh &&
 		IsValid(BrokenMesh) && BrokenMesh->IsSimulatingPhysics();
 	SavedObjectRuntimeState.bHasBrokenStaticMeshPhysics = bSaveStaticDebris;
 	SavedObjectRuntimeState.BrokenStaticMeshWorldTransform =
@@ -270,8 +271,14 @@ void ADestructibleObject::OnAfterLoad()
 	SetActorHiddenInGame(false);
 	SetActorEnableCollision(true);
 
-	if (!bDestroyed)
+	// A destroyed actor can deliberately retain its intact mesh. Restore its
+	// visuals without reviving health or restarting burn/cleanup timers.
+	if (!bDestroyed || ShouldKeepIntactMeshAfterBreak())
 	{
+		if (bDestroyed)
+		{
+			bBrokenMeshHidden = true;
+		}
 		if (IsValid(IntactMesh))
 		{
 			IntactMesh->SetSimulatePhysics(false);
@@ -319,7 +326,7 @@ void ADestructibleObject::OnAfterLoad()
 	// Recreate the destroyed visual state. No break sound/effect or new damage.
 	if (!bBrokenMeshHidden && bIsDestructible)
 	{
-		switch (DestructionMeshType)
+		switch (GetEffectiveDestructionMeshType())
 		{
 		case EDestructionMeshType::StaticMesh:
 			BreakStaticMesh(GetActorLocation(), FVector::ZeroVector);
@@ -531,6 +538,18 @@ void ADestructibleObject::BreakObject(const FVector& HitLocation, const FVector&
 		return;
 	}
 
+	if (ShouldKeepIntactMeshAfterBreak())
+	{
+		// No debris is produced. Keep the existing intact visibility,
+		// collision and transform; do not schedule destruction cleanup.
+		bBrokenMeshHidden = true;
+		GetWorldTimerManager().ClearTimer(HideBrokenMeshTimerHandle);
+		GetWorldTimerManager().ClearTimer(FragmentStartTimerHandle);
+		GetWorldTimerManager().ClearTimer(FragmentUpdateTimerHandle);
+		SetLifeSpan(0.f);
+		return;
+	}
+
 	if (IntactMesh)
 	{
 		IntactMesh->SetVisibility(false);
@@ -538,7 +557,7 @@ void ADestructibleObject::BreakObject(const FVector& HitLocation, const FVector&
 		IntactMesh->SetSimulatePhysics(false);
 	}
 
-	switch (DestructionMeshType)
+	switch (GetEffectiveDestructionMeshType())
 	{
 	case EDestructionMeshType::StaticMesh:
 		BreakStaticMesh(HitLocation, HitDirection);
@@ -711,8 +730,19 @@ void ADestructibleObject::BreakStaticMesh(
 	// Disabled synchronization preserves the designer's independent offset.
 	SynchronizeOneDestructionMesh(BrokenMesh);
 
+	const bool bSimulatePhysics = ShouldSimulateBrokenStaticMesh();
+	if (!bSimulatePhysics)
+	{
+		// Do not briefly start simulation or apply an impulse. Collision is
+		// independent of simulation, so the fixed mesh can still block actors.
+		BrokenMesh->SetSimulatePhysics(false);
+	}
 	BrokenMesh->SetVisibility(true);
 	BrokenMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+	if (!bSimulatePhysics)
+	{
+		return;
+	}
 	BrokenMesh->SetSimulatePhysics(true);
 
 	const FVector ImpulseDirection = HitDirection.GetSafeNormal();
@@ -841,7 +871,8 @@ void ADestructibleObject::StopZeroGravityFracture()
 	GetWorldTimerManager().ClearTimer(FragmentStartTimerHandle);
 	GetWorldTimerManager().ClearTimer(FragmentUpdateTimerHandle);
 
-	if (bFreezeFragmentsAfterSpread && bDestroyed && !bBrokenMeshHidden && IsValid(FracturedMesh))
+	if (bFreezeFragmentsAfterSpread && bDestroyed && !bBrokenMeshHidden &&
+		IsValid(FracturedMesh) && FracturedMesh->IsSimulatingPhysics())
 	{
 		ApplyFragmentLinearVelocity(FragmentSpreadOrigin, 0.f);
 		ApplyFragmentAngularVelocity(0.f);

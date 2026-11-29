@@ -21,6 +21,15 @@ enum class EDestructibleLightType : uint8
 	None UMETA(DisplayName = "Material Only")
 };
 
+/** Mutually exclusive destruction behavior for destructible lights. */
+UENUM(BlueprintType)
+enum class EDestructibleLightBreakMode : uint8
+{
+	Default UMETA(DisplayName = "Default (Existing Destruction)"),
+	KeepIntactMesh UMETA(DisplayName = "Keep Intact Mesh (Light Off Only)"),
+	BrokenMeshWithoutPhysics UMETA(DisplayName = "Broken Mesh Without Physics")
+};
+
 USTRUCT(BlueprintType)
 struct FLightEmissiveMaterial
 {
@@ -76,6 +85,17 @@ protected:
 	virtual void OnConstruction(const FTransform& Transform) override;
 
 	virtual void BreakObject(const FVector& HitLocation, const FVector& HitDirection) override;
+	virtual bool ShouldKeepIntactMeshAfterBreak() const override;
+	virtual EDestructionMeshType GetEffectiveDestructionMeshType() const override;
+	virtual bool ShouldSimulateBrokenStaticMesh() const override;
+
+	/** Authored per light; the same policy is used for gameplay and Save/Load. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light|Destruction",
+		meta = (EditCondition = "bIsDestructible"))
+	EDestructibleLightBreakMode LightBreakMode = EDestructibleLightBreakMode::Default;
+
+	/** Warn when the fixed broken-mesh mode must fall back to the intact mesh. */
+	void ValidateLightBreakMode() const;
 
 #pragma region LightControl
 public:

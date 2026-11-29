@@ -81,6 +81,7 @@ void ADestructibleLight::BreakObject(const FVector& HitLocation, const FVector& 
 {
 	if (bDestroyed) { return; }
 
+	ValidateLightBreakMode();
 	ClearMalfunctionFlickerTimer();
 	bIsMalfunctioning = false;
 	bFlickerOutputEnabled = true;
@@ -88,6 +89,39 @@ void ADestructibleLight::BreakObject(const FVector& HitLocation, const FVector& 
 
 	// Preserve the user's switch setting. The base owns destruction and health.
 	Super::BreakObject(HitLocation, HitDirection);
+}
+
+bool ADestructibleLight::ShouldKeepIntactMeshAfterBreak() const
+{
+	// A missing broken asset must not make the fixture disappear. The
+	// fallback also skips debris cleanup, just like the explicit keep mode.
+	return LightBreakMode == EDestructibleLightBreakMode::KeepIntactMesh ||
+		(LightBreakMode == EDestructibleLightBreakMode::BrokenMeshWithoutPhysics &&
+			(!IsValid(BrokenMesh) || !BrokenMesh->GetStaticMesh()));
+}
+
+EDestructionMeshType ADestructibleLight::GetEffectiveDestructionMeshType() const
+{
+	// The fixed-mesh option explicitly uses BrokenMesh, never Chaos.
+	return LightBreakMode == EDestructibleLightBreakMode::BrokenMeshWithoutPhysics
+		? EDestructionMeshType::StaticMesh : Super::GetEffectiveDestructionMeshType();
+}
+
+bool ADestructibleLight::ShouldSimulateBrokenStaticMesh() const
+{
+	return LightBreakMode != EDestructibleLightBreakMode::BrokenMeshWithoutPhysics &&
+		Super::ShouldSimulateBrokenStaticMesh();
+}
+
+void ADestructibleLight::ValidateLightBreakMode() const
+{
+	if (LightBreakMode == EDestructibleLightBreakMode::BrokenMeshWithoutPhysics &&
+		ShouldKeepIntactMeshAfterBreak())
+	{
+		UE_LOG(LogTemp, Warning,
+			TEXT("%s: Broken Mesh Without Physics requires a BrokenMesh asset. Keeping IntactMesh instead."),
+			*GetName());
+	}
 }
 
 void ADestructibleLight::InitializeEmissiveMaterials()
@@ -469,6 +503,7 @@ void ADestructibleLight::OnAfterLoad()
 
 	// The base restores health, destruction, transform, fire and debris ONCE.
 	// Do not call BreakObject(), ReceiveDamage() or RestoreDestructibleObject().
+	if (bDestroyed) { ValidateLightBreakMode(); }
 	Super::OnAfterLoad();
 
 	// Recompute malfunction using the restored parent health, not a second
