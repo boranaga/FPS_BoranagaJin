@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
@@ -13,7 +13,7 @@
 #include "SaveSystem/InventorySaveData.h"
 #include "InventorySystemComponent.generated.h"
 
-//MEMO: ´Ù¸¥ ¹æ½Ä?
+//MEMO: ï¿½Ù¸ï¿½ ï¿½ï¿½ï¿½?
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnWeaponPickedUp, EWeaponName, WeaponName);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnWeaponSwitched, int32, PrevIndex, int32, NewIndex);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSkillWeaponEquipped, class AWeapon*, NewSkillWeapon);
@@ -25,10 +25,13 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSkillWeaponEquipped, class AWeapo
 class ACharacterPlayer;
 class AItem;
 class AFlashlightItem;
+class AHeadgearItem;
 class AWeapon;
 class AThrowableWeapon;
 class AItemPickUp;
 class AWeaponPickUp;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnHeadgearInventoryChanged, AHeadgearItem*, Headgear);
 
 struct FInputActionValue;
 struct FInventorySlot;
@@ -60,7 +63,7 @@ private:
 public:
 	bool WriteInventorySaveData(TArray<FInventorySlotSaveData>& OutSaveData, EInventoryName inventoryname) const;
 	bool RestoreInventoryFromSaveData(const TArray<FInventorySlotSaveData>& SaveData, EInventoryName inventoryname);
-	//TODO: EquipdedFlashLight¿¡ ´ëÇÑ Ã³¸®
+	//TODO: EquipdedFlashLightï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ Ã³ï¿½ï¿½
 	void RestoreEquippedQuickSlot(int32 QuickSlotIndex);
 	void ResetInventoryRestoreStatus() { bInventoryRestoreSucceeded = true; }
 	bool WasInventoryRestoreSuccessful() const { return bInventoryRestoreSucceeded; }
@@ -139,10 +142,15 @@ protected:
 	UPROPERTY()
 	TArray<FInventorySlot> ThrowableWeaponInventory;
 
+	// Exactly one owning slot. Never resize or write it through generic inventory APIs.
+	UPROPERTY(Transient)
+	TArray<FInventorySlot> HeadgearInventory;
+
 
 	FTimerHandle InitInventoryUITimerHandle;
 public:
 	const TArray<FInventorySlot>* GetInventoryConst(EInventoryName InventoryName) const;
+	// Do not mutate Headgear through this legacy accessor; use the dedicated equipment APIs.
 	TArray<FInventorySlot>* GetInventory(EInventoryName InventoryName);
 
 	/** Actual stack quantity of an ItemID across the ordinary ItemInventory. */
@@ -181,10 +189,60 @@ public:
 	void DropItemInventorySlot(FName InventoryName, int32 SlotIndex);
 	void UseItemInventorySlot(FName InventoryName, int32 SlotIndex);
 #pragma endregion
+#pragma region HeadgearInventory
+public:
+	static constexpr int32 HeadgearSlotCount = 1;
+
+	UPROPERTY(BlueprintAssignable, Category = "Inventory|Headgear")
+	FOnHeadgearInventoryChanged OnHeadgearInventoryChanged;
+
+	UFUNCTION(BlueprintPure, Category = "Inventory|Headgear")
+	AHeadgearItem* GetEquippedHeadgear() const; // Owning slot occupant; may be detached if rollback failed.
+
+	UFUNCTION(BlueprintPure, Category = "Inventory|Headgear")
+	bool IsHeadgearActuallyEquipped() const;
+
+	UFUNCTION(BlueprintPure, Category = "Inventory|Headgear")
+	bool IsHeadgearSlotOccupied() const;
+
+	UFUNCTION(BlueprintPure, Category = "Inventory|Headgear")
+	FInventorySlot GetHeadgearSlot() const;
+
+	UFUNCTION(BlueprintPure, Category = "Inventory|Headgear")
+	bool IsAutoEquipHeadgearOnPickupEnabled() const { return bAutoEquipHeadgearOnPickup; }
+
+	UFUNCTION(BlueprintCallable, Category = "Inventory|Headgear")
+	void SetAutoEquipHeadgearOnPickup(bool bEnabled) { bAutoEquipHeadgearOnPickup = bEnabled; }
+
+	// Move from ItemInventory to the head slot. If occupied, exchange the two items.
+	UFUNCTION(BlueprintCallable, Category = "Inventory|Headgear")
+	bool TryEquipHeadgearFromItemInventory(int32 ItemSlotIndex);
+
+	// INDEX_NONE finds the first empty ItemInventory slot. An explicit slot must be empty.
+	UFUNCTION(BlueprintCallable, Category = "Inventory|Headgear")
+	bool TryUnequipHeadgearToItemInventory(int32 TargetItemSlotIndex = -1);
+
+	UFUNCTION(BlueprintCallable, Category = "Inventory|Headgear")
+	bool TryDropEquippedHeadgear();
+
+	// Shared ownership query for pickup/pool code (includes every owning inventory).
+	bool OwnsInventoryItem(const AItem* Item) const;
+
+private:
+	UPROPERTY(EditAnywhere, Category = "Inventory|Headgear")
+	bool bAutoEquipHeadgearOnPickup = true;
+
+	bool bHeadgearTransactionInProgress = false;
+	bool AddHeadgearFromPickUp(AItemPickUp* Pickup, int32 AddCount);
+	bool TryAttachHeadgear(AHeadgearItem* Item);
+	void NotifyHeadgearInventoryChanged();
+	void RestorePreviousHeadgear(AHeadgearItem* Previous);
+#pragma endregion
+
 #pragma region PickupInventoryTransactions
 public:
 	/**
-	 * Commits an item/weapon/throwable pickup to the appropriate inventory.
+	 * Commits an item/weapon/throwable/headgear pickup to the appropriate inventory.
 	 * Does NOT search the world, handle input, show UI, or deactivate the pickup actor.
 	 * UInteractionComponent finalizes a successful world pickup.
 	 */
@@ -238,7 +296,7 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Weapon")
 	AWeapon* CurrWeapon = nullptr;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Item")
-	AItem* CurrItem = nullptr; //ÇöÀç Ä³¸¯ÅÍ ¼Õ¿¡ ÀåÂøÇÏ°í ÀÖ´Â ¾ÆÀÌÅÛÀ» ÀÇ¹ÌÇÔ
+	AItem* CurrItem = nullptr; //ï¿½ï¿½ï¿½ï¿½ Ä³ï¿½ï¿½ï¿½ï¿½ ï¿½Õ¿ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ï°ï¿½ ï¿½Ö´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ç¹ï¿½ï¿½ï¿½
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Item")
 	AItem* NextItem = nullptr;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Weapon")

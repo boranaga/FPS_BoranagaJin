@@ -1,4 +1,4 @@
-
+ï»¿
 
 
 #include "Items/ItemPickUp.h"
@@ -43,11 +43,6 @@ void AItemPickUp::BeginPlay()
     if (UObjectPoolSubsystem* PoolSubsystem = GetWorld()->GetSubsystem<UObjectPoolSubsystem>())
     {
         const bool bRegistered = PoolSubsystem->RegisterActor(this, true);
-
-        if (!bRegistered)
-        {
-            UE_LOG(LogTemp, Warning, TEXT("AItemPickUp Pool µî·Ï ½ÇÆÐ ¶Ç´Â ÀÌ¹Ì µî·ÏµÊ: %s"), *GetName());
-        }
     }
 }
 
@@ -72,12 +67,7 @@ AItem* AItemPickUp::SpawnItem(ACharacterPlayer* Character)
         {
             if (UInventorySystemComponent* Inventory = Character->GetInventorySystemComponent())
             {
-                for (EInventoryName Type : { EInventoryName::Item, EInventoryName::PrimaryWeapon, EInventoryName::SecondaryWeapon, EInventoryName::ThrowableWeapon })
-                {
-                    if (const TArray<FInventorySlot>* Slots = Inventory->GetInventoryConst(Type))
-                        for (const FInventorySlot& Slot : *Slots)
-                            if (Slot.GetItem() == LegacyItem) bAlreadyOwned = true;
-                }
+                bAlreadyOwned = Inventory->OwnsInventoryItem(LegacyItem);
             }
         }
         if (IsValid(LegacyItem) && !bAlreadyOwned && !LegacyItem->IsActiveInPool() && LegacyItem->GetClass() == RuntimeClass.Get())

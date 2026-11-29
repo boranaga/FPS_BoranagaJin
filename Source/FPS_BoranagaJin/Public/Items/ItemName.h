@@ -23,9 +23,10 @@ enum class EItemName : uint8
 	ItemName_ExitDoor_KeyCard UMETA(DisplayName = "KeyCard"),
 	ItemName_ExitDoor_Fuse UMETA(DisplayName = "Fuse"),
 	ItemName_ExitDoor_Chip UMETA(DisplayName = "Chip"),
-	ItemName_None UMETA(DisplayName = "None")
+	ItemName_None UMETA(DisplayName = "None"),
+	ItemName_Headgear UMETA(DisplayName = "Headgear")
 };
-ENUM_RANGE_BY_FIRST_AND_LAST(EItemName, EItemName::ItemName_Base, EItemName::ItemName_None);
+ENUM_RANGE_BY_FIRST_AND_LAST(EItemName, EItemName::ItemName_Base, EItemName::ItemName_Headgear);
 
 UCLASS()
 class FPS_BORANAGAJIN_API AItemName : public AActor
