@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "InputCoreTypes.h"
 //#include "GameFramework/Character.h" //TODO: Pawn vs Character which one?
 #include "GameFramework/Pawn.h"
 #include "Interface/DamageInterface.h"
@@ -11,6 +12,7 @@
 #include "Items/Weapons/WeaponStateType.h"
 #include "CharacterPlayer.generated.h"
 
+class ADestructibleObject;
 class UCameraComponent;
 class UCapsuleComponent;
 struct FInputActionValue;
@@ -293,6 +295,36 @@ protected:
 	void StartCrouchInput();
 	void StopCrouchInput();
 	void StartTeleportToLastCheckpointInput();
+
+#pragma region DurabilityDebug
+protected:
+	// Optional: assign a Digital Input Action and map it in DefaultMappingContext.
+	// If unassigned, SetupPlayerInputComponent binds F7 directly in PIE.
+	UPROPERTY(EditDefaultsOnly, Category = "Debug|Durability")
+	TObjectPtr<UInputAction> ToggleDurabilityDebugAction;
+
+	// 3000 cm = 30 m. Zero shows all loaded destructible objects.
+	UPROPERTY(EditAnywhere, Category = "Debug|Durability", meta = (ClampMin = "0.0", Units = "cm"))
+	float DurabilityDebugMaxDistance = 3000.f;
+
+	UPROPERTY(EditAnywhere, Category = "Debug|Durability", meta = (Units = "cm"))
+	float DurabilityDebugHeightOffset = 30.f;
+
+	UPROPERTY(EditAnywhere, Category = "Debug|Durability", meta = (ClampMin = "0.1"))
+	float DurabilityDebugFontScale = 1.2f;
+
+private:
+	bool bDurabilityDebugEnabled = false;
+	float DurabilityDebugRefreshCountdown = 0.f;
+	TArray<TWeakObjectPtr<ADestructibleObject>> DurabilityDebugObjects;
+
+	void ToggleDurabilityDebug();
+	void HandleDurabilityDebugKey(FKey Key, FInputActionValue Value);
+	void RefreshDurabilityDebugObjects();
+	void UpdateDurabilityDebug(float DeltaTime);
+#pragma endregion
+
+protected:
 	void CalculateMappedSoundValue(const FPlayerSoundData& Data, float Speed, float& OutVolumeMultiplier,
 		float& OutPitchMultiplier);
 

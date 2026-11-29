@@ -1,5 +1,7 @@
 #include "Objects/DestructibleObject.h"
 #include "Objects/FireAreaComponent.h"
+#include "DrawDebugHelpers.h"
+#include "Engine/World.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Components/SceneComponent.h"
@@ -884,4 +886,68 @@ void ADestructibleObject::RestoreDestructibleObject()
 		IntactMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 		IntactMesh->SetSimulatePhysics(false);
 	}
+}
+
+
+void ADestructibleObject::DrawDurabilityDebug(const FVector& ViewerLocation,
+	float MaxDistance, float HeightOffset, float FontScale)
+{
+#if WITH_EDITOR && ENABLE_DRAW_DEBUG
+	UWorld* World = GetWorld();
+	if (!World || World->WorldType != EWorldType::PIE ||
+		(IsHidden() && !bDestroyed))
+	{
+		return;
+	}
+
+	// Use the original object, not light attenuation/fire volumes or moving debris.
+	// Keep the destroyed label at the object's original mesh position.
+	FVector LabelLocation = GetActorLocation();
+	if (IsValid(IntactMesh) && IntactMesh->GetStaticMesh())
+	{
+		LabelLocation = IntactMesh->Bounds.Origin;
+		LabelLocation.Z += IntactMesh->Bounds.BoxExtent.Z;
+	}
+	LabelLocation.Z += HeightOffset;
+
+	if (LabelLocation.ContainsNaN() || ViewerLocation.ContainsNaN() ||
+		(MaxDistance > 0.f &&
+			FVector::DistSquared(ViewerLocation, LabelLocation) > FMath::Square(static_cast<double>(MaxDistance))))
+	{
+		return;
+	}
+
+	// Read the same authoritative health used by ReceiveDamage and SaveGame.
+	const float Maximum = GetMaximumDurability();
+	const float Remaining = bDestroyed ? 0.f : GetRemainingDurability();
+	const bool bValidRatio = FMath::IsFinite(Maximum) && Maximum > 0.f && FMath::IsFinite(Remaining);
+	const float Ratio = bValidRatio ? FMath::Clamp(Remaining / Maximum, 0.f, 1.f) : 0.f;
+
+	FColor Color = Ratio >= 0.7f ? FColor::Green :
+		(Ratio >= 0.3f ? FColor::Yellow : FColor::Red);
+	const TCHAR* Status = TEXT("");
+	if (bDestroyed)
+	{
+		Color = FColor::Red;
+		Status = TEXT(" | DESTROYED");
+	}
+	else if (!bIsDestructible)
+	{
+		Color = FColor(180, 180, 180);
+		Status = TEXT(" | INDESTRUCTIBLE");
+	}
+	else if (!bValidRatio)
+	{
+		Color = FColor(180, 180, 180);
+	}
+
+	const FString Label = bValidRatio
+		? FString::Printf(TEXT("HP: %.1f / %.1f (%.0f%%)%s"), Remaining, Maximum, Ratio * 100.f, Status)
+		: FString::Printf(TEXT("HP: %.1f / %.1f (N/A)%s"), Remaining, Maximum, Status);
+
+	// One-frame text: no persistent debug strings and no global flush on toggle-off.
+	// TestBaseActor makes TextLocation a world-space offset from this actor.
+	DrawDebugString(World, LabelLocation - GetActorLocation(), Label, this,
+		Color, 0.f, true, FMath::Max(0.1f, FontScale));
+#endif
 }

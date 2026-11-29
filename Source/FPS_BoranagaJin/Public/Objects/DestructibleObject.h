@@ -71,6 +71,13 @@ class FPS_BORANAGAJIN_API ADestructibleObject : public AActor, public IDamageabl
 public:
 	ADestructibleObject();
 
+	/** Draw the authoritative durability above the intact mesh (PIE only).
+	 *  MaxDistance is in cm; zero disables distance culling.
+	 *  Called by the local player's debug renderer, not by an object Tick.
+	 */
+	void DrawDurabilityDebug(const FVector& ViewerLocation, float MaxDistance,
+		float HeightOffset, float FontScale);
+
 	/** Synchronizes inactive destruction meshes to IntactMesh. */
 	UFUNCTION(BlueprintCallable, Category = "Destruction|Mesh Transform")
 	void SynchronizeDestructionMeshTransforms();

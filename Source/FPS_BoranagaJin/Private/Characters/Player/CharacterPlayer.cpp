@@ -16,6 +16,13 @@
 #include "Instance/DefaultGameInstance.h"
 #include "Data/PlayerSoundData.h"
 
+#include "Objects/DestructibleObject.h"
+#include "DrawDebugHelpers.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
+#include "InputActionValue.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "NiagaraComponent.h"
@@ -441,6 +448,13 @@ void ACharacterPlayer::LoadPlayerSaveData(const FPlayerSaveData& SaveData)
 void ACharacterPlayer::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+
+#if WITH_EDITOR && ENABLE_DRAW_DEBUG
+	if (bDurabilityDebugEnabled)
+	{
+		UpdateDurabilityDebug(DeltaTime);
+	}
+#endif
 }
 
 void ACharacterPlayer::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -458,6 +472,24 @@ void ACharacterPlayer::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		EnhancedInputComponent->BindAction(ShiftAction, ETriggerEvent::Completed, this, &ACharacterPlayer::StopShiftInput);
 		EnhancedInputComponent->BindAction(CrouchAction, ETriggerEvent::Started, this, &ACharacterPlayer::StartCrouchInput);
 		EnhancedInputComponent->BindAction(CrouchAction, ETriggerEvent::Completed, this, &ACharacterPlayer::StopCrouchInput);
+
+		// Developer-only durability overlay. Never bind in a packaged game.
+#if WITH_EDITOR && ENABLE_DRAW_DEBUG
+		if (GetWorld() && GetWorld()->WorldType == EWorldType::PIE)
+		{
+			if (ToggleDurabilityDebugAction)
+			{
+				EnhancedInputComponent->BindAction(ToggleDurabilityDebugAction,
+					ETriggerEvent::Started, this, &ACharacterPlayer::ToggleDurabilityDebug);
+			}
+			else
+			{
+				// F7 works without adding an Input Action or editing the IMC.
+				EnhancedInputComponent->BindDebugKey(FInputChord(EKeys::F7), IE_Pressed,
+					this, &ACharacterPlayer::HandleDurabilityDebugKey, false);
+			}
+		}
+#endif
 
 		// Developer Action
 		//EnhancedInputComponent->BindAction(TeleportToLastCheckpointAction, ETriggerEvent::Started, this, &ThisClass::StartTeleportToLastCheckpointInput);
@@ -1040,4 +1072,95 @@ void ACharacterPlayer::InputEscape(const FInputActionValue& InputActionValue)
 	{
 		InteractionComponent->HandleEscapeInput();
 	}
+}
+
+
+void ACharacterPlayer::HandleDurabilityDebugKey(FKey Key, FInputActionValue Value)
+{
+	ToggleDurabilityDebug();
+}
+
+void ACharacterPlayer::ToggleDurabilityDebug()
+{
+#if WITH_EDITOR && ENABLE_DRAW_DEBUG
+	UWorld* World = GetWorld();
+	if (!World || World->WorldType != EWorldType::PIE || !IsLocallyControlled())
+	{
+		return;
+	}
+
+	bDurabilityDebugEnabled = !bDurabilityDebugEnabled;
+	DurabilityDebugObjects.Reset();
+	DurabilityDebugRefreshCountdown = 0.f;
+
+	if (bDurabilityDebugEnabled)
+	{
+		RefreshDurabilityDebugObjects();
+		const APlayerController* PC = Cast<APlayerController>(GetController());
+		if (PC && !PC->GetHUD())
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Durability debug: DrawDebugString requires an AHUD. Check GameMode HUDClass."));
+		}
+	}
+
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(INDEX_NONE, 2.f,
+			bDurabilityDebugEnabled ? FColor::Green : FColor::Silver,
+			bDurabilityDebugEnabled ? TEXT("Durability Debug: ON") : TEXT("Durability Debug: OFF"));
+	}
+#endif
+}
+
+void ACharacterPlayer::RefreshDurabilityDebugObjects()
+{
+#if WITH_EDITOR && ENABLE_DRAW_DEBUG
+	DurabilityDebugObjects.Reset();
+	UWorld* World = GetWorld();
+	if (!World || World->WorldType != EWorldType::PIE || !bDurabilityDebugEnabled)
+	{
+		return;
+	}
+
+	// Includes derived classes and newly loaded/spawned actors in this World only.
+	for (TActorIterator<ADestructibleObject> It(World); It; ++It)
+	{
+		if (IsValid(*It))
+		{
+			DurabilityDebugObjects.Emplace(*It);
+		}
+	}
+	DurabilityDebugRefreshCountdown = 0.5f;
+#endif
+}
+
+void ACharacterPlayer::UpdateDurabilityDebug(float DeltaTime)
+{
+#if WITH_EDITOR && ENABLE_DRAW_DEBUG
+	UWorld* World = GetWorld();
+	if (!bDurabilityDebugEnabled || !World || World->WorldType != EWorldType::PIE || !IsLocallyControlled())
+	{
+		bDurabilityDebugEnabled = false;
+		DurabilityDebugObjects.Reset();
+		DurabilityDebugRefreshCountdown = 0.f;
+		return;
+	}
+
+	DurabilityDebugRefreshCountdown -= DeltaTime;
+	if (DurabilityDebugRefreshCountdown <= 0.f)
+	{
+		RefreshDurabilityDebugObjects();
+	}
+
+	const FVector ViewerLocation = IsValid(Camera.Get())
+		? Camera->GetComponentLocation() : GetActorLocation();
+	for (const TWeakObjectPtr<ADestructibleObject>& Entry : DurabilityDebugObjects)
+	{
+		if (ADestructibleObject* Object = Entry.Get())
+		{
+			Object->DrawDurabilityDebug(ViewerLocation, DurabilityDebugMaxDistance,
+				DurabilityDebugHeightOffset, DurabilityDebugFontScale);
+		}
+	}
+#endif
 }
