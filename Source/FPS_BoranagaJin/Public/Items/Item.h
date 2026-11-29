@@ -29,6 +29,12 @@ public:
 	virtual void InitItemPost(ACharacterPlayer* NewCharacter, AItemPickUp* PickUpActor = nullptr);
 	virtual bool UseItem(ACharacterPlayer* UsingCharacter);
 
+	// Shared input gate for player-driven item actions. Do not use for passive effects
+	// or explicit inventory UI transactions (e.g. consuming a battery).
+	UFUNCTION(BlueprintPure, Category = "Item|Input")
+	bool IsGameplayItemInputBlocked() const;
+	virtual void OnGameplayItemInputBlockChanged(bool bBlocked);
+
 	virtual void Equip(ACharacterPlayer* TargetCharacter);
 	virtual void Unequip(ACharacterPlayer* TargetCharacter);
 protected:

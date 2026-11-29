@@ -5,6 +5,8 @@
 #include "Items/ItemPickUp.h"
 #include "TimerManager.h"
 #include "Engine/LocalPlayer.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
 #include "Characters/Player/CharacterPlayer.h"
 #include "PlayerUISubsystem.h"
 #include "ObjectPoolSubsystem.h"
@@ -62,6 +64,12 @@ void AThrowableWeapon::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
+	// Defensive fallback if an active item was changed during UI activation.
+	if ((IsAiming() || IsFiring() || CurrentState == EThrowableWeaponStateType::Charging ||
+		CurrentState == EThrowableWeaponStateType::Reloading) && IsGameplayItemInputBlocked())
+	{
+		OnGameplayItemInputBlockChanged(true);
+	}
 	UpdateState(DeltaSeconds);
 }
 
@@ -151,6 +159,9 @@ void AThrowableWeapon::InitUI()
 		if (IsValid(AimUIWidget)) AimUIWidget->SetVisibility(ESlateVisibility::Hidden);
 	}
 
+	if (IsValid(AimUIWidget) && !AimUIWidget->IsInViewport())
+		UISubsystem->RegisterUIWidget(AimUIWidget);
+
 	if (AmmoCounterWidgetClass && !IsValid(AmmoCounterWidget))
 	{
 		AmmoCounterWidget = UISubsystem->CreateAndRegisterWidget(AmmoCounterWidgetClass);
@@ -161,6 +172,8 @@ void AThrowableWeapon::InitUI()
 			AmmoCounterWidget->SetVisibility(ESlateVisibility::Hidden);
 		}
 	}
+	if (IsValid(AmmoCounterWidget) && !AmmoCounterWidget->IsInViewport())
+		UISubsystem->RegisterUIWidget(AmmoCounterWidget);
 }
 
 void AThrowableWeapon::LoadData()
@@ -398,7 +411,7 @@ void AThrowableWeapon::LoadDataPost()
 
 void AThrowableWeapon::OnDeactivateToPool()
 {
-	if (PendingFireMode != EThrowableWeaponFireMode::None || CurrentState == EThrowableWeaponStateType::Firing) CancelPendingThrow();
+	CancelPendingThrow(); // Always clear pending release/sequence state before pool reuse.
 	if (UWorld* World = GetWorld())
 	{
 		auto& Timers = World->GetTimerManager();
@@ -573,6 +586,11 @@ void AThrowableWeapon::DetachWeaponFromPlayer()
 
 void AThrowableWeapon::SetState(EThrowableWeaponStateType NewState)
 {
+	if (IsGameplayItemInputBlocked() &&
+		(NewState == EThrowableWeaponStateType::Aiming ||
+			NewState == EThrowableWeaponStateType::Firing ||
+			NewState == EThrowableWeaponStateType::Charging ||
+			NewState == EThrowableWeaponStateType::Reloading)) return;
 	if (CurrentState == NewState) { return; }
 	ExitState(CurrentState);
 	CurrentState = NewState;
@@ -581,6 +599,7 @@ void AThrowableWeapon::SetState(EThrowableWeaponStateType NewState)
 
 void AThrowableWeapon::StartAim()
 {
+	if (IsGameplayItemInputBlocked()) return;
 	//TODO: Def
 }
 
@@ -591,6 +610,8 @@ void AThrowableWeapon::StopAim()
 
 void AThrowableWeapon::Throw(const FVector& BaseThrowDirection)
 {
+	if (IsGameplayItemInputBlocked()) { OnGameplayItemInputBlockChanged(true); return; }
+	if (CurrentState != EThrowableWeaponStateType::Firing) return;
 	//if (CurrentState == EThrowableWeaponStateType::Firing)
 	//{
 	//	return;
@@ -622,12 +643,14 @@ void AThrowableWeapon::Throw(const FVector& BaseThrowDirection)
 		: FVector::ZeroVector;
 
 	PlayThrowAnimation();
+	if (IsGameplayItemInputBlocked() || CurrentState != EThrowableWeaponStateType::Firing) return;
 
 	const float ActualReleaseDelay = FMath::Clamp(ThrowReleaseDelay, 0.f, ThrowAnimationDuration);
 
 	if (ActualReleaseDelay <= KINDA_SMALL_NUMBER)
 	{
 		ExecuteThrow();
+		if (IsGameplayItemInputBlocked() || CurrentState != EThrowableWeaponStateType::Firing) return;
 	}
 	else
 	{
@@ -660,6 +683,7 @@ void AThrowableWeapon::Throw(const FVector& BaseThrowDirection)
 
 void AThrowableWeapon::ToggleFireMode()
 {
+	if (IsGameplayItemInputBlocked()) return;
 	if (CurrentState == EThrowableWeaponStateType::Firing)
 	{
 		return;
@@ -694,6 +718,7 @@ void AThrowableWeapon::ToggleFireMode()
 
 void AThrowableWeapon::SetFireMode(EThrowableWeaponFireMode NewFireMode)
 {
+	if (IsGameplayItemInputBlocked()) return;
 	if (NewFireMode == EThrowableWeaponFireMode::None)
 	{
 		return;
@@ -723,6 +748,7 @@ void AThrowableWeapon::SetFireMode(EThrowableWeaponFireMode NewFireMode)
 
 void AThrowableWeapon::ExecuteThrow()
 {
+	if (IsGameplayItemInputBlocked()) { OnGameplayItemInputBlockChanged(true); return; }
 	if (CurrentState != EThrowableWeaponStateType::Firing || PendingFireMode == EThrowableWeaponFireMode::None)
 	{
 		return;
@@ -752,6 +778,7 @@ void AThrowableWeapon::FinishThrowSequence()
 	PendingThrowDirection = FVector::ForwardVector;
 	PendingFireMode = EThrowableWeaponFireMode::None;
 	bPendingThrowStartLocationValid = false;
+	ActiveThrowMontage = nullptr;
 
 	if (CurrentState == EThrowableWeaponStateType::Firing)
 	{
@@ -781,6 +808,7 @@ void AThrowableWeapon::PlayThrowAnimation()
 			ThrowMontage
 		);
 
+	ActiveThrowMontage = ThrowMontage;
 	CharacterAnimInstance->Montage_Play(
 		ThrowMontage,
 		PlayRate
@@ -789,39 +817,26 @@ void AThrowableWeapon::PlayThrowAnimation()
 
 void AThrowableWeapon::CancelPendingThrow()
 {
-	UWorld* World = GetWorld();
-
-	if (IsValid(World))
+	if (UWorld* World = GetWorld())
 	{
-		World->GetTimerManager().ClearTimer(
-			ThrowReleaseTimerHandle
-		);
-
-		World->GetTimerManager().ClearTimer(
-			ThrowSequenceTimerHandle
-		);
+		FTimerManager& Timers = World->GetTimerManager();
+		Timers.ClearTimer(ThrowReleaseTimerHandle);
+		Timers.ClearTimer(ThrowSequenceTimerHandle);
 	}
 
-	UAnimMontage* ThrowMontage =
-		GetThrowMontage();
-
-	if (IsValid(CharacterAnimInstance) &&
-		IsValid(ThrowMontage))
-	{
-		CharacterAnimInstance->Montage_Stop(
-			0.1f,
-			ThrowMontage
-		);
-	}
-
-	//bThrowInProgress = false;
-
-	PendingThrowDirection =
-		FVector::ForwardVector;
-
-	PendingFireMode =
-		EThrowableWeaponFireMode::None;
+	// PendingFireMode is None after a committed release, but its montage can still be playing.
+	UAnimMontage* ThrowMontage = ActiveThrowMontage.Get();
+	if (!IsValid(ThrowMontage)) ThrowMontage = GetThrowMontage();
+	ActiveThrowMontage = nullptr;
+	PendingThrowDirection = FVector::ForwardVector;
+	PendingFireMode = EThrowableWeaponFireMode::None;
+	PendingThrowStartLocation = FVector::ZeroVector;
 	bPendingThrowStartLocationValid = false;
+
+	if (IsValid(CharacterAnimInstance) && IsValid(ThrowMontage))
+	{
+		CharacterAnimInstance->Montage_Stop(0.1f, ThrowMontage);
+	}
 }
 
 UAnimMontage* AThrowableWeapon::GetThrowMontage() const
@@ -915,6 +930,7 @@ float AThrowableWeapon::GetThrowStrength(EThrowableWeaponFireMode FireMode) cons
 
 void AThrowableWeapon::StartTrajectoryPreview()
 {
+	if (IsGameplayItemInputBlocked()) return;
 	if (!IsValid(Character) || !Character->IsLocallyControlled())
 	{
 		UE_LOG(LogTemp, Error, TEXT("void AThrowableWeapon::StartTrajectoryPreview() 1"));
@@ -961,7 +977,7 @@ void AThrowableWeapon::StopTrajectoryPreview()
 
 void AThrowableWeapon::UpdateTrajectoryPreview()
 {
-	if (CurrentState != EThrowableWeaponStateType::Aiming ||
+	if (IsGameplayItemInputBlocked() || CurrentState != EThrowableWeaponStateType::Aiming ||
 		!IsValid(TrajectoryIndicator) || !IsValid(MuzzlePoint) ||
 		!IsValid(Character) || !FireData.ProjectileClass)
 	{
@@ -1208,8 +1224,11 @@ void AThrowableWeapon::ResetInputActionBinding()
 
 void AThrowableWeapon::StartSingleShot(int32 NumPenetrable, float AdditionalDamage)
 {
+	if (IsGameplayItemInputBlocked()) { OnGameplayItemInputBlockChanged(true); return; }
+	if (CurrentState != EThrowableWeaponStateType::Firing) return;
 	if (bIsHitScan) { FireSingleHitScan(&FireData, NumPenetrable, AdditionalDamage); }
 	else { FireSingleProjectile(&FireData, NumPenetrable, AdditionalDamage); }
+	if (IsGameplayItemInputBlocked() || CurrentState != EThrowableWeaponStateType::Firing) return;
 
 	TWeakObjectPtr WeakThis = this;
 	GetWorld()->GetTimerManager().SetTimer(SingleShotTimer, FTimerDelegate::CreateWeakLambda(this, [WeakThis]()
@@ -1225,6 +1244,7 @@ void AThrowableWeapon::StartSingleShot(int32 NumPenetrable, float AdditionalDama
 
 void AThrowableWeapon::StopSingleShot()
 {
+	ActiveThrowMontage = nullptr;
 	SetState(EThrowableWeaponStateType::Idle);
 }
 
@@ -1298,6 +1318,7 @@ void AThrowableWeapon::ReturnProjectile(AThrowableWeaponProjectile* Projectile)
 
 void AThrowableWeapon::ActivateAimUIWidget(bool bFlag)
 {
+	bFlag = bFlag && !IsGameplayItemInputBlocked();
 	//TODO: UISubSystem�� ����
 	if (bFlag)
 	{
@@ -1305,7 +1326,7 @@ void AThrowableWeapon::ActivateAimUIWidget(bool bFlag)
 		{
 			UE_LOG(LogTemp, Error, TEXT("void AThrowableWeapon::ActivateAimUIWidget(bool bFlag): AimUIWidget"));
 
-			AimUIWidget->SetVisibility(ESlateVisibility::Visible);
+			AimUIWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
 			AimUIWidget->ResetAimUISize();
 			AimUIWidget->SetThrowableFireMode(CurrentFireMode);
 			AimUIWidget->SetThrowableFireModeUIEnabled(true);
@@ -1328,7 +1349,7 @@ void AThrowableWeapon::ActivateAmmoCounterWidget(bool bFlag)
 		if (AmmoCounterWidget)
 		{
 			RefreshAmmoUI(false);
-			AmmoCounterWidget->SetVisibility(ESlateVisibility::Visible);
+			AmmoCounterWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
 		}
 	}
 	else
@@ -1494,6 +1515,7 @@ void AThrowableWeapon::ResetThrowable()
 
 void AThrowableWeapon::FireSingleProjectile(FThrowableWeaponFireParams* InFireData, int32 NumPenetrable, float AdditionalDamage)
 {
+	if (IsGameplayItemInputBlocked()) return;
 	// <New>
 
 	if (CurrentState == EThrowableWeaponStateType::Unequiped) return;
@@ -1565,6 +1587,7 @@ void AThrowableWeapon::FireSingleProjectile(FThrowableWeaponFireParams* InFireDa
 
 void AThrowableWeapon::FireSingleProjectile(FThrowableWeaponFireParams* InFireData, const FVector& ThrowDirection, float ThrowSpeed, int32 NumPenetrable, float AdditionalDamage)
 {
+	if (IsGameplayItemInputBlocked()) return;
 	if (!InFireData)
 	{
 		return;
@@ -1664,6 +1687,7 @@ void AThrowableWeapon::FireSingleProjectile(FThrowableWeaponFireParams* InFireDa
 
 void AThrowableWeapon::FireSingleHitScan(FThrowableWeaponFireParams* InFireData, int32 NumPenetrable, float AdditionalDamage)
 {
+	if (IsGameplayItemInputBlocked()) return;
 	if (CurrentState == EThrowableWeaponStateType::Unequiped) return;
 	if (!InFireData) return;
 	if (!Character) return;
@@ -1735,6 +1759,7 @@ void AThrowableWeapon::FireSingleHitScan(FThrowableWeaponFireParams* InFireData,
 
 void AThrowableWeapon::HandleSingleFire(int32 NumPenetrable)
 {
+	if (IsGameplayItemInputBlocked()) return;
 	if (CurrentState == EThrowableWeaponStateType::Aiming)
 	{
 		// <Old>
@@ -1764,6 +1789,7 @@ void AThrowableWeapon::HandleSingleFire(int32 NumPenetrable)
 
 void AThrowableWeapon::HandleBurstFire(int32 NumPenetrable)
 {
+	if (IsGameplayItemInputBlocked()) return;
 	if (CurrentState == EThrowableWeaponStateType::Idle)
 	{
 		SetState(EThrowableWeaponStateType::Firing);
@@ -1773,10 +1799,13 @@ void AThrowableWeapon::HandleBurstFire(int32 NumPenetrable)
 
 void AThrowableWeapon::StartBurstFire(int32 NumPenetrable, float AdditionalDamage)
 {
+	if (IsGameplayItemInputBlocked()) { OnGameplayItemInputBlockChanged(true); return; }
+	if (CurrentState != EThrowableWeaponStateType::Firing) return;
 	if (BurstShotFired < BurstShotCount)
 	{
 		if (bIsHitScan) { FireSingleHitScan(&FireData, NumPenetrable, AdditionalDamage); }
 		else { FireSingleProjectile(&FireData, NumPenetrable, AdditionalDamage); }
+		if (IsGameplayItemInputBlocked() || CurrentState != EThrowableWeaponStateType::Firing) return;
 
 		BurstShotFired++;
 		TWeakObjectPtr WeakThis = this;
@@ -1815,11 +1844,13 @@ void AThrowableWeapon::StopBurstFire()
 
 void AThrowableWeapon::EndBurstShot()
 {
+	ActiveThrowMontage = nullptr;
 	SetState(EThrowableWeaponStateType::Idle);
 }
 
 void AThrowableWeapon::PrepareToFire()
 {
+	if (IsGameplayItemInputBlocked()) return;
 	if (CurrentState == EThrowableWeaponStateType::Idle && HasAmmo(FireData.AmmoCost))
 	{
 		UE_LOG(LogTemp, Error, TEXT("void AThrowableWeapon::PrepareToFire() -> Aim"));
@@ -1836,6 +1867,7 @@ void AThrowableWeapon::PrepareToFire()
 
 void AThrowableWeapon::StartCharge()
 {
+	if (IsGameplayItemInputBlocked()) return;
 	if (CurrentState == EThrowableWeaponStateType::Idle)
 	{
 		SetState(EThrowableWeaponStateType::Charging);
@@ -1849,6 +1881,8 @@ void AThrowableWeapon::StartCharge()
 
 void AThrowableWeapon::UpdateCharge()
 {
+	if (IsGameplayItemInputBlocked()) { OnGameplayItemInputBlockChanged(true); return; }
+	if (CurrentState != EThrowableWeaponStateType::Charging) return;
 	float DeltaSeconds = GetWorld()->GetDeltaSeconds();
 	ElapsedChargeTime += DeltaSeconds;
 
@@ -1890,6 +1924,7 @@ void AThrowableWeapon::UpdateCharge()
 
 void AThrowableWeapon::StopCharge()
 {
+	if (IsGameplayItemInputBlocked()) { OnGameplayItemInputBlockChanged(true); return; }
 	if (CurrentState == EThrowableWeaponStateType::Charging)
 	{
 		GetWorld()->GetTimerManager().ClearTimer(ChargingTimer);
@@ -1916,6 +1951,7 @@ void AThrowableWeapon::StopCharge()
 
 void AThrowableWeapon::HandleReload()
 {
+	if (IsGameplayItemInputBlocked()) return;
 	// No separate magazine to reload.
 }
 
@@ -1982,10 +2018,12 @@ bool AThrowableWeapon::HasAmmo(int32 AmmoCost)
 
 void AThrowableWeapon::StartFireAnimation(UAnimMontage* CharacterFireAnimation)
 {
+	if (IsGameplayItemInputBlocked() || !IsValid(CharacterFireAnimation)) return;
 	if (CharacterAnimInstance != nullptr)
 	{
 		if (!CharacterAnimInstance->Montage_IsPlaying(CharacterFireAnimation))
 		{
+			ActiveThrowMontage = CharacterFireAnimation;
 			CharacterAnimInstance->Montage_Play(CharacterFireAnimation, 0.5f);
 		}
 	}
@@ -2078,4 +2116,32 @@ void AThrowableWeapon::ReportReloadingSoundToAI()
 	//	ReloadingSoundRange,
 	//	TEXT("Reloading")
 	//);
+}
+
+void AThrowableWeapon::OnGameplayItemInputBlockChanged(bool bBlocked)
+{
+	if (!bBlocked) return; // No auto-fire, auto-aim or auto-reload on menu close.
+
+	using EState = EThrowableWeaponStateType;
+	const EState PreviousState = CurrentState;
+	if (UWorld* World = GetWorld())
+	{
+		FTimerManager& Timers = World->GetTimerManager();
+		for (FTimerHandle* Handle : { &SingleShotTimer, &BurstShotTimer, &ChargingTimer, &ReloadingTimer })
+			Timers.ClearTimer(*Handle);
+	}
+	BurstShotFired = 0;
+	ElapsedChargeTime = 0.f;
+	DestroyChargeEffect();
+	CancelPendingThrow();
+	if (PreviousState == EState::Reloading && IsValid(CharacterAnimInstance) && IsValid(AM_Reload_Character))
+		CharacterAnimInstance->Montage_Stop(0.f, AM_Reload_Character);
+
+	// Switching/Unequiped are deliberately not interrupted: inventory UI may equip an item.
+	if (CurrentState == EState::Aiming || CurrentState == EState::Firing ||
+		CurrentState == EState::Charging || CurrentState == EState::Reloading)
+	{
+		SetState(EState::Idle); // ExitState(Aiming) hides the trajectory; Idle hides the Aim UI.
+	}
+	ActivateAimUIWidget(false);
 }

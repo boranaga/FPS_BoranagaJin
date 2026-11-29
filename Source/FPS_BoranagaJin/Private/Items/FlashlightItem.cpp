@@ -347,6 +347,7 @@ void AFlashlightItem::ResetInputActionBinding()
 
 void AFlashlightItem::HandleLeftMouseInput()
 {
+	if (IsGameplayItemInputBlocked()) return;
 	if (!bIsEquipped || !IsValid(Character))
 	{
 		return;
@@ -359,6 +360,7 @@ void AFlashlightItem::HandleLeftMouseInput()
 
 void AFlashlightItem::HandleRightMouseInput()
 {
+	if (IsGameplayItemInputBlocked()) return;
 	if (!bIsEquipped)
 	{
 		return;
@@ -372,6 +374,7 @@ void AFlashlightItem::HandleRightMouseInput()
 #pragma region Zoom
 void AFlashlightItem::ToggleZoom()
 {
+	if (IsGameplayItemInputBlocked()) return;
 	if (!bIsEquipped)
 	{
 		return;
@@ -389,6 +392,7 @@ void AFlashlightItem::ToggleZoom()
 
 bool AFlashlightItem::StartZoom()
 {
+	if (IsGameplayItemInputBlocked()) return false;
 	if (!bIsEquipped || !IsValid(Character))
 	{
 		return false;
@@ -784,4 +788,11 @@ void AFlashlightItem::UnregisterLightForEnemyAI()
 			Registry->UnregisterPlayerSpotLight(FlashlightLight);
 		}
 	}
+}
+
+
+void AFlashlightItem::OnGameplayItemInputBlockChanged(bool bBlocked)
+{
+	if (bBlocked && bIsZoomed) StopZoom();
+	// Preserve existing light power, battery drain, and damage/flicker simulation.
 }

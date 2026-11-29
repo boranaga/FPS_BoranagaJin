@@ -29,6 +29,8 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GameFramework/PlayerController.h"
 
 UInventorySystemComponent::UInventorySystemComponent()
 {
@@ -54,6 +56,7 @@ void UInventorySystemComponent::BeginPlay()
 void UInventorySystemComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	UpdateGameplayItemInputRelease();
 	//CalculateScreenCenterWorldPositionAndDirection(ScreenCenterWorldLocation, ScreenCenterWorldDirection);
 	CalculateTargetRightHandPosition();
 	UpdateOffHandFlashlightAttachment();
@@ -89,7 +92,11 @@ void UInventorySystemComponent::InitializePlayerReference()
 				//EnhancedInputComponent->BindActionValueLambda(SwitchWeapon3Action, ETriggerEvent::Started, [this](const FInputActionValue& InputActionValue, int32 idx) {SwitchToIndex(idx); }, 2);
 
 				// Flash Light
-				EnhancedInputComponent->BindAction(FlashLightAction, ETriggerEvent::Started, this, &UInventorySystemComponent::ToggleFlashLight);
+				EnhancedInputComponent->BindActionValueLambda(FlashLightAction, ETriggerEvent::Started,
+					[this](const FInputActionValue& Value)
+					{
+						if (!IsGameplayItemInputBlocked()) ToggleFlashLight();
+					});
 
 				//----------------------------------------------
 
@@ -97,7 +104,7 @@ void UInventorySystemComponent::InitializePlayerReference()
 					QuickSlot1Action, ETriggerEvent::Started,
 					[this](const FInputActionValue& Value)
 					{
-						SelectQuickSlot(0);
+						if (!IsGameplayItemInputBlocked()) SelectQuickSlot(0);
 					}
 				);
 
@@ -105,7 +112,7 @@ void UInventorySystemComponent::InitializePlayerReference()
 					QuickSlot2Action, ETriggerEvent::Started,
 					[this](const FInputActionValue& Value)
 					{
-						SelectQuickSlot(1);
+						if (!IsGameplayItemInputBlocked()) SelectQuickSlot(1);
 					}
 				);
 
@@ -113,7 +120,7 @@ void UInventorySystemComponent::InitializePlayerReference()
 					QuickSlot3Action, ETriggerEvent::Started,
 					[this](const FInputActionValue& Value)
 					{
-						SelectQuickSlot(2);
+						if (!IsGameplayItemInputBlocked()) SelectQuickSlot(2);
 					}
 				);
 
@@ -121,7 +128,7 @@ void UInventorySystemComponent::InitializePlayerReference()
 					QuickSlot4Action, ETriggerEvent::Started,
 					[this](const FInputActionValue& Value)
 					{
-						SelectQuickSlot(3);
+						if (!IsGameplayItemInputBlocked()) SelectQuickSlot(3);
 					}
 				);
 
@@ -129,7 +136,7 @@ void UInventorySystemComponent::InitializePlayerReference()
 					QuickSlot5Action, ETriggerEvent::Started,
 					[this](const FInputActionValue& Value)
 					{
-						SelectQuickSlot(4);
+						if (!IsGameplayItemInputBlocked()) SelectQuickSlot(4);
 					}
 				);
 
@@ -1506,6 +1513,7 @@ void UInventorySystemComponent::UpdateThrowableWeaponInventorySlots()
 #pragma region Control
 bool UInventorySystemComponent::TryTakeControl(AWeapon* NewWeapon)
 {
+	if (IsGameplayItemInputBlocked()) return false;
 	if (!CurrWeapon)
 	{
 		ControllingWeapon = NewWeapon;
@@ -1960,6 +1968,7 @@ bool UInventorySystemComponent::RequestQuickSlotEquip(AItem* Item)
 
 void UInventorySystemComponent::HandleQuickSlotScroll(const FInputActionValue& Value)
 {
+	if (IsGameplayItemInputBlocked()) return;
 	const float ScrollValue = Value.Get<float>();
 	if (ScrollValue > 0.0f)
 	{
@@ -2356,3 +2365,70 @@ bool UInventorySystemComponent::TryDropEquippedHeadgear()
 	return true;
 }
 #pragma endregion
+
+
+bool UInventorySystemComponent::IsGameplayItemInputBlocked() const
+{
+	return bGameplayItemInputBlockedByUI || bWaitingForGameplayInputRelease;
+}
+
+void UInventorySystemComponent::SetGameplayItemInputBlockedByUI(bool bBlocked)
+{
+	if (bGameplayItemInputBlockedByUI == bBlocked) return;
+	bGameplayItemInputBlockedByUI = bBlocked;
+	GameplayInputTransitionFrame = GFrameCounter;
+	bGameplayInputFlushed = false;
+	if (bBlocked)
+	{
+		bWaitingForGameplayInputRelease = false;
+		// Set the gate BEFORE cancellation; state changes may call AutoReload or other actions.
+		NotifyEquippedItemInputBlockChanged(true);
+	}
+	else
+	{
+		// No input is accepted on the same frame that a menu closes or switches.
+		bWaitingForGameplayInputRelease = true;
+	}
+}
+
+void UInventorySystemComponent::UpdateGameplayItemInputRelease()
+{
+	if (bGameplayItemInputBlockedByUI || !bWaitingForGameplayInputRelease ||
+		GameplayInputTransitionFrame == GFrameCounter) return;
+
+	// Slate tracks pointer state even when a widget consumes the mouse release.
+	if (FSlateApplication::IsInitialized())
+	{
+		const TSet<FKey>& Pressed = FSlateApplication::Get().GetPressedMouseButtons();
+		if (Pressed.Contains(EKeys::LeftMouseButton) || Pressed.Contains(EKeys::RightMouseButton))
+		{
+			bGameplayInputFlushed = false;
+			return;
+		}
+	}
+
+	if (!bGameplayInputFlushed)
+	{
+		// Clear stale Enhanced Input state while the action gate is still closed.
+		APlayerController* PC = IsValid(PlayerOwner) ? Cast<APlayerController>(PlayerOwner->GetController()) : nullptr;
+		if (IsValid(PC) && PC->IsLocalController()) PC->FlushPressedKeys();
+		bGameplayInputFlushed = true;
+		GameplayInputTransitionFrame = GFrameCounter;
+		return;
+	}
+
+	bWaitingForGameplayInputRelease = false;
+	NotifyEquippedItemInputBlockChanged(false);
+}
+
+void UInventorySystemComponent::NotifyEquippedItemInputBlockChanged(bool bBlocked)
+{
+	TSet<AItem*> Items;
+	if (IsValid(CurrItem)) Items.Add(CurrItem);
+	if (IsValid(ControllingWeapon)) Items.Add(ControllingWeapon);
+	if (bOffHandFlashlightActive && IsValid(CurrFlashLightItem.Get())) Items.Add(CurrFlashLightItem.Get());
+	for (AItem* Item : Items)
+	{
+		if (IsValid(Item)) Item->OnGameplayItemInputBlockChanged(bBlocked);
+	}
+}

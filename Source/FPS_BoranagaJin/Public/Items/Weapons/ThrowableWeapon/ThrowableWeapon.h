@@ -73,6 +73,7 @@ public:
 	// Input
 	virtual void SetInputActionBinding();
 	void ResetInputActionBinding();
+	virtual void OnGameplayItemInputBlockChanged(bool bBlocked) override;
 
 	// Ammo and reload
 	void StartReload();
@@ -298,6 +299,10 @@ protected:
 	EThrowableWeaponFireMode CurrentFireMode = EThrowableWeaponFireMode::Upward;
 
 	EThrowableWeaponFireMode PendingFireMode = EThrowableWeaponFireMode::None;
+
+	// The release mode is cleared at launch; keep the montage until the sequence ends.
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> ActiveThrowMontage = nullptr;
 
 	// 실제 물체가 손에서 떨어지는 시간
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Throwable|Throw") float ThrowReleaseDelay = 0.4f;

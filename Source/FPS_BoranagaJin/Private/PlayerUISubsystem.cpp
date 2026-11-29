@@ -59,6 +59,7 @@ void UPlayerUISubsystem::Deinitialize()
         {
             if (IsValid(Widget))
             {
+                Widget->OnVisibilityChanged.RemoveDynamic(this, &ThisClass::HandleModalVisibilityChanged);
                 Widget->RemoveFromParent();
             }
         }
@@ -66,6 +67,7 @@ void UPlayerUISubsystem::Deinitialize()
     }
 
     UIWidgets.Reset();
+    RefreshGameplayItemInputBlock();
     CharacterPlayer = nullptr;
 
     Super::Deinitialize();
@@ -87,17 +89,24 @@ void UPlayerUISubsystem::RegisterUIWidget(UBaseUIWidget* NewWidget)
     FUIWidgetArray& WidgetArray = UIWidgets.FindOrAdd(UIType);
 
     WidgetArray.Widgets.AddUnique(NewWidget);
+    if (IsModalWidgetType(UIType))
+        NewWidget->OnVisibilityChanged.AddUniqueDynamic(this, &ThisClass::HandleModalVisibilityChanged);
+    if (IsPassiveHUDType(UIType) && NewWidget->IsVisible())
+        NewWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
 
     if (!NewWidget->IsInViewport() && !NewWidget->AddToPlayerScreen(Layer))
     {
         UE_LOG(LogTemp, Warning, TEXT("Failed to add UI to player screen: %s"), *GetNameSafe(NewWidget));
         UnregisterUIWidget(NewWidget);
     }
+    if (IsModalWidgetType(UIType)) RefreshGameplayItemInputBlock();
 }
 
 void UPlayerUISubsystem::UnregisterUIWidget(UBaseUIWidget* Widget)
 {
     if (!IsValid(Widget)) { return; }
+    const bool bModal = IsModalWidgetType(Widget->GetUIType());
+    Widget->OnVisibilityChanged.RemoveDynamic(this, &ThisClass::HandleModalVisibilityChanged);
 
     for (auto It = UIWidgets.CreateIterator(); It; ++It)
     {
@@ -109,6 +118,7 @@ void UPlayerUISubsystem::UnregisterUIWidget(UBaseUIWidget* Widget)
     }
     if (UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(Widget)) Display->ResetInventoryInteraction();
     Widget->RemoveFromParent();
+    if (bModal) RefreshGameplayItemInputBlock();
 }
 
 void UPlayerUISubsystem::RegisterNearbyExitDoor(AExitDoor* Door)
@@ -232,6 +242,7 @@ bool UPlayerUISubsystem::EnsureExitDoorWidget(TSubclassOf<UExitDoorWidget> Widge
         }
 
         // RegisterUIWidget stores it in UIWidgets[EUIType::ExitDoor] and adds it to the screen.
+        Widget->SetVisibility(ESlateVisibility::Collapsed);
         RegisterUIWidget(Widget);
         if (GetUIWidget(EUIType::ExitDoor) != Widget)
         {
@@ -270,20 +281,12 @@ bool UPlayerUISubsystem::IsWorldInteractionInputBlocked() const
 
 bool UPlayerUISubsystem::IsOtherModalUIVisible() const
 {
-    constexpr EUIType ModalTypes[] = {
-        EUIType::PauseMenu, EUIType::GameOver, EUIType::Inventory,
-        EUIType::ThrowableWeaponInventory, EUIType::MainMenu,
-        EUIType::MapSelectMenu, EUIType::SaveFileSlotMenu
-    };
-
-    for (EUIType Type : ModalTypes)
+    for (const TPair<EUIType, FUIWidgetArray>& Pair : UIWidgets)
     {
-        const UBaseUIWidget* Widget = GetUIWidget(Type);
-        if (IsValid(Widget) && Widget->IsInViewport() &&
-            Widget->GetVisibility() != ESlateVisibility::Collapsed &&
-            Widget->GetVisibility() != ESlateVisibility::Hidden)
+        if (!IsModalWidgetType(Pair.Key) || Pair.Key == EUIType::ExitDoor) continue;
+        for (const UBaseUIWidget* Widget : Pair.Value.Widgets)
         {
-            return true;
+            if (IsValid(Widget) && Widget->IsInViewport() && Widget->IsVisible()) return true;
         }
     }
     return false;
@@ -353,10 +356,11 @@ void UPlayerUISubsystem::ShowUI(EUIType UIType)
     {
         if (IsValid(Widget))
         {
-            Widget->SetVisibility(UIType == EUIType::Health || UIType == EUIType::Stamina
+            Widget->SetVisibility(IsPassiveHUDType(UIType)
                 ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Visible);
         }
     }
+    RefreshGameplayItemInputBlock();
 }
 
 void UPlayerUISubsystem::HideUI(EUIType UIType)
@@ -373,6 +377,7 @@ void UPlayerUISubsystem::HideUI(EUIType UIType)
             Widget->SetVisibility(ESlateVisibility::Collapsed);
         }
     }
+    RefreshGameplayItemInputBlock();
 }
 
 void UPlayerUISubsystem::ShowUI(UBaseUIWidget* UIPtr)
@@ -380,9 +385,10 @@ void UPlayerUISubsystem::ShowUI(UBaseUIWidget* UIPtr)
     if (IsValid(UIPtr))
     {
         const EUIType Type = UIPtr->GetUIType();
-        UIPtr->SetVisibility(Type == EUIType::Health || Type == EUIType::Stamina
+        UIPtr->SetVisibility(IsPassiveHUDType(Type)
             ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Visible);
     }
+    RefreshGameplayItemInputBlock();
 }
 
 void UPlayerUISubsystem::HideUI(UBaseUIWidget* UIPtr)
@@ -392,6 +398,7 @@ void UPlayerUISubsystem::HideUI(UBaseUIWidget* UIPtr)
         if (UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(UIPtr)) Display->ResetInventoryInteraction();
         UIPtr->SetVisibility(ESlateVisibility::Collapsed);
     }
+    RefreshGameplayItemInputBlock();
 }
 
 UBaseUIWidget* UPlayerUISubsystem::GetUIWidget(EUIType UIType) const
@@ -416,6 +423,7 @@ void UPlayerUISubsystem::SetControlledCharacter(ACharacterPlayer* NewCharacter)
     if (CharacterPlayer.Get() == NewCharacter)
     {
         if (IsValid(NewCharacter)) { BindCharacterDelegates(); }
+        RefreshGameplayItemInputBlock();
         return;
     }
 
@@ -424,8 +432,12 @@ void UPlayerUISubsystem::SetControlledCharacter(ACharacterPlayer* NewCharacter)
     {
         ReleaseCharacterWidgets(!IsValid(NewCharacter));
     }
+    if (IsValid(CharacterPlayer))
+        if (UInventorySystemComponent* Inventory = CharacterPlayer->GetInventorySystemComponent())
+            Inventory->SetGameplayItemInputBlockedByUI(false);
     CharacterPlayer = IsValid(NewCharacter) ? NewCharacter : nullptr;
     BindCharacterDelegates();
+    RefreshGameplayItemInputBlock();
 }
 
 void UPlayerUISubsystem::ClearControlledCharacter(const ACharacterPlayer* ExpectedCharacter)
@@ -599,8 +611,10 @@ void UPlayerUISubsystem::ReleaseWidgetsOfType(EUIType UIType)
             UnbindInventory(Display->GetPrimaryWeaponInventoryUIWidget());
             UnbindInventory(Display->GetSecondaryWeaponInventoryUIWidget());
         }
+        Widget->OnVisibilityChanged.RemoveDynamic(this, &ThisClass::HandleModalVisibilityChanged);
         Widget->RemoveFromParent();
     }
+    if (IsModalWidgetType(UIType)) RefreshGameplayItemInputBlock();
 }
 
 void UPlayerUISubsystem::ReleaseCharacterWidgets(bool bIncludeVitals)
@@ -676,6 +690,7 @@ void UPlayerUISubsystem::InitMapSelectUI(TSubclassOf<UMapSelectMenuWidget> Widge
     if (!IsValid(PlayerController)) { return; }
     UMapSelectMenuWidget* MapSelectMenuWidget = CreateWidget<UMapSelectMenuWidget>(PlayerController, WidgetClass);
     if (!IsValid(MapSelectMenuWidget)) { return; }
+    MapSelectMenuWidget->SetVisibility(ESlateVisibility::Collapsed);
     RegisterUIWidget(MapSelectMenuWidget);
     MapSelectMenuWidget->OnPlayableMapSelected.AddUObject(this, &UPlayerUISubsystem::HandlePlayableMapSelected);
     MapSelectMenuWidget->OnBackRequested.AddUObject(this, &UPlayerUISubsystem::HandleMapSelectBackRequested);
@@ -689,6 +704,7 @@ void UPlayerUISubsystem::InitSaveFileSlotUI(TSubclassOf<USaveFileSlotMenuWidget>
     if (!IsValid(PlayerController)) { return; }
     USaveFileSlotMenuWidget* SaveFileSlotMenuWidget = CreateWidget<USaveFileSlotMenuWidget>(PlayerController, WidgetClass);
     if (!IsValid(SaveFileSlotMenuWidget)) { return; }
+    SaveFileSlotMenuWidget->SetVisibility(ESlateVisibility::Collapsed);
     RegisterUIWidget(SaveFileSlotMenuWidget);
     SaveFileSlotMenuWidget->OnSaveFileSlotSelected.AddUObject(this, &UPlayerUISubsystem::HandleSaveFileSlotSelected);
     SaveFileSlotMenuWidget->OnBackRequested.AddUObject(this, &UPlayerUISubsystem::HandleSaveFileSlotBackRequested);
@@ -715,6 +731,7 @@ void UPlayerUISubsystem::InitPauseMenuUI(TSubclassOf<UPauseMenuWidget> WidgetCla
     UPauseMenuWidget* PauseMenuWidget = CreateWidget<UPauseMenuWidget>(PlayerController, WidgetClass);
     if (!IsValid(PauseMenuWidget)) { return; }
 
+    PauseMenuWidget->SetVisibility(ESlateVisibility::Collapsed);
     RegisterUIWidget(PauseMenuWidget);
 
     PauseMenuWidget->OnPlayRequested.AddUObject(this, &UPlayerUISubsystem::HandlePauseMenuPlayRequested);
@@ -733,6 +750,7 @@ void UPlayerUISubsystem::InitGameOverUI(TSubclassOf<UGameOverWidget> WidgetClass
     if (!IsValid(PlayerController)) { return; }
     UGameOverWidget* GameOverWidget = CreateWidget<UGameOverWidget>(PlayerController, WidgetClass);
     if (!IsValid(GameOverWidget)) { return; }
+    GameOverWidget->SetVisibility(ESlateVisibility::Collapsed);
     RegisterUIWidget(GameOverWidget);
 
     GameOverWidget->OnMainMenuRequested.AddUObject(this, &UPlayerUISubsystem::HandleBackToMainMenuRequested);
@@ -877,6 +895,7 @@ void UPlayerUISubsystem::InitInventoryUI(TSubclassOf<UPlayerDisplayWidget> Widge
     if (!IsValid(PlayerController)) { return; }
     UPlayerDisplayWidget* InventoryWidget = CreateWidget<UPlayerDisplayWidget>(PlayerController, WidgetClass);
     if (!IsValid(InventoryWidget)) { return; }
+    InventoryWidget->SetVisibility(ESlateVisibility::Collapsed);
     RegisterUIWidget(InventoryWidget);
     if (GetUIWidget(EUIType::Inventory) != InventoryWidget) { return; }
     HideUI(InventoryWidget);
@@ -920,6 +939,7 @@ void UPlayerUISubsystem::InitThrowableWeaponInventoryUI(TSubclassOf<UThrowableWe
     if (!IsValid(PlayerController)) { return; }
     UThrowableWeaponInventoryWidget* ThrowableWeaponInventoryWidget = CreateWidget<UThrowableWeaponInventoryWidget>(PlayerController, WidgetClass);
     if (!IsValid(ThrowableWeaponInventoryWidget)) { return; }
+    ThrowableWeaponInventoryWidget->SetVisibility(ESlateVisibility::Collapsed);
     RegisterUIWidget(ThrowableWeaponInventoryWidget);
     if (GetUIWidget(EUIType::ThrowableWeaponInventory) != ThrowableWeaponInventoryWidget) { return; }
     HideUI(EUIType::ThrowableWeaponInventory);
@@ -1384,6 +1404,8 @@ void UPlayerUISubsystem::RequestSwapInventorySlots(FName InventoryName, int32 Fr
 
 void UPlayerUISubsystem::HandleThrowableWeaponEquipRequested(int32 SlotIndex)
 {
+    const UBaseUIWidget* Panel = GetUIWidget(EUIType::ThrowableWeaponInventory);
+    if (!IsValid(Panel) || !Panel->IsInViewport() || !Panel->IsVisible()) return;
     if (!IsValid(CharacterPlayer)) { return; }
     if (SlotIndex == INDEX_NONE) { return; }
 
@@ -1582,5 +1604,43 @@ bool UPlayerUISubsystem::IsInViewport(FVector2D ActorScreenPosition, float Scree
     else
     {
         return false;
+    }
+}
+
+
+bool UPlayerUISubsystem::IsModalWidgetType(EUIType Type)
+{
+    switch (Type)
+    {
+    case EUIType::Inventory:
+    case EUIType::ThrowableWeaponInventory:
+    case EUIType::PauseMenu:
+    case EUIType::GameOver:
+    case EUIType::ExitDoor:
+    case EUIType::MainMenu:
+    case EUIType::MapSelectMenu:
+    case EUIType::SaveFileSlotMenu:
+        return true;
+    default: return false;
+    }
+}
+
+bool UPlayerUISubsystem::IsPassiveHUDType(EUIType Type)
+{
+    return Type == EUIType::Health || Type == EUIType::Stamina ||
+        Type == EUIType::WeaponAim || Type == EUIType::AmmoCounter;
+}
+
+void UPlayerUISubsystem::HandleModalVisibilityChanged(ESlateVisibility NewVisibility)
+{
+    RefreshGameplayItemInputBlock();
+}
+
+void UPlayerUISubsystem::RefreshGameplayItemInputBlock()
+{
+    if (!IsValid(CharacterPlayer)) return;
+    if (UInventorySystemComponent* Inventory = CharacterPlayer->GetInventorySystemComponent())
+    {
+        Inventory->SetGameplayItemInputBlockedByUI(IsWorldInteractionInputBlocked());
     }
 }

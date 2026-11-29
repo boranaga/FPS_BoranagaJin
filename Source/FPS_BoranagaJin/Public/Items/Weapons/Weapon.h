@@ -58,6 +58,7 @@ class FPS_BORANAGAJIN_API AWeapon : public AItem, public IWeaponInterface
 #pragma region Core
 public:
 	AWeapon();
+	virtual void OnGameplayItemInputBlockChanged(bool bBlocked) override;
 	virtual void Tick(float DeltaTime) override;
 
 protected:

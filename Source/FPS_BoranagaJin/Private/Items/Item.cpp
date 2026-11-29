@@ -2,6 +2,7 @@
 
 
 #include "Items/Item.h"
+#include "Items/InventorySystemComponent.h"
 #include "Items/ItemPickUp.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
 #include "Data/ItemData.h"
@@ -254,3 +255,16 @@ void AItem::OnItemStateRestored()
 
 
 
+
+
+bool AItem::IsGameplayItemInputBlocked() const
+{
+	if (!IsValid(Character)) return true;
+	const UInventorySystemComponent* Inventory = Character->GetInventorySystemComponent();
+	return !IsValid(Inventory) || Inventory->IsGameplayItemInputBlocked();
+}
+
+void AItem::OnGameplayItemInputBlockChanged(bool bBlocked)
+{
+	// Derived held items may cancel an active action, but must never fire on block.
+}

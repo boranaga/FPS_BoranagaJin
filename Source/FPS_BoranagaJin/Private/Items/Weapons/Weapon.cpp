@@ -16,6 +16,7 @@
 #include "Items/Weapons/WeaponInterface.h"
 #include "UI/AmmoCounterWidget.h"
 #include "UI/WeaponAimUIWidget.h"
+#include "PlayerUISubsystem.h"
 
 #include "Animation/AnimInstance.h"
 #include "Blueprint/UserWidget.h"
@@ -144,13 +145,15 @@ void AWeapon::InitializeCamera(ACharacterPlayer* NewCharacter) //TODO: Need to i
 
 void AWeapon::InitializeUI()
 {
-	if (AimUIWidgetClass)
+	APlayerController* PC = IsValid(Character) ? Cast<APlayerController>(Character->GetController()) : nullptr;
+	if (!IsValid(PC) || !PC->IsLocalController()) return;
+	if (AimUIWidgetClass && !IsValid(AimUIWidget))
 	{
-		AimUIWidget = CreateWidget<UWeaponAimUIWidget>(GetWorld(), AimUIWidgetClass);
+		AimUIWidget = CreateWidget<UWeaponAimUIWidget>(PC, AimUIWidgetClass);
 	}
-	if (AmmoCounterWidgetClass)
+	if (AmmoCounterWidgetClass && !IsValid(AmmoCounterWidget))
 	{
-		AmmoCounterWidget = CreateWidget<UAmmoCounterWidget>(GetWorld(), AmmoCounterWidgetClass);
+		AmmoCounterWidget = CreateWidget<UAmmoCounterWidget>(PC, AmmoCounterWidgetClass);
 		if (AmmoCounterWidget)
 		{
 			AmmoCounterWidget->UpdateAmmoCount(LeftAmmoInCurrMag);
@@ -999,6 +1002,7 @@ void AWeapon::ApplyGripAdjustedFireCameraShake(TSubclassOf<UWeaponCamShakeBase> 
 #pragma region Firing
 void AWeapon::FireSingleProjectile(FWeaponFireParams* FireData, int32 NumPenetrable, float AdditionalDamage, float AdditionalRecoilAmountPitch, float AdditionalRecoilAmountYaw, float AdditionalProjectileRadius, bool bIsHoming, AActor* HomingTarget)
 {
+	if (IsGameplayItemInputBlocked()) return;
 	//UE_LOG(LogTemp, Warning, TEXT("FireSingleProjectile_Pool"));
 
 	if (CurrentState == EWeaponStateType::WeaponStateType_Unequipped) return;
@@ -1123,6 +1127,7 @@ void AWeapon::FireSingleProjectile(FWeaponFireParams* FireData, int32 NumPenetra
 
 void AWeapon::FireMultiProjectile(FWeaponFireParams* FireData, int32 NumPenetrable, float AdditionalDamage, float AdditionalRecoilAmountPitch, float AdditionalRecoilAmountYaw, float AdditionalProjectileRadius, int32 AdditionalPellet, bool bIsHoming, AActor* HomingTarget)
 {
+	if (IsGameplayItemInputBlocked()) return;
 	if (CurrentState == EWeaponStateType::WeaponStateType_Unequipped) return;
 	if (!FireData || !FireData->ProjectileClass || FireData->AmmoCost < 0 || !IsValid(WeaponMesh) || !IsValid(MuzzlePoint)) return;
 	if (!Character) return;
@@ -1303,6 +1308,13 @@ void AWeapon::OnDeactivateToPool()
 #pragma region State
 void AWeapon::SetState(EWeaponStateType NewState)
 {
+	if (IsGameplayItemInputBlocked() &&
+		(NewState == EWeaponStateType::WeaponStateType_Firing ||
+			NewState == EWeaponStateType::WeaponStateType_FullAutoFiring ||
+			NewState == EWeaponStateType::WeaponStateType_Charging ||
+			NewState == EWeaponStateType::WeaponStateType_Reloading ||
+			NewState == EWeaponStateType::WeaponStateType_PumpActionReloading ||
+			NewState == EWeaponStateType::WeaponStateType_Targeting)) return;
 	if (CurrentState == NewState) { return; }
 	ExitState(CurrentState);
 	CurrentState = NewState;
@@ -1415,6 +1427,7 @@ void AWeapon::UpdateState(float DeltaTime)
 #pragma region HitScan
 void AWeapon::FireSingleHitScan(FWeaponFireParams* FireData, int32 NumPenetrable, float AdditionalDamage, float AdditionalRecoilAmountPitch, float AdditionalRecoilAmountYaw, float AdditionalProjectileRadius)
 {
+	if (IsGameplayItemInputBlocked()) return;
 	if (CurrentState == EWeaponStateType::WeaponStateType_Unequipped) return;
 	if (!FireData || !FireData->ProjectileClass || FireData->AmmoCost < 0 || !IsValid(WeaponMesh) || !IsValid(MuzzlePoint)) return;
 	if (!Character) return;
@@ -1523,6 +1536,7 @@ void AWeapon::FireSingleHitScan(FWeaponFireParams* FireData, int32 NumPenetrable
 #pragma region Auto Aim
 void AWeapon::FireSingleAutoAim(FWeaponFireParams* FireData, int32 NumPenetrable, float AdditionalDamage, float AdditionalRecoilAmountPitch, float AdditionalRecoilAmountYaw, float AdditionalProjectileRadius)
 {
+	if (IsGameplayItemInputBlocked()) return;
 	if (CurrentState == EWeaponStateType::WeaponStateType_Unequipped) return;
 	if (!FireData || !FireData->ProjectileClass || FireData->AmmoCost < 0 || !IsValid(WeaponMesh) || !IsValid(MuzzlePoint)) return;
 	if (!Character) return;
@@ -1631,6 +1645,7 @@ void AWeapon::FireSingleAutoAim(FWeaponFireParams* FireData, int32 NumPenetrable
 #pragma region Zoom
 void AWeapon::ZoomToggle()
 {
+	if (IsGameplayItemInputBlocked()) return;
 	if (CurrentState == EWeaponStateType::WeaponStateType_Idle || CurrentState == EWeaponStateType::WeaponStateType_Firing || CurrentState == EWeaponStateType::WeaponStateType_FullAutoFiring)
 	{
 		//UE_LOG(LogTemp, Warning, TEXT("Zoom!!!"));
@@ -1648,6 +1663,7 @@ void AWeapon::ZoomToggle()
 
 void AWeapon::ZoomIn()
 {
+	if (IsGameplayItemInputBlocked()) return;
 	bIsZoomIn = true;
 
 	if (Character->GetInventorySystemComponent() && Character->GetInventorySystemComponent()->GetClass()->ImplementsInterface(UWeaponInterface::StaticClass()))
@@ -2185,6 +2201,7 @@ void AWeapon::ResetInputActionBinding()
 #pragma region Reload
 void AWeapon::HandleReload()
 {
+	if (IsGameplayItemInputBlocked()) return;
 	if (CurrentState == EWeaponStateType::WeaponStateType_Idle)
 	{
 		if (LeftAmmoInCurrMag < MaxAmmoPerMag && TotalAmmo > 0)
@@ -2200,6 +2217,7 @@ void AWeapon::HandleReload()
 
 void AWeapon::HandlePumpActionReload()
 {
+	if (IsGameplayItemInputBlocked()) return;
 	if (CurrentState == EWeaponStateType::WeaponStateType_Idle)
 	{
 		if (LeftAmmoInCurrMag < MaxAmmoPerMag && TotalAmmo > 0)
@@ -2219,6 +2237,7 @@ void AWeapon::CancelReload()
 
 void AWeapon::StartReload()
 {
+	if (IsGameplayItemInputBlocked()) { OnGameplayItemInputBlockChanged(true); return; }
 	//UE_LOG(LogTemp, Warning, TEXT("Start Reload!!!"));
 
 	if (bIsZoomIn)
@@ -2240,6 +2259,7 @@ void AWeapon::StartReload()
 
 void AWeapon::StartPumpActionReload(bool bStartFromMiddle)
 {
+	if (IsGameplayItemInputBlocked()) { OnGameplayItemInputBlockChanged(true); return; }
 	if (bIsZoomIn)
 	{
 		ZoomOut();
@@ -2393,12 +2413,14 @@ void AWeapon::StartPumpActionReload(bool bStartFromMiddle)
 
 void AWeapon::StopReload()
 {
+	if (IsGameplayItemInputBlocked()) { OnGameplayItemInputBlockChanged(true); return; }
 	ReloadAmmo();
 	SetState(EWeaponStateType::WeaponStateType_Idle);
 }
 
 void AWeapon::StopPumpActionReload()
 {
+	if (IsGameplayItemInputBlocked()) { OnGameplayItemInputBlockChanged(true); return; }
 	//ReloadAmmo(true);
 
 	if (BufferedFireRequest.IsSet())
@@ -2492,6 +2514,7 @@ void AWeapon::StopPumpActionReload()
 
 void AWeapon::InterruptReloadAndFire()
 {
+	if (IsGameplayItemInputBlocked()) { OnGameplayItemInputBlockChanged(true); return; }
 	if (BufferedFireRequest.IsSet())
 	{
 		SetState(EWeaponStateType::WeaponStateType_Idle);
@@ -2558,6 +2581,7 @@ bool AWeapon::AddAmmo(int32 NumAmmo)
 
 void AWeapon::AutoReload()
 {
+	if (IsGameplayItemInputBlocked()) return;
 	if (bCanAutoReload)
 	{
 		if (!HasAmmoInCurrentMag() && TotalAmmo > 0)
@@ -2576,6 +2600,9 @@ void AWeapon::AutoReload()
 
 void AWeapon::ReloadingEnd()
 {
+	if (IsGameplayItemInputBlocked() ||
+		(CurrentState != EWeaponStateType::WeaponStateType_Reloading &&
+			CurrentState != EWeaponStateType::WeaponStateType_PumpActionReloading)) return;
 	//UE_LOG(LogTemp, Warning, TEXT("Reloading End!!!"));
 
 	if (LeftAmmoInCurrMag < MaxAmmoPerMag)
@@ -2619,40 +2646,46 @@ void AWeapon::ReloadingEnd()
 #pragma region UI
 void AWeapon::ActivateAimUIWidget(bool bflag)
 {
-	if (bflag)
+	if (bflag && !IsValid(AimUIWidget)) InitializeUI();
+	if (!IsValid(AimUIWidget)) return;
+	if (!bflag)
 	{
-		if (AimUIWidget)
-		{
-			AimUIWidget->AddToViewport();
-			AimUIWidget->ResetAimUISize();
-		}
+		AimUIWidget->RemoveFromParent();
+		return;
 	}
-	else
+	APlayerController* PC = IsValid(Character) ? Cast<APlayerController>(Character->GetController()) : nullptr;
+	if (!IsValid(PC) || !PC->IsLocalController()) return;
+	if (AimUIWidget->GetOwningPlayer() != PC)
 	{
-		if (AimUIWidget)
-		{
-			AimUIWidget->RemoveFromViewport();
-		}
+		AimUIWidget->RemoveFromParent();
+		AimUIWidget->SetOwningPlayer(PC);
 	}
+	AimUIWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
+	if (!AimUIWidget->IsInViewport() && !AimUIWidget->AddToPlayerScreen(UPlayerUISubsystem::GetUIZOrder(EUIType::WeaponAim))) return;
+	AimUIWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
+	AimUIWidget->ResetAimUISize();
 }
 
 void AWeapon::ActivateAmmoCounterWidget(bool bflag)
 {
-	if (bflag)
+	if (bflag && !IsValid(AmmoCounterWidget)) InitializeUI();
+	if (!IsValid(AmmoCounterWidget)) return;
+	if (!bflag)
 	{
-		if (AmmoCounterWidget)
-		{
-			RefreshAmmoUI();
-			if (!AmmoCounterWidget->IsInViewport()) AmmoCounterWidget->AddToViewport();
-		}
+		AmmoCounterWidget->RemoveFromParent();
+		return;
 	}
-	else
+	APlayerController* PC = IsValid(Character) ? Cast<APlayerController>(Character->GetController()) : nullptr;
+	if (!IsValid(PC) || !PC->IsLocalController()) return;
+	if (AmmoCounterWidget->GetOwningPlayer() != PC)
 	{
-		if (AmmoCounterWidget)
-		{
-			AmmoCounterWidget->RemoveFromViewport();
-		}
+		AmmoCounterWidget->RemoveFromParent();
+		AmmoCounterWidget->SetOwningPlayer(PC);
 	}
+	AmmoCounterWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
+	if (!AmmoCounterWidget->IsInViewport() && !AmmoCounterWidget->AddToPlayerScreen(UPlayerUISubsystem::GetUIZOrder(EUIType::AmmoCounter))) return;
+	AmmoCounterWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
+	RefreshAmmoUI();
 }
 
 void AWeapon::SetUpAimUIDelegateBinding(AProjectile* Projectile)
@@ -2667,6 +2700,7 @@ void AWeapon::SetUpAimUIDelegateBinding(AProjectile* Projectile)
 #pragma region FireMode
 void AWeapon::HandleSingleFire(bool bIsLeftInput, bool bSingleProjectile, int32 NumPenetrable)
 {
+	if (IsGameplayItemInputBlocked()) return;
 	//UE_LOG(LogTemp, Warning, TEXT("Handle Single Fire"));
 	if (CurrentState == EWeaponStateType::WeaponStateType_Idle)
 	{
@@ -2688,6 +2722,7 @@ void AWeapon::HandleSingleFire(bool bIsLeftInput, bool bSingleProjectile, int32 
 
 void AWeapon::HandleBurstFire(bool bIsLeftInput, bool bSingleProjectile, int32 NumPenetrable)
 {
+	if (IsGameplayItemInputBlocked()) return;
 	if (CurrentState == EWeaponStateType::WeaponStateType_Idle)
 	{
 		SetState(EWeaponStateType::WeaponStateType_Firing);
@@ -2702,6 +2737,7 @@ void AWeapon::HandleBurstFire(bool bIsLeftInput, bool bSingleProjectile, int32 N
 
 void AWeapon::HandleFullAutoFire() //TODO: �Ⱦ���. ���� ���
 {
+	if (IsGameplayItemInputBlocked()) return;
 	if (CurrentState == EWeaponStateType::WeaponStateType_Idle)
 	{
 		SetState(EWeaponStateType::WeaponStateType_FullAutoFiring);
@@ -2713,6 +2749,7 @@ void AWeapon::HandleFullAutoFire() //TODO: �Ⱦ���. ���� ���
 #pragma region Fire Mode - Single Shot
 void AWeapon::StartSingleShot(bool bIsLeftInput, bool bSingleProjectile, int32 NumPenetrable, float AdditionalDamage, float AdditionalRecoilAmountPitch, float AdditionalRecoilAmountYaw, float AdditionalProjectileRadius, int32 AdditionalPellet)
 {
+	if (IsGameplayItemInputBlocked()) { OnGameplayItemInputBlockChanged(true); return; }
 	if (bIsLeftInput)
 	{
 		if (bSingleProjectile)
@@ -2761,6 +2798,7 @@ void AWeapon::StopSingleShot()
 #pragma region Fire Mode - Burst Shot
 void AWeapon::StartBurstFire(bool bIsLeftInput, bool bSingleProjectile, int32 NumPenetrable, float AdditionalDamage, float AdditionalRecoilAmountPitch, float AdditionalRecoilAmountYaw, float AdditionalProjectileRadius)
 {
+	if (IsGameplayItemInputBlocked()) { OnGameplayItemInputBlockChanged(true); return; }
 	if (BurstShotFired < BurstShotCount)
 	{
 		if (bIsLeftInput)
@@ -2833,6 +2871,7 @@ void AWeapon::EndBurstShot()
 #pragma region Fire Mode - Full Auto
 void AWeapon::StartFullAutoShot(bool bIsLeftInput, bool bSingleProjectile, int32 NumPenetrable)
 {
+	if (IsGameplayItemInputBlocked()) return;
 	if (CurrentState == EWeaponStateType::WeaponStateType_Idle)
 	{
 		SetState(EWeaponStateType::WeaponStateType_FullAutoFiring);
@@ -2846,6 +2885,7 @@ void AWeapon::StartFullAutoShot(bool bIsLeftInput, bool bSingleProjectile, int32
 
 void AWeapon::UpdateFullAutoShot(bool bIsLeftInput, bool bSingleProjectile, int32 NumPenetrable)
 {
+	if (IsGameplayItemInputBlocked()) { OnGameplayItemInputBlockChanged(true); return; }
 	if (bSingleProjectile)
 	{
 		if (Character && Character->GetPlayerMovementComponent())
@@ -3318,6 +3358,7 @@ void AWeapon::StopFullAutoShot()
 #pragma region Fire Mode - Charging
 void AWeapon::StartCharge()
 {
+	if (IsGameplayItemInputBlocked()) return;
 	if (CurrentState == EWeaponStateType::WeaponStateType_Idle)
 	{
 		SetState(EWeaponStateType::WeaponStateType_Charging);
@@ -3331,6 +3372,7 @@ void AWeapon::StartCharge()
 
 void AWeapon::UpdateCharge()
 {
+	if (IsGameplayItemInputBlocked()) { OnGameplayItemInputBlockChanged(true); return; }
 	float DeltaSeconds = GetWorld()->GetDeltaSeconds();
 	ElapsedChargeTime += DeltaSeconds;
 
@@ -3375,6 +3417,7 @@ void AWeapon::UpdateCharge()
 
 void AWeapon::StopCharge()
 {
+	if (IsGameplayItemInputBlocked()) { OnGameplayItemInputBlockChanged(true); return; }
 	if (CurrentState == EWeaponStateType::WeaponStateType_Charging)
 	{
 		GetWorld()->GetTimerManager().ClearTimer(ChargingTimer);
@@ -4177,3 +4220,48 @@ void AWeapon::ApplyCameraShake(TSubclassOf<UWeaponCamShakeBase> CamShakeClass, f
 	}
 }
 #pragma endregion
+
+
+void AWeapon::OnGameplayItemInputBlockChanged(bool bBlocked)
+{
+	using EState = EWeaponStateType;
+	if (!bBlocked)
+	{
+		if (CurrentState == EState::WeaponStateType_Idle && IsValid(Character)) AutoReload();
+		return;
+	}
+
+	if (UWorld* World = GetWorld())
+	{
+		FTimerManager& Timers = World->GetTimerManager();
+		for (FTimerHandle* Handle : { &SingleShotTimer, &BurstShotTimer, &FullAutoShotTimer, &ChargingTimer, &ReloadingTimer })
+			Timers.ClearTimer(*Handle);
+	}
+	BufferedFireRequest.Reset();
+	bFireInputDuringReload = false;
+	BurstShotFired = 0;
+	ElapsedChargeTime = 0.f;
+	if (CurrentState == EState::WeaponStateType_Charging)
+	{
+		DestroyChargeEffect();
+		StopWeaponSound();
+	}
+	if (CurrentState == EState::WeaponStateType_Reloading || CurrentState == EState::WeaponStateType_PumpActionReloading)
+	{
+		// Stop only this weapon's reload montages; rounds already committed stay committed.
+		if (IsValid(CharacterAnimInstance) && IsValid(AM_Reload_Character))
+			CharacterAnimInstance->Montage_Stop(0.f, AM_Reload_Character);
+		if (IsValid(WeaponAnimInstance) && IsValid(AM_Reload_Weapon))
+			WeaponAnimInstance->Montage_Stop(0.f, AM_Reload_Weapon);
+	}
+	if (bIsZoomIn && IsValid(Character)) ZoomOut();
+	if (CurrentState == EState::WeaponStateType_Firing ||
+		CurrentState == EState::WeaponStateType_FullAutoFiring ||
+		CurrentState == EState::WeaponStateType_Charging ||
+		CurrentState == EState::WeaponStateType_Reloading ||
+		CurrentState == EState::WeaponStateType_PumpActionReloading)
+	{
+		// Do NOT call StopCharge: it actually fires. AutoReload is gated while the UI is open.
+		SetState(EState::WeaponStateType_Idle);
+	}
+}

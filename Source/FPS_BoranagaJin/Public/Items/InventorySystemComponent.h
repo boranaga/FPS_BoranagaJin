@@ -44,6 +44,20 @@ class FPS_BORANAGAJIN_API UInventorySystemComponent : public UActorComponent, pu
 public:
 	UInventorySystemComponent();
 
+	UFUNCTION(BlueprintPure, Category = "Inventory|Input")
+	bool IsGameplayItemInputBlocked() const;
+	void SetGameplayItemInputBlockedByUI(bool bBlocked);
+
+private:
+	bool bGameplayItemInputBlockedByUI = false;
+	bool bWaitingForGameplayInputRelease = false;
+	bool bGameplayInputFlushed = false;
+	uint64 GameplayInputTransitionFrame = 0;
+	void UpdateGameplayItemInputRelease();
+	void NotifyEquippedItemInputBlockChanged(bool bBlocked);
+
+public:
+
 	UPROPERTY(BlueprintAssignable, Category = "Weapon")
 	FOnWeaponPickedUp OnWeaponPickedUp;
 	UPROPERTY(BlueprintAssignable, Category = "Weapon")

@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
+#include "Components/SlateWrapperTypes.h"
 //#include "Subsystems/GameInstanceSubsystem.h"
 #include "Subsystems/LocalPlayerSubsystem.h"
 #include "UI/UIType.h"
@@ -83,7 +84,9 @@ private:
     APlayerController* GetCustomPlayerController() const;
     UGameAudioSubsystem* GetAudioSubsystem() const;
 
-    FORCEINLINE int32 GetUIZOrder(EUIType Type)
+public:
+    // All player-screen layers, including weapon-owned HUDs, share this policy.
+    static FORCEINLINE int32 GetUIZOrder(EUIType Type)
     {
         switch (Type)
         {
@@ -105,6 +108,13 @@ private:
         default: return 0;
         }
     }
+
+private:
+    static bool IsModalWidgetType(EUIType Type);
+    static bool IsPassiveHUDType(EUIType Type);
+    void RefreshGameplayItemInputBlock();
+    UFUNCTION()
+    void HandleModalVisibilityChanged(ESlateVisibility NewVisibility);
 
     void PlayUISound(ESoundID SoundID);
 
