@@ -1,5 +1,10 @@
 #include "Objects/DestructibleDoor.h"
 
+#include "Characters/Player/CharacterPlayer.h"
+#include "Characters/InteractionComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+
 #include "Components/SceneComponent.h"
 #include "Components/InteractionPointComponent.h"
 #include "Components/BoxComponent.h"
@@ -87,7 +92,7 @@ void ADestructibleDoor::UpdateInteractionVolumeCollision()
 	InteractionVolume->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 	InteractionVolume->SetGenerateOverlapEvents(false);
 
-	const bool bShouldTrace = bEnableInteractionVolume && !bDestroyed &&
+	const bool bShouldTrace = bEnableInteractionVolume && !bDestroyed && !bIsMoving &&
 		(bInteractionVolumeActiveWhenOpen || !bIsOpen);
 	InteractionVolume->SetCollisionEnabled(
 		bShouldTrace ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
@@ -153,9 +158,14 @@ void ADestructibleDoor::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	if (!bIsMoving || bDestroyed || !DoorPivot)
+	if (!bIsMoving)
 	{
 		SetActorTickEnabled(false);
+		return;
+	}
+	if (bDestroyed || !IsValid(DoorPivot))
+	{
+		FinishDoorMovement();
 		return;
 	}
 
@@ -170,6 +180,7 @@ void ADestructibleDoor::Tick(float DeltaTime)
 		break;
 
 	default:
+		FinishDoorMovement();
 		break;
 	}
 }
@@ -191,25 +202,63 @@ void ADestructibleDoor::ToggleDoor()
 
 void ADestructibleDoor::SetDoorOpen(bool bOpen)
 {
-	if (bDestroyed || !DoorPivot)
+	// All OpenDoor/CloseDoor/ToggleDoor requests reach this setter.
+	// Ignore new requests until the current movement completes.
+	if (bDestroyed || bIsMoving || !IsValid(DoorPivot) || bIsOpen == bOpen)
 	{
 		return;
 	}
 
-	/*
-	 * bIsOpen은 현재 완전히 열린 상태라기보다
-	 * 문이 이동 중일 때는 목표 상태를 의미합니다.
-	 */
-	if (bIsOpen == bOpen && !bIsMoving)
-	{
-		return;
-	}
-
+	// bIsOpen represents the requested target while interpolation is running.
 	bIsOpen = bOpen;
 	bIsMoving = true;
 
 	UpdateInteractionVolumeCollision();
+	if (IsValid(IntactMesh))
+	{
+		IntactMesh->SetRenderCustomDepth(false);
+	}
 	SetActorTickEnabled(true);
+	RefreshDoorInteraction(true);
+}
+
+void ADestructibleDoor::FinishDoorMovement()
+{
+	bIsMoving = false;
+	SetActorTickEnabled(false);
+	UpdateInteractionVolumeCollision();
+	// A player still looking at the doorway can acquire it again immediately.
+	RefreshDoorInteraction(false);
+}
+
+void ADestructibleDoor::RefreshDoorInteraction(bool bOnlyCurrentTarget)
+{
+	UWorld* World = GetWorld();
+	if (!World || !HasActorBegunPlay()) { return; }
+
+	// Use the existing interaction component and player delegate; the door
+	// never directly manipulates PlayerUISubsystem or an interaction widget.
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* PC = It->Get();
+		if (!IsValid(PC) || !PC->IsLocalController()) { continue; }
+		ACharacterPlayer* Player = Cast<ACharacterPlayer>(PC->GetPawn());
+		if (!IsValid(Player)) { continue; }
+		UInteractionComponent* Interaction = Player->GetInteractionComponent();
+		if (!IsValid(Interaction)) { continue; }
+
+		const bool bWasTarget = Interaction->GetCurrentInteractionTarget() == this;
+		if (bOnlyCurrentTarget && !bWasTarget) { continue; }
+
+		// Clear a previously displayed prompt before running a new trace.
+		// Do not hide the prompt for a different interactable.
+		if (bWasTarget && !CanInteract_Implementation(Player))
+		{
+			Player->OnInteractionUIUpdatedDelegate.Broadcast(false, FVector::ZeroVector);
+		}
+		if (!IsValid(Interaction) || !IsValid(Player)) { continue; }
+		Interaction->UpdateInteractionTarget();
+	}
 }
 
 bool ADestructibleDoor::IsDoorOpen() const
@@ -280,7 +329,12 @@ void ADestructibleDoor::OnAfterLoad()
 		bIsMoving = false;
 	}
 
-	SetActorTickEnabled(bIsMoving && !bDestroyed && IsValid(DoorPivot));
+	bIsMoving = bIsMoving && !bDestroyed && IsValid(DoorPivot);
+	SetActorTickEnabled(bIsMoving);
+	if ((bIsMoving || bDestroyed) && IsValid(IntactMesh))
+	{
+		IntactMesh->SetRenderCustomDepth(false);
+	}
 
 	if (bClearBrokenDoorPath)
 	{
@@ -305,6 +359,7 @@ void ADestructibleDoor::OnAfterLoad()
 	}
 
 	UpdateInteractionVolumeCollision();
+	RefreshDoorInteraction(bIsMoving || bDestroyed);
 }
 
 void ADestructibleDoor::RestoreDestructibleObject()
@@ -315,6 +370,7 @@ void ADestructibleDoor::RestoreDestructibleObject()
 	if (IsValid(BrokenMesh)) BrokenMesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
 	if (IsValid(FracturedMesh)) FracturedMesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
 	UpdateInteractionVolumeCollision();
+	RefreshDoorInteraction(bIsMoving || bDestroyed);
 }
 
 FVector ADestructibleDoor::GetEnemyBreachSurfacePoint(const FVector& FromLocation) const
@@ -380,8 +436,7 @@ void ADestructibleDoor::BreakObject(
 		if (IsValid(IntactMesh)) IntactMesh->SetCanEverAffectNavigation(false);
 	}
 
-
-
+	RefreshDoorInteraction(true);
 }
 
 void ADestructibleDoor::UpdateSlidingDoor(float DeltaTime)
@@ -405,8 +460,7 @@ void ADestructibleDoor::UpdateSlidingDoor(float DeltaTime)
 	{
 		DoorPivot->SetRelativeLocation(TargetLocation);
 
-		bIsMoving = false;
-		SetActorTickEnabled(false);
+		FinishDoorMovement();
 	}
 }
 
@@ -431,8 +485,7 @@ void ADestructibleDoor::UpdateRotatingDoor(float DeltaTime)
 	{
 		DoorPivot->SetRelativeRotation(TargetRotation);
 
-		bIsMoving = false;
-		SetActorTickEnabled(false);
+		FinishDoorMovement();
 	}
 }
 
@@ -479,9 +532,7 @@ FRotator ADestructibleDoor::GetRotationOffset() const
 
 void ADestructibleDoor::Interact_Implementation(AActor* Interactor)
 {
-	UE_LOG(LogTemp, Error, TEXT("void ADestructibleDoor::Interact_Implementation(AActor* Interactor)"));
-
-	if (!CanInteract_Implementation(Interactor))
+	if (bIsMoving || !CanInteract_Implementation(Interactor))
 	{
 		return;
 	}
@@ -489,48 +540,32 @@ void ADestructibleDoor::Interact_Implementation(AActor* Interactor)
 	ToggleDoor();
 }
 
-bool ADestructibleDoor::CanInteract_Implementation(
-	AActor* Interactor
-) const
+bool ADestructibleDoor::CanInteract_Implementation(AActor* Interactor) const
 {
-	if (bDestroyed)
-	{
-		return false;
-	}
-
-	if (!IsValid(Interactor))
-	{
-		return false;
-	}
-
-	return true;
+	return !bDestroyed && !bIsMoving && IsValid(DoorPivot) && IsValid(Interactor);
 }
 
-FText ADestructibleDoor::GetInteractionText_Implementation(
-	AActor* Interactor
-) const
+FText ADestructibleDoor::GetInteractionText_Implementation(AActor* Interactor) const
 {
-	if (bIsOpen)
+	// Also suppress text if a caller queries it without checking CanInteract.
+	if (!CanInteract_Implementation(Interactor))
 	{
-		return CloseInteractionText;
+		return FText::GetEmpty();
 	}
-
-	return OpenInteractionText;
+	return bIsOpen ? CloseInteractionText : OpenInteractionText;
 }
 
-void ADestructibleDoor::BeginFocus_Implementation(
-	AActor* Interactor
-)
+void ADestructibleDoor::BeginFocus_Implementation(AActor* Interactor)
 {
-	if (!bHighlightWhenFocused || !IntactMesh)
+	if (!IsValid(IntactMesh)) { return; }
+	if (!bHighlightWhenFocused || bIsMoving || !CanInteract_Implementation(Interactor))
 	{
+		IntactMesh->SetRenderCustomDepth(false);
 		return;
 	}
 
 	IntactMesh->SetRenderCustomDepth(true);
-	IntactMesh->SetCustomDepthStencilValue(
-		HighlightStencilValue
-	);
+	IntactMesh->SetCustomDepthStencilValue(HighlightStencilValue);
 }
 
 void ADestructibleDoor::EndFocus_Implementation(

@@ -118,6 +118,12 @@ protected:
 	/** Keeps the extra trace collision in sync with destruction and door state. */
 	void UpdateInteractionVolumeCollision();
 
+	/** Finish interpolation and release the interaction lock. */
+	void FinishDoorMovement();
+
+	/** Re-evaluate local interaction targets after movement/destruction changes. */
+	void RefreshDoorInteraction(bool bOnlyCurrentTarget);
+
 	void UpdateSlidingDoor(float DeltaTime);
 	void UpdateRotatingDoor(float DeltaTime);
 
