@@ -7,6 +7,7 @@
 class UInventoryUIWidget;
 class UInventorySlotWidget;
 class UDragDropOperation;
+class FNavigationConfig;
 
 struct FInventorySlot;
 
@@ -18,6 +19,7 @@ public:
 	virtual void NativePreConstruct() override;
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
+	virtual void BeginDestroy() override;
 	virtual bool NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation) override;
 	virtual EUIType GetUIType() const override { return EUIType::Inventory; }
 	UInventoryUIWidget* GetItemInventoryUIWidget() { return ItemInventoryUIWidget; }
@@ -35,6 +37,14 @@ public:
 	bool bAllowDropOnInventoryBackground = true;
 private:
 	bool bInventoryOpen = false;
+
+	// Borrow Slate's existing navigation configuration while the inventory is open.
+	// Do not replace it or modify arrow/gamepad navigation settings.
+	TWeakPtr<FNavigationConfig> InventoryNavigationConfig;
+	bool bOwnsTabNavigationOverride = false;
+	bool bPreviousTabNavigation = true;
+	void DisableInventoryTabNavigation();
+	void RestoreInventoryTabNavigation();
 	TWeakObjectPtr<UInventorySlotWidget> ActiveToolSlot;
 	void ConfigureInventories();
 	void SetInventoryInteractionEnabled(bool bEnabled);

@@ -7,6 +7,8 @@
 #include "UI/InventorySlotWidget.h"
 #include "UI/InventoryDragDropOperation.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Framework/Application/NavigationConfig.h"
 
 void UPlayerDisplayWidget::NativePreConstruct()
 {
@@ -19,12 +21,60 @@ void UPlayerDisplayWidget::NativeConstruct()
     Super::NativeConstruct();
     ConfigureInventories();
     SetInventoryInteractionEnabled(bInventoryOpen);
+    if (bInventoryOpen) DisableInventoryTabNavigation();
 }
 
 void UPlayerDisplayWidget::NativeDestruct()
 {
     ResetInventoryInteraction();
     Super::NativeDestruct();
+}
+
+void UPlayerDisplayWidget::BeginDestroy()
+{
+    // Final fallback if the widget is destroyed without a normal close.
+    // Do not access other UObjects or change the controller's input mode here.
+    RestoreInventoryTabNavigation();
+    Super::BeginDestroy();
+}
+
+void UPlayerDisplayWidget::DisableInventoryTabNavigation()
+{
+    if (IsDesignTime() || !GetWorld() || !GetOwningPlayer() ||
+        !FSlateApplication::IsInitialized()) return;
+
+    const TSharedPtr<FNavigationConfig> Config = FSlateApplication::Get().GetNavigationConfig();
+    if (bOwnsTabNavigationOverride)
+    {
+        if (InventoryNavigationConfig.Pin() == Config)
+        {
+            Config->bTabNavigation = false;
+            return; // Do not overwrite the original value on repeated open.
+        }
+        RestoreInventoryTabNavigation();
+    }
+
+    InventoryNavigationConfig = Config;
+    bPreviousTabNavigation = Config->bTabNavigation;
+    bOwnsTabNavigationOverride = true;
+    Config->bTabNavigation = false;
+}
+
+void UPlayerDisplayWidget::RestoreInventoryTabNavigation()
+{
+    if (!bOwnsTabNavigationOverride) return;
+    bOwnsTabNavigationOverride = false;
+
+    if (FSlateApplication::IsInitialized())
+    {
+        // Restore only the configuration we actually modified.
+        // A replacement configuration must retain its own settings.
+        if (const TSharedPtr<FNavigationConfig> Config = InventoryNavigationConfig.Pin())
+        {
+            Config->bTabNavigation = bPreviousTabNavigation;
+        }
+    }
+    InventoryNavigationConfig.Reset();
 }
 
 void UPlayerDisplayWidget::ConfigureInventories()
@@ -49,6 +99,7 @@ void UPlayerDisplayWidget::SetInventoryInteractionEnabled(bool bEnabled)
 void UPlayerDisplayWidget::ResetInventoryInteraction()
 {
     bInventoryOpen = false;
+    RestoreInventoryTabNavigation();
     SetInventoryInteractionEnabled(false);
     CloseActiveItemTool();
     if (IsDesignTime() || !GetWorld()) return;
@@ -67,6 +118,7 @@ void UPlayerDisplayWidget::OpenInventory()
 {
     ConfigureInventories();
     bInventoryOpen = true;
+    DisableInventoryTabNavigation();
     SetInventoryInteractionEnabled(true);
     ShowMouseCursor();
 }
