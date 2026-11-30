@@ -88,7 +88,7 @@ void UInventorySystemComponent::InitializePlayerReference()
 				EnhancedInputComponent->BindActionValueLambda(FlashLightAction, ETriggerEvent::Started,
 					[this](const FInputActionValue& Value)
 					{
-						if (!IsGameplayItemInputBlocked()) ToggleFlashLight();
+						HandleFlashLightAction();
 					});
 
 				//----------------------------------------------
@@ -1557,6 +1557,13 @@ void UInventorySystemComponent::ReleaseControl()
 #pragma endregion
 
 #pragma region FlashLight
+void UInventorySystemComponent::HandleFlashLightAction()
+{
+	if (IsGameplayItemInputBlocked()) return;
+	if (AWeapon* Weapon = Cast<AWeapon>(CurrItem); IsValid(Weapon) && Weapon->TryToggleMountedLight()) return;
+	ToggleFlashLight();
+}
+
 void UInventorySystemComponent::ToggleFlashLight()
 {
 	UE_LOG(LogTemp, Warning, TEXT("void UInventorySystemComponent::ToggleFlashLight()"));

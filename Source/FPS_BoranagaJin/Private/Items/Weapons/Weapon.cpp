@@ -780,6 +780,7 @@ void AWeapon::SetMeshVisibility(bool bflag)
 			MeshComp->SetVisibility(bflag, true);
 		}
 	}
+	RefreshAttachmentPresentation();
 }
 
 #pragma endregion

@@ -87,6 +87,7 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Weapon|Attachments")
 	bool IsAttachmentSlotEnabled(EWeaponAttachmentSlot SlotType) const;
+	bool TryToggleMountedLight();
 
 	UFUNCTION(BlueprintPure, Category = "Weapon|Attachments")
 	AWeaponAttachmentItem* GetMountedAttachment(EWeaponAttachmentSlot SlotType) const;
@@ -101,6 +102,7 @@ private:
 	bool TryMountAttachment(EWeaponAttachmentSlot SlotType, AWeaponAttachmentItem* Item);
 	AWeaponAttachmentItem* RemoveAttachment(EWeaponAttachmentSlot SlotType);
 	void ReleaseAttachments();
+	void RefreshAttachmentPresentation();
 
 	// Keys enable slots. None as a socket name mounts directly on WeaponMesh.
 	UPROPERTY(EditDefaultsOnly, Category = "Weapon|Attachments")

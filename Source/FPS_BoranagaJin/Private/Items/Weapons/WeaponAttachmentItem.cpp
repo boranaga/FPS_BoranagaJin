@@ -33,6 +33,7 @@ bool AWeaponAttachmentItem::MountToWeapon(AWeapon* Weapon, FName SocketName)
     AttachmentMesh->FirstPersonPrimitiveType = Mesh->FirstPersonPrimitiveType;
     AttachmentMesh->SetVisibility(Mesh->IsVisible(), true);
     SetActorHiddenInGame(false);
+    OnMountPresentationChanged();
     return true;
 }
 
@@ -41,6 +42,7 @@ void AWeaponAttachmentItem::DetachFromWeapon()
     DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
     MountedWeapon.Reset();
     SetActorHiddenInGame(true);
+    OnMountPresentationChanged();
 }
 
 void AWeaponAttachmentItem::OnActivateFromPool()

@@ -486,6 +486,7 @@ protected:
 	FTransform OffHandFlashlightRelativeTransform = FTransform::Identity;
 
 protected:
+	void HandleFlashLightAction();
 	void ToggleFlashLight();
 	bool FindFlashLightInInventory();
 	bool TryEnableOffHandFlashlight();

@@ -1,5 +1,6 @@
 #include "Items/Weapons/Weapon.h"
 #include "Items/Weapons/WeaponAttachmentItem.h"
+#include "Items/Weapons/WeaponLightAttachmentItem.h"
 #include "Characters/Player/CharacterPlayer.h"
 #include "Items/InventorySystemComponent.h"
 #include "UI/WeaponInventorySlotWidget.h"
@@ -7,6 +8,25 @@
 bool AWeapon::IsAttachmentSlotEnabled(EWeaponAttachmentSlot SlotType) const
 {
     return SlotType != EWeaponAttachmentSlot::None && AttachmentSockets.Contains(SlotType);
+}
+
+bool AWeapon::TryToggleMountedLight()
+{
+    AWeaponLightAttachmentItem* Light = Cast<AWeaponLightAttachmentItem>(GetMountedAttachment(EWeaponAttachmentSlot::Light));
+    if (!IsValid(Light)) return false;
+    Light->ToggleLight();
+    return true;
+}
+
+void AWeapon::RefreshAttachmentPresentation()
+{
+    for (const auto& Entry : MountedAttachments)
+    {
+        if (IsValid(Entry.Value))
+        {
+            Entry.Value->OnMountPresentationChanged();
+        }
+    }
 }
 
 AWeaponAttachmentItem* AWeapon::GetMountedAttachment(EWeaponAttachmentSlot SlotType) const

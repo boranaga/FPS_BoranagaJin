@@ -26,6 +26,8 @@ public:
     virtual void OnDeactivateToPool() override;
 
 protected:
+    virtual void OnMountPresentationChanged() {}
+
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Weapon Attachment")
     TObjectPtr<UStaticMeshComponent> AttachmentMesh;
 
