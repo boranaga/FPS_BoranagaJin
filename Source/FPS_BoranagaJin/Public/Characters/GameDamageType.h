@@ -13,4 +13,5 @@ enum class EGameDamageType : uint8
 	Fire		UMETA(DisplayName = "Fire"),
 	Poison		UMETA(DisplayName = "Poison"),
 	Charge		UMETA(DisplayName = "Charge"),
+	Gas		UMETA(DisplayName = "Gas"),
 };

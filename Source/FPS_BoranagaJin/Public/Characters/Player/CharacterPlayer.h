@@ -133,6 +133,7 @@ public:
 	//UACPlayerAttackTokens* GetAttackTokensComponent() const { return AttackTokensComponent; }
 
 	virtual float ReceiveDamage(const FDamageParams& DamageInfo) override;
+	virtual float FilterDamageExposure(const FDamageParams& DamageData, float ExposureSeconds) override;
 	virtual bool IsDead() const override;
 	float GetCurrentHealth() const;
 	float GetMaxHealth() const;

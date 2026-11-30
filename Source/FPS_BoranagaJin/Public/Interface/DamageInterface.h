@@ -22,4 +22,8 @@ public:
 
 	virtual float ReceiveDamage(const FDamageParams& DamageData) = 0;
 	virtual bool IsDead() const = 0;
+
+	// Consume protection and return the protected portion of the exposure in seconds.
+	// Exposure can consume protection even when DamageData.DamageAmount is zero.
+	virtual float FilterDamageExposure(const FDamageParams& DamageData, float ExposureSeconds) { return 0.f; }
 };

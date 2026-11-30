@@ -2203,6 +2203,20 @@ bool UInventorySystemComponent::IsHeadgearActuallyEquipped() const
 	return IsValid(Item) && Item->IsEquipped() && Item->GetAttachParentActor() == PlayerOwner;
 }
 
+float UInventorySystemComponent::FilterGasExposure(float ExposureSeconds)
+{
+	if (bHeadgearTransactionInProgress || !IsHeadgearActuallyEquipped()) return 0.f;
+
+	AHeadgearItem* Headgear = GetEquippedHeadgear();
+	const bool bWasDepleted = Headgear->IsDepleted();
+	const float ProtectedSeconds = Headgear->ConsumeGasProtection(ExposureSeconds);
+	if (bWasDepleted != Headgear->IsDepleted())
+	{
+		OnHeadgearSlotChanged.Broadcast(GetHeadgearSlot());
+	}
+	return ProtectedSeconds;
+}
+
 bool UInventorySystemComponent::IsHeadgearSlotOccupied() const
 {
 	return HeadgearInventory.IsValidIndex(0) && !HeadgearInventory[0].IsEmpty();

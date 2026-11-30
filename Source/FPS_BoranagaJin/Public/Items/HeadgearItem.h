@@ -25,6 +25,9 @@ public:
     UFUNCTION(BlueprintPure, Category = "Headgear|Equipment")
     bool IsEquipped() const;
 
+    /** Consume protection for this exposure and return the time protected in seconds. */
+    virtual float ConsumeGasProtection(float ExposureSeconds) { return 0.f; }
+
     UFUNCTION(BlueprintPure, Category = "Headgear|Mesh")
     UStaticMeshComponent* GetHeadgearMesh() const { return HeadgearMesh.Get(); }
 

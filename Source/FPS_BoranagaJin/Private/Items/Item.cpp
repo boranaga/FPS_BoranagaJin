@@ -96,6 +96,12 @@ void AItem::LoadItemData()
 	if (!ItemData) return;
 
 	ItemImage = ItemData->ItemImage;
+	DepletedItemImage = ItemData->DepletedItemImage;
+}
+
+UTexture2D* AItem::GetInventoryImage() const
+{
+	return IsDepleted() ? DepletedItemImage.Get() : ItemImage;
 }
 
 bool AItem::AttachItemToPlayer(ACharacterPlayer* TargetCharacter)

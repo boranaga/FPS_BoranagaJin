@@ -17,6 +17,8 @@ struct FPS_BORANAGAJIN_API FItemData : public FTableRowBase
 	bool Description;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ItemImage")
 	UTexture2D* ItemImage;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ItemImage")
+	TObjectPtr<UTexture2D> DepletedItemImage = nullptr;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ItemMesh")
 	bool ItemMesh;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ItemType")

@@ -11,6 +11,7 @@
 
 class ACharacterPlayer;
 class AItemPickUp;
+class UDataTable;
 
 struct FItemInstanceSaveData;
 
@@ -69,6 +70,12 @@ protected:
 public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ItemImage")
 	UTexture2D* ItemImage;
+
+	virtual bool IsDepleted() const { return false; }
+	UTexture2D* GetInventoryImage() const;
+protected:
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> DepletedItemImage;
 public:
 	//USkeletalMeshComponent* GetItemMesh() { return ItemMesh; }
 	EItemName GetItemName() const { return ItemName; }

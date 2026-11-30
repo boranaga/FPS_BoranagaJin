@@ -129,7 +129,9 @@ FString AGasRoomVolume::GetVictimKey(const APawn* Pawn) const
 }
 void AGasRoomVolume::UpdateExposure(float Dt)
 {
-    if (Concentration <= ToxicThreshold) { ExposureSeconds.Reset(); return; }
+    if (Concentration <= 0.f) { ExposureSeconds.Reset(); return; }
+    const bool bIsToxic = Concentration > ToxicThreshold;
+    if (!bIsToxic) ExposureSeconds.Reset();
     TArray<FOverlapResult> Hits;
     FCollisionObjectQueryParams Objects(ECC_Pawn);
     Objects.AddObjectTypesToQuery(ECC_GameTraceChannel2); // Existing project PawnEnemy channel.
@@ -138,6 +140,7 @@ void AGasRoomVolume::UpdateExposure(float Dt)
         FCollisionShape::MakeBox(RoomBounds->GetScaledBoxExtent()), Params);
     TSet<FString> Present;
     auto* System = GetWorld()->GetSubsystem<UGasSystemSubsystem>();
+    if (!System) return;
     const float Strength = FMath::Clamp((Concentration-ToxicThreshold)/FMath::Max(0.001f,1.f-ToxicThreshold),0.f,1.f);
     for (const FOverlapResult& Hit : Hits)
     {
@@ -145,15 +148,19 @@ void AGasRoomVolume::UpdateExposure(float Dt)
         auto* Damageable = IsValid(Pawn) ? Cast<IDamageableInterface>(Pawn) : nullptr;
         if (!Damageable || Damageable->IsDead()) continue;
         FVector Eye; FRotator Rot; Pawn->GetActorEyesViewPoint(Eye,Rot);
-        if (!ContainsPoint(Eye) || (System && System->FindRoomAt(Eye)!=this)) continue;
+        if (!ContainsPoint(Eye) || System->FindRoomAt(Eye)!=this) continue;
         const FString Key = GetVictimKey(Pawn);
         if (Present.Contains(Key)) continue;
         Present.Add(Key);
-        float& Seconds = ExposureSeconds.FindOrAdd(Key);
-        const float Grace = FMath::Max(0.f,ExposureGraceSeconds);
-        const float Old = Seconds; Seconds = FMath::Min(Seconds+Dt,Grace+Dt);
-        const float HarmTime = FMath::Max(0.f, FMath::Min(Dt,Old+Dt-Grace));
-        UGasSystemSubsystem::ApplyGasDamage(Pawn,MaxDamagePerSecond*Strength*HarmTime,this,Eye);
+        float HarmTime = 0.f;
+        if (bIsToxic)
+        {
+            float& Seconds = ExposureSeconds.FindOrAdd(Key);
+            const float Grace = FMath::Max(0.f, ExposureGraceSeconds);
+            HarmTime = FMath::Clamp(Seconds + Dt - Grace, 0.f, Dt);
+            Seconds = FMath::Min(Seconds + Dt, Grace + Dt);
+        }
+        System->ApplyGasExposure(Pawn, Dt, HarmTime, MaxDamagePerSecond * Strength, this, Eye);
     }
     for (auto It=ExposureSeconds.CreateIterator(); It; ++It) if (!Present.Contains(It.Key())) It.RemoveCurrent();
 }

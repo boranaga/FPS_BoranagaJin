@@ -208,14 +208,20 @@ void UInventorySlotWidget::SetItemSlotSnapshot(const FInventorySlot& slot)
 {
     AItem* Item = slot.GetItem();
     if (slot.IsEmpty() || !IsValid(Item)) { ClearItemSlotData(); return; }
-    UTexture2D* Icon = Item->ItemImage;
+    UTexture2D* Icon = Item->GetInventoryImage();
     if (!Icon && !slot.ItemID.IsNone())
     {
         LoadItemDataTable();
-        if (LoadedItemTable)
-            if (const FItemData* Row = LoadedItemTable->FindRow<FItemData>(slot.ItemID, TEXT("InventorySlotUI"), false)) Icon = Row->ItemImage;
+        const FItemData* Row = LoadedItemTable
+            ? LoadedItemTable->FindRow<FItemData>(slot.ItemID, TEXT("InventorySlotUI"), false)
+            : nullptr;
+        if (Row)
+        {
+            if (Item->IsDepleted()) Icon = Row->DepletedItemImage.Get();
+            if (!Icon) Icon = Item->ItemImage ? Item->ItemImage : Row->ItemImage;
+        }
     }
-    ApplySnapshot(slot.ItemID, slot.ItemName, slot.Num(), Item, Icon, true);
+    ApplySnapshot(slot.ItemID, slot.ItemName, slot.Num(), Item, Icon ? Icon : Item->ItemImage, true);
 }
 
 void UInventorySlotWidget::SetItemSlotData(FName RowName, int32 Quantity)
@@ -233,7 +239,15 @@ void UInventorySlotWidget::ApplySnapshot(FName RowName, EItemName Name, int32 Qu
     Quantity = FMath::Max(0, Quantity);
     const FGuid ID = IsValid(Item) ? Item->GetInstanceID() : FGuid();
     if (bHasItem == bOccupied && CurrentItemID == RowName && ItemName == Name && ItemNum == Quantity &&
-        CurrentItem == TWeakObjectPtr<AItem>(Item) && CurrentInstanceID == ID && CurrentIcon.Get() == Icon) return;
+        CurrentItem == TWeakObjectPtr<AItem>(Item) && CurrentInstanceID == ID)
+    {
+        if (CurrentIcon.Get() != Icon)
+        {
+            CurrentIcon = Icon;
+            RefreshSlotVisuals();
+        }
+        return;
+    }
     ResetInteractionState();
     bHasItem = bOccupied;
     bHasRuntimeItem = IsValid(Item);

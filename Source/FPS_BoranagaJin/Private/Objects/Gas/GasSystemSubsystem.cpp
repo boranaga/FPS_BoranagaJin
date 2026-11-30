@@ -16,6 +16,7 @@ TStatId UGasSystemSubsystem::GetStatId() const
 void UGasSystemSubsystem::Deinitialize()
 {
     Rooms.Reset(); Pipes.Reset(); Accumulator = 0.f;
+    ProtectedSecondsThisStep.Reset();
     Super::Deinitialize();
 }
 void UGasSystemSubsystem::RegisterRoom(AGasRoomVolume* Room) { if (IsValid(Room)) Rooms.Add(Room); }
@@ -30,6 +31,7 @@ void UGasSystemSubsystem::Tick(float DeltaTime)
     while (Accumulator + KINDA_SMALL_NUMBER >= Step)
     {
         Accumulator = FMath::Max(0.f, Accumulator - Step);
+        ProtectedSecondsThisStep.Reset();
         // Snapshots tolerate actors being destroyed/unregistered during damage callbacks.
         const auto PipeSnapshot = Pipes.Array();
         for (const auto& Entry : PipeSnapshot) if (AGasPipe* Pipe = Entry.Get()) Pipe->Simulate(Step);
@@ -68,19 +70,39 @@ bool UGasSystemSubsystem::BlocksActorSight(const APawn* Observer, const AActor* 
     Target->GetActorEyesViewPoint(End, Rotation);
     return BlocksSight(Observer->GetWorld(), Start, End, Threshold);
 }
-void UGasSystemSubsystem::ApplyGasDamage(APawn* Target, float Amount, AActor* Source, const FVector& Point)
+void UGasSystemSubsystem::ApplyGasExposure(APawn* Target, float ExposureSeconds, float HarmSeconds,
+    float DamagePerSecond, AActor* Source, const FVector& Point)
 {
-    if (!IsValid(Target) || !Target->HasAuthority() || !FMath::IsFinite(Amount) || Amount <= 0.f) return;
+    if (!IsValid(Target) || !Target->HasAuthority() ||
+        !FMath::IsFinite(ExposureSeconds) || ExposureSeconds <= 0.f) return;
     IDamageableInterface* Damageable = Cast<IDamageableInterface>(Target);
     if (!Damageable || Damageable->IsDead()) return;
+
     FDamageParams Params;
-    Params.DamageAmount = Amount;
-    Params.DamageType = EGameDamageType::Poison;
-    // Environmental source, never the player who originally damaged the pipe.
-    // Existing EnemyStateMachine treats any non-null DamageCauser as a chase
-    // target. Gas is environmental damage, so never make an AI chase a pipe.
-    // Player damage callbacks can still identify the environmental source.
+    Params.DamageType = EGameDamageType::Gas;
+    Params.DamageAmount = DamagePerSecond * FMath::Clamp(HarmSeconds, 0.f, ExposureSeconds);
+    // Leave the causer empty for AI so environmental gas does not become a chase target.
     Params.DamageCauser = Target->IsPlayerControlled() ? Source : nullptr;
     Params.ImpactPoint = Point;
+
+    const TWeakObjectPtr<APawn> TargetKey(Target);
+    float ProtectedSeconds;
+    if (const float* CachedProtection = ProtectedSecondsThisStep.Find(TargetKey))
+    {
+        ProtectedSeconds = *CachedProtection;
+    }
+    else
+    {
+        // All sources in this step share one protection calculation per pawn.
+        const float FilteredSeconds = Damageable->FilterDamageExposure(Params, ExposureSeconds);
+        ProtectedSeconds = FMath::IsFinite(FilteredSeconds) ? FMath::Clamp(FilteredSeconds, 0.f, ExposureSeconds) : 0.f;
+        ProtectedSecondsThisStep.Add(TargetKey, ProtectedSeconds);
+    }
+
+    // Protection covers the start of the step. Harm starts after the room's grace period.
+    const float UnprotectedSeconds = FMath::Max(0.f, ExposureSeconds - ProtectedSeconds);
+    Params.DamageAmount = DamagePerSecond * FMath::Clamp(HarmSeconds, 0.f, UnprotectedSeconds);
+    if (!FMath::IsFinite(Params.DamageAmount) || Params.DamageAmount <= 0.f ||
+        !IsValid(Target) || Damageable->IsDead()) return;
     Damageable->ReceiveDamage(Params);
 }

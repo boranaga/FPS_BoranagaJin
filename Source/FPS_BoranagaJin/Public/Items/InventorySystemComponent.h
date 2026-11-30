@@ -218,6 +218,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Inventory|Headgear")
 	bool IsHeadgearActuallyEquipped() const;
 
+	/** Return the time the equipped headgear can protect during this exposure. */
+	float FilterGasExposure(float ExposureSeconds);
+
 	UFUNCTION(BlueprintPure, Category = "Inventory|Headgear")
 	bool IsHeadgearSlotOccupied() const;
 

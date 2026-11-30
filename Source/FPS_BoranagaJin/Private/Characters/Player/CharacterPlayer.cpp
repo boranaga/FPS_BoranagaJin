@@ -318,6 +318,15 @@ void ACharacterPlayer::SetLookInputVector2DZero()
 	PlayerLookInputVector2D = FVector2D::ZeroVector;
 }
 
+float ACharacterPlayer::FilterDamageExposure(const FDamageParams& DamageData, float ExposureSeconds)
+{
+	if (DamageData.DamageType != EGameDamageType::Gas || !HasAuthority() || !IsValid(InventorySystem))
+	{
+		return 0.f;
+	}
+	return InventorySystem->FilterGasExposure(ExposureSeconds);
+}
+
 float ACharacterPlayer::ReceiveDamage(const FDamageParams& DamageInfo)
 {
 	if (!HealthComponent || HealthComponent->IsDead()) { return 0.f; }

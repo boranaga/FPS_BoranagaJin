@@ -221,7 +221,7 @@ void AGasPipe::Simulate(float Dt)
     const float Length=FMath::Max(1.f,JetLength);
     const float Tan=FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(JetHalfAngle,1.f,85.f)));
     const float BroadRadius=FMath::Sqrt(FMath::Square(Length*0.5f)+FMath::Square(HoleRadius+Length*Tan));
-    TMap<TWeakObjectPtr<APawn>,float> MaxDamage;
+    TMap<TWeakObjectPtr<APawn>,float> MaxDamageRate;
     for (int32 I=0; I<Holes.Num(); ++I)
     {
         FVector P,N; GetWorldHole(Holes[I],P,N);
@@ -250,14 +250,20 @@ void AGasPipe::Simulate(float Dt)
                 FHitResult Block;
                 if (GetWorld()->LineTraceSingleByChannel(Block,Start,Sample,JetOcclusionChannel,Params) && Block.GetActor()!=Pawn) continue;
                 const float Falloff=FMath::Lerp(1.f,0.35f,static_cast<float>(Along/Length));
-                float& Damage=MaxDamage.FindOrAdd(Pawn);
-                Damage=FMath::Max(Damage,FMath::Max(0.f,JetDamagePerSecond)*Falloff*Dt);
+                float& DamageRate=MaxDamageRate.FindOrAdd(Pawn);
+                DamageRate=FMath::Max(DamageRate,FMath::Max(0.f,JetDamagePerSecond)*Falloff);
             }
         }
     }
     // Multiple nearby holes in the same pipe do not multiply direct damage.
-    for (const auto& Pair:MaxDamage) if (APawn* Pawn=Pair.Key.Get())
-        UGasSystemSubsystem::ApplyGasDamage(Pawn,Pair.Value,this,Pawn->GetActorLocation());
+    if (!System) return;
+    for (const auto& Pair : MaxDamageRate)
+    {
+        if (APawn* Pawn = Pair.Key.Get())
+        {
+            System->ApplyGasExposure(Pawn, Dt, Dt, Pair.Value, this, Pawn->GetActorLocation());
+        }
+    }
 }
 
 void AGasPipe::UpdateHoleMaterial()

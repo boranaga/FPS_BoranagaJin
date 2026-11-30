@@ -26,10 +26,13 @@ public:
     float GetOpticalDepth(const FVector& Start, const FVector& End) const;
     static bool BlocksSight(const UWorld* World, const FVector& Start, const FVector& End, float Threshold=1.6f);
     static bool BlocksActorSight(const APawn* Observer, const AActor* Target, float Threshold=1.6f);
-    static void ApplyGasDamage(APawn* Target, float Amount, AActor* Source, const FVector& Point);
+    /** Harm time is the tail of the exposure interval after any grace period. */
+    void ApplyGasExposure(APawn* Target, float ExposureSeconds, float HarmSeconds,
+        float DamagePerSecond, AActor* Source, const FVector& Point);
 private:
     TSet<TWeakObjectPtr<AGasRoomVolume>> Rooms;
     TSet<TWeakObjectPtr<AGasPipe>> Pipes;
+    TMap<TWeakObjectPtr<APawn>, float> ProtectedSecondsThisStep;
     float Accumulator = 0.f;
     static constexpr float Step = 0.2f;
 };
