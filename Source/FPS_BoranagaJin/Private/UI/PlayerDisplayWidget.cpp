@@ -184,7 +184,8 @@ bool UPlayerDisplayWidget::NativeOnDrop(const FGeometry& Geometry, const FDragDr
     auto* Operation = Cast<UInventoryDragDropOperation>(InOperation);
     if (!Operation) return Super::NativeOnDrop(Geometry, Event, InOperation);
     UInventoryUIWidget* Source = Operation->GetSourceInventory();
-    if (IsInventoryOpen() && bAllowDropOnInventoryBackground && IsValid(Source) && Source->GetOwnerDisplay() == this &&
+    if (!Operation->IsAttachmentDrag() && IsInventoryOpen() && bAllowDropOnInventoryBackground &&
+        IsValid(Source) && Source->GetOwnerDisplay() == this &&
         Event.GetEffectingButton() == EKeys::LeftMouseButton &&
         !IsInventoryPanelPosition(Event.GetScreenSpacePosition()) && Operation->TryConsume())
     {
@@ -192,6 +193,16 @@ bool UPlayerDisplayWidget::NativeOnDrop(const FGeometry& Geometry, const FDragDr
     }
     Operation->Invalidate();
     return true;
+}
+
+void UPlayerDisplayWidget::RequestWeaponAttachmentTransfer(const UInventoryUIWidget& WeaponInventory, int32 WeaponIndex,
+    EWeaponAttachmentSlot SlotType, const UInventoryUIWidget& Bag, int32 ItemIndex, bool bAttach)
+{
+    if (IsInventoryOpen() && &Bag == ItemInventoryUIWidget &&
+        (&WeaponInventory == PrimaryWeaponInventoryUIWidget || &WeaponInventory == SecondaryWeaponInventoryUIWidget))
+    {
+        OnWeaponAttachmentTransferRequested.Broadcast(WeaponInventory.InventoryName, WeaponIndex, SlotType, ItemIndex, bAttach);
+    }
 }
 
 void UPlayerDisplayWidget::RequestInventorySlotTransfer(const UInventoryUIWidget& Source, int32 FromIndex,

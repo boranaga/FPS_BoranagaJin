@@ -32,6 +32,7 @@ class UGameAudioSubsystem;
 
 struct FPlayableMapInfo;
 struct FInventorySlot;
+enum class EWeaponAttachmentSlot : uint8;
 
 USTRUCT()
 struct FUIWidgetArray
@@ -133,6 +134,8 @@ private:
     void HandleStaminaChanged(float CurrentStamina, float MaxStamina);
     void HandleHeadgearSlotChanged(const FInventorySlot& HeadgearSlot);
     void RequestHeadgearSlotTransfer(int32 ItemSlotIndex, bool bEquip);
+    void RequestWeaponAttachmentTransfer(FName WeaponInventoryName, int32 WeaponIndex, EWeaponAttachmentSlot SlotType,
+        int32 ItemIndex, bool bAttach);
 
     TWeakObjectPtr<UHealthComponent> BoundHealthComponent;
     TWeakObjectPtr<UStaminaComponent> BoundStaminaComponent;

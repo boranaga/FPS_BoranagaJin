@@ -63,6 +63,8 @@ public:
 	void ReleaseItemTool(UInventorySlotWidget* Slot);
 	void CloseActiveItemTool();
 private:
+	void RebuildInventorySlots(int32 SlotCount, const TArray<FInventorySlot>* Inventory);
+
 	UPROPERTY(Transient)
 	TWeakObjectPtr<UPlayerDisplayWidget> OwnerDisplay;
 	TWeakObjectPtr<UInventorySlotWidget> ActiveToolSlot;

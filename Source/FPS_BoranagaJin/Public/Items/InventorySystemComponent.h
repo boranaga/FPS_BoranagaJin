@@ -7,6 +7,7 @@
 #include "Items/InventorySlot.h"
 #include "Items/QuickSlot.h"
 #include "Items/Weapons/WeaponName.h"
+#include "Items/Weapons/WeaponAttachmentSlot.h"
 #include "Items/Weapons/WeaponStateType.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeaponStateType.h"
 #include "Items/Weapons/WeaponInterface.h"
@@ -48,6 +49,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Inventory|Input")
 	bool IsGameplayItemInputBlocked() const;
 	void SetGameplayItemInputBlockedByUI(bool bBlocked);
+	bool TryTransferWeaponAttachment(FName WeaponInventoryName, int32 WeaponIndex,
+		EWeaponAttachmentSlot SlotType, int32 ItemIndex, bool bAttach);
 
 private:
 	bool bGameplayItemInputBlockedByUI = false;
@@ -83,6 +86,7 @@ public:
 	void ResetInventoryRestoreStatus() { bInventoryRestoreSucceeded = true; }
 	bool WasInventoryRestoreSuccessful() const { return bInventoryRestoreSucceeded; }
 private:
+	friend class AWeapon;
 	AItem* CreateRuntimeItemFromSaveData(const FItemInstanceSaveData& SaveData);
 	void ClearInventoryForRestore(TArray<FInventorySlot>& TargetInventory);
 	void ReleaseItemReferences(AItem* Item, bool bUnequip);
@@ -251,7 +255,7 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Inventory|Headgear")
 	bool bAutoEquipHeadgearOnPickup = true;
 
-	bool bHeadgearTransactionInProgress = false;
+	bool bEquipmentTransactionInProgress = false;
 	bool AddHeadgearFromPickUp(AItemPickUp* Pickup, int32 AddCount);
 	bool TryAttachHeadgear(AHeadgearItem* Item);
 	void NotifyHeadgearInventoryChanged();

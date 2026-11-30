@@ -3,6 +3,7 @@
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
 #include "Items/FlashlightItem.h"
 #include "Items/HeadgearItem.h"
+#include "Items/Weapons/WeaponAttachmentItem.h"
 
 void FInventorySlot::ClearSlot()
 {
@@ -45,7 +46,8 @@ bool FInventorySlot::CanRepresentStack(const AItem* InItem)
 {
     return IsValid(InItem) && InItem->IsStackable() && !InItem->IsWeapon() &&
         !InItem->IsA(AWeapon::StaticClass()) && !InItem->IsA(AThrowableWeapon::StaticClass()) &&
-        !InItem->IsA(AFlashlightItem::StaticClass()) && !InItem->IsA(AHeadgearItem::StaticClass());
+        !InItem->IsA(AFlashlightItem::StaticClass()) && !InItem->IsA(AHeadgearItem::StaticClass()) &&
+        !InItem->IsA(AWeaponAttachmentItem::StaticClass());
 }
 
 bool FInventorySlot::CanStack(const EItemName& InItemName, int32 AddCount) const

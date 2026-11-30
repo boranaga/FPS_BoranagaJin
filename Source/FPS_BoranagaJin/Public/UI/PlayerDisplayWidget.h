@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "BaseUIWidget.h"
+#include "Items/Weapons/WeaponAttachmentSlot.h"
 #include "PlayerDisplayWidget.generated.h"
 
 class UInventoryUIWidget;
@@ -12,6 +13,8 @@ class FNavigationConfig;
 struct FInventorySlot;
 
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnHeadgearSlotTransferRequested, int32 ItemSlotIndex, bool bEquip);
+DECLARE_MULTICAST_DELEGATE_FiveParams(FOnWeaponAttachmentTransferRequested, FName WeaponInventoryName,
+    int32 WeaponIndex, EWeaponAttachmentSlot SlotType, int32 ItemIndex, bool bAttach);
 
 UCLASS()
 class FPS_BORANAGAJIN_API UPlayerDisplayWidget : public UBaseUIWidget
@@ -30,6 +33,9 @@ public:
 	UInventoryUIWidget* GetHeadgearInventoryUIWidget() { return HeadgearInventoryUIWidget; }
 
 	FOnHeadgearSlotTransferRequested OnHeadgearSlotTransferRequested;
+	FOnWeaponAttachmentTransferRequested OnWeaponAttachmentTransferRequested;
+	void RequestWeaponAttachmentTransfer(const UInventoryUIWidget& WeaponInventory, int32 WeaponIndex,
+		EWeaponAttachmentSlot SlotType, const UInventoryUIWidget& Bag, int32 ItemIndex, bool bAttach);
 	void RequestInventorySlotTransfer(const UInventoryUIWidget& Source, int32 FromIndex,
 		const UInventoryUIWidget& Destination, int32 ToIndex);
 public:

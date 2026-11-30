@@ -817,6 +817,7 @@ void AWeapon::Tick(float DeltaTime)
 
 void AWeapon::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (EndPlayReason == EEndPlayReason::Destroyed) ReleaseAttachments();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -1269,6 +1270,7 @@ void AWeapon::RefreshAmmoUI()
 
 void AWeapon::OnDeactivateToPool()
 {
+	ReleaseAttachments();
 	if (UWorld* World = GetWorld())
 	{
 		auto& Timers = World->GetTimerManager();

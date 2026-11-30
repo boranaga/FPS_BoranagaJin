@@ -6,6 +6,7 @@
 #include "Items/InventorySlot.h"
 #include "Items/ItemPickUp.h"
 #include "Items/Weapons/Weapon.h"
+#include "Items/Weapons/WeaponAttachmentItem.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
 #include "Items/FlashlightItem.h"
 #include "Items/HeadgearItem.h"
@@ -193,8 +194,8 @@ bool UInventorySystemComponent::RestoreInventoryFromSaveData(const TArray<FInven
 	TArray<FInventorySlot>* Inventory = GetInventory(InventoryName);
 	if (!Inventory || !IsValid(PlayerOwner)) return Fail();
 	const bool bHeadgearCategory = InventoryName == EInventoryName::Headgear;
-	if (bHeadgearTransactionInProgress || (bHeadgearCategory && SaveData.Num() > HeadgearSlotCount)) return Fail();
-	TGuardValue<bool> HeadgearGuard(bHeadgearTransactionInProgress, bHeadgearCategory);
+	if (bEquipmentTransactionInProgress || (bHeadgearCategory && SaveData.Num() > HeadgearSlotCount)) return Fail();
+	TGuardValue<bool> HeadgearGuard(bEquipmentTransactionInProgress, bHeadgearCategory);
 
 	// Validate the serialized shape before discarding the current inventory.
 	TArray<FItemInstanceSaveData> ResolvedItems;
@@ -551,7 +552,7 @@ int32 UInventorySystemComponent::GetItemNumByID(FName ItemID) const
 
 bool UInventorySystemComponent::TryConsumeOneItemByID(FName ItemID, bool bNotifyInventory)
 {
-	if (bHeadgearTransactionInProgress) return false;
+	if (bEquipmentTransactionInProgress) return false;
 	if (!IsValid(PlayerOwner) || ItemID.IsNone()) return false;
 
 	for (int32 SlotIndex = 0; SlotIndex < ItemInventory.Num(); ++SlotIndex)
@@ -609,7 +610,7 @@ void UInventorySystemComponent::InitInventory()
 
 bool UInventorySystemComponent::AddItem(TArray<FInventorySlot>& TargetInventory, AItem* NewItem, bool bIsStackable, int32 AddCount)
 {
-	if (bHeadgearTransactionInProgress) return false;
+	if (bEquipmentTransactionInProgress) return false;
 	if (&TargetInventory == &HeadgearInventory) return false; // Use the equipment transaction API.
 	if (!IsValid(NewItem) || NewItem->GetItemName() == EItemName::ItemName_None || AddCount <= 0) return false;
 	for (FInventorySlot& Slot : TargetInventory)
@@ -802,7 +803,7 @@ bool UInventorySystemComponent::RemoveItem(TArray<FInventorySlot>& TargetInvento
 
 bool UInventorySystemComponent::RemoveItemAtSlot(TArray<FInventorySlot>& TargetInventory, int32 SlotIndex, int32 RemoveCount, bool bNotifyQuickSlot)
 {
-	if (bHeadgearTransactionInProgress) return false;
+	if (bEquipmentTransactionInProgress) return false;
 	if (&TargetInventory == &HeadgearInventory) return false; // Never consume equipped headgear.
 	if (!TargetInventory.IsValidIndex(SlotIndex) || RemoveCount <= 0) return false;
 	FInventorySlot& Slot = TargetInventory[SlotIndex];
@@ -901,7 +902,7 @@ void UInventorySystemComponent::InitInventoryUI()
 
 void UInventorySystemComponent::SwapItemInventorySlots(FName InventoryName, int32 FromIndex, int32 ToIndex)
 {
-	if (bHeadgearTransactionInProgress) return;
+	if (bEquipmentTransactionInProgress) return;
 	if (FromIndex == ToIndex)
 	{
 		return;
@@ -1080,7 +1081,7 @@ void UInventorySystemComponent::SwapItemInventorySlots(FName InventoryName, int3
 
 void UInventorySystemComponent::DropItemInventorySlot(FName InventoryName, int32 SlotIndex)
 {
-	if (bHeadgearTransactionInProgress) return;
+	if (bEquipmentTransactionInProgress) return;
 	if (!IsValid(PlayerOwner)) { return; }
 
 	EInventoryName Type = EInventoryName::Item;
@@ -1141,7 +1142,7 @@ void UInventorySystemComponent::DropItemInventorySlot(FName InventoryName, int32
 
 void UInventorySystemComponent::UseItemInventorySlot(FName InventoryName, int32 SlotIndex)
 {
-	if (bHeadgearTransactionInProgress) return;
+	if (bEquipmentTransactionInProgress) return;
 	UE_LOG(LogTemp, Error, TEXT("void UInventorySystemComponent::UseItemInventorySlot(FName InventoryName, int32 SlotIndex)"));
 
 	if (!IsValid(PlayerOwner)) { return; }
@@ -1207,7 +1208,7 @@ void UInventorySystemComponent::UseItemInventorySlot(FName InventoryName, int32 
 
 bool UInventorySystemComponent::TryStorePickup(AItemPickUp* Pickup)
 {
-	if (bHeadgearTransactionInProgress) return false;
+	if (bEquipmentTransactionInProgress) return false;
 	// Only inventory mutations belong here. Detection/input/world actor lifetime
 	// are handled by UInteractionComponent.
 	if (!IsValid(Pickup) || !IsValid(PlayerOwner) || Pickup->IsDead() ||
@@ -1221,6 +1222,14 @@ bool UInventorySystemComponent::TryStorePickup(AItemPickUp* Pickup)
 	if (PickupClass && PickupClass->IsChildOf(AHeadgearItem::StaticClass()))
 	{
 		return AddHeadgearFromPickUp(Pickup, Pickup->GetItemNum());
+	}
+
+	if (PickupClass && PickupClass->IsChildOf(AWeaponAttachmentItem::StaticClass()))
+	{
+		if (Pickup->GetItemID().IsNone()) return false;
+		if (!AddItemFromPickUp(Pickup, Pickup->GetItemNum())) return false;
+		NotifyItemInventoryChanged();
+		return true;
 	}
 
 	if (Pickup->IsMagazine())
@@ -1253,7 +1262,7 @@ bool UInventorySystemComponent::TryStorePickup(AItemPickUp* Pickup)
 
 bool UInventorySystemComponent::TryStoreMagazineAmmo(AItemPickUp* MagazinePickup)
 {
-	if (bHeadgearTransactionInProgress) return false;
+	if (bEquipmentTransactionInProgress) return false;
 	if (!IsValid(MagazinePickup) || MagazinePickup->IsDead() ||
 		!MagazinePickup->IsMagazine())
 	{
@@ -2205,7 +2214,7 @@ bool UInventorySystemComponent::IsHeadgearActuallyEquipped() const
 
 float UInventorySystemComponent::FilterGasExposure(float ExposureSeconds)
 {
-	if (bHeadgearTransactionInProgress || !IsHeadgearActuallyEquipped()) return 0.f;
+	if (bEquipmentTransactionInProgress || !IsHeadgearActuallyEquipped()) return 0.f;
 
 	AHeadgearItem* Headgear = GetEquippedHeadgear();
 	const bool bWasDepleted = Headgear->IsDepleted();
@@ -2233,15 +2242,57 @@ FInventorySlot UInventorySystemComponent::GetHeadgearSlot() const
 bool UInventorySystemComponent::OwnsInventoryItem(const AItem* Item) const
 {
 	if (!IsValid(Item)) return false;
+	const AWeaponAttachmentItem* Attachment = Cast<AWeaponAttachmentItem>(Item);
+	const AWeapon* MountedWeapon = Attachment ? Attachment->GetMountedWeapon() : nullptr;
 	for (EInventoryName Type : TEnumRange<EInventoryName>())
 	{
 		if (const TArray<FInventorySlot>* Inventory = GetInventoryConst(Type))
 		{
 			for (const FInventorySlot& Slot : *Inventory)
-				if (Slot.Item.Get() == Item) return true;
+				if (Slot.Item.Get() == Item || (MountedWeapon && Slot.Item.Get() == MountedWeapon)) return true;
 		}
 	}
 	return false;
+}
+
+bool UInventorySystemComponent::TryTransferWeaponAttachment(FName WeaponInventoryName, int32 WeaponIndex,
+	EWeaponAttachmentSlot SlotType, int32 ItemIndex, bool bAttach)
+{
+	EInventoryName InventoryType;
+	if (bEquipmentTransactionInProgress || !IsValid(PlayerOwner) || !PlayerOwner->HasAuthority() ||
+		!ItemInventory.IsValidIndex(ItemIndex) || !ResolveInventoryName(WeaponInventoryName, InventoryType) ||
+		(InventoryType != EInventoryName::PrimaryWeapon && InventoryType != EInventoryName::SecondaryWeapon))
+	{
+		return false;
+	}
+
+	const TArray<FInventorySlot>* Weapons = GetInventoryConst(InventoryType);
+	if (!Weapons || !Weapons->IsValidIndex(WeaponIndex)) return false;
+	AWeapon* Weapon = Cast<AWeapon>((*Weapons)[WeaponIndex].GetItem());
+	if (!IsValid(Weapon) || !Weapon->IsAttachmentSlotEnabled(SlotType)) return false;
+
+	TGuardValue<bool> Guard(bEquipmentTransactionInProgress, true);
+	FInventorySlot& BagSlot = ItemInventory[ItemIndex];
+	AWeaponAttachmentItem* Previous = Weapon->GetMountedAttachment(SlotType);
+	FInventorySlot StagedBagSlot;
+	StagedBagSlot.MaxStackCount = BagSlot.MaxStackCount;
+	if (bAttach)
+	{
+		AWeaponAttachmentItem* Incoming = Cast<AWeaponAttachmentItem>(BagSlot.GetItem());
+		if (!IsValid(Incoming) || BagSlot.GetStackItemNum() != 1 ||
+			(Previous && !StagedBagSlot.AddItem(Previous, 1)) ||
+			!Weapon->TryMountAttachment(SlotType, Incoming)) return false;
+	}
+	else
+	{
+		if (!BagSlot.IsEmpty() || !Previous || !StagedBagSlot.AddItem(Previous, 1)) return false;
+		Weapon->RemoveAttachment(SlotType);
+	}
+
+	BagSlot = MoveTemp(StagedBagSlot);
+	NotifyItemInventoryChanged();
+	NotifyWeaponInventoriesChanged();
+	return true;
 }
 
 bool UInventorySystemComponent::TryAttachHeadgear(AHeadgearItem* Item)
@@ -2270,9 +2321,9 @@ void UInventorySystemComponent::NotifyHeadgearInventoryChanged()
 
 bool UInventorySystemComponent::AddHeadgearFromPickUp(AItemPickUp* Pickup, int32 AddCount)
 {
-	if (bHeadgearTransactionInProgress || !IsValid(PlayerOwner) || !IsValid(Pickup) ||
+	if (bEquipmentTransactionInProgress || !IsValid(PlayerOwner) || !IsValid(Pickup) ||
 		AddCount != 1 || HeadgearInventory.Num() != HeadgearSlotCount) return false;
-	TGuardValue<bool> Guard(bHeadgearTransactionInProgress, true);
+	TGuardValue<bool> Guard(bEquipmentTransactionInProgress, true);
 
 	const bool bTryAutoEquip = bAutoEquipHeadgearOnPickup && !IsHeadgearSlotOccupied();
 	const int32 FreeIndex = FindEmptySlot(ItemInventory);
@@ -2313,9 +2364,9 @@ bool UInventorySystemComponent::AddHeadgearFromPickUp(AItemPickUp* Pickup, int32
 
 bool UInventorySystemComponent::TryEquipHeadgearFromItemInventory(int32 ItemSlotIndex)
 {
-	if (bHeadgearTransactionInProgress || !IsValid(PlayerOwner) ||
+	if (bEquipmentTransactionInProgress || !IsValid(PlayerOwner) ||
 		HeadgearInventory.Num() != HeadgearSlotCount || !ItemInventory.IsValidIndex(ItemSlotIndex)) return false;
-	TGuardValue<bool> Guard(bHeadgearTransactionInProgress, true);
+	TGuardValue<bool> Guard(bEquipmentTransactionInProgress, true);
 
 	FInventorySlot& Source = ItemInventory[ItemSlotIndex];
 	FInventorySlot& Destination = HeadgearInventory[0];
@@ -2349,8 +2400,8 @@ bool UInventorySystemComponent::TryEquipHeadgearFromItemInventory(int32 ItemSlot
 
 bool UInventorySystemComponent::TryUnequipHeadgearToItemInventory(int32 TargetItemSlotIndex)
 {
-	if (bHeadgearTransactionInProgress || !IsValid(PlayerOwner) || HeadgearInventory.Num() != HeadgearSlotCount) return false;
-	TGuardValue<bool> Guard(bHeadgearTransactionInProgress, true);
+	if (bEquipmentTransactionInProgress || !IsValid(PlayerOwner) || HeadgearInventory.Num() != HeadgearSlotCount) return false;
+	TGuardValue<bool> Guard(bEquipmentTransactionInProgress, true);
 	AHeadgearItem* Item = GetEquippedHeadgear();
 	if (!IsValid(Item)) return false;
 	const int32 Index = TargetItemSlotIndex == INDEX_NONE ? FindEmptySlot(ItemInventory) : TargetItemSlotIndex;
@@ -2369,8 +2420,8 @@ bool UInventorySystemComponent::TryUnequipHeadgearToItemInventory(int32 TargetIt
 
 bool UInventorySystemComponent::TryDropEquippedHeadgear()
 {
-	if (bHeadgearTransactionInProgress || !IsValid(PlayerOwner) || HeadgearInventory.Num() != HeadgearSlotCount) return false;
-	TGuardValue<bool> Guard(bHeadgearTransactionInProgress, true);
+	if (bEquipmentTransactionInProgress || !IsValid(PlayerOwner) || HeadgearInventory.Num() != HeadgearSlotCount) return false;
+	TGuardValue<bool> Guard(bEquipmentTransactionInProgress, true);
 	AHeadgearItem* Item = GetEquippedHeadgear();
 	if (!IsValid(Item) || !Item->CreateDroppedItemPickUp()) return false;
 	Item->Unequip(PlayerOwner);

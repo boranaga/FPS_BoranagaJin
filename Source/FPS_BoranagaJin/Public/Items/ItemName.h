@@ -25,9 +25,10 @@ enum class EItemName : uint8
 	ItemName_ExitDoor_Chip UMETA(DisplayName = "Chip"),
 	ItemName_None UMETA(DisplayName = "None"),
 	ItemName_Headgear UMETA(DisplayName = "Headgear"),
-	ItemName_GasMask UMETA(DisplayName = "Gas Mask")
+	ItemName_GasMask UMETA(DisplayName = "Gas Mask"),
+	ItemName_WeaponAttachment UMETA(DisplayName = "Weapon Attachment")
 };
-ENUM_RANGE_BY_FIRST_AND_LAST(EItemName, EItemName::ItemName_Base, EItemName::ItemName_GasMask);
+ENUM_RANGE_BY_FIRST_AND_LAST(EItemName, EItemName::ItemName_Base, EItemName::ItemName_WeaponAttachment);
 
 UCLASS()
 class FPS_BORANAGAJIN_API AItemName : public AActor

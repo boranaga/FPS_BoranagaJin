@@ -78,9 +78,10 @@ protected:
 	void LoadItemDataTable();
 
 public:
-	void ClearItemSlotData();
+	virtual void ClearItemSlotData();
 	void SetItemSlotData(FName ItemDataRowName, int32 InItemNum = 1);
-	void SetItemSlotSnapshot(const FInventorySlot& Slot);
+	virtual void SetItemSlotSnapshot(const FInventorySlot& Slot);
+	UTexture2D* ResolveItemIcon(const AItem& Item);
 	bool HasItem() const;
 	uint64 GetDataRevision() const { return DataRevision; }
 	UInventoryUIWidget* GetOwnerInventoryWidget() const { return OwnerInventoryWidget; }

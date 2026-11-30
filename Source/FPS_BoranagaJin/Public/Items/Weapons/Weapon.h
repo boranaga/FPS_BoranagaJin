@@ -16,6 +16,7 @@
 #include "WeaponGripMode.h"
 
 #include "Items/QuickSlotType.h"
+#include "Items/Weapons/WeaponAttachmentSlot.h"
 
 //#include "ArmRecoilParams.h"
 //#include "WeaponRecoilParams.h"
@@ -25,6 +26,8 @@
 class ACharacterPlayer;
 class AProjectileShell;
 class AProjectile;
+class AWeaponAttachmentItem;
+class UWeaponInventorySlotWidget;
 
 class UAmmoCounterWidget;
 class UInputAction;
@@ -81,6 +84,36 @@ public:
 	virtual void LoadWeaponData_Upgrade();
 	virtual void LoadWeaponDataPost();
 	void SetMeshVisibility(bool bflag);
+
+	UFUNCTION(BlueprintPure, Category = "Weapon|Attachments")
+	bool IsAttachmentSlotEnabled(EWeaponAttachmentSlot SlotType) const;
+
+	UFUNCTION(BlueprintPure, Category = "Weapon|Attachments")
+	AWeaponAttachmentItem* GetMountedAttachment(EWeaponAttachmentSlot SlotType) const;
+
+	TSubclassOf<UWeaponInventorySlotWidget> GetInventorySlotWidgetOverride() const;
+
+	virtual bool WriteItemSaveData(FItemInstanceSaveData& OutSaveData) override;
+	virtual bool LoadItemSaveData(const FItemInstanceSaveData& SaveData) override;
+
+private:
+	friend class UInventorySystemComponent;
+	bool TryMountAttachment(EWeaponAttachmentSlot SlotType, AWeaponAttachmentItem* Item);
+	AWeaponAttachmentItem* RemoveAttachment(EWeaponAttachmentSlot SlotType);
+	void ReleaseAttachments();
+
+	// Keys enable slots. None as a socket name mounts directly on WeaponMesh.
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon|Attachments")
+	TMap<EWeaponAttachmentSlot, FName> AttachmentSockets;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon|Attachments")
+	TSubclassOf<UWeaponInventorySlotWidget> InventorySlotWidgetOverride;
+
+	UPROPERTY(Transient)
+	TMap<EWeaponAttachmentSlot, TObjectPtr<AWeaponAttachmentItem>> MountedAttachments;
+
+	UPROPERTY(SaveGame)
+	TArray<FWeaponAttachmentSaveEntry> SavedAttachments;
 #pragma endregion
 
 #pragma region Data

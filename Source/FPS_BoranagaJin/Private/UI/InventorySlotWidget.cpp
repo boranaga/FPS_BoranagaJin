@@ -143,7 +143,15 @@ bool UInventorySlotWidget::NativeOnDrop(const FGeometry& Geometry, const FDragDr
         Event.GetEffectingButton() == EKeys::LeftMouseButton && Operation->TryConsume())
     {
         UInventoryUIWidget* Source = Operation->GetSourceInventory();
-        if (Source == OwnerInventoryWidget)
+        if (Operation->IsAttachmentDrag())
+        {
+            if (UPlayerDisplayWidget* Display = OwnerInventoryWidget->GetOwnerDisplay(); Display && IsValid(Source))
+            {
+                Display->RequestWeaponAttachmentTransfer(*Source, Operation->FromIndex,
+                    Operation->GetSourceAttachmentSlot(), *OwnerInventoryWidget, Index, false);
+            }
+        }
+        else if (Source == OwnerInventoryWidget)
         {
             OwnerInventoryWidget->RequestSwapInventorySlots(Operation->FromIndex, Index);
         }
@@ -208,20 +216,25 @@ void UInventorySlotWidget::SetItemSlotSnapshot(const FInventorySlot& slot)
 {
     AItem* Item = slot.GetItem();
     if (slot.IsEmpty() || !IsValid(Item)) { ClearItemSlotData(); return; }
-    UTexture2D* Icon = Item->GetInventoryImage();
-    if (!Icon && !slot.ItemID.IsNone())
+    ApplySnapshot(slot.ItemID, slot.ItemName, slot.Num(), Item, ResolveItemIcon(*Item), true);
+}
+
+UTexture2D* UInventorySlotWidget::ResolveItemIcon(const AItem& Item)
+{
+    UTexture2D* Icon = Item.GetInventoryImage();
+    if (!Icon && !Item.GetItemID().IsNone())
     {
         LoadItemDataTable();
         const FItemData* Row = LoadedItemTable
-            ? LoadedItemTable->FindRow<FItemData>(slot.ItemID, TEXT("InventorySlotUI"), false)
+            ? LoadedItemTable->FindRow<FItemData>(Item.GetItemID(), TEXT("InventorySlotUI"), false)
             : nullptr;
         if (Row)
         {
-            if (Item->IsDepleted()) Icon = Row->DepletedItemImage.Get();
-            if (!Icon) Icon = Item->ItemImage ? Item->ItemImage : Row->ItemImage;
+            if (Item.IsDepleted()) Icon = Row->DepletedItemImage.Get();
+            if (!Icon) Icon = Item.ItemImage ? Item.ItemImage : Row->ItemImage;
         }
     }
-    ApplySnapshot(slot.ItemID, slot.ItemName, slot.Num(), Item, Icon ? Icon : Item->ItemImage, true);
+    return Icon ? Icon : Item.ItemImage;
 }
 
 void UInventorySlotWidget::SetItemSlotData(FName RowName, int32 Quantity)

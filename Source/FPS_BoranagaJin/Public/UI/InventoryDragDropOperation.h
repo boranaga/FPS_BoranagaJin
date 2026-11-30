@@ -6,6 +6,8 @@
 
 class UInventorySlotWidget;
 class UInventoryUIWidget;
+class UWeaponAttachmentSlotWidget;
+enum class EWeaponAttachmentSlot : uint8;
 
 UCLASS()
 class FPS_BORANAGAJIN_API UInventoryDragDropOperation : public UDragDropOperation
@@ -18,6 +20,10 @@ public:
     int32 FromIndex = INDEX_NONE;
 
     void InitializeSource(UInventorySlotWidget* Source, UInventoryUIWidget* Inventory);
+    void InitializeAttachmentSource(UWeaponAttachmentSlotWidget* Attachment, UInventorySlotWidget* WeaponSlot,
+        UInventoryUIWidget* Inventory);
+    bool IsAttachmentDrag() const { return bAttachmentDrag; }
+    EWeaponAttachmentSlot GetSourceAttachmentSlot() const;
     UInventoryUIWidget* GetSourceInventory() const;
     bool IsSourceValid() const;
     bool TryConsume();
@@ -27,5 +33,8 @@ private:
     TWeakObjectPtr<UInventoryUIWidget> SourceInventory;
     FName SourceInventoryName = NAME_None;
     uint64 SourceRevision = 0;
+    TWeakObjectPtr<UWeaponAttachmentSlotWidget> SourceAttachment;
+    uint64 SourceAttachmentRevision = 0;
+    bool bAttachmentDrag = false;
     bool bConsumed = false;
 };

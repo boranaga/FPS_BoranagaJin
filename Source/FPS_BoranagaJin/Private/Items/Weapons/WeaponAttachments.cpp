@@ -1,0 +1,112 @@
+#include "Items/Weapons/Weapon.h"
+#include "Items/Weapons/WeaponAttachmentItem.h"
+#include "Characters/Player/CharacterPlayer.h"
+#include "Items/InventorySystemComponent.h"
+#include "UI/WeaponInventorySlotWidget.h"
+
+bool AWeapon::IsAttachmentSlotEnabled(EWeaponAttachmentSlot SlotType) const
+{
+    return SlotType != EWeaponAttachmentSlot::None && AttachmentSockets.Contains(SlotType);
+}
+
+AWeaponAttachmentItem* AWeapon::GetMountedAttachment(EWeaponAttachmentSlot SlotType) const
+{
+    const TObjectPtr<AWeaponAttachmentItem>* Item = MountedAttachments.Find(SlotType);
+    return Item && IsValid(Item->Get()) ? Item->Get() : nullptr;
+}
+
+TSubclassOf<UWeaponInventorySlotWidget> AWeapon::GetInventorySlotWidgetOverride() const
+{
+    return InventorySlotWidgetOverride;
+}
+
+bool AWeapon::TryMountAttachment(EWeaponAttachmentSlot SlotType, AWeaponAttachmentItem* Item)
+{
+    if (!IsAttachmentSlotEnabled(SlotType) || !IsValid(Item) || Item->GetAttachmentSlotType() != SlotType ||
+        !Item->MountToWeapon(this, AttachmentSockets.FindChecked(SlotType))) return false;
+
+    RemoveAttachment(SlotType);
+    MountedAttachments.Add(SlotType, Item);
+    return true;
+}
+
+AWeaponAttachmentItem* AWeapon::RemoveAttachment(EWeaponAttachmentSlot SlotType)
+{
+    AWeaponAttachmentItem* Item = GetMountedAttachment(SlotType);
+    MountedAttachments.Remove(SlotType);
+    if (Item) Item->DetachFromWeapon();
+    return Item;
+}
+
+void AWeapon::ReleaseAttachments()
+{
+    TMap<EWeaponAttachmentSlot, TObjectPtr<AWeaponAttachmentItem>> Released = MoveTemp(MountedAttachments);
+    MountedAttachments.Reset();
+    for (const auto& Entry : Released)
+    {
+        if (AWeaponAttachmentItem* Item = Entry.Value.Get(); IsValid(Item))
+        {
+            Item->DetachFromWeapon();
+            Item->DeactivateItem();
+        }
+    }
+}
+
+bool AWeapon::WriteItemSaveData(FItemInstanceSaveData& OutSaveData)
+{
+    SavedAttachments.Reset();
+    for (const auto& Mounted : MountedAttachments)
+    {
+        FWeaponAttachmentSaveEntry& Entry = SavedAttachments.AddDefaulted_GetRef();
+        Entry.SlotType = Mounted.Key;
+        if (!IsValid(Mounted.Value) || !Mounted.Value->WriteItemSaveData(Entry.Item))
+        {
+            SavedAttachments.Reset();
+            OutSaveData.Reset();
+            return false;
+        }
+    }
+    const bool bSaved = Super::WriteItemSaveData(OutSaveData);
+    SavedAttachments.Reset();
+    return bSaved;
+}
+
+bool AWeapon::LoadItemSaveData(const FItemInstanceSaveData& SaveData)
+{
+    SavedAttachments.Reset();
+    // The inventory and pickup paths restore snapshots into newly activated weapon actors.
+    if (!MountedAttachments.IsEmpty() || !Super::LoadItemSaveData(SaveData))
+    {
+        SavedAttachments.Reset();
+        return false;
+    }
+    TArray<FWeaponAttachmentSaveEntry> Entries = MoveTemp(SavedAttachments);
+    SavedAttachments.Reset();
+    if (Entries.IsEmpty()) return true;
+
+    UInventorySystemComponent* Inventory = IsValid(Character) ? Character->GetInventorySystemComponent() : nullptr;
+    if (!IsValid(Inventory)) return false;
+
+    TSet<FGuid> RestoredIDs;
+    for (const FWeaponAttachmentSaveEntry& Entry : Entries)
+    {
+        const TSubclassOf<AItem> ItemClass = Entry.Item.ItemClass.LoadSynchronous();
+        if (!IsAttachmentSlotEnabled(Entry.SlotType) || MountedAttachments.Contains(Entry.SlotType) ||
+            !ItemClass || !ItemClass->IsChildOf(AWeaponAttachmentItem::StaticClass()) || Entry.Item.ItemNum != 1 ||
+            !Entry.Item.InstanceID.IsValid() || RestoredIDs.Contains(Entry.Item.InstanceID))
+        {
+            ReleaseAttachments();
+            return false;
+        }
+
+        AItem* Restored = Inventory->CreateRuntimeItemFromSaveData(Entry.Item);
+        if (!TryMountAttachment(Entry.SlotType, Cast<AWeaponAttachmentItem>(Restored)))
+        {
+            if (IsValid(Restored)) Restored->DeactivateItem();
+            ReleaseAttachments();
+            return false;
+        }
+        RestoredIDs.Add(Entry.Item.InstanceID);
+    }
+    return true;
+}

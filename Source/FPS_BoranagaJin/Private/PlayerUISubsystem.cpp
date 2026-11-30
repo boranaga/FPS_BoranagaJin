@@ -613,6 +613,7 @@ void UPlayerUISubsystem::ReleaseWidgetsOfType(EUIType UIType)
         {
             Display->ResetInventoryInteraction();
             Display->OnHeadgearSlotTransferRequested.RemoveAll(this);
+            Display->OnWeaponAttachmentTransferRequested.RemoveAll(this);
             auto UnbindInventory = [this](auto Inventory)
                 {
                     if (!Inventory) { return; }
@@ -948,6 +949,7 @@ void UPlayerUISubsystem::InitInventoryUI(TSubclassOf<UPlayerDisplayWidget> Widge
         HeadgearInventory->OnUseInventorySlotRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestUseInventorySlot);
     }
     InventoryWidget->OnHeadgearSlotTransferRequested.AddUObject(this, &UPlayerUISubsystem::RequestHeadgearSlotTransfer);
+    InventoryWidget->OnWeaponAttachmentTransferRequested.AddUObject(this, &UPlayerUISubsystem::RequestWeaponAttachmentTransfer);
 
     CharacterPlayer->OnInventoryCreatedDelegate.AddUObject(InventoryWidget, &UPlayerDisplayWidget::CreateItemInventorySlots);
     CharacterPlayer->OnInventoryUpdatedDelegate.AddUObject(InventoryWidget, &UPlayerDisplayWidget::UpdateItemInventorySlots);
@@ -1428,6 +1430,17 @@ void UPlayerUISubsystem::RequestSwapInventorySlots(FName InventoryName, int32 Fr
     if (IsValid(CharacterPlayer) && IsValid(Display) && Display->IsInventoryOpen() && !InventoryName.IsNone())
     {
         CharacterPlayer->OnInventorySwapRequestedDelegate.Broadcast(InventoryName, FromIndex, ToIndex);
+    }
+}
+
+void UPlayerUISubsystem::RequestWeaponAttachmentTransfer(FName WeaponInventoryName, int32 WeaponIndex,
+    EWeaponAttachmentSlot SlotType, int32 ItemIndex, bool bAttach)
+{
+    const UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory));
+    if (!IsValid(CharacterPlayer) || !IsValid(Display) || !Display->IsInventoryOpen()) return;
+    if (UInventorySystemComponent* Inventory = CharacterPlayer->GetInventorySystemComponent())
+    {
+        Inventory->TryTransferWeaponAttachment(WeaponInventoryName, WeaponIndex, SlotType, ItemIndex, bAttach);
     }
 }
 

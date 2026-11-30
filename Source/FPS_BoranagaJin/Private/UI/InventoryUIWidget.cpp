@@ -1,7 +1,9 @@
 #include "UI/InventoryUIWidget.h"
 #include "UI/InventorySlotWidget.h"
 #include "UI/PlayerDisplayWidget.h"
+#include "UI/WeaponInventorySlotWidget.h"
 #include "Items/InventorySlot.h"
+#include "Items/Weapons/Weapon.h"
 #include "Components/WrapBox.h"
 #include "GameFramework/PlayerController.h"
 
@@ -73,23 +75,50 @@ void UInventoryUIWidget::CloseActiveItemTool()
 
 void UInventoryUIWidget::CreateInventorySlots(int32 SlotCount)
 {
+    RebuildInventorySlots(SlotCount, nullptr);
+}
+
+void UInventoryUIWidget::RebuildInventorySlots(int32 SlotCount, const TArray<FInventorySlot>* Inventory)
+{
     if (!IsValid(WrapBoxInventory) || !InventorySlotWidgetClass || SlotCount < 0) return;
     APlayerController* PC = GetOwningPlayer();
     if (!IsValid(PC)) return;
 
-    // Reuse the unchanged prefix. If a BP changed the hierarchy, rebuild safely.
+    const auto GetSlotClass = [this, Inventory](int32 Index) -> TSubclassOf<UInventorySlotWidget>
+    {
+        if (Inventory && Inventory->IsValidIndex(Index))
+        {
+            if (const AWeapon* Weapon = Cast<AWeapon>((*Inventory)[Index].GetItem()))
+            {
+                if (const auto OverrideClass = Weapon->GetInventorySlotWidgetOverride();
+                    OverrideClass && !OverrideClass->HasAnyClassFlags(CLASS_Abstract))
+                    return OverrideClass.Get();
+            }
+        }
+        return InventorySlotWidgetClass;
+    };
+
+    // Clear malformed layouts. For class changes, preserve the unchanged prefix and
+    // re-add the suffix in index order so the live WrapBox stays in sync.
     bool bLayoutValid = WrapBoxInventory->GetChildrenCount() == InventorySlotWidgets.Num();
     for (int32 Index = 0; bLayoutValid && Index < InventorySlotWidgets.Num(); ++Index)
+    {
         bLayoutValid = IsCurrentSlot(Index, InventorySlotWidgets[Index]) &&
-        WrapBoxInventory->GetChildAt(Index) == InventorySlotWidgets[Index] &&
-        InventorySlotWidgets[Index]->GetClass() == InventorySlotWidgetClass.Get();
+            WrapBoxInventory->GetChildAt(Index) == InventorySlotWidgets[Index];
+    }
     if (!bLayoutValid)
     {
         ResetSlotInteractions();
         WrapBoxInventory->ClearChildren();
         InventorySlotWidgets.Reset();
     }
-    while (InventorySlotWidgets.Num() > SlotCount)
+    int32 ReuseCount = FMath::Min(SlotCount, InventorySlotWidgets.Num());
+    for (int32 Index = 0; Inventory && Index < ReuseCount; ++Index)
+    {
+        if (InventorySlotWidgets[Index]->GetClass() != GetSlotClass(Index).Get())
+            ReuseCount = Index;
+    }
+    while (InventorySlotWidgets.Num() > ReuseCount)
     {
         UInventorySlotWidget* Widget = InventorySlotWidgets.Last();
         Widget->ResetInteractionState();
@@ -99,7 +128,7 @@ void UInventoryUIWidget::CreateInventorySlots(int32 SlotCount)
     }
     while (InventorySlotWidgets.Num() < SlotCount)
     {
-        UInventorySlotWidget* Widget = CreateWidget<UInventorySlotWidget>(PC, InventorySlotWidgetClass);
+        UInventorySlotWidget* Widget = CreateWidget<UInventorySlotWidget>(PC, GetSlotClass(InventorySlotWidgets.Num()));
         if (!IsValid(Widget)) break; // No hole or shifted index if creation fails.
         Widget->SetIndex(InventorySlotWidgets.Num());
         Widget->SetOwnerInventoryWidget(this);
@@ -112,7 +141,7 @@ void UInventoryUIWidget::CreateInventorySlots(int32 SlotCount)
 
 void UInventoryUIWidget::UpdateInventorySlots(const TArray<FInventorySlot>& Inventory)
 {
-    CreateInventorySlots(Inventory.Num());
+    RebuildInventorySlots(Inventory.Num(), &Inventory);
     for (int32 Index = 0; Index < InventorySlotWidgets.Num(); ++Index)
     {
         UInventorySlotWidget* Widget = InventorySlotWidgets[Index];

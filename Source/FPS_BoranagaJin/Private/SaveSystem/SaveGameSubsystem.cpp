@@ -15,6 +15,7 @@
 #include "Characters/HealthComponent.h"
 #include "Items/Item.h"
 #include "Items/HeadgearItem.h"
+#include "Items/Weapons/WeaponAttachmentItem.h"
 #include "Items/ItemPickUp.h"
 #include "Items/InventorySystemComponent.h"
 #include "SaveSystem/InventorySaveData.h"
@@ -99,6 +100,8 @@ namespace
 	bool ShouldSkipWorldItem(AActor* Actor, const TSet<AItem*>& InventoryItems, const TSet<FGuid>& LegacyLinkedIDs)
 	{
 		AItem* Item = Cast<AItem>(Actor);
+		if (const AWeaponAttachmentItem* Attachment = Cast<AWeaponAttachmentItem>(Item))
+			if (Attachment->GetMountedWeapon()) return true;
 		// Inventory snapshots own held items. Inactive pooled item actors are not world objects.
 		// A dropped item is represented by the active AItemPickUp's serialized snapshot.
 		return IsValid(Item) && (InventoryItems.Contains(Item) || (!Item->IsActiveInPool() && !LegacyLinkedIDs.Contains(Item->GetInstanceID())));
