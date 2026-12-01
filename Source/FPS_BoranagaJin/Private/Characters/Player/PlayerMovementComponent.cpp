@@ -80,10 +80,13 @@ void UPlayerMovementComponent::TickComponent(float DeltaTime, enum ELevelTick Ti
 			StaminaComponent->SetRecoveryEnabled(false);
 		}
 		ResetDecompressionVelocity();
+		ReloadSpeedMultiplier = ReloadSpeedBlendStart = ReloadSpeedBlendTarget = 1.f;
+		ReloadSpeedBlendElapsed = 0.f;
 		return;
 	}
 
 	ConsumeDeadRequest();
+	UpdateReloadMovementMultiplier(DeltaTime);
 
 	//// If requested reset and remove all movement modifications.
 	//if (bMovementModificationResetRequested)
@@ -233,6 +236,27 @@ void UPlayerMovementComponent::UnCrouchCapsule(float DeltaTime)
 	}
 }
 
+void UPlayerMovementComponent::UpdateReloadMovementMultiplier(float DeltaTime)
+{
+	const UInventorySystemComponent* Inventory = IsValid(CharacterPlayer) && !CharacterPlayer->IsDead()
+		? CharacterPlayer->GetInventorySystemComponent() : nullptr;
+	const float Target = IsValid(Inventory) ? Inventory->GetReloadMovementSpeedMultiplier() : 1.f;
+	if (Target != ReloadSpeedBlendTarget)
+	{
+		ReloadSpeedBlendStart = ReloadSpeedMultiplier;
+		ReloadSpeedBlendTarget = Target;
+		ReloadSpeedBlendElapsed = 0.f;
+	}
+	if (ReloadSpeedMultiplier == Target) return;
+
+	const float BlendTime = Target < ReloadSpeedBlendStart ? ReloadSlowdownBlendTime : ReloadRecoveryBlendTime;
+	ReloadSpeedBlendElapsed += DeltaTime;
+	const float Alpha = FMath::IsFinite(BlendTime) && BlendTime > 0.f
+		? FMath::Clamp(ReloadSpeedBlendElapsed / BlendTime, 0.f, 1.f) : 1.f;
+	ReloadSpeedMultiplier = Alpha >= 1.f ? Target
+		: FMath::Lerp(ReloadSpeedBlendStart, Target, FMath::SmoothStep(0.f, 1.f, Alpha));
+}
+
 void UPlayerMovementComponent::TickMove(float DeltaTime)
 {
 	if (bDownedDamage)
@@ -255,7 +279,7 @@ void UPlayerMovementComponent::TickMove(float DeltaTime)
 			CharacterPlayer->GetActorLocation() + CharacterPlayer->GetActorForwardVector() * 50.f, CharacterPlayer->GetActorQuat(),
 			ECC_WorldStatic, CharacterPlayer->GetCapsuleComponent()->GetCollisionShape(), SteppingFrontParams);
 
-		Velocity = StepUpDir * (bIsRunning ? RunSpeed : WalkSpeed);
+		Velocity = StepUpDir * ((bIsRunning ? RunSpeed : WalkSpeed) * ReloadSpeedMultiplier);
 
 		Velocity = bDamageSlowDebuff ? Velocity * DamageSlowDebuffMultiplier : Velocity;
 
@@ -263,6 +287,11 @@ void UPlayerMovementComponent::TickMove(float DeltaTime)
 		if (!bSteppingFrontHit || FVector::DotProduct(Input.WorldInputDir, StepWallHit.ImpactNormal) >= 0.f)
 		{
 			Velocity = FVector::VectorPlaneProject(Input.WorldInputDir, StepFloorHit.ImpactNormal).GetSafeNormal() * LastVelocityBeforeStep.Size();
+			if (ReloadSpeedMultiplier < 1.f)
+			{
+				const float SpeedLimit = (bIsRunning ? RunSpeed : WalkSpeed) * ReloadSpeedMultiplier;
+				Velocity = Velocity.GetClampedToMaxSize(SpeedLimit);
+			}
 			bIsStepping = false;
 		}
 
@@ -346,7 +375,7 @@ void UPlayerMovementComponent::TickMove(float DeltaTime)
 		{
 			ElapsedTimeFromDash += DeltaTime;
 			float T = ElapsedTimeFromDash / DashDecelerationTime;
-			FVector CalculatedVelocity = Velocity.GetSafeNormal() * FMath::InterpEaseIn(DashStartSpeed, DashEndSpeed, T, 2.f);
+			FVector CalculatedVelocity = Velocity.GetSafeNormal() * FMath::InterpEaseIn(DashStartSpeed, DashEndSpeed, T, 2.f) * ReloadSpeedMultiplier;
 			Velocity = CalculatedVelocity;
 
 			if (FVector::DotProduct(Input.WorldInputDir, Velocity.GetSafeNormal2D()) < 0.f)
@@ -360,7 +389,7 @@ void UPlayerMovementComponent::TickMove(float DeltaTime)
 		{
 			SetIsDashing(false);
 			ElapsedTimeFromDash = 0.f;
-			Velocity = Velocity.GetSafeNormal() * DashEndSpeed;
+			Velocity = Velocity.GetSafeNormal() * (DashEndSpeed * ReloadSpeedMultiplier);
 		}
 	}
 	else
@@ -405,7 +434,7 @@ void UPlayerMovementComponent::TickMove(float DeltaTime)
 				}
 			}
 
-			float WishSpeed = bIsCrouching ? CrouchSpeed : (bIsRunning ? RunSpeed : WalkSpeed);
+			float WishSpeed = (bIsCrouching ? CrouchSpeed : (bIsRunning ? RunSpeed : WalkSpeed)) * ReloadSpeedMultiplier;
 			WishSpeed = bDamageSlowDebuff ? WishSpeed * DamageSlowDebuffMultiplier : WishSpeed;
 
 			FVector AcceleratedVelocity = Velocity + Input.WorldInputDir * Acceleration * DeltaTime;
@@ -450,7 +479,7 @@ void UPlayerMovementComponent::TickMove(float DeltaTime)
 	if (Input.bJumpPressed && CurrentJumpCount < MaxJumpCount)
 	{
 		//-----------------
-		float WishSpeed = bIsCrouching ? CrouchSpeed : (bIsRunning ? RunSpeed : WalkSpeed);
+		float WishSpeed = (bIsCrouching ? CrouchSpeed : (bIsRunning ? RunSpeed : WalkSpeed)) * ReloadSpeedMultiplier;
 		WishSpeed = bDamageSlowDebuff ? WishSpeed * DamageSlowDebuffMultiplier : WishSpeed;
 
 		FVector AcceleratedVelocity = Velocity + Input.WorldInputDir * JumpHorizontalBoost * DeltaTime;
@@ -483,7 +512,7 @@ void UPlayerMovementComponent::TickMove(float DeltaTime)
 			bIsRunning = true;
 
 			const FVector DashDirection = Input.WorldInputDir.IsNearlyZero() ? PawnOwner->GetActorForwardVector() : Input.WorldInputDir;
-			Velocity = DashDirection * DashStartSpeed;
+			Velocity = DashDirection * (DashStartSpeed * ReloadSpeedMultiplier);
 		}
 		//else
 		//{
@@ -621,7 +650,7 @@ void UPlayerMovementComponent::TickSlide(float DeltaTime)
 		bIsRunning = true; // Continue running after sliding dash.
 		const FVector DashDirection = Input.WorldInputDir.IsNearlyZero() ?
 			PawnOwner->GetActorForwardVector() : Input.WorldInputDir;
-		Velocity = DashDirection * DashStartSpeed;
+		Velocity = DashDirection * (DashStartSpeed * ReloadSpeedMultiplier);
 		SetMovementState(EMovementState::EMS_Move);
 		return;
 	}
@@ -818,14 +847,14 @@ void UPlayerMovementComponent::TickAirborne(float DeltaTime)
 		{
 			ElapsedTimeFromDash += DeltaTime;
 			float T = ElapsedTimeFromDash / DashDecelerationTime;
-			FVector HorizontalVelocity = Velocity.GetSafeNormal2D() * FMath::Lerp(DashStartSpeed, DashEndSpeed, T * T);
+			FVector HorizontalVelocity = Velocity.GetSafeNormal2D() * FMath::Lerp(DashStartSpeed, DashEndSpeed, T * T) * ReloadSpeedMultiplier;
 			Velocity = FVector(HorizontalVelocity.X, HorizontalVelocity.Y, Velocity.Z);
 		}
 		else
 		{
 			SetIsDashing(false);
 			ElapsedTimeFromDash = 0.f;
-			FVector HorizontalVelocity = Velocity.GetSafeNormal2D() * DashEndSpeed;
+			FVector HorizontalVelocity = Velocity.GetSafeNormal2D() * (DashEndSpeed * ReloadSpeedMultiplier);
 			Velocity = FVector(HorizontalVelocity.X, HorizontalVelocity.Y, Velocity.Z);
 		}
 	}
@@ -2102,6 +2131,8 @@ void UPlayerMovementComponent::ApplyMovementDataTable()
 	// fully owned by the character's UStaminaComponent DataTable settings.
 	RunSpeed = Row->RunSpeed;
 	CrouchSpeed = Row->CrouchSpeed;
+	ReloadSlowdownBlendTime = Row->ReloadSlowdownBlendTime;
+	ReloadRecoveryBlendTime = Row->ReloadRecoveryBlendTime;
 	CrouchHeightScale = Row->CrouchHeightScale;
 	PrimaryJumpHeight = Row->PrimaryJumpHeight;
 	ExtraJumpHeight = Row->ExtraJumpHeight;

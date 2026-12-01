@@ -341,6 +341,7 @@ public:
 	int32 GetSecondaryWeaponNum() const { return SecondaryWeaponInventory.Num(); }
 	bool IsCurrentSkillWeaponTargeting();
 	EWeaponStateType GetCurrWeaponStateType() const;
+	float GetReloadMovementSpeedMultiplier() const;
 
 	void SwitchToNextItem();
 #pragma endregion

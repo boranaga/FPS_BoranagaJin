@@ -1355,6 +1355,11 @@ EWeaponStateType UInventorySystemComponent::GetCurrWeaponStateType() const
 	else return EWeaponStateType::WeaponStateType_None;
 }
 
+float UInventorySystemComponent::GetReloadMovementSpeedMultiplier() const
+{
+	return IsValid(CurrWeapon) && CurrItem == CurrWeapon ? CurrWeapon->GetReloadMovementSpeedMultiplier() : 1.f;
+}
+
 void UInventorySystemComponent::SwitchToNextItem()
 {
 	if (!IsValid(NextItem) || !IsValid(PlayerOwner)) { return; }

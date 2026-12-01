@@ -386,6 +386,11 @@ void AWeapon::LoadWeaponData_Upgrade()
 
 	FWeaponData* WeaponData = LoadedWeaponTable->FindRow<FWeaponData>(WeaponRowName, TEXT("LoadWeaponData"));
 	if (!WeaponData) return;
+
+	// Reload movement settings only depend on the table row.
+	bSlowMovementWhileReloading = WeaponData->bSlowMovementWhileReloading;
+	ReloadMovementSpeedMultiplier = WeaponData->ReloadMovementSpeedMultiplier;
+
 	if (!WeaponData->WeaponPDA.IsValid()) return;
 
 	UAssetManager& AM = UAssetManager::Get();
@@ -589,6 +594,11 @@ void AWeapon::LoadWeaponDataPost()
 
 	FWeaponData* WeaponData = LoadedWeaponTable->FindRow<FWeaponData>(WeaponRowName, TEXT("LoadWeaponData"));
 	if (!WeaponData) return;
+
+	// Reload movement settings only depend on the table row.
+	bSlowMovementWhileReloading = WeaponData->bSlowMovementWhileReloading;
+	ReloadMovementSpeedMultiplier = WeaponData->ReloadMovementSpeedMultiplier;
+
 	if (!WeaponData->WeaponPDA.IsValid()) return;
 
 	UAssetManager& AM = UAssetManager::Get();
@@ -2202,6 +2212,14 @@ void AWeapon::ResetInputActionBinding()
 #pragma endregion
 
 #pragma region Reload
+float AWeapon::GetReloadMovementSpeedMultiplier() const
+{
+	const bool bReloading = CurrentState == EWeaponStateType::WeaponStateType_Reloading ||
+		CurrentState == EWeaponStateType::WeaponStateType_PumpActionReloading;
+	return bReloading && bSlowMovementWhileReloading && FMath::IsFinite(ReloadMovementSpeedMultiplier)
+		? FMath::Clamp(ReloadMovementSpeedMultiplier, 0.05f, 1.f) : 1.f;
+}
+
 void AWeapon::HandleReload()
 {
 	if (IsGameplayItemInputBlocked()) return;

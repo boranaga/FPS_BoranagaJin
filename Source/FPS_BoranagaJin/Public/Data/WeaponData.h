@@ -68,6 +68,13 @@ struct FPS_BORANAGAJIN_API FWeaponData : public FTableRowBase
 	//-----------------------------------------------------------------
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Reload")
 	float ReloadingTime = 2.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Reload|Movement")
+	bool bSlowMovementWhileReloading = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Reload|Movement", meta = (ClampMin = "0.05", ClampMax = "1.0", EditCondition = "bSlowMovementWhileReloading"))
+	float ReloadMovementSpeedMultiplier = 0.65f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Reload")
 	float PumpReloadingTime_Start = 0.6f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Reload")

@@ -208,6 +208,12 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Movement|Crouch")
 	float CrouchSpeed = 400.f;
 
+	UPROPERTY(EditAnywhere, Category = "Movement|Reload", meta = (ClampMin = "0.0", Units = "s"))
+	float ReloadSlowdownBlendTime = 0.20f;
+
+	UPROPERTY(EditAnywhere, Category = "Movement|Reload", meta = (ClampMin = "0.0", Units = "s"))
+	float ReloadRecoveryBlendTime = 0.30f;
+
 	UPROPERTY(EditAnywhere, Category = "Movement|Crouch")
 	float CrouchHeightScale = 0.5f;
 
@@ -569,6 +575,14 @@ protected:
 
 	void UnCrouchCapsule(float DeltaTime);
 
+private:
+	void UpdateReloadMovementMultiplier(float DeltaTime);
+	float ReloadSpeedMultiplier = 1.f;
+	float ReloadSpeedBlendStart = 1.f;
+	float ReloadSpeedBlendTarget = 1.f;
+	float ReloadSpeedBlendElapsed = 0.f;
+
+protected:
 	void TickMove(float DeltaTime);
 
 	void TickSlide(float DeltaTime);
