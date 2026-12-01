@@ -3,6 +3,7 @@
 
 #include "Items/Projectile/Projectile.h"
 #include "Objects/Gas/GasPipe.h"
+#include "Objects/DestructibleWindow.h"
 #include "Objects/Gas/GasImpactLibrary.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
@@ -36,6 +37,20 @@
 //#define SURFACE_BODY SurfaceType7
 //#define SURFACE_LEFT_ARM SurfaceType8
 //#define SURFACE_RIGHT_ARM SurfaceType9
+
+namespace
+{
+	bool IsBreachSurface(AActor* Target)
+	{
+		return IsValid(Target) && (Cast<AGasPipe>(Target) || Cast<ADestructibleWindow>(Target));
+	}
+
+	bool IsBrokenWindow(AActor* Target)
+	{
+		const ADestructibleWindow* Window = Cast<ADestructibleWindow>(Target);
+		return Window && Window->IsWindowBroken();
+	}
+}
 
 AProjectile::AProjectile()
 {
@@ -531,7 +546,7 @@ FVector AProjectile::GetImpactTravelDirection(const FHitResult& Hit) const
 	return Direction;
 }
 
-bool AProjectile::ResolveGasPipeImpact(AActor* Target, UPrimitiveComponent* Component,
+bool AProjectile::ResolveBreachSurfaceImpact(AActor* Target, UPrimitiveComponent* Component,
 	const FHitResult& Candidate, bool bHasSweep, const FVector& IncomingDirection,
 	FHitResult& OutHit) const
 {
@@ -561,14 +576,14 @@ bool AProjectile::ResolveGasPipeImpact(AActor* Target, UPrimitiveComponent* Comp
 	const double Reach = 2.0 * FMath::Max(1.f, Radius) + 5.0;
 	const FVector Start = Reference - Direction * Reach;
 	const FVector End = Reference + Direction * Reach;
-	FCollisionQueryParams Query(SCENE_QUERY_STAT(ProjectileGasPipeImpact), true);
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(ProjectileBreachSurfaceImpact), true);
 	Query.bReturnPhysicalMaterial = true;
 	if (Component->LineTraceComponent(OutHit, Start, End, Query) && IsSurfaceHit(OutHit)) return true;
 	Query.bTraceComplex = false;
 	return Component->LineTraceComponent(OutHit, Start, End, Query) && IsSurfaceHit(OutHit);
 }
 
-void AProjectile::ApplyGasPipeHit(AActor* Target, const FHitResult& Hit, const FVector& IncomingDirection)
+void AProjectile::ApplyBreachSurfaceHit(AActor* Target, const FHitResult& Hit, const FVector& IncomingDirection)
 {
 	if (!HasAuthority() || !IsValid(Target) || Target == ProjectileOwner) return;
 	FDamageParams Damage;
@@ -583,20 +598,23 @@ void AProjectile::ApplyGasPipeHit(AActor* Target, const FHitResult& Hit, const F
 	Damage.ImpulseDirection = Hit.ImpactNormal;
 	Damage.HitBoneName = Hit.BoneName;
 	Damage.SurfaceType = UPhysicalMaterial::DetermineSurfaceType(Hit.PhysMaterial.Get());
-	// This REPLACES ApplyDamage for a pipe. The helper calls ReceiveDamageAtHit once.
-	FGasImpactLibrary::ApplyHitDamage(Target, Damage, Hit);
+	// Dispatch exactly once, preserving the actual surface hit.
+	if (ADestructibleWindow* Window = Cast<ADestructibleWindow>(Target))
+		Window->ReceiveDamageAtHit(Damage, Hit);
+	else
+		FGasImpactLibrary::ApplyHitDamage(Target, Damage, Hit);
 }
 
-bool AProjectile::HandlePhysicalGasPipeImpact(AActor* Target, UPrimitiveComponent* Component,
+bool AProjectile::HandlePhysicalBreachSurfaceImpact(AActor* Target, UPrimitiveComponent* Component,
 	const FHitResult& Candidate, bool bHasSweep)
 {
-	if (!Cast<AGasPipe>(Target)) return false;
+	if (!IsBreachSurface(Target)) return false;
 	if (!bIsActivated || bIsHitScan || Target == ProjectileOwner) return true;
 	if (!bHasSweep && !bUseCustomProjectieMovement &&
 		(!ProjectileMovement || !ProjectileMovement->IsActive() || ProjectileMovement->Velocity.IsNearlyZero())) return true;
 	const FVector IncomingDirection = GetImpactTravelDirection(Candidate);
 	FHitResult Impact;
-	if (!ResolveGasPipeImpact(Target, Component, Candidate, bHasSweep, IncomingDirection, Impact))
+	if (!ResolveBreachSurfaceImpact(Target, Component, Candidate, bHasSweep, IncomingDirection, Impact))
 	{
 		// A blocking contact still stops the projectile, but no false hole is created.
 		if (Candidate.bBlockingHit) DeactiveProjectile();
@@ -606,13 +624,13 @@ bool AProjectile::HandlePhysicalGasPipeImpact(AActor* Target, UPrimitiveComponen
 	ReportImpactNoiseToAI(Impact.ImpactPoint, IncomingDirection);
 	SpawnImpactEffect(Impact.ImpactPoint, Impact.ImpactNormal.Rotation());
 	PlaySoundAtLocationByMaterial(UPhysicalMaterial::DetermineSurfaceType(Impact.PhysMaterial.Get()), Impact.ImpactPoint);
-	ApplyGasPipeHit(Target, Impact, IncomingDirection);
-	// AGasPipe owns the persistent hole decal. Do not stack a second bullet decal.
+	ApplyBreachSurfaceHit(Target, Impact, IncomingDirection);
+	// Breach surfaces own their persistent hole visuals. Do not stack a bullet decal.
 	ApplyExplosiveDamage(bIsExplosive, Impact.ImpactPoint);
 
 	// Penetration is for Pawn overlaps; the intact pipe is solid. Only an
 	// actual blocking movement-component collision can use its existing bounce.
-	if (Candidate.bBlockingHit && !bUseCustomProjectieMovement && bCanSimpleBounce &&
+	if (Candidate.bBlockingHit && !IsBrokenWindow(Target) && !bUseCustomProjectieMovement && bCanSimpleBounce &&
 		ProjectileMovement && ProjectileMovement->bShouldBounce &&
 		CurrentRicochetCount < MaxRicochetCount && CheckRicochetAngle(Impact.ImpactNormal, IncomingDirection))
 	{
@@ -625,11 +643,11 @@ bool AProjectile::HandlePhysicalGasPipeImpact(AActor* Target, UPrimitiveComponen
 	return true;
 }
 
-bool AProjectile::IsAutoAimPathBlockedByGasPipe(const FVector& Start, const FVector& End,
+bool AProjectile::IsAutoAimPathBlockedByBreachSurface(const FVector& Start, const FVector& End,
 	const AActor* Target) const
 {
 	if (!GetWorld()) return false;
-	FCollisionQueryParams Query(SCENE_QUERY_STAT(AutoAimGasPipe), false, this);
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(AutoAimBreachSurface), false, this);
 	if (ProjectileOwner) Query.AddIgnoredActor(ProjectileOwner);
 	if (Target) Query.AddIgnoredActor(Target);
 	if (IsValid(Weapon) && IsValid(Weapon->GetWeaponMesh())) Query.AddIgnoredComponent(Weapon->GetWeaponMesh());
@@ -640,14 +658,14 @@ bool AProjectile::IsAutoAimPathBlockedByGasPipe(const FVector& Start, const FVec
 	GetWorld()->SweepMultiByChannel(Hits, Start, End, FQuat::Identity, ECC_GameTraceChannel3,
 		FCollisionShape::MakeSphere(FMath::Max(0.1f, ProjectileRadius)), Query, Responses);
 	for (const FHitResult& Hit : Hits)
-		if (Cast<AGasPipe>(Hit.GetActor())) return true;
+		if (IsBreachSurface(Hit.GetActor())) return true;
 	return false;
 }
 
 void AProjectile::OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit)
 {
 	if (!bIsActivated || bIsHitScan || (OtherActor && OtherActor == ProjectileOwner)) return;
-	if (HandlePhysicalGasPipeImpact(OtherActor, OtherComp, Hit, true)) return;
+	if (HandlePhysicalBreachSurfaceImpact(OtherActor, OtherComp, Hit, true)) return;
 	if (bIsActivated && Hit.bBlockingHit && OtherActor != ProjectileOwner && !Cast<APawn>(OtherActor))
 	{
 		FVector TravelDir = ProjectileMovement ? ProjectileMovement->Velocity.GetSafeNormal() : FVector::ZeroVector;
@@ -760,7 +778,7 @@ void AProjectile::OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimi
 void AProjectile::OnComponentBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
 	if (!bIsActivated || bIsHitScan || !IsValid(OtherActor) || OtherActor == ProjectileOwner) return;
-	if (HandlePhysicalGasPipeImpact(OtherActor, OtherComp, SweepResult, bFromSweep)) return;
+	if (HandlePhysicalBreachSurfaceImpact(OtherActor, OtherComp, SweepResult, bFromSweep)) return;
 	//UE_LOG(LogTemp, Error, TEXT("Projectile Overlapped!!!"));
 	if (NumPenetrableObjects > 0)
 	{
@@ -1011,22 +1029,22 @@ void AProjectile::PerformHitScan(FVector StartLocation, FVector TraceDirection, 
 			TArray<AActor*> OnceDamagedEnemies;
 			for (const FHitResult& HitResult : TempHitResults)
 			{
-				if (AGasPipe* Pipe = Cast<AGasPipe>(HitResult.GetActor()))
+				if (AActor* Surface = HitResult.GetActor(); IsBreachSurface(Surface))
 				{
 					FHitResult Impact;
-					const bool bResolved = ResolveGasPipeImpact(Pipe, HitResult.GetComponent(), HitResult, true, Direction, Impact);
+					const bool bResolved = ResolveBreachSurfaceImpact(Surface, HitResult.GetComponent(), HitResult, true, Direction, Impact);
 					const FVector StopPoint = bResolved ? Impact.ImpactPoint : HitResult.Location;
 					if (bResolved)
 					{
 						ReportImpactNoiseToAI(Impact.ImpactPoint, Direction);
 						PlaySoundAtLocationByMaterial(UPhysicalMaterial::DetermineSurfaceType(Impact.PhysMaterial.Get()), Impact.ImpactPoint);
 						SpawnImpactEffect(Impact.ImpactPoint, Impact.ImpactNormal.Rotation());
-						ApplyGasPipeHit(Pipe, Impact, Direction);
+						ApplyBreachSurfaceHit(Surface, Impact, Direction);
 						ApplyExplosiveDamage(bIsExplosive, Impact.ImpactPoint);
 					}
 					HitStaticLocations.Add(StopPoint);
-					bIsBlockedByWorldStatic = true; // A pipe is a solid obstacle regardless of object type.
-					if (bResolved && HitResult.bBlockingHit && RicochetCount < MaxRicochetCount &&
+					bIsBlockedByWorldStatic = true; // An intact breach surface is a solid obstacle regardless of object type.
+					if (bResolved && !IsBrokenWindow(Surface) && HitResult.bBlockingHit && RicochetCount < MaxRicochetCount &&
 						CheckRicochetAngle(Impact.ImpactNormal, Direction))
 					{
 						Direction = GetReflectionAngle(Impact.ImpactNormal, Direction).GetSafeNormal();
@@ -1204,12 +1222,12 @@ void AProjectile::LaunchAutoAim(FVector StartLocation, FVector TraceDir, FVector
 
 	if (bHit)
 	{
-		// A real pipe hit takes priority over aim assistance, even for WorldDynamic pipes.
-		if (AGasPipe* Pipe = Cast<AGasPipe>(HitResult.GetActor()))
+		// A real breach-surface hit takes priority over aim assistance.
+		if (AActor* Surface = HitResult.GetActor(); IsBreachSurface(Surface))
 		{
 			FHitResult Impact;
 			const FVector IncomingDirection = TraceDir.GetSafeNormal();
-			const bool bResolved = ResolveGasPipeImpact(Pipe, HitResult.GetComponent(), HitResult,
+			const bool bResolved = ResolveBreachSurfaceImpact(Surface, HitResult.GetComponent(), HitResult,
 				true, IncomingDirection, Impact);
 			const FVector StopPoint = bResolved ? Impact.ImpactPoint : HitResult.Location;
 			if (bResolved)
@@ -1217,7 +1235,7 @@ void AProjectile::LaunchAutoAim(FVector StartLocation, FVector TraceDir, FVector
 				ReportImpactNoiseToAI(Impact.ImpactPoint, IncomingDirection);
 				SpawnImpactEffect(Impact.ImpactPoint, Impact.ImpactNormal.Rotation());
 				PlaySoundAtLocationByMaterial(UPhysicalMaterial::DetermineSurfaceType(Impact.PhysMaterial.Get()), Impact.ImpactPoint);
-				ApplyGasPipeHit(Pipe, Impact, IncomingDirection);
+				ApplyBreachSurfaceHit(Surface, Impact, IncomingDirection);
 				ApplyExplosiveDamage(bIsExplosive, Impact.ImpactPoint);
 			}
 			HitScanEndPoints.Reset();
@@ -1340,7 +1358,7 @@ void AProjectile::LaunchAutoAim(FVector StartLocation, FVector TraceDir, FVector
 				BaseParams,
 				WorldStaticResponseParams);
 
-			if (bBlocked || IsAutoAimPathBlockedByGasPipe(StartLocation, CandidateLoc, HitActor)) continue;
+			if (bBlocked || IsAutoAimPathBlockedByBreachSurface(StartLocation, CandidateLoc, HitActor)) continue;
 
 			const float DistSq = FVector::DistSquared(CharLoc, CandidateLoc);
 			if (DistSq < BestDistSq)

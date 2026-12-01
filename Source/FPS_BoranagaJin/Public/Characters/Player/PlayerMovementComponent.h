@@ -140,6 +140,12 @@ public:
 	void NotifyDamageData(const FDamageParams& DamageInfo);
 	void NotifyGravityLaunchForce(const FVector& Direction, float ForceAmount);
 
+	// External airflow is independent of the existing movement state velocity.
+	UFUNCTION(BlueprintPure, Category = "Movement|Decompression")
+	FVector GetDecompressionVelocity() const { return DecompressionVelocity; }
+
+	void ResetDecompressionVelocity() { DecompressionVelocity = FVector::ZeroVector; }
+
 	void NotifyJumpPadLaunchForce(float ForceAmount);
 
 	//void NotifyMovementDataModification(const TArray<FPlayerMovementDataModifier>& Modifiers);
@@ -484,6 +490,21 @@ protected:
 	TObjectPtr<APlayerController> PlayerController = nullptr;
 
 	FVector GravityAcceleration;
+
+	UPROPERTY(EditAnywhere, Category = "Movement|Decompression", meta = (ClampMin = "0.0"))
+	float MaxDecompressionSpeed = 500.f;
+
+	UPROPERTY(EditAnywhere, Category = "Movement|Decompression", meta = (ClampMin = "0.1"))
+	float DecompressionDamping = 4.f;
+
+	// Opposite movement input braces against airflow without cancelling it.
+	UPROPERTY(EditAnywhere, Category = "Movement|Decompression", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float CounterInputPullScale = 0.65f;
+
+	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Movement|Decompression")
+	FVector DecompressionVelocity = FVector::ZeroVector;
+
+	void UpdateDecompressionVelocity(float DeltaTime);
 
 	UPROPERTY(VisibleAnywhere, Category = "Movement")
 	EMovementState PreviousMovementState;

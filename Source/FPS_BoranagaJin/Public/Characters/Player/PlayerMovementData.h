@@ -139,4 +139,13 @@ struct FPS_BORANAGAJIN_API FPlayerMovementRow : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, Category = "Movement", meta = (ClampMin = 0))
 	float DownedInvincibleDuration = 1.f;
+
+	UPROPERTY(EditAnywhere, Category = "Movement|Decompression", meta = (ClampMin = "0.0"))
+	float MaxDecompressionSpeed = 500.f;
+
+	UPROPERTY(EditAnywhere, Category = "Movement|Decompression", meta = (ClampMin = "0.1"))
+	float DecompressionDamping = 4.f;
+
+	UPROPERTY(EditAnywhere, Category = "Movement|Decompression", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float CounterInputPullScale = 0.65f;
 };

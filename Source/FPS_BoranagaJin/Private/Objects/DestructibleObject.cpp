@@ -102,8 +102,6 @@ void ADestructibleObject::HandleIntactMeshTransformUpdated(
 {
 	if (UpdatedComponent == IntactMesh)
 	{
-
-		UE_LOG(LogTemp, Error, TEXT("void ADestructibleObject::HandleIntactMeshTransformUpdated !!!"));
 		SynchronizeDestructionMeshTransforms();
 	}
 }

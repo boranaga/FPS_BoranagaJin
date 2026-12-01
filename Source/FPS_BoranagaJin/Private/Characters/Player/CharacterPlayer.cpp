@@ -17,6 +17,7 @@
 #include "Data/PlayerSoundData.h"
 
 #include "Objects/DestructibleObject.h"
+#include "Objects/Atmosphere/OxygenVolume.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -362,7 +363,9 @@ float ACharacterPlayer::ReceiveDamage(const FDamageParams& DamageInfo)
 	//	BloodTrailComponent->NotifyDamageReceived(AppliedDamage);
 	//}
 
-	if (MovementComponent)
+	// Suffocation still damages HealthComponent, but must not permanently refresh
+	// the hit-reaction slowdown and prevent escape from decompression.
+	if (MovementComponent && !Cast<AOxygenVolume>(DamageInfo.DamageCauser))
 	{
 		MovementComponent->NotifyDamageData(DamageInfo);
 	}
@@ -443,6 +446,7 @@ void ACharacterPlayer::LoadPlayerSaveData(const FPlayerSaveData& SaveData)
 	UE_LOG(LogTemp, Error, TEXT("void ACharacterPlayer::LoadPlayerSaveData(const FPlayerSaveData& SaveData)"));
 
 	SetActorTransform(SaveData.PlayerTransform, false, nullptr, ETeleportType::TeleportPhysics);
+	if (MovementComponent) MovementComponent->ResetDecompressionVelocity();
 	if (InventorySystem)
 	{
 		UE_LOG(LogTemp, Error, TEXT("void ACharacterPlayer::LoadPlayerSaveData(const FPlayerSaveData& SaveData 2)"));

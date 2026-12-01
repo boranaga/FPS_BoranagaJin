@@ -157,15 +157,15 @@ public:
 	bool SearchOverlappedActor(FVector CenterLocation, float SearchRadius, TArray<AActor*>& OverlappedActors);
 
 private:
-	/** Preserve the actual impact position and outward surface normal for gas pipes. */
+	/** Preserve real impact geometry for GasPipe and DestructibleWindow. */
 	FVector GetImpactTravelDirection(const FHitResult& Hit) const;
-	bool ResolveGasPipeImpact(AActor* Target, UPrimitiveComponent* Component,
+	bool ResolveBreachSurfaceImpact(AActor* Target, UPrimitiveComponent* Component,
 		const FHitResult& Candidate, bool bHasSweep, const FVector& IncomingDirection,
 		FHitResult& OutHit) const;
-	void ApplyGasPipeHit(AActor* Target, const FHitResult& Hit, const FVector& IncomingDirection);
-	bool HandlePhysicalGasPipeImpact(AActor* Target, UPrimitiveComponent* Component,
+	void ApplyBreachSurfaceHit(AActor* Target, const FHitResult& Hit, const FVector& IncomingDirection);
+	bool HandlePhysicalBreachSurfaceImpact(AActor* Target, UPrimitiveComponent* Component,
 		const FHitResult& Candidate, bool bHasSweep);
-	bool IsAutoAimPathBlockedByGasPipe(const FVector& Start, const FVector& End,
+	bool IsAutoAimPathBlockedByBreachSurface(const FVector& Start, const FVector& End,
 		const AActor* Target) const;
 
 public:

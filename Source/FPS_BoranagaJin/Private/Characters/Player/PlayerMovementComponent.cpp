@@ -1,5 +1,7 @@
 ﻿
 #include "Characters/Player/PlayerMovementComponent.h"
+#include "Objects/Atmosphere/DecompressionSubsystem.h"
+#include "Engine/World.h"
 
 #include "Characters/Player/PlayerMovementData.h"
 #include "Characters/Player/CharacterPlayer.h"
@@ -77,6 +79,7 @@ void UPlayerMovementComponent::TickComponent(float DeltaTime, enum ELevelTick Ti
 			StaminaComponent->SetRunningDrainEnabled(false);
 			StaminaComponent->SetRecoveryEnabled(false);
 		}
+		ResetDecompressionVelocity();
 		return;
 	}
 
@@ -119,14 +122,20 @@ void UPlayerMovementComponent::TickComponent(float DeltaTime, enum ELevelTick Ti
 	TickState(DeltaTime);
 	SyncStaminaActivity();
 
-	FVector DesiredTickMovement = Velocity * DeltaTime;
+	UpdateDecompressionVelocity(DeltaTime);
+	const bool bHasDecompressionDrift = !DecompressionVelocity.IsNearlyZero();
+	// Keep state-machine Velocity separate: walking/air speed caps never erase suction.
+	FVector DesiredTickMovement = (Velocity + DecompressionVelocity) * DeltaTime;
 	if (!DesiredTickMovement.IsNearlyZero())
 	{
 		FHitResult Hit;
 		SafeMoveUpdatedComponent(DesiredTickMovement, UpdatedComponent->GetComponentRotation(), true, Hit);
 		if (Hit.IsValidBlockingHit())
 		{
-			if (CurrentMovementState == EMovementState::EMS_Move && Hit.ImpactNormal.Z < MinWalkableFloorZ)
+			const FVector BlockingNormal = Hit.Normal;
+			const double IntoSurface = FVector::DotProduct(DecompressionVelocity, BlockingNormal);
+			if (IntoSurface < 0.0) DecompressionVelocity -= BlockingNormal * IntoSurface;
+			if (!bHasDecompressionDrift && CurrentMovementState == EMovementState::EMS_Move && Hit.ImpactNormal.Z < MinWalkableFloorZ)
 			{
 				FVector AdjustedTickMovement = FVector(DesiredTickMovement.X, DesiredTickMovement.Y, 0).GetSafeNormal() * DesiredTickMovement.Size();
 				FVector AdjustedNormal = FVector(Hit.Normal.X, Hit.Normal.Y, 0).GetSafeNormal();
@@ -140,6 +149,30 @@ void UPlayerMovementComponent::TickComponent(float DeltaTime, enum ELevelTick Ti
 	}
 
 	UpdateComponentVelocity();
+}
+
+void UPlayerMovementComponent::UpdateDecompressionVelocity(float DeltaTime)
+{
+	if (!IsValid(CharacterPlayer) || CharacterPlayer->IsDead() || !PawnOwner->HasAuthority() ||
+		!GetWorld() || DeltaTime <= 0.f)
+	{
+		ResetDecompressionVelocity();
+		return;
+	}
+	FVector Pull = FVector::ZeroVector;
+	if (const UDecompressionSubsystem* System = GetWorld()->GetSubsystem<UDecompressionSubsystem>())
+		Pull = System->GetPullAcceleration(UpdatedComponent->GetComponentLocation(), PawnOwner);
+
+	const FVector InputDirection = Input.WorldInputDir.GetSafeNormal2D();
+	const FVector PullDirection = Pull.GetSafeNormal2D();
+	const double Opposition = FMath::Clamp(-FVector::DotProduct(InputDirection, PullDirection), 0.0, 1.0);
+	Pull *= FMath::Lerp(1.0, static_cast<double>(FMath::Clamp(CounterInputPullScale, 0.f, 1.f)), Opposition);
+
+	const double Damping = FMath::Max(0.1f, DecompressionDamping);
+	const double Decay = FMath::Exp(-Damping * DeltaTime);
+	DecompressionVelocity = (DecompressionVelocity * Decay + Pull * ((1.0 - Decay) / Damping))
+		.GetClampedToMaxSize(FMath::Max(0.f, MaxDecompressionSpeed));
+	if (DecompressionVelocity.IsNearlyZero(0.5) && Pull.IsNearlyZero(0.5)) ResetDecompressionVelocity();
 }
 
 void UPlayerMovementComponent::TickState(float DeltaTime)
@@ -2104,6 +2137,9 @@ void UPlayerMovementComponent::ApplyMovementDataTable()
 	DamageSlowDebuffDuration = Row->DamageSlowDebuffDuration;
 	DownedDuration = Row->DownedDuration;
 	DownedInvincibleDuration = Row->DownedInvincibleDuration;
+	MaxDecompressionSpeed = FMath::Max(0.f, Row->MaxDecompressionSpeed);
+	DecompressionDamping = FMath::Max(0.1f, Row->DecompressionDamping);
+	CounterInputPullScale = FMath::Clamp(Row->CounterInputPullScale, 0.f, 1.f);
 
 	UpdateDependentMovementData();
 }
