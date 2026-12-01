@@ -4,7 +4,7 @@
 #include "Objects/DestructibleObject.h"
 #include "GasPipe.generated.h"
 
-class AGasRoomVolume;
+class ARoom;
 class UDecalComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
@@ -44,12 +44,14 @@ public:
     // Use for callers with a genuine FHitResult. Does not apply damage a second time.
     float ReceiveDamageAtHit(const FDamageParams& DamageData, const FHitResult& Hit);
     void Simulate(float DeltaSeconds);
+    bool AssignToRoom(ARoom* Room);
+    void ReleaseRoomAssignment(const ARoom* Room);
 protected:
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual void BreakObject(const FVector& HitLocation, const FVector& HitDirection) override;
     UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Gas|Room")
-    TObjectPtr<AGasRoomVolume> TargetRoom;
+    TObjectPtr<ARoom> TargetRoom;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Gas|Holes", meta=(ClampMin="1", ClampMax="32"))
     int32 MaxHoles = 8;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Gas|Holes", meta=(ClampMin="0.0"))
@@ -84,6 +86,7 @@ protected:
     UPROPERTY(VisibleInstanceOnly, SaveGame, BlueprintReadOnly, Category="Gas|Holes")
     TArray<FGasPipeHole> Holes;
 private:
+    TWeakObjectPtr<ARoom> AssignedRoom;
     UPROPERTY(Transient)
     TArray<TObjectPtr<UMaterialInstanceDynamic>> HoleMaterials;
     UPROPERTY(Transient)

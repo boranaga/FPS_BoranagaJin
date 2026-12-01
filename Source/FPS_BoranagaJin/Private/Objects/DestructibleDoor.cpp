@@ -204,7 +204,7 @@ void ADestructibleDoor::SetDoorOpen(bool bOpen)
 {
 	// All OpenDoor/CloseDoor/ToggleDoor requests reach this setter.
 	// Ignore new requests until the current movement completes.
-	if (bDestroyed || bIsMoving || !IsValid(DoorPivot) || bIsOpen == bOpen)
+	if (bDestroyed || bIsMoving || !IsValid(DoorPivot) || bIsOpen == bOpen || (bOpen && bEmergencyLocked))
 	{
 		return;
 	}
@@ -259,6 +259,16 @@ void ADestructibleDoor::RefreshDoorInteraction(bool bOnlyCurrentTarget)
 		if (!IsValid(Interaction) || !IsValid(Player)) { continue; }
 		Interaction->UpdateInteractionTarget();
 	}
+}
+
+void ADestructibleDoor::RequestEmergencyClosure(bool bLockPermanently)
+{
+	if (!HasAuthority() || bDestroyed || !IsValid(DoorPivot)) return;
+	const bool bNewlyLocked = bLockPermanently && !bEmergencyLocked;
+	bEmergencyLocked |= bLockPermanently;
+	// An emergency close is independent of access rules on derived doors.
+	ADestructibleDoor::SetDoorOpen(false);
+	if (bNewlyLocked && !bIsMoving) RefreshDoorInteraction(true);
 }
 
 bool ADestructibleDoor::IsDoorOpen() const
@@ -542,7 +552,7 @@ void ADestructibleDoor::Interact_Implementation(AActor* Interactor)
 
 bool ADestructibleDoor::CanInteract_Implementation(AActor* Interactor) const
 {
-	return !bDestroyed && !bIsMoving && IsValid(DoorPivot) && IsValid(Interactor);
+	return !bDestroyed && !bIsMoving && !bEmergencyLocked && IsValid(DoorPivot) && IsValid(Interactor);
 }
 
 FText ADestructibleDoor::GetInteractionText_Implementation(AActor* Interactor) const

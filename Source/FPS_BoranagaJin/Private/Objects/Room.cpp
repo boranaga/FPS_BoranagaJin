@@ -1,0 +1,271 @@
+#include "Objects/Room.h"
+#include "Objects/Gas/GasSystemSubsystem.h"
+#include "Objects/Gas/GasPipe.h"
+#include "Objects/DestructibleDoor.h"
+#include "Objects/DestructibleWindow.h"
+#include "Objects/Siren.h"
+#include "Components/BoxComponent.h"
+#include "Components/PostProcessComponent.h"
+#include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
+#include "Engine/World.h"
+#include "Engine/OverlapResult.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "Interface/DamageInterface.h"
+
+ARoom::ARoom()
+{
+    RoomFog = CreateDefaultSubobject<UNiagaraComponent>(TEXT("RoomFog"));
+    RoomFog->SetupAttachment(RoomBounds);
+    RoomFog->SetAbsolute(false,false,true);
+    RoomFog->SetWorldScale3D(FVector::OneVector);
+    RoomFog->SetAutoActivate(false);
+    GasPostProcess = CreateDefaultSubobject<UPostProcessComponent>(TEXT("GasPostProcess"));
+    GasPostProcess->SetupAttachment(RoomBounds);
+    GasPostProcess->bUnbound = false;
+    GasPostProcess->BlendRadius = 0.f;
+    GasPostProcess->BlendWeight = 0.f;
+    GasPostProcess->Settings.bOverride_ColorSaturation = true;
+    GasPostProcess->Settings.ColorSaturation = FVector4(0.55,0.65,0.5,1.0);
+    GasPostProcess->Settings.bOverride_ColorContrast = true;
+    GasPostProcess->Settings.ColorContrast = FVector4(0.65,0.65,0.65,1.0);
+}
+void ARoom::BeginPlay()
+{
+    Super::BeginPlay();
+    if (HasAuthority())
+    {
+        for (ADestructibleDoor* Door : Doors)
+        {
+            if (IsValid(Door) && Door->GetWorld() == GetWorld()) RegisteredDoors.AddUnique(Door);
+        }
+        for (ADestructibleWindow* Window : RoomWindows)
+        {
+            if (!IsValid(Window)) continue;
+            const ARoom* AssignedRoom = Cast<ARoom>(Window->GetTargetVolume());
+            if (!IsValid(AssignedRoom) || AssignedRoom == this)
+                Window->SetTargetVolume(this);
+            else
+                UE_LOG(LogTemp, Warning, TEXT("[Room] %s is already assigned to %s."), *GetNameSafe(Window), *GetNameSafe(AssignedRoom));
+        }
+        for (AGasPipe* Pipe : GasPipes)
+        {
+            if (IsValid(Pipe) && !Pipe->AssignToRoom(this))
+                UE_LOG(LogTemp, Warning, TEXT("[Room] %s is unavailable for assignment to %s."), *GetNameSafe(Pipe), *GetName());
+        }
+    }
+    if (RoomFogSystem) RoomFog->SetAsset(RoomFogSystem);
+    if (auto* S = GetWorld()->GetSubsystem<UGasSystemSubsystem>()) S->RegisterRoom(this);
+    UpdateVisuals();
+}
+void ARoom::EndPlay(const EEndPlayReason::Type Reason)
+{
+    SetSirenRequests(false);
+    for (AGasPipe* Pipe : GasPipes)
+        if (IsValid(Pipe)) Pipe->ReleaseRoomAssignment(this);
+    if (GetWorld()) if (auto* S = GetWorld()->GetSubsystem<UGasSystemSubsystem>()) S->UnregisterRoom(this);
+    Super::EndPlay(Reason);
+}
+void ARoom::OnBeforeSave()
+{
+    Super::OnBeforeSave();
+    // Flush pending input without advancing damage or time.
+    Concentration = FMath::Clamp(Concentration + PendingGas / GetRoomVolume(), 0.f, 1.f);
+    PendingGas = 0.f;
+}
+void ARoom::OnAfterLoad()
+{
+    Super::OnAfterLoad();
+    GasOverflow = 0.0;
+    bGasReadyToSpread = false;
+    SetSirenRequests(false);
+    PendingGas = 0.f;
+    Concentration = FMath::Clamp(Concentration, 0.f, 1.f);
+    VentilationRate = FMath::Max(0.f, VentilationRate);
+    UpdateVisuals();
+}
+void ARoom::SetVentilationRate(float NewRate) { if (HasAuthority() && FMath::IsFinite(NewRate)) VentilationRate = FMath::Max(0.f, NewRate); }
+void ARoom::PurgeGas() { if (HasAuthority()) { Concentration=0.f; PendingGas=0.f; ExposureSeconds.Reset(); UpdateVisuals(); } }
+void ARoom::AddGas(float Amount) { if (HasAuthority() && FMath::IsFinite(Amount) && Amount > 0.f) PendingGas += Amount; }
+float ARoom::GetRoomVolume() const
+{
+    return GetVolumeM3();
+}
+float ARoom::GetOpticalDepth(const FVector& Start, const FVector& End) const
+{
+    if (Concentration <= KINDA_SMALL_NUMBER) return 0.f;
+    // Segment vs oriented box in local space; t is unchanged by transforms.
+    const FTransform& T = RoomBounds->GetComponentTransform();
+    const FVector A = T.InverseTransformPosition(Start);
+    const FVector D = T.InverseTransformPosition(End) - A;
+    const FVector E = RoomBounds->GetUnscaledBoxExtent();
+    double Enter = 0.0, Exit = 1.0;
+    for (int32 Axis=0; Axis<3; ++Axis)
+    {
+        if (FMath::IsNearlyZero(D[Axis])) { if (FMath::Abs(A[Axis]) > E[Axis]) return 0.f; continue; }
+        double T0=(-E[Axis]-A[Axis])/D[Axis], T1=(E[Axis]-A[Axis])/D[Axis];
+        if (T0>T1) Swap(T0,T1);
+        Enter=FMath::Max(Enter,T0); Exit=FMath::Min(Exit,T1);
+        if (Exit<=Enter) return 0.f;
+    }
+    return static_cast<float>(FVector::Distance(Start,End)*(Exit-Enter)/100.0) * Concentration * FMath::Max(0.f,ExtinctionPerMeter);
+}
+void ARoom::IntegrateGas(float Dt)
+{
+    bHadGasBeforeStep = Concentration > 0.f;
+    GasOverflow = 0.0;
+    bGasReadyToSpread = false;
+    if (!bHadGasBeforeStep && PendingGas <= 0.f) return;
+
+    const float PropagationThreshold = FMath::Clamp(GasPropagationThreshold, 0.f, 1.f);
+    const bool bWasReadyToSpread = bHadGasBeforeStep && Concentration >= PropagationThreshold;
+    const double Volume = GetRoomVolume();
+    const double Input = PendingGas / Volume;
+    PendingGas = 0.f;
+    // Leaking air carries suspended gas out of the compartment.
+    const double Rate = FMath::Max(0.f, VentilationRate) +
+        GetWindowLeakConductance() / Volume * FMath::Max(0.f, BreachGasClearanceMultiplier);
+    const double StepRate = Rate * Dt;
+    const double Decay = FMath::Exp(-StepRate);
+    const double Added = StepRate > 0.0001 ? Input * (1.0 - Decay) / StepRate : Input;
+    const double Next = Concentration * Decay + Added;
+    GasOverflow = FMath::Max(0.0, Next - 1.0) * Volume;
+    Concentration = static_cast<float>(FMath::Clamp(Next, 0.0, 1.0));
+    if (Concentration < 0.0001f && Input <= 0.0) Concentration = 0.f;
+    bGasReadyToSpread = Concentration > 0.f &&
+        (bWasReadyToSpread || Concentration >= PropagationThreshold || GasOverflow > 0.0);
+}
+
+void ARoom::FinishGasStep(float Dt)
+{
+    if (Concentration <= 0.f && !bHadGasBeforeStep && ExposureSeconds.IsEmpty()) return;
+    UpdateVisuals();
+    UpdateExposure(Dt);
+}
+
+void ARoom::SetManualNeighbors(const TArray<ARoom*>& Neighbors)
+{
+    if (!HasAuthority()) return;
+    bUseManualNeighbors = true;
+    ManualNeighbors.Reset();
+    for (ARoom* Neighbor : Neighbors)
+        if (IsValid(Neighbor) && Neighbor != this && Neighbor->GetWorld() == GetWorld())
+            ManualNeighbors.AddUnique(Neighbor);
+    if (UWorld* World = GetWorld())
+        if (auto* System = World->GetSubsystem<UGasSystemSubsystem>()) System->InvalidateRoomLinks();
+}
+
+void ARoom::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    if (HasAuthority() && bEnableEmergencyResponse) UpdateEmergency(DeltaSeconds);
+}
+
+void ARoom::SetSirenRequests(bool bEnabled)
+{
+    if (bSirenRequestActive == bEnabled) return;
+    bSirenRequestActive = bEnabled;
+    for (ASiren* Siren : Sirens)
+        if (IsValid(Siren) && Siren->GetWorld() == GetWorld()) Siren->SetTriggerActive(this, bEnabled);
+}
+
+void ARoom::UpdateEmergency(float DeltaSeconds)
+{
+    const bool bUnsafe = (Concentration > 0.f && Concentration >= EmergencyGasThreshold) ||
+        (IsOxygenSimulationEnabled() && GetOxygenConcentration() < EmergencyOxygenThreshold) || HasBrokenWindow();
+    if (RegisteredDoors.IsEmpty())
+    {
+        EmergencyPhase = bUnsafe ? ERoomEmergencyPhase::AlarmOnly : ERoomEmergencyPhase::Idle;
+        SetSirenRequests(bUnsafe);
+        return;
+    }
+    if (EmergencyPhase == ERoomEmergencyPhase::AlarmOnly) EmergencyPhase = ERoomEmergencyPhase::Idle;
+    bool bAllDoorsSealed = true;
+    for (const auto& Entry : RegisteredDoors)
+    {
+        const ADestructibleDoor* Door = Entry.Get();
+        if (!Door || Door->IsDead() || Door->IsDoorOpen() || Door->IsDoorMoving())
+        {
+            bAllDoorsSealed = false;
+            break;
+        }
+    }
+
+    if ((EmergencyPhase == ERoomEmergencyPhase::Idle && bUnsafe) ||
+        (EmergencyPhase == ERoomEmergencyPhase::Secured && !bAllDoorsSealed))
+    {
+        EmergencyPhase = ERoomEmergencyPhase::Countdown;
+        EmergencyCountdownRemaining = FMath::Max(0.f, EmergencyDoorCloseDelay);
+    }
+    if (EmergencyPhase == ERoomEmergencyPhase::Countdown)
+    {
+        EmergencyCountdownRemaining -= DeltaSeconds;
+        if (EmergencyCountdownRemaining <= 0.f) EmergencyPhase = ERoomEmergencyPhase::ClosingDoors;
+    }
+    if (EmergencyPhase == ERoomEmergencyPhase::ClosingDoors)
+    {
+        for (const auto& Entry : RegisteredDoors)
+            if (ADestructibleDoor* Door = Entry.Get()) Door->RequestEmergencyClosure(bPermanentlyLockEmergencyDoors);
+        if (bAllDoorsSealed) EmergencyPhase = ERoomEmergencyPhase::Secured;
+    }
+    SetSirenRequests(EmergencyPhase == ERoomEmergencyPhase::Countdown ||
+        EmergencyPhase == ERoomEmergencyPhase::ClosingDoors);
+}
+
+FString ARoom::GetVictimKey(const APawn* Pawn) const
+{
+    if (const auto* Save = Cast<ISaveableActorInterface>(Pawn))
+        if (Save->GetInstanceID().IsValid()) return Save->GetInstanceID().ToString();
+    if (const auto* PC = Cast<APlayerController>(Pawn->GetController()))
+        if (PC->IsLocalController()) return TEXT("LocalPlayer0"); // Single-player project.
+    // Placed enemies have stable names within the same map; runtime-only enemies may reset grace on load.
+    return Pawn->GetName();
+}
+void ARoom::UpdateExposure(float Dt)
+{
+    if (Concentration <= 0.f) { ExposureSeconds.Reset(); return; }
+    const bool bIsToxic = Concentration > ToxicThreshold;
+    if (!bIsToxic) ExposureSeconds.Reset();
+    TArray<FOverlapResult> Hits;
+    FCollisionObjectQueryParams Objects(ECC_Pawn);
+    Objects.AddObjectTypesToQuery(ECC_GameTraceChannel2); // Existing project PawnEnemy channel.
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(GasRoomPawns),false,this);
+    GetWorld()->OverlapMultiByObjectType(Hits, RoomBounds->GetComponentLocation(), RoomBounds->GetComponentQuat(), Objects,
+        FCollisionShape::MakeBox(RoomBounds->GetScaledBoxExtent()), Params);
+    TSet<FString> Present;
+    auto* System = GetWorld()->GetSubsystem<UGasSystemSubsystem>();
+    if (!System) return;
+    const float Strength = FMath::Clamp((Concentration-ToxicThreshold)/FMath::Max(0.001f,1.f-ToxicThreshold),0.f,1.f);
+    for (const FOverlapResult& Hit : Hits)
+    {
+        APawn* Pawn = Cast<APawn>(Hit.GetActor());
+        auto* Damageable = IsValid(Pawn) ? Cast<IDamageableInterface>(Pawn) : nullptr;
+        if (!Damageable || Damageable->IsDead()) continue;
+        FVector Eye; FRotator Rot; Pawn->GetActorEyesViewPoint(Eye,Rot);
+        if (!ContainsPoint(Eye) || System->FindRoomAt(Eye)!=this) continue;
+        const FString Key = GetVictimKey(Pawn);
+        if (Present.Contains(Key)) continue;
+        Present.Add(Key);
+        float HarmTime = 0.f;
+        if (bIsToxic)
+        {
+            float& Seconds = ExposureSeconds.FindOrAdd(Key);
+            const float Grace = FMath::Max(0.f, ExposureGraceSeconds);
+            HarmTime = FMath::Clamp(Seconds + Dt - Grace, 0.f, Dt);
+            Seconds = FMath::Min(Seconds + Dt, Grace + Dt);
+        }
+        System->ApplyGasExposure(Pawn, Dt, HarmTime, MaxDamagePerSecond * Strength, this, Eye);
+    }
+    for (auto It=ExposureSeconds.CreateIterator(); It; ++It) if (!Present.Contains(It.Key())) It.RemoveCurrent();
+}
+void ARoom::UpdateVisuals()
+{
+    if (GetNetMode()==NM_DedicatedServer) return;
+    GasPostProcess->BlendWeight = FMath::Clamp(Concentration*MaxPostProcessWeight,0.f,1.f);
+    if (!RoomFogSystem) return;
+    RoomFog->SetVariableFloat(TEXT("User.GasConcentration"),Concentration);
+    RoomFog->SetVariableVec3(TEXT("User.RoomHalfExtent"),RoomBounds->GetScaledBoxExtent());
+    if (Concentration > 0.001f) { if (!RoomFog->IsActive()) RoomFog->Activate(); }
+    else if (RoomFog->IsActive()) RoomFog->Deactivate();
+}

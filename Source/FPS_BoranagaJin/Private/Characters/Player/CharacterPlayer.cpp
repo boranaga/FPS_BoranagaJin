@@ -17,7 +17,6 @@
 #include "Data/PlayerSoundData.h"
 
 #include "Objects/DestructibleObject.h"
-#include "Objects/Atmosphere/OxygenVolume.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -365,7 +364,7 @@ float ACharacterPlayer::ReceiveDamage(const FDamageParams& DamageInfo)
 
 	// Suffocation still damages HealthComponent, but must not permanently refresh
 	// the hit-reaction slowdown and prevent escape from decompression.
-	if (MovementComponent && !Cast<AOxygenVolume>(DamageInfo.DamageCauser))
+	if (MovementComponent && DamageInfo.DamageType != EGameDamageType::Suffocation)
 	{
 		MovementComponent->NotifyDamageData(DamageInfo);
 	}

@@ -4,8 +4,9 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "GasSystemSubsystem.generated.h"
 
-class AGasRoomVolume;
+class ARoom;
 class AGasPipe;
+class ADestructibleDoor;
 class APawn;
 
 /** Single fixed-cadence gameplay simulation and room registry per world. */
@@ -18,11 +19,12 @@ public:
     virtual void Tick(float DeltaTime) override;
     virtual TStatId GetStatId() const override;
     virtual void Deinitialize() override;
-    void RegisterRoom(AGasRoomVolume* Room);
-    void UnregisterRoom(AGasRoomVolume* Room);
+    void RegisterRoom(ARoom* Room);
+    void UnregisterRoom(ARoom* Room);
+    void InvalidateRoomLinks() { bRoomLinksDirty = true; }
     void RegisterPipe(AGasPipe* Pipe);
     void UnregisterPipe(AGasPipe* Pipe);
-    AGasRoomVolume* FindRoomAt(const FVector& Point) const;
+    ARoom* FindRoomAt(const FVector& Point) const;
     float GetOpticalDepth(const FVector& Start, const FVector& End) const;
     static bool BlocksSight(const UWorld* World, const FVector& Start, const FVector& End, float Threshold=1.6f);
     static bool BlocksActorSight(const APawn* Observer, const AActor* Target, float Threshold=1.6f);
@@ -30,7 +32,17 @@ public:
     void ApplyGasExposure(APawn* Target, float ExposureSeconds, float HarmSeconds,
         float DamagePerSecond, AActor* Source, const FVector& Point);
 private:
-    TSet<TWeakObjectPtr<AGasRoomVolume>> Rooms;
+    struct FRoomLink
+    {
+        TWeakObjectPtr<ARoom> First;
+        TWeakObjectPtr<ARoom> Second;
+        TArray<TWeakObjectPtr<ADestructibleDoor>> SharedDoors;
+    };
+    void RebuildRoomLinks();
+    void PropagateBetweenRooms(float DeltaSeconds);
+    TArray<FRoomLink> RoomLinks;
+    bool bRoomLinksDirty = true;
+    TSet<TWeakObjectPtr<ARoom>> Rooms;
     TSet<TWeakObjectPtr<AGasPipe>> Pipes;
     TMap<TWeakObjectPtr<APawn>, float> ProtectedSecondsThisStep;
     float Accumulator = 0.f;

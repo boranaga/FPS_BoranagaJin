@@ -60,7 +60,8 @@ void AOxygenVolume::BeginPlay()
     if (!HasAuthority()) { SetActorTickEnabled(false); return; }
     if (!InstanceID.IsValid()) UE_LOG(LogTemp, Warning, TEXT("[Oxygen] Missing persistent GUID: %s. Recreate the level instance and save the map."), *GetName());
     if (!bRestoredAtmosphere) SetOxygenConcentration(InitialOxygenConcentration);
-    if (UDecompressionSubsystem* System = GetWorld()->GetSubsystem<UDecompressionSubsystem>()) System->RegisterVolume(this);
+    if (bEnableOxygenSimulation)
+        if (UDecompressionSubsystem* System = GetWorld()->GetSubsystem<UDecompressionSubsystem>()) System->RegisterVolume(this);
 }
 
 void AOxygenVolume::EndPlay(const EEndPlayReason::Type Reason)
@@ -123,6 +124,21 @@ void AOxygenVolume::UnregisterWindow(ADestructibleWindow* Window)
     RefreshCountdown = 0.f;
 }
 
+double AOxygenVolume::GetWindowLeakConductance() const
+{
+    double Conductance = 0.0;
+    for (const auto& Entry : Windows)
+        if (const ADestructibleWindow* Window = Entry.Get()) Conductance += Window->GetLeakConductance();
+    return Conductance;
+}
+
+bool AOxygenVolume::HasBrokenWindow() const
+{
+    for (const auto& Entry : Windows)
+        if (const ADestructibleWindow* Window = Entry.Get(); Window && Window->IsWindowBroken()) return true;
+    return false;
+}
+
 void AOxygenVolume::RegisterPhysicsBody(UPrimitiveComponent* Component)
 {
     if (HasAuthority() && IsValid(Component) && Component->GetWorld() == GetWorld())
@@ -175,7 +191,8 @@ void AOxygenVolume::IntegrateAtmosphere(float Dt, double LeakConductance)
 void AOxygenVolume::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    if (!HasAuthority() || !IsValid(RoomBounds) || !FMath::IsFinite(DeltaSeconds) || DeltaSeconds <= 0.f) return;
+    if (!bEnableOxygenSimulation || !HasAuthority() || !IsValid(RoomBounds) ||
+        !FMath::IsFinite(DeltaSeconds) || DeltaSeconds <= 0.f) return;
     double Leak = 0.0;
     float ExteriorMargin = 0.f;
     bool bHasBrokenWindow = false;
@@ -302,9 +319,7 @@ void AOxygenVolume::ApplySuffocation(float Dt)
         if (!ContainsPoint(Eye) || !IsPrimaryVolume(Eye)) continue;
         FDamageParams Damage{};
         Damage.DamageAmount = DPS * Dt;
-        // Compatibility with the supplied damage enum. Unlike toxic gas, oxygen
-        // shortage does NOT call FilterDamageExposure or consume a gas mask filter.
-        Damage.DamageType = EGameDamageType::Gas;
+        Damage.DamageType = EGameDamageType::Suffocation;
         Damage.bIsCritical = false;
         Damage.bCanForceDamage = false;
         Damage.DamageCauser = Cast<ACharacterPlayer>(Pawn) ? this : nullptr;

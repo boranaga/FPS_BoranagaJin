@@ -1,5 +1,5 @@
 #include "Objects/Gas/GasPipe.h"
-#include "Objects/Gas/GasRoomVolume.h"
+#include "Objects/Room.h"
 #include "Objects/Gas/GasSystemSubsystem.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/DecalComponent.h"
@@ -212,6 +212,19 @@ void AGasPipe::RebuildEffects()
         }
     }
 }
+bool AGasPipe::AssignToRoom(ARoom* Room)
+{
+    if (!HasAuthority() || !IsValid(Room) || Room->GetWorld() != GetWorld() ||
+        (AssignedRoom.IsValid() && AssignedRoom.Get() != Room)) return false;
+    AssignedRoom = Room;
+    return true;
+}
+
+void AGasPipe::ReleaseRoomAssignment(const ARoom* Room)
+{
+    if (AssignedRoom.Get() == Room) AssignedRoom.Reset();
+}
+
 void AGasPipe::Simulate(float Dt)
 {
     if (!HasAuthority() || Holes.IsEmpty() || !IntactMesh) return;
@@ -228,7 +241,8 @@ void AGasPipe::Simulate(float Dt)
         if (Jets.IsValidIndex(I) && IsValid(Jets[I])) Jets[I]->SetWorldLocationAndRotation(P,N.Rotation());
         if (LeakSounds.IsValidIndex(I) && IsValid(LeakSounds[I])) LeakSounds[I]->SetWorldLocation(P);
         const FVector Start=P+N*2.f;
-        AGasRoomVolume* Room=IsValid(TargetRoom)?TargetRoom.Get():(System?System->FindRoomAt(Start):nullptr);
+        ARoom* Room = AssignedRoom.Get();
+        if (!Room) Room = IsValid(TargetRoom) ? TargetRoom.Get() : (System ? System->FindRoomAt(Start) : nullptr);
         if (Room) Room->AddGas(FMath::Max(0.f,GasFlowPerHole)*Dt);
         TArray<FOverlapResult> Hits;
         FCollisionQueryParams Params(SCENE_QUERY_STAT(GasJet),false,this);

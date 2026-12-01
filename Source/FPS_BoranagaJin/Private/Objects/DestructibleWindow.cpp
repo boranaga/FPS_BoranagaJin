@@ -68,8 +68,6 @@ void ADestructibleWindow::BeginPlay()
     Super::BeginPlay();
     RegisterWithVolume();
     RefreshHoleVisuals();
-    if (HasAuthority() && !IsValid(TargetVolume))
-        UE_LOG(LogTemp, Warning, TEXT("[Window] %s has no TargetVolume"), *GetName());
     if (HasAuthority() && IsValid(IntactMesh) &&
         IntactMesh->GetCollisionResponseToChannel(ECC_GameTraceChannel3) != ECR_Block)
         UE_LOG(LogTemp, Warning, TEXT("[Window] %s pane should block the PlayerProjectile channel (GameTraceChannel3)."), *GetName());

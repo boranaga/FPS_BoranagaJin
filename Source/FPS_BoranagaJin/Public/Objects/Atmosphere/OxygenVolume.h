@@ -54,11 +54,15 @@ public:
 
     void RegisterWindow(ADestructibleWindow* Window);
     void UnregisterWindow(ADestructibleWindow* Window);
+    bool IsOxygenSimulationEnabled() const { return bEnableOxygenSimulation; }
     FVector GetPullAccelerationAt(const FVector& Position, const AActor* Victim) const;
 
 protected:
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    double GetWindowLeakConductance() const;
+    bool HasBrokenWindow() const;
+    bool bEnableOxygenSimulation = true;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Atmosphere|Components")
     TObjectPtr<UBoxComponent> RoomBounds;

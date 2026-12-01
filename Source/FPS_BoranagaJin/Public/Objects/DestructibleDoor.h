@@ -70,6 +70,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Door")
 	bool IsDoorMoving() const;
 
+	UFUNCTION(BlueprintPure, Category = "Door|Emergency")
+	bool IsEmergencyLocked() const { return bEmergencyLocked; }
+	void RequestEmergencyClosure(bool bLockPermanently);
+
 	/** The extra traceable region; the intact door mesh remains independently traceable. */
 	UFUNCTION(BlueprintPure, Category = "Door|Interaction")
 	UBoxComponent* GetInteractionVolume() const { return InteractionVolume; }
@@ -247,6 +251,9 @@ protected:
 		Category = "Door"
 	)
 	bool bIsMoving = false;
+
+	UPROPERTY(SaveGame)
+	bool bEmergencyLocked = false;
 
 	// The only serialized owner of DoorPivot pose and door movement state.
 	UPROPERTY(VisibleInstanceOnly, SaveGame, Category = "Door|Save")

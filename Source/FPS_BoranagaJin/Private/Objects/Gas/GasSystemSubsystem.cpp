@@ -1,5 +1,5 @@
 #include "Objects/Gas/GasSystemSubsystem.h"
-#include "Objects/Gas/GasRoomVolume.h"
+#include "Objects/Room.h"
 #include "Objects/Gas/GasPipe.h"
 #include "Interface/DamageInterface.h"
 #include "GameFramework/Pawn.h"
@@ -17,10 +17,22 @@ void UGasSystemSubsystem::Deinitialize()
 {
     Rooms.Reset(); Pipes.Reset(); Accumulator = 0.f;
     ProtectedSecondsThisStep.Reset();
+    RoomLinks.Reset();
+    InvalidateRoomLinks();
     Super::Deinitialize();
 }
-void UGasSystemSubsystem::RegisterRoom(AGasRoomVolume* Room) { if (IsValid(Room)) Rooms.Add(Room); }
-void UGasSystemSubsystem::UnregisterRoom(AGasRoomVolume* Room) { Rooms.Remove(Room); }
+void UGasSystemSubsystem::RegisterRoom(ARoom* Room)
+{
+    if (!IsValid(Room)) return;
+    Rooms.Add(Room);
+    InvalidateRoomLinks();
+}
+
+void UGasSystemSubsystem::UnregisterRoom(ARoom* Room)
+{
+    Rooms.Remove(Room);
+    InvalidateRoomLinks();
+}
 void UGasSystemSubsystem::RegisterPipe(AGasPipe* Pipe) { if (IsValid(Pipe)) Pipes.Add(Pipe); }
 void UGasSystemSubsystem::UnregisterPipe(AGasPipe* Pipe) { Pipes.Remove(Pipe); }
 void UGasSystemSubsystem::Tick(float DeltaTime)
@@ -36,17 +48,21 @@ void UGasSystemSubsystem::Tick(float DeltaTime)
         const auto PipeSnapshot = Pipes.Array();
         for (const auto& Entry : PipeSnapshot) if (AGasPipe* Pipe = Entry.Get()) Pipe->Simulate(Step);
         const auto RoomSnapshot = Rooms.Array();
-        for (const auto& Entry : RoomSnapshot) if (AGasRoomVolume* Room = Entry.Get()) Room->Simulate(Step);
+        for (const auto& Entry : RoomSnapshot) if (ARoom* Room = Entry.Get()) Room->IntegrateGas(Step);
+        PropagateBetweenRooms(Step);
+        for (const auto& Entry : RoomSnapshot) if (ARoom* Room = Entry.Get()) Room->FinishGasStep(Step);
     }
 }
-AGasRoomVolume* UGasSystemSubsystem::FindRoomAt(const FVector& Point) const
+ARoom* UGasSystemSubsystem::FindRoomAt(const FVector& Point) const
 {
-    AGasRoomVolume* Best = nullptr;
+    ARoom* Best = nullptr;
     float BestSize = TNumericLimits<float>::Max();
     for (const auto& Entry : Rooms)
     {
-        AGasRoomVolume* Room = Entry.Get();
-        if (IsValid(Room) && Room->ContainsPoint(Point) && Room->GetRoomVolume() < BestSize)
+        ARoom* Room = Entry.Get();
+        if (IsValid(Room) && Room->ContainsPoint(Point) &&
+            (!Best || Room->GetRoomVolume() < BestSize ||
+                (Room->GetRoomVolume() == BestSize && Room->GetPathName().Compare(Best->GetPathName()) < 0)))
         { Best = Room; BestSize = Room->GetRoomVolume(); }
     }
     return Best;
@@ -54,7 +70,7 @@ AGasRoomVolume* UGasSystemSubsystem::FindRoomAt(const FVector& Point) const
 float UGasSystemSubsystem::GetOpticalDepth(const FVector& Start, const FVector& End) const
 {
     float Depth = 0.f;
-    for (const auto& Entry : Rooms) if (const AGasRoomVolume* Room = Entry.Get()) Depth += Room->GetOpticalDepth(Start, End);
+    for (const auto& Entry : Rooms) if (const ARoom* Room = Entry.Get()) Depth += Room->GetOpticalDepth(Start, End);
     return Depth;
 }
 bool UGasSystemSubsystem::BlocksSight(const UWorld* World, const FVector& Start, const FVector& End, float Threshold)
