@@ -88,11 +88,11 @@ void AItem::Unequip(ACharacterPlayer* TargetCharacter)
 
 void AItem::LoadItemData()
 {
-	if (ItemDataTable.IsNull() || ItemRowName.IsNone()) return;
+	if (ItemDataTable.IsNull() || ItemID.IsNone()) return;
 	LoadedItemTable = ItemDataTable.LoadSynchronous();
 	if (!LoadedItemTable) return;
 
-	FItemData* ItemData = LoadedItemTable->FindRow<FItemData>(ItemRowName, TEXT("LoadItemData"));
+	FItemData* ItemData = LoadedItemTable->FindRow<FItemData>(ItemID, TEXT("LoadItemData"));
 	if (!ItemData) return;
 
 	ItemImage = ItemData->ItemImage;
@@ -228,6 +228,7 @@ bool AItem::LoadItemSaveData(const FItemInstanceSaveData& SaveData)
 {
 	if (!SaveData.IsValid()) { return false; }
 
+	const FName PreviousItemID = ItemID;
 	InstanceID = SaveData.InstanceID;
 	ItemID = SaveData.ItemID;
 	ItemName = SaveData.ItemName;
@@ -247,6 +248,13 @@ bool AItem::LoadItemSaveData(const FItemInstanceSaveData& SaveData)
 	{
 		if (UClass* LoadedPickupClass = SaveData.PickupClass.LoadSynchronous())
 			ItemPickUpClass = LoadedPickupClass;
+	}
+	if (ItemID != PreviousItemID)
+	{
+		// Initialization may already have loaded icons for the previous item ID.
+		ItemImage = GetClass()->GetDefaultObject<AItem>()->ItemImage;
+		DepletedItemImage = nullptr;
+		LoadItemData();
 	}
 	OnItemStateRestored();
 

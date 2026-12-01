@@ -10,7 +10,6 @@ AWeaponLightAttachmentItem::AWeaponLightAttachmentItem()
 {
     SlotType = EWeaponAttachmentSlot::Light;
     ItemID = TEXT("WeaponLight");
-    ItemRowName = ItemID;
 
     WeaponSpotLight = CreateDefaultSubobject<USpotLightComponent>(TEXT("WeaponSpotLight"));
     WeaponSpotLight->SetupAttachment(AttachmentMesh);

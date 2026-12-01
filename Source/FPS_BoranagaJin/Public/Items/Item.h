@@ -41,17 +41,14 @@ public:
 protected:
 	UPROPERTY(EditAnywhere, Category = Weapon)
 	TSoftObjectPtr<UDataTable> ItemDataTable;
-	UPROPERTY(EditAnywhere, Category = Weapon)
-	FName ItemRowName;
 	UPROPERTY() UDataTable* LoadedItemTable = nullptr;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	EItemName ItemName = EItemName::ItemName_Base;
+	// Stable inventory and save identifier. Also the row name in ItemDataTable.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FName ItemID;
 	UPROPERTY(VisibleAnywhere)
 	int32 ItemNum = 1;
-	//UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ItemMesh")
-	//USkeletalMeshComponent* ItemMesh;
 	UPROPERTY()
 	ACharacterPlayer* Character = nullptr;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
@@ -77,7 +74,6 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> DepletedItemImage;
 public:
-	//USkeletalMeshComponent* GetItemMesh() { return ItemMesh; }
 	EItemName GetItemName() const { return ItemName; }
 	FName GetItemID() const { return ItemID; }
 	virtual int32 GetItemNum() const { return ItemNum; }

@@ -4,7 +4,6 @@ AGasMaskItem::AGasMaskItem()
 {
     ItemName = EItemName::ItemName_GasMask;
     ItemID = TEXT("GasMask");
-    ItemRowName = ItemID;
 }
 
 float AGasMaskItem::GetMaxFilterDurability() const

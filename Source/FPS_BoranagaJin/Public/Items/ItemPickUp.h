@@ -7,7 +7,6 @@
 #include "PoolableActorInterface.h"
 #include "Objects/DestructibleObject.h"
 #include "ItemName.h"
-#include "Weapons/WeaponName.h"
 #include "SaveSystem/InventorySaveData.h"
 #include "ItemPickUp.generated.h"
 
@@ -58,12 +57,8 @@ private:
 protected:
 	UPROPERTY(EditDefaultsOnly, Category = Item)
 	TSubclassOf<AItem> ItemClass;
-	//UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Item, meta = (AllowPrivateAccess = "true"))
-	//USkeletalMeshComponent* IntactMesh = nullptr;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	EItemName ItemName;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	EWeaponName WeaponName;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = Item, meta = (AllowPrivateAccess = "true"))
 	UPickUpComponent* PickUpComponent = nullptr;
 
@@ -93,7 +88,6 @@ protected:
 	FVector PoolLocation = FVector(0.f, 0.f, 0.f);
 public:
 	EItemName GetItemName() const { return DroppedItemState.IsValid() ? DroppedItemState.ItemName : ItemName; }
-	EWeaponName GetWeaponName() const { return WeaponName; }
 	bool IsWeapon() const { return bIsWeapon; }
 	bool IsThrowableWeapon() const { return bIsThrowableWeapon; }
 	bool IsMagazine() const { return bIsMagazine; }
