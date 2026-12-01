@@ -21,7 +21,7 @@ ADestructibleWindow::ADestructibleWindow()
     bUseZeroGravityFracture = false;
 
     BreachPoint = CreateDefaultSubobject<UArrowComponent>(TEXT("BreachPoint"));
-    //BreachPoint->SetupAttachment(IntactMesh);
+    BreachPoint->SetupAttachment(RootComponent);
     BreachPoint->SetHiddenInGame(true);
     BreachPoint->SetCanEverAffectNavigation(false);
     IntactMesh->SetCollisionObjectType(ECC_WorldStatic);

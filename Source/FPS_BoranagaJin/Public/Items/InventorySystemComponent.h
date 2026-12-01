@@ -151,13 +151,6 @@ protected:
 	UPROPERTY()
 	TArray<FInventorySlot> SecondaryWeaponInventory;
 
-	//// Legacy-only flattened, read-only mirror. Never store new weapon instances here.
-	//UPROPERTY(Transient)
-	//TArray<FInventorySlot> LegacyWeaponInventoryView;
-
-	//// Maps indices from a pre-split Weapon save to the new flattened indices.
-	//TMap<int32, int32> LegacyRestoredWeaponIndexMap;
-
 	UPROPERTY()
 	TArray<FInventorySlot> ThrowableWeaponInventory;
 
