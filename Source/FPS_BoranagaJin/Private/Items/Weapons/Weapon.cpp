@@ -387,9 +387,11 @@ void AWeapon::LoadWeaponData_Upgrade()
 	FWeaponData* WeaponData = LoadedWeaponTable->FindRow<FWeaponData>(WeaponRowName, TEXT("LoadWeaponData"));
 	if (!WeaponData) return;
 
-	// Reload movement settings only depend on the table row.
+	// Movement settings only depend on the table row.
 	bSlowMovementWhileReloading = WeaponData->bSlowMovementWhileReloading;
 	ReloadMovementSpeedMultiplier = WeaponData->ReloadMovementSpeedMultiplier;
+	bSlowMovementWhileFiring = WeaponData->bSlowMovementWhileFiring;
+	FiringMovementSpeedMultiplier = WeaponData->FiringMovementSpeedMultiplier;
 
 	if (!WeaponData->WeaponPDA.IsValid()) return;
 
@@ -595,9 +597,11 @@ void AWeapon::LoadWeaponDataPost()
 	FWeaponData* WeaponData = LoadedWeaponTable->FindRow<FWeaponData>(WeaponRowName, TEXT("LoadWeaponData"));
 	if (!WeaponData) return;
 
-	// Reload movement settings only depend on the table row.
+	// Movement settings only depend on the table row.
 	bSlowMovementWhileReloading = WeaponData->bSlowMovementWhileReloading;
 	ReloadMovementSpeedMultiplier = WeaponData->ReloadMovementSpeedMultiplier;
+	bSlowMovementWhileFiring = WeaponData->bSlowMovementWhileFiring;
+	FiringMovementSpeedMultiplier = WeaponData->FiringMovementSpeedMultiplier;
 
 	if (!WeaponData->WeaponPDA.IsValid()) return;
 
@@ -2719,6 +2723,14 @@ void AWeapon::SetUpAimUIDelegateBinding(AProjectile* Projectile)
 #pragma endregion
 
 #pragma region FireMode
+float AWeapon::GetFiringMovementSpeedMultiplier() const
+{
+	const bool bFiring = CurrentState == EWeaponStateType::WeaponStateType_Firing ||
+		CurrentState == EWeaponStateType::WeaponStateType_FullAutoFiring;
+	return bFiring && bSlowMovementWhileFiring && FMath::IsFinite(FiringMovementSpeedMultiplier)
+		? FMath::Clamp(FiringMovementSpeedMultiplier, 0.05f, 1.f) : 1.f;
+}
+
 void AWeapon::HandleSingleFire(bool bIsLeftInput, bool bSingleProjectile, int32 NumPenetrable)
 {
 	if (IsGameplayItemInputBlocked()) return;

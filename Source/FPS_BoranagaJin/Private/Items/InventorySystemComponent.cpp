@@ -1360,6 +1360,11 @@ float UInventorySystemComponent::GetReloadMovementSpeedMultiplier() const
 	return IsValid(CurrWeapon) && CurrItem == CurrWeapon ? CurrWeapon->GetReloadMovementSpeedMultiplier() : 1.f;
 }
 
+float UInventorySystemComponent::GetFiringMovementSpeedMultiplier() const
+{
+	return IsValid(CurrWeapon) && CurrItem == CurrWeapon ? CurrWeapon->GetFiringMovementSpeedMultiplier() : 1.f;
+}
+
 void UInventorySystemComponent::SwitchToNextItem()
 {
 	if (!IsValid(NextItem) || !IsValid(PlayerOwner)) { return; }

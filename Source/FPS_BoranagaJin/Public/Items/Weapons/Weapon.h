@@ -261,6 +261,7 @@ public:
 	void SetState(EWeaponStateType NewState);
 	EWeaponStateType GetCurrentState() const { return CurrentState; }
 	float GetReloadMovementSpeedMultiplier() const;
+	float GetFiringMovementSpeedMultiplier() const;
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Weapon|State")
 	EWeaponStateType CurrentState = EWeaponStateType::WeaponStateType_None;
@@ -530,6 +531,12 @@ protected:
 	// Fraction of normal movement speed while reloading.
 	UPROPERTY(EditDefaultsOnly, Category = "Weapon|Reload|Movement", meta = (ClampMin = "0.05", ClampMax = "1.0", EditCondition = "bSlowMovementWhileReloading"))
 	float ReloadMovementSpeedMultiplier = 0.65f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon|Firing|Movement")
+	bool bSlowMovementWhileFiring = true;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon|Firing|Movement", meta = (ClampMin = "0.05", ClampMax = "1.0", EditCondition = "bSlowMovementWhileFiring"))
+	float FiringMovementSpeedMultiplier = 0.75f;
 
 	UPROPERTY(EditAnywhere, Category = "Weapon|Reload")
 	float ReloadingTime = 2.5f;

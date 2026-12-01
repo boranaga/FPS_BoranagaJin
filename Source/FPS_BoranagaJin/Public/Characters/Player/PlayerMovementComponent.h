@@ -214,6 +214,12 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Movement|Reload", meta = (ClampMin = "0.0", Units = "s"))
 	float ReloadRecoveryBlendTime = 0.30f;
 
+	UPROPERTY(EditAnywhere, Category = "Movement|Firing", meta = (ClampMin = "0.0", Units = "s"))
+	float FiringSlowdownBlendTime = 0.12f;
+
+	UPROPERTY(EditAnywhere, Category = "Movement|Firing", meta = (ClampMin = "0.0", Units = "s"))
+	float FiringRecoveryBlendTime = 0.20f;
+
 	UPROPERTY(EditAnywhere, Category = "Movement|Crouch")
 	float CrouchHeightScale = 0.5f;
 
@@ -576,11 +582,20 @@ protected:
 	void UnCrouchCapsule(float DeltaTime);
 
 private:
-	void UpdateReloadMovementMultiplier(float DeltaTime);
-	float ReloadSpeedMultiplier = 1.f;
-	float ReloadSpeedBlendStart = 1.f;
-	float ReloadSpeedBlendTarget = 1.f;
-	float ReloadSpeedBlendElapsed = 0.f;
+	struct FMovementSpeedBlend
+	{
+		float Update(float Target, float SlowdownTime, float RecoveryTime, float DeltaTime);
+
+		float Value = 1.f;
+		float Start = 1.f;
+		float TargetValue = 1.f;
+		float Elapsed = 0.f;
+	};
+
+	void UpdateWeaponMovementSpeedMultiplier(float DeltaTime);
+	FMovementSpeedBlend ReloadSpeedBlend;
+	FMovementSpeedBlend FiringSpeedBlend;
+	float WeaponMovementSpeedMultiplier = 1.f;
 
 protected:
 	void TickMove(float DeltaTime);

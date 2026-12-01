@@ -7,7 +7,6 @@
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/StaminaComponent.h"
 
-#include "Items/Weapons/Weapon.h"
 #include "Items/InventorySystemComponent.h"
 #include "UI/WeaponAimUIWidget.h"
 
@@ -80,13 +79,14 @@ void UPlayerMovementComponent::TickComponent(float DeltaTime, enum ELevelTick Ti
 			StaminaComponent->SetRecoveryEnabled(false);
 		}
 		ResetDecompressionVelocity();
-		ReloadSpeedMultiplier = ReloadSpeedBlendStart = ReloadSpeedBlendTarget = 1.f;
-		ReloadSpeedBlendElapsed = 0.f;
+		ReloadSpeedBlend = {};
+		FiringSpeedBlend = {};
+		WeaponMovementSpeedMultiplier = 1.f;
 		return;
 	}
 
 	ConsumeDeadRequest();
-	UpdateReloadMovementMultiplier(DeltaTime);
+	UpdateWeaponMovementSpeedMultiplier(DeltaTime);
 
 	//// If requested reset and remove all movement modifications.
 	//if (bMovementModificationResetRequested)
@@ -236,25 +236,35 @@ void UPlayerMovementComponent::UnCrouchCapsule(float DeltaTime)
 	}
 }
 
-void UPlayerMovementComponent::UpdateReloadMovementMultiplier(float DeltaTime)
+float UPlayerMovementComponent::FMovementSpeedBlend::Update(float Target, float SlowdownTime, float RecoveryTime, float DeltaTime)
+{
+	if (Target != TargetValue)
+	{
+		Start = Value;
+		TargetValue = Target;
+		Elapsed = 0.f;
+	}
+	if (Value == Target) return Value;
+
+	const float BlendTime = Target < Start ? SlowdownTime : RecoveryTime;
+	Elapsed += DeltaTime;
+	const float Alpha = FMath::IsFinite(BlendTime) && BlendTime > 0.f
+		? FMath::Clamp(Elapsed / BlendTime, 0.f, 1.f) : 1.f;
+	Value = Alpha >= 1.f ? Target
+		: FMath::Lerp(Start, Target, FMath::SmoothStep(0.f, 1.f, Alpha));
+	return Value;
+}
+
+void UPlayerMovementComponent::UpdateWeaponMovementSpeedMultiplier(float DeltaTime)
 {
 	const UInventorySystemComponent* Inventory = IsValid(CharacterPlayer) && !CharacterPlayer->IsDead()
 		? CharacterPlayer->GetInventorySystemComponent() : nullptr;
-	const float Target = IsValid(Inventory) ? Inventory->GetReloadMovementSpeedMultiplier() : 1.f;
-	if (Target != ReloadSpeedBlendTarget)
-	{
-		ReloadSpeedBlendStart = ReloadSpeedMultiplier;
-		ReloadSpeedBlendTarget = Target;
-		ReloadSpeedBlendElapsed = 0.f;
-	}
-	if (ReloadSpeedMultiplier == Target) return;
-
-	const float BlendTime = Target < ReloadSpeedBlendStart ? ReloadSlowdownBlendTime : ReloadRecoveryBlendTime;
-	ReloadSpeedBlendElapsed += DeltaTime;
-	const float Alpha = FMath::IsFinite(BlendTime) && BlendTime > 0.f
-		? FMath::Clamp(ReloadSpeedBlendElapsed / BlendTime, 0.f, 1.f) : 1.f;
-	ReloadSpeedMultiplier = Alpha >= 1.f ? Target
-		: FMath::Lerp(ReloadSpeedBlendStart, Target, FMath::SmoothStep(0.f, 1.f, Alpha));
+	const float ReloadTarget = IsValid(Inventory) ? Inventory->GetReloadMovementSpeedMultiplier() : 1.f;
+	const float FiringTarget = IsValid(Inventory) ? Inventory->GetFiringMovementSpeedMultiplier() : 1.f;
+	const float ReloadMultiplier = ReloadSpeedBlend.Update(ReloadTarget, ReloadSlowdownBlendTime, ReloadRecoveryBlendTime, DeltaTime);
+	const float FiringMultiplier = FiringSpeedBlend.Update(FiringTarget, FiringSlowdownBlendTime, FiringRecoveryBlendTime, DeltaTime);
+	// Use the stronger slowdown when firing and reload transitions overlap.
+	WeaponMovementSpeedMultiplier = FMath::Min(ReloadMultiplier, FiringMultiplier);
 }
 
 void UPlayerMovementComponent::TickMove(float DeltaTime)
@@ -279,7 +289,7 @@ void UPlayerMovementComponent::TickMove(float DeltaTime)
 			CharacterPlayer->GetActorLocation() + CharacterPlayer->GetActorForwardVector() * 50.f, CharacterPlayer->GetActorQuat(),
 			ECC_WorldStatic, CharacterPlayer->GetCapsuleComponent()->GetCollisionShape(), SteppingFrontParams);
 
-		Velocity = StepUpDir * ((bIsRunning ? RunSpeed : WalkSpeed) * ReloadSpeedMultiplier);
+		Velocity = StepUpDir * ((bIsRunning ? RunSpeed : WalkSpeed) * WeaponMovementSpeedMultiplier);
 
 		Velocity = bDamageSlowDebuff ? Velocity * DamageSlowDebuffMultiplier : Velocity;
 
@@ -287,9 +297,9 @@ void UPlayerMovementComponent::TickMove(float DeltaTime)
 		if (!bSteppingFrontHit || FVector::DotProduct(Input.WorldInputDir, StepWallHit.ImpactNormal) >= 0.f)
 		{
 			Velocity = FVector::VectorPlaneProject(Input.WorldInputDir, StepFloorHit.ImpactNormal).GetSafeNormal() * LastVelocityBeforeStep.Size();
-			if (ReloadSpeedMultiplier < 1.f)
+			if (WeaponMovementSpeedMultiplier < 1.f)
 			{
-				const float SpeedLimit = (bIsRunning ? RunSpeed : WalkSpeed) * ReloadSpeedMultiplier;
+				const float SpeedLimit = (bIsRunning ? RunSpeed : WalkSpeed) * WeaponMovementSpeedMultiplier;
 				Velocity = Velocity.GetClampedToMaxSize(SpeedLimit);
 			}
 			bIsStepping = false;
@@ -375,7 +385,7 @@ void UPlayerMovementComponent::TickMove(float DeltaTime)
 		{
 			ElapsedTimeFromDash += DeltaTime;
 			float T = ElapsedTimeFromDash / DashDecelerationTime;
-			FVector CalculatedVelocity = Velocity.GetSafeNormal() * FMath::InterpEaseIn(DashStartSpeed, DashEndSpeed, T, 2.f) * ReloadSpeedMultiplier;
+			FVector CalculatedVelocity = Velocity.GetSafeNormal() * FMath::InterpEaseIn(DashStartSpeed, DashEndSpeed, T, 2.f) * WeaponMovementSpeedMultiplier;
 			Velocity = CalculatedVelocity;
 
 			if (FVector::DotProduct(Input.WorldInputDir, Velocity.GetSafeNormal2D()) < 0.f)
@@ -389,7 +399,7 @@ void UPlayerMovementComponent::TickMove(float DeltaTime)
 		{
 			SetIsDashing(false);
 			ElapsedTimeFromDash = 0.f;
-			Velocity = Velocity.GetSafeNormal() * (DashEndSpeed * ReloadSpeedMultiplier);
+			Velocity = Velocity.GetSafeNormal() * (DashEndSpeed * WeaponMovementSpeedMultiplier);
 		}
 	}
 	else
@@ -413,15 +423,6 @@ void UPlayerMovementComponent::TickMove(float DeltaTime)
 		{
 			if (bIsRunning)
 			{
-				if (AWeapon* CurrentWeapon = CharacterPlayer->GetInventorySystemComponent()->GetCurrentWeapon())
-				{
-					EWeaponStateType CurrentWeaponState = CurrentWeapon->GetCurrentState();
-					if (CurrentWeaponState == EWeaponStateType::WeaponStateType_Firing)
-					{
-						bIsRunning = false;
-					}
-				}
-
 				if (Input.MovementInput2D.Y <= 0)
 				{
 					bIsRunning = false;
@@ -434,7 +435,7 @@ void UPlayerMovementComponent::TickMove(float DeltaTime)
 				}
 			}
 
-			float WishSpeed = (bIsCrouching ? CrouchSpeed : (bIsRunning ? RunSpeed : WalkSpeed)) * ReloadSpeedMultiplier;
+			float WishSpeed = (bIsCrouching ? CrouchSpeed : (bIsRunning ? RunSpeed : WalkSpeed)) * WeaponMovementSpeedMultiplier;
 			WishSpeed = bDamageSlowDebuff ? WishSpeed * DamageSlowDebuffMultiplier : WishSpeed;
 
 			FVector AcceleratedVelocity = Velocity + Input.WorldInputDir * Acceleration * DeltaTime;
@@ -479,7 +480,7 @@ void UPlayerMovementComponent::TickMove(float DeltaTime)
 	if (Input.bJumpPressed && CurrentJumpCount < MaxJumpCount)
 	{
 		//-----------------
-		float WishSpeed = (bIsCrouching ? CrouchSpeed : (bIsRunning ? RunSpeed : WalkSpeed)) * ReloadSpeedMultiplier;
+		float WishSpeed = (bIsCrouching ? CrouchSpeed : (bIsRunning ? RunSpeed : WalkSpeed)) * WeaponMovementSpeedMultiplier;
 		WishSpeed = bDamageSlowDebuff ? WishSpeed * DamageSlowDebuffMultiplier : WishSpeed;
 
 		FVector AcceleratedVelocity = Velocity + Input.WorldInputDir * JumpHorizontalBoost * DeltaTime;
@@ -512,7 +513,7 @@ void UPlayerMovementComponent::TickMove(float DeltaTime)
 			bIsRunning = true;
 
 			const FVector DashDirection = Input.WorldInputDir.IsNearlyZero() ? PawnOwner->GetActorForwardVector() : Input.WorldInputDir;
-			Velocity = DashDirection * (DashStartSpeed * ReloadSpeedMultiplier);
+			Velocity = DashDirection * (DashStartSpeed * WeaponMovementSpeedMultiplier);
 		}
 		//else
 		//{
@@ -650,7 +651,7 @@ void UPlayerMovementComponent::TickSlide(float DeltaTime)
 		bIsRunning = true; // Continue running after sliding dash.
 		const FVector DashDirection = Input.WorldInputDir.IsNearlyZero() ?
 			PawnOwner->GetActorForwardVector() : Input.WorldInputDir;
-		Velocity = DashDirection * (DashStartSpeed * ReloadSpeedMultiplier);
+		Velocity = DashDirection * (DashStartSpeed * WeaponMovementSpeedMultiplier);
 		SetMovementState(EMovementState::EMS_Move);
 		return;
 	}
@@ -847,14 +848,14 @@ void UPlayerMovementComponent::TickAirborne(float DeltaTime)
 		{
 			ElapsedTimeFromDash += DeltaTime;
 			float T = ElapsedTimeFromDash / DashDecelerationTime;
-			FVector HorizontalVelocity = Velocity.GetSafeNormal2D() * FMath::Lerp(DashStartSpeed, DashEndSpeed, T * T) * ReloadSpeedMultiplier;
+			FVector HorizontalVelocity = Velocity.GetSafeNormal2D() * FMath::Lerp(DashStartSpeed, DashEndSpeed, T * T) * WeaponMovementSpeedMultiplier;
 			Velocity = FVector(HorizontalVelocity.X, HorizontalVelocity.Y, Velocity.Z);
 		}
 		else
 		{
 			SetIsDashing(false);
 			ElapsedTimeFromDash = 0.f;
-			FVector HorizontalVelocity = Velocity.GetSafeNormal2D() * (DashEndSpeed * ReloadSpeedMultiplier);
+			FVector HorizontalVelocity = Velocity.GetSafeNormal2D() * (DashEndSpeed * WeaponMovementSpeedMultiplier);
 			Velocity = FVector(HorizontalVelocity.X, HorizontalVelocity.Y, Velocity.Z);
 		}
 	}
@@ -2133,6 +2134,8 @@ void UPlayerMovementComponent::ApplyMovementDataTable()
 	CrouchSpeed = Row->CrouchSpeed;
 	ReloadSlowdownBlendTime = Row->ReloadSlowdownBlendTime;
 	ReloadRecoveryBlendTime = Row->ReloadRecoveryBlendTime;
+	FiringSlowdownBlendTime = Row->FiringSlowdownBlendTime;
+	FiringRecoveryBlendTime = Row->FiringRecoveryBlendTime;
 	CrouchHeightScale = Row->CrouchHeightScale;
 	PrimaryJumpHeight = Row->PrimaryJumpHeight;
 	ExtraJumpHeight = Row->ExtraJumpHeight;

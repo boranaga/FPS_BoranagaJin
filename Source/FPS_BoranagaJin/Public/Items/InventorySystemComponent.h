@@ -342,6 +342,7 @@ public:
 	bool IsCurrentSkillWeaponTargeting();
 	EWeaponStateType GetCurrWeaponStateType() const;
 	float GetReloadMovementSpeedMultiplier() const;
+	float GetFiringMovementSpeedMultiplier() const;
 
 	void SwitchToNextItem();
 #pragma endregion
