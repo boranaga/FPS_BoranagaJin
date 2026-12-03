@@ -101,6 +101,7 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 	virtual void PossessedBy(AController* NewController) override;
+	virtual void UnPossessed() override;
 
 	UCapsuleComponent* GetCapsuleComponent();
 	UCameraComponent* GetCameraComponent() const { return Camera; };
@@ -291,6 +292,7 @@ protected:
 
 
 	void HandleMoveInput(const FInputActionValue& Value);
+	void ClearMoveInput();
 	void HandleLookInput(const FInputActionValue& Value);
 	void StartJumpInput();
 	void StopJumpInput();

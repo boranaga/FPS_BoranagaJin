@@ -514,14 +514,18 @@ void ACharacterPlayer::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent))
 	{
 		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ACharacterPlayer::HandleMoveInput);
-		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Completed, this, &ACharacterPlayer::HandleMoveInput);
+		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Completed, this, &ACharacterPlayer::ClearMoveInput);
+		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Canceled, this, &ACharacterPlayer::ClearMoveInput);
 		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &ACharacterPlayer::HandleLookInput);
 		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacterPlayer::StartJumpInput);
 		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacterPlayer::StopJumpInput);
+		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Canceled, this, &ACharacterPlayer::StopJumpInput);
 		EnhancedInputComponent->BindAction(ShiftAction, ETriggerEvent::Started, this, &ACharacterPlayer::StartShiftInput);
 		EnhancedInputComponent->BindAction(ShiftAction, ETriggerEvent::Completed, this, &ACharacterPlayer::StopShiftInput);
+		EnhancedInputComponent->BindAction(ShiftAction, ETriggerEvent::Canceled, this, &ACharacterPlayer::StopShiftInput);
 		EnhancedInputComponent->BindAction(CrouchAction, ETriggerEvent::Started, this, &ACharacterPlayer::StartCrouchInput);
 		EnhancedInputComponent->BindAction(CrouchAction, ETriggerEvent::Completed, this, &ACharacterPlayer::StopCrouchInput);
+		EnhancedInputComponent->BindAction(CrouchAction, ETriggerEvent::Canceled, this, &ACharacterPlayer::StopCrouchInput);
 
 		// Developer-only durability overlay. Never bind in a packaged game.
 #if WITH_EDITOR && ENABLE_DRAW_DEBUG
@@ -573,6 +577,7 @@ void ACharacterPlayer::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 void ACharacterPlayer::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
+	if (IsValid(MovementComponent)) MovementComponent->ResetInputState();
 
 	if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
 	{
@@ -584,6 +589,12 @@ void ACharacterPlayer::PossessedBy(AController* NewController)
 			//UE_LOG(LogTemp, Error, TEXT("Player input mapping!"));
 		}
 	}
+}
+
+void ACharacterPlayer::UnPossessed()
+{
+	if (IsValid(MovementComponent)) MovementComponent->ResetInputState();
+	Super::UnPossessed();
 }
 
 void ACharacterPlayer::OnJump()
@@ -764,6 +775,11 @@ void ACharacterPlayer::HandleMoveInput(const FInputActionValue& Value)
 	MovementComponent->AddInputVector(ForwardDirection * InputVector.Y);
 	MovementComponent->AddInputVector(RightDirection * InputVector.X);
 	MovementComponent->SetMovementInputVector(InputVector);
+}
+
+void ACharacterPlayer::ClearMoveInput()
+{
+	if (IsValid(MovementComponent)) MovementComponent->ClearMovementInput();
 }
 
 void ACharacterPlayer::HandleLookInput(const FInputActionValue& Value)

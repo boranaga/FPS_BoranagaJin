@@ -61,6 +61,7 @@ void UPlayerMovementComponent::BeginPlay()
 
 	// Start as airborne state
 	CurrentMovementState = EMovementState::EMS_Airborne;
+	CurrentJumpCount = MaxJumpCount; // No jump until a valid floor or coyote window.
 	OnAirborneDelegate.Broadcast();
 
 	// HUD subscribes directly to UStaminaComponent; legacy Pawn relay is kept for compatibility.
@@ -93,6 +94,9 @@ void UPlayerMovementComponent::TickComponent(float DeltaTime, enum ELevelTick Ti
 			StaminaComponent->SetRunningDrainEnabled(false);
 			StaminaComponent->SetRecoveryEnabled(false);
 		}
+		ResetInputState();
+		SetIsDashing(false);
+		bIsRunning = false;
 		ResetDecompressionVelocity();
 		ResetMovementObservation();
 		ReloadSpeedBlend = {};
@@ -104,6 +108,7 @@ void UPlayerMovementComponent::TickComponent(float DeltaTime, enum ELevelTick Ti
 	if (!FMath::IsFinite(DeltaTime) || DeltaTime <= SMALL_NUMBER) return;
 
 	bIsStepping = false;
+	WallRunStepSeconds = DeltaTime;
 	RefreshGroundInfo(true);
 	ConsumeDeadRequest();
 	ConsumeRespawnRequest();
@@ -143,11 +148,45 @@ void UPlayerMovementComponent::TickComponent(float DeltaTime, enum ELevelTick Ti
 	UpdateDamageFlags();
 
 	CacheInput();
+	if (Input.bJumpJustReleased || !Input.bJumpHeld) bCanExtendJump = false;
+	if (CurrentMovementState == EMovementState::EMS_Downed || CurrentMovementState == EMovementState::EMS_Dead)
+	{
+		bGravityLaunchForceRequested = false;
+		bJumpPadForceRequested = false;
+		ClearJumpBuffer();
+		bCanExtendJump = false;
+		bIsRunning = false;
+	}
+	else
+	{
+		// Shift press attempts one dash; held Shift requests forward sprint independently.
+		bIsRunning = Input.bShiftHeld && Input.MovementInput2D.Y > 0.f &&
+			!bIsCrouching && !Input.bCrouchHeld && IsValid(StaminaComponent) && StaminaComponent->CanRun();
+	}
 
-	// Posture adjustments occur before the measurement origin is captured.
-	TickState(DeltaTime);
+	// Launch requests take priority over ordinary movement actions, except downing/death.
+	if (!ConsumePendingLaunch()) TickState(DeltaTime);
+	if (CurrentMovementState != EMovementState::EMS_Move && CurrentMovementState != EMovementState::EMS_Airborne)
+		SetIsDashing(false);
+	if (CurrentMovementState == EMovementState::EMS_Downed || CurrentMovementState == EMovementState::EMS_Dead)
+	{
+		bGravityLaunchForceRequested = false;
+		bJumpPadForceRequested = false;
+		ClearJumpBuffer();
+	}
+
 	if (!IsValid(UpdatedComponent) || !IsValid(CharacterPlayer)) return;
 	UpdateDecompressionVelocity(DeltaTime);
+
+	bool bDashFinished = false;
+	const bool bDashFrame = bIsDashing;
+	FVector DisplacementCorrection = AdvanceDash(DeltaTime, bDashFinished);
+	if (CurrentMovementState == EMovementState::EMS_Airborne)
+	{
+		// Exact constant-acceleration displacement for ordinary free flight.
+		DisplacementCorrection.Z += AdvanceAirVertical(DeltaTime);
+		JumpBoostWindowRemaining = FMath::Max(0.f, JumpBoostWindowRemaining - DeltaTime);
+	}
 
 	const FVector PreMoveVelocity = Velocity;
 	const FVector PreMoveTotalVelocity = Velocity + DecompressionVelocity;
@@ -161,7 +200,8 @@ void UPlayerMovementComponent::TickComponent(float DeltaTime, enum ELevelTick Ti
 	}
 	else
 	{
-		MoveWithCollisions(PreMoveTotalVelocity * DeltaTime,
+		const float LocomotionTime = CurrentMovementState == EMovementState::EMS_WallRun ? WallRunStepSeconds : DeltaTime;
+		MoveWithCollisions(PreMoveVelocity * LocomotionTime + DecompressionVelocity * DeltaTime + DisplacementCorrection,
 			CurrentMovementState == EMovementState::EMS_Move && IsGrounded());
 	}
 	bMeasuringMovement = false;
@@ -174,8 +214,12 @@ void UPlayerMovementComponent::TickComponent(float DeltaTime, enum ELevelTick Ti
 
 	// Floor snapping is a contact correction, not locomotion displacement.
 	RefreshGroundInfo(true);
+	if (bDashFrame && bIsDashing) FinishDashFrame(PreMoveVelocity);
+	if (CurrentMovementState == EMovementState::EMS_Airborne)
+		AirborneCarrySpeed = FMath::Min(AirborneCarrySpeed, static_cast<float>(Velocity.Size2D()));
 	FinishMovement(PreMoveVelocity, PreMoveTotalVelocity);
-	SyncStaminaActivity();
+	if (bDashFrame && bDashFinished && bIsDashing) SetIsDashing(false);
+	SyncStaminaActivity(bDashFrame);
 	UpdateComponentVelocity();
 	if (IsValid(UpdatedComponent)) UpdatedComponent->ComponentVelocity = ActualVelocity;
 	if (bPrintMovementDebug && GEngine)
@@ -307,359 +351,143 @@ void UPlayerMovementComponent::TickMove(float DeltaTime)
 		SetMovementState(EMovementState::EMS_Downed);
 		return;
 	}
-
 	if (!IsGrounded())
 	{
-		AirborneStartTime = GetWorld()->GetTimeSeconds();
-		bCoyoteTimeActivated = true;
-		SetMovementState(EMovementState::EMS_Airborne);
+		BeginGroundFall();
+		TryPrimaryJump();
 		return;
 	}
-
 	if (Input.bCrouchHeld)
 	{
 		bIsCrouching = true;
-
-		if (Velocity.Size() >= RunSpeed - 50.f && GroundHit.ImpactNormal.Z >= MinWalkableFloorZ && !bIsDashing)
+		bIsRunning = false;
+		if (!bIsDashing && Velocity.Size() >= RunSpeed - 50.f && Velocity.Size() > CrouchSpeed &&
+			GroundHit.ImpactNormal.Z >= MinWalkableFloorZ)
 		{
 			SlideStartDirection = FVector::VectorPlaneProject(Velocity, GroundHit.ImpactNormal).GetSafeNormal();
-			Velocity = bHasRecentlySlid ? SlideStartDirection * Velocity.Size() : SlideStartDirection * (Velocity.Size() + SlideAdditionalSpeed);
-			SetIsDashing(false);
-			SlideResetTimer = 0.f;
+			Velocity = SlideStartDirection * (Velocity.Size() + (bHasRecentlySlid ? 0.f : SlideAdditionalSpeed));
 			SetMovementState(EMovementState::EMS_Slide);
+			TickSlide(DeltaTime);
 			return;
 		}
-
 		CrouchCapsule(DeltaTime);
 	}
-	else
-	{
-		UnCrouchCapsule(DeltaTime);
-	}
-
+	else UnCrouchCapsule(DeltaTime);
 	RefreshGroundInfo();
+	if (!IsGrounded()) { BeginGroundFall(); TryPrimaryJump(); return; }
 	if (bHasRecentlySlid)
 	{
 		SlideResetTimer += DeltaTime;
 		if (SlideResetTimer >= SlideBoostResetDelay)
 		{
 			bHasRecentlySlid = false;
-			SlideElapsedTime = 0.f;
-			SlideResetTimer = 0.;
+			SlideResetTimer = 0.f;
 		}
 	}
-
-	if (bIsDashing)
+	if (bIsDashing && FVector::DotProduct(Input.WorldInputDir, Velocity.GetSafeNormal2D()) < 0.0)
 	{
-		if (ElapsedTimeFromDash < DashDecelerationTime)
+		SetIsDashing(false);
+		Velocity = FVector::ZeroVector;
+	}
+	if (!bIsDashing)
+	{
+		const float WishSpeed = GetGroundWishSpeed() * Input.MoveMagnitude;
+		if (Input.MoveMagnitude <= KINDA_SMALL_NUMBER)
 		{
-			ElapsedTimeFromDash += DeltaTime;
-			float T = ElapsedTimeFromDash / DashDecelerationTime;
-			FVector CalculatedVelocity = Velocity.GetSafeNormal() * FMath::InterpEaseIn(DashStartSpeed, DashEndSpeed, T, 2.f) * WeaponMovementSpeedMultiplier;
-			Velocity = CalculatedVelocity;
-
-			if (FVector::DotProduct(Input.WorldInputDir, Velocity.GetSafeNormal2D()) < 0.f)
-			{
-				SetIsDashing(false);
-				ElapsedTimeFromDash = 0.f;
-				Velocity = FVector::ZeroVector;
-			}
+			const double Speed = FMath::Max(0.0, Velocity.Size() - Deceleration * DeltaTime);
+			Velocity = Velocity.GetSafeNormal() * Speed;
 		}
 		else
 		{
-			SetIsDashing(false);
-			ElapsedTimeFromDash = 0.f;
-			Velocity = Velocity.GetSafeNormal() * (DashEndSpeed * WeaponMovementSpeedMultiplier);
+			Velocity = (Velocity + Input.WorldInputDir * (Acceleration * Input.MoveMagnitude * DeltaTime))
+				.GetClampedToMaxSize(WishSpeed);
 		}
+		Velocity = FVector::VectorPlaneProject(Velocity, GroundHit.ImpactNormal).GetSafeNormal() * Velocity.Size();
 	}
-	else
-	{
-		if (Input.MovementInput2D.IsNearlyZero())
-		{
-			if (Velocity.Size() > 0.f)
-			{
-				FVector DeltaVelocity = -Velocity.GetSafeNormal() * Deceleration * DeltaTime;
-				if (DeltaVelocity.Size() > Velocity.Size())
-				{
-					Velocity = FVector::ZeroVector;
-				}
-				else
-				{
-					Velocity += DeltaVelocity;
-				}
-			}
-		}
-		else
-		{
-			if (bIsRunning)
-			{
-				if (Input.MovementInput2D.Y <= 0)
-				{
-					bIsRunning = false;
-					bShiftPressed = false;
-				}
-				if (!StaminaComponent || !StaminaComponent->CanRun())
-				{
-					bIsRunning = false;
-					bShiftPressed = false;
-				}
-			}
-
-			float WishSpeed = (bIsCrouching ? CrouchSpeed : (bIsRunning ? RunSpeed : WalkSpeed)) * WeaponMovementSpeedMultiplier;
-			WishSpeed = bDamageSlowDebuff ? WishSpeed * DamageSlowDebuffMultiplier : WishSpeed;
-
-			FVector AcceleratedVelocity = Velocity + Input.WorldInputDir * Acceleration * DeltaTime;
-			Velocity = AcceleratedVelocity.Size() > WishSpeed ? AcceleratedVelocity.GetSafeNormal() * WishSpeed : AcceleratedVelocity;
-		}
-
-		if (GroundHit.ImpactNormal.Z >= MinWalkableFloorZ)
-		{
-			Velocity = FVector::VectorPlaneProject(Velocity, GroundHit.ImpactNormal).GetSafeNormal() * Velocity.Size();
-		}
-	}
-
-	// Sprint drain/recovery is handled only by UStaminaComponent::TickComponent.
-
-
-
-	if (bGravityLaunchForceRequested)
-	{
-		bGravityLaunchForceRequested = false;
-
-		Velocity.X = GravityLaunchForceDir.X * GravityLaunchForceAmount;
-		Velocity.Y = GravityLaunchForceDir.Y * GravityLaunchForceAmount;
-		Velocity.Z = GravityLaunchForceDir.Z * GravityLaunchForceAmount;
-		CurrentJumpCount++;
-		JumpPadInitialVelocityXY = FVector(Velocity.X, Velocity.Y, 0.f);
-		SetIsDashing(false);
-		SetMovementState(EMovementState::EMS_Airborne);
-		return;
-	}
-
-	if (bJumpPadForceRequested)
-	{
-		bJumpPadForceRequested = false;
-		Velocity.Z = JumpPadForceAmount;
-		CurrentJumpCount++;
-		SetIsDashing(false);
-		SetMovementState(EMovementState::EMS_Airborne);
-		return;
-	}
-
-	if (Input.bJumpPressed && CurrentJumpCount < MaxJumpCount)
-	{
-		//-----------------
-		float WishSpeed = (bIsCrouching ? CrouchSpeed : (bIsRunning ? RunSpeed : WalkSpeed)) * WeaponMovementSpeedMultiplier;
-		WishSpeed = bDamageSlowDebuff ? WishSpeed * DamageSlowDebuffMultiplier : WishSpeed;
-
-		FVector AcceleratedVelocity = Velocity + Input.WorldInputDir * JumpHorizontalBoost * DeltaTime;
-		Velocity = AcceleratedVelocity.Size() > WishSpeed ? AcceleratedVelocity.GetSafeNormal() * WishSpeed : AcceleratedVelocity;
-
-		if (GroundHit.ImpactNormal.Z >= MinWalkableFloorZ)
-		{
-			Velocity = FVector::VectorPlaneProject(Velocity, GroundHit.ImpactNormal).GetSafeNormal() * Velocity.Size();
-		}
-
-		if (!Input.MovementInput2D.IsNearlyZero())
-		{
-			JumpBoostWindowRemaining = 0.f;
-		}
-		//-----------------
-		CurrentJumpCount++;
-		Velocity.Z = PrimaryJumpZVelocity;
-
-		OnPrimaryJumpDelegate.Broadcast();
-		SetMovementState(EMovementState::EMS_Airborne);
-		return;
-	}
-
-	if (Input.bShiftPressed)
-	{
-		if (!bIsDashing && !bIsRunning && !bIsCrouching &&
-			StaminaComponent && StaminaComponent->TryConsumeDashStamina())
-		{
-			bIsRunning = true;
-
-			const FVector DashDirection = Input.WorldInputDir.IsNearlyZero() ? PawnOwner->GetActorForwardVector() : Input.WorldInputDir;
-			Velocity = DashDirection * (DashStartSpeed * WeaponMovementSpeedMultiplier);
-			SetIsDashing(true);
-		}
-		//else
-		//{
-		//	if (!bIsDashing)
-		//	{
-		//		bIsRunning = !bIsRunning;
-		//	}
-		//}
-	}
-	else
-	{
-		bIsRunning = false;
-	}
+	if (TryPrimaryJump()) return;
+	TryStartDash();
 }
+
 
 void UPlayerMovementComponent::TickSlide(float DeltaTime)
 {
-	if (!IsGrounded() || GroundHit.ImpactNormal.Z < MinWalkableFloorZ)
-	{
-		AirborneStartTime = GetWorld()->GetTimeSeconds();
-		bCoyoteTimeActivated = true;
-
-		bShouldKeepSlideSpeed = true;
-		LastSlideSpeedBeforeAirborne = Velocity;
-		SetMovementState(EMovementState::EMS_Airborne);
-		return;
-	}
-
-	if (!Input.bCrouchHeld)
-	{
-		UnCrouchCapsule(DeltaTime);
-		SetMovementState(EMovementState::EMS_Move);
-		return;
-	}
-
-	SlideStateElapsedTime += DeltaTime;
-
-	CrouchCapsule(DeltaTime);
-	RefreshGroundInfo();
-
-	bool bIsSlidingDown = false;
-	FVector DownwardDirection = FVector::VectorPlaneProject(FVector::DownVector, GroundHit.ImpactNormal).GetSafeNormal();
-	if (DownwardDirection.IsZero())
-	{
-		DownwardDirection = FVector::VectorPlaneProject(Velocity, GroundHit.ImpactNormal).GetSafeNormal();
-		bIsSlidingDown = false;
-	}
-	else
-	{
-		FVector ProjectedVelocity = FVector::VectorPlaneProject(Velocity, GroundHit.ImpactNormal).GetSafeNormal();
-		if (FVector::DotProduct(ProjectedVelocity, DownwardDirection) >= 0.f)
-		{
-			bIsSlidingDown = true;
-		}
-		else
-		{
-			bIsSlidingDown = false;
-		}
-	}
-
-	FVector InterpDirection = FMath::VInterpNormalRotationTo(Velocity.GetSafeNormal(), DownwardDirection, DeltaTime, 40.f);
-	FVector ProjectedSlideStartDirection = FVector::VectorPlaneProject(SlideStartDirection, GroundHit.ImpactNormal).GetSafeNormal();
-	FVector SlideDirection = SlideStateElapsedTime > SlideInitialWindow ? InterpDirection : ProjectedSlideStartDirection;
-
-
-	if (bIsSlidingDown)
-	{
-		Velocity = Velocity.Size() * SlideDirection;
-	}
-	else
-	{
-		if (SlideElapsedTime + DeltaTime < SlideMaxDuration)
-		{
-			SlideElapsedTime += DeltaTime;
-		}
-		else
-		{
-			bHasRecentlySlid = false;
-			SlideElapsedTime = 0.f;
-		}
-
-		float DecelerationAmount = SlideDecelerationAmount * DeltaTime;
-		float NewSpeed = Velocity.Size() - DecelerationAmount;
-		if (NewSpeed <= CrouchSpeed)
-		{
-			Velocity = CrouchSpeed * SlideDirection;
-			bHasRecentlySlid = false;
-			SlideElapsedTime = 0.f;
-			SetMovementState(EMovementState::EMS_Move);
-			return;
-		}
-
-		Velocity = NewSpeed * SlideDirection;
-	}
-
-	if (bGravityLaunchForceRequested)
-	{
-		bGravityLaunchForceRequested = false;
-
-		Velocity.X = GravityLaunchForceDir.X * GravityLaunchForceAmount;
-		Velocity.Y = GravityLaunchForceDir.Y * GravityLaunchForceAmount;
-		Velocity.Z = GravityLaunchForceDir.Z * GravityLaunchForceAmount;
-		CurrentJumpCount++;
-		JumpPadInitialVelocityXY = FVector(Velocity.X, Velocity.Y, 0.f);
-		SetIsDashing(false);
-		SetMovementState(EMovementState::EMS_Airborne);
-		return;
-	}
-
-	if (bJumpPadForceRequested)
-	{
-		bJumpPadForceRequested = false;
-		Velocity.Z = JumpPadForceAmount;
-		CurrentJumpCount++;
-		SetIsDashing(false);
-		SetMovementState(EMovementState::EMS_Airborne);
-		return;
-	}
-
-	if (Input.bJumpPressed && CurrentJumpCount < MaxJumpCount)
-	{
-		CurrentJumpCount++;
-		Velocity.Z = PrimaryJumpZVelocity; //TODO: make this as function
-		bShouldKeepSlideSpeed = SlideStateElapsedTime >= 0.1f; // TODO : Make this as a variable
-
-		LastSlideSpeedBeforeAirborne = Velocity;
-		OnPrimaryJumpDelegate.Broadcast();
-		SetMovementState(EMovementState::EMS_Airborne);
-		return;
-	}
-
-	if (Input.bShiftPressed && !bIsDashing &&
-		StaminaComponent && StaminaComponent->TryConsumeDashStamina())
-	{
-		bIsRunning = true; // Continue running after sliding dash.
-		const FVector DashDirection = Input.WorldInputDir.IsNearlyZero() ?
-			PawnOwner->GetActorForwardVector() : Input.WorldInputDir;
-		Velocity = DashDirection * (DashStartSpeed * WeaponMovementSpeedMultiplier);
-		SetIsDashing(true);
-		SetMovementState(EMovementState::EMS_Move);
-		return;
-	}
-}
-
-void UPlayerMovementComponent::TickAirborne(float DeltaTime)
-{
-	if (PreviousMovementState == EMovementState::EMS_Move ||
-		PreviousMovementState == EMovementState::EMS_WallRun ||
-		PreviousMovementState == EMovementState::EMS_Slide)
-	{
-		ElapsedTimeFromSurface += DeltaTime;
-	}
-
 	if (bDownedDamage)
 	{
 		bDownedDamage = false;
 		SetMovementState(EMovementState::EMS_Downed);
 		return;
 	}
-
-	if (Input.bCrouchHeld)
+	if (!IsGrounded())
 	{
-		bIsCrouching = true;
-		CrouchCapsule(DeltaTime);
-	}
-	else
-	{
-		UnCrouchCapsule(DeltaTime);
-	}
-
-	// Already-supported spawn/teleport: let the post-move landing path own the event.
-	if (IsGrounded() && Velocity.Z + DecompressionVelocity.Z <= 0.f &&
-		!bGravityLaunchForceRequested && !bJumpPadForceRequested)
-	{
+		BeginGroundFall();
+		TryPrimaryJump();
 		return;
 	}
+	if (TryPrimaryJump()) return;
+	if (TryStartDash())
+	{
+		SetMovementState(EMovementState::EMS_Move);
+		return;
+	}
+	if (!Input.bCrouchHeld)
+	{
+		UnCrouchCapsule(DeltaTime);
+		SetMovementState(EMovementState::EMS_Move);
+		return;
+	}
+	CrouchCapsule(DeltaTime);
+	RefreshGroundInfo();
+	if (!IsGrounded()) { BeginGroundFall(); return; }
+	SlideStateElapsedTime += DeltaTime;
+	const FVector Normal = GroundHit.ImpactNormal;
+	const FVector CurrentDir = FVector::VectorPlaneProject(Velocity, Normal).GetSafeNormal();
+	const FVector Downhill = FVector::VectorPlaneProject(FVector::DownVector, Normal).GetSafeNormal();
+	const float Speed = Velocity.Size();
+	if (CurrentDir.IsNearlyZero() || Speed <= CrouchSpeed)
+	{
+		SetMovementState(EMovementState::EMS_Move);
+		return;
+	}
+	const bool bDownhill = bAllowSustainedDownhillSlide && !Downhill.IsNearlyZero() &&
+		Normal.Z < FMath::Cos(FMath::DegreesToRadians(SlideDownhillMinAngle)) &&
+		FVector::DotProduct(CurrentDir, Downhill) > 0.05;
+	FVector Direction = CurrentDir;
+	if (SlideStateElapsedTime <= SlideInitialWindow)
+		Direction = FVector::VectorPlaneProject(SlideStartDirection, Normal).GetSafeNormal();
+	else if (bDownhill)
+		Direction = FMath::VInterpNormalRotationTo(CurrentDir, Downhill, DeltaTime, 40.f).GetSafeNormal();
+	if (Direction.IsNearlyZero()) Direction = CurrentDir;
+	float NewSpeed = Speed;
+	if (!bDownhill)
+	{
+		SlideElapsedTime = FMath::Min(SlideElapsedTime + DeltaTime, SlideMaxDuration);
+		NewSpeed = FMath::Max(CrouchSpeed, Speed - SlideDecelerationAmount * DeltaTime);
+	}
+	Velocity = Direction * NewSpeed;
+	if (NewSpeed <= CrouchSpeed + KINDA_SMALL_NUMBER || (!bDownhill && SlideElapsedTime >= SlideMaxDuration))
+		SetMovementState(EMovementState::EMS_Move);
+}
 
+
+void UPlayerMovementComponent::TickAirborne(float DeltaTime)
+{
+	ElapsedTimeFromSurface += DeltaTime;
+	if (bDownedDamage)
+	{
+		bDownedDamage = false;
+		SetMovementState(EMovementState::EMS_Downed);
+		return;
+	}
+	if (Input.bCrouchHeld) CrouchCapsule(DeltaTime);
+	else UnCrouchCapsule(DeltaTime);
+	if (bCoyoteTimeActivated && GetWorld()->GetTimeSeconds() - AirborneStartTime > CoyoteTime)
+	{
+		bCoyoteTimeActivated = false;
+		CurrentJumpCount = MaxJumpCount;
+	}
+	// A real coyote jump takes precedence over wall/mantle acquisition.
+	if (TryPrimaryJump()) return;
+	if (IsGrounded() && Velocity.Z + DecompressionVelocity.Z <= 0.0) return;
 	FHitResult PreWallRightHit;
 	FHitResult PreWallLeftHit;
 	FCollisionQueryParams PreWallParams;
@@ -673,13 +501,13 @@ void UPlayerMovementComponent::TickAirborne(float DeltaTime)
 	bool bPreWallLeftHit = GetWorld()->SweepSingleByChannel(PreWallLeftHit, TraceStart, TraceLeftEnd, CharacterPlayer->GetActorQuat(),
 		WALL_TRACE_CHANNEL, FCollisionShape::MakeSphere(40.f), PreWallParams);
 
-	if (bPreWallRightHit && FVector::DotProduct(Velocity.GetSafeNormal2D(), PreWallRightHit.ImpactNormal) < 0.f)
+	if (bPreWallRightHit && IsRunnableWall(PreWallRightHit) && FVector::DotProduct(Velocity.GetSafeNormal2D(), PreWallRightHit.ImpactNormal) < 0.f)
 	{
 		bControllerTilting = true;
 		FVector WallRunDirection = FVector::CrossProduct(PreWallRightHit.ImpactNormal, FVector::DownVector).GetSafeNormal();
 		AddControllerRoll(DeltaTime, WallRunDirection, EWallRunSide::EWRS_Right);
 	}
-	else if (bPreWallLeftHit && FVector::DotProduct(Velocity.GetSafeNormal2D(), PreWallLeftHit.ImpactNormal) < 0.f)
+	else if (bPreWallLeftHit && IsRunnableWall(PreWallLeftHit) && FVector::DotProduct(Velocity.GetSafeNormal2D(), PreWallLeftHit.ImpactNormal) < 0.f)
 	{
 		bControllerTilting = true;
 		FVector WallRunDirection = FVector::CrossProduct(PreWallLeftHit.ImpactNormal, FVector::UpVector).GetSafeNormal();
@@ -690,218 +518,81 @@ void UPlayerMovementComponent::TickAirborne(float DeltaTime)
 		bControllerTilting = false;
 	}
 
-
-	if (CanWallRun())
+	if (GetWorld()->GetTimeSeconds() >= WallRunReentryTime && CanWallRun())
 	{
-		if (Velocity.Z >= 0.f)
-		{
-			WallRunEnterMode = EWallRunEnter::EWRE_Upward;
-		}
-		else if (Velocity.Z < -800.f)
-		{
-			WallRunEnterMode = EWallRunEnter::EWRE_Downward;
-		}
-		else
-		{
-			WallRunEnterMode = EWallRunEnter::EWRE_Neutral;
-		}
-
-		if (PreviousMovementState != EMovementState::EMS_WallRun)
-		{
-			SetIsDashing(false);
-			ElapsedTimeFromDash = 0.f;
-			SetMovementState(EMovementState::EMS_WallRun);
-			return;
-		}
-		else
-		{
-			if (ElapsedTimeFromSurface > WallJumpBuffer)
-			{
-				SetIsDashing(false);
-				ElapsedTimeFromDash = 0.f;
-				SetMovementState(EMovementState::EMS_WallRun);
-				return;
-			}
-		}
+		WallRunEnterMode = Velocity.Z >= 0.0 ? EWallRunEnter::EWRE_Upward :
+			(Velocity.Z < -800.0 ? EWallRunEnter::EWRE_Downward : EWallRunEnter::EWRE_Neutral);
+		SetIsDashing(false);
+		SetMovementState(EMovementState::EMS_WallRun);
+		TickWallRun(DeltaTime);
+		return;
 	}
-
 	if (TryStartMantle()) return;
-
-	if (bIsDashing) //TODO: ����
-	{
-		if (ElapsedTimeFromDash < DashDecelerationTime)
-		{
-			ElapsedTimeFromDash += DeltaTime;
-			float T = ElapsedTimeFromDash / DashDecelerationTime;
-			FVector HorizontalVelocity = Velocity.GetSafeNormal2D() * FMath::Lerp(DashStartSpeed, DashEndSpeed, T * T) * WeaponMovementSpeedMultiplier;
-			Velocity = FVector(HorizontalVelocity.X, HorizontalVelocity.Y, Velocity.Z);
-		}
-		else
-		{
-			SetIsDashing(false);
-			ElapsedTimeFromDash = 0.f;
-			FVector HorizontalVelocity = Velocity.GetSafeNormal2D() * (DashEndSpeed * WeaponMovementSpeedMultiplier);
-			Velocity = FVector(HorizontalVelocity.X, HorizontalVelocity.Y, Velocity.Z);
-		}
-	}
-	else
-	{
-		float MaxHorizontalSpeed = bIsRunning ? RunSpeed : WalkSpeed;
-		if (bWallJumpAirBoost)
-		{
-			MaxHorizontalSpeed = WallRunJumpAirSpeed2D;
-		}
-		else
-		{
-			if (bShouldKeepSlideSpeed)
-			{
-				MaxHorizontalSpeed = FMath::Max(DashEndSpeed, LastSlideSpeedBeforeAirborne.Size2D());
-			}
-			else if (!bShouldKeepSlideSpeed)
-			{
-				MaxHorizontalSpeed = DashEndSpeed;
-			}
-			else if (bShouldKeepSlideSpeed)
-			{
-				MaxHorizontalSpeed = LastSlideSpeedBeforeAirborne.Size2D();
-			}
-		}
-
-		if (bAirborneFromGravityLauncher)
-		{
-			MaxHorizontalSpeed = FMath::Max(MaxHorizontalSpeed, JumpPadInitialVelocityXY.Size2D());
-		}
-
-		if (Velocity.Size2D() > MaxHorizontalSpeed)
-		{
-			if (!Input.MovementInput2D.IsNearlyZero())
-			{
-				FVector CurrentDir2D = FVector(Velocity.X, Velocity.Y, 0.f).GetSafeNormal();
-				FVector TargetDir2D = Input.WorldInputDir;
-
-				// Interpolate current direction towards target input direction
-				FVector NewDirection = FMath::VInterpTo(CurrentDir2D, TargetDir2D, DeltaTime, AirDirectionInterpSpeed);
-
-				Velocity.X = NewDirection.X * MaxHorizontalSpeed;
-				Velocity.Y = NewDirection.Y * MaxHorizontalSpeed;
-			}
-			else //TODO: ���⿡�� ���߿��� �̵� �Է� �Ұ��� �ϵ��� �����ϱ�
-			{
-				Velocity.X = Velocity.GetSafeNormal2D().X * MaxHorizontalSpeed;
-				Velocity.Y = Velocity.GetSafeNormal2D().Y * MaxHorizontalSpeed;
-			}
-		}
-		else
-		{
-			FVector VelocityXY = FVector(Velocity.X, Velocity.Y, 0.f);
-			FVector NewVelocityXY = VelocityXY + Input.WorldInputDir * AirAcceleration * DeltaTime;
-
-			if (!Input.WorldInputDir.IsNearlyZero())
-			{
-				if (JumpBoostWindowRemaining > 0.f)
-				{
-					NewVelocityXY += Input.WorldInputDir * JumpHorizontalBoost * DeltaTime;
-					JumpBoostWindowRemaining = 0.f;
-				}
-			}
-
-			if (NewVelocityXY.Size() > MaxHorizontalSpeed)
-			{
-				NewVelocityXY = NewVelocityXY.GetSafeNormal() * MaxHorizontalSpeed;
-			}
-
-			Velocity.X = NewVelocityXY.X;
-			Velocity.Y = NewVelocityXY.Y;
-		}
-	}
-
-	Velocity.Z = FMath::Max(Velocity.Z - GravityScale * DeltaTime, -MaxFallVerticalSpeed);
-
-	if (bCoyoteTimeActivated)
-	{
-		if (GetWorld()->GetTimeSeconds() - AirborneStartTime > CoyoteTime)
-		{
-			bCoyoteTimeActivated = false;
-			CurrentJumpCount++; // Prevent performing two jumps in air when player fell off
-		}
-	}
-
-	if (bGravityLaunchForceRequested)
-	{
-		bGravityLaunchForceRequested = false;
-
-		Velocity.X = GravityLaunchForceDir.X * GravityLaunchForceAmount;
-		Velocity.Y = GravityLaunchForceDir.Y * GravityLaunchForceAmount;
-		Velocity.Z = GravityLaunchForceDir.Z * GravityLaunchForceAmount;
-
-		JumpPadInitialVelocityXY = FVector(Velocity.X, Velocity.Y, 0.f);
-		SetIsDashing(false);
-	}
-
-	if (bJumpPadForceRequested)
-	{
-		bJumpPadForceRequested = false;
-		Velocity.Z = JumpPadForceAmount;
-		SetIsDashing(false);
-	}
-
-	if (bCanExtendJump)
-	{
-		if (Input.bJumpPressed)
-		{
-			CurrJumpHoldTime += DeltaTime;
-
-			if (CurrJumpHoldTime < MaxJumpHoldTime)
-			{
-				Velocity.Z += ExtraJumpZVel * DeltaTime;
-			}
-			else
-			{
-				bCanExtendJump = false;
-			}
-		}
-		else
-		{
-			bCanExtendJump = false;
-		}
-	}
-	else
-	{
-		if (Input.bJumpPressed && CurrentJumpCount < MaxJumpCount)
-		{
-			CurrentJumpCount++;
-
-			if (bCoyoteTimeActivated)
-			{
-				bCoyoteTimeActivated = false;
-				Velocity.Z = PrimaryJumpZVelocity;
-
-				OnPrimaryJumpDelegate.Broadcast();
-			}
-		}
-	}
-
-	JumpBoostWindowRemaining -= DeltaTime;
+	if (!bIsDashing) UpdateAirControl(DeltaTime);
+	ApplyJumpHorizontalBoost();
 }
+
 
 void UPlayerMovementComponent::TickWallRun(float DeltaTime)
 {
-	FVector WallRunDir;
-	if (CurrentWallRunSide == EWallRunSide::EWRS_Left)
+	if (bDownedDamage)
 	{
-		WallRunDir = FVector::CrossProduct(CurrentWallHit.ImpactNormal, FVector::UpVector).GetSafeNormal();
+		bDownedDamage = false;
+		SetMovementState(EMovementState::EMS_Downed);
+		return;
 	}
-	else if (CurrentWallRunSide == EWallRunSide::EWRS_Right)
+	if (Input.bCrouchHeld || CurrentWallRunSide == EWallRunSide::EWRS_None ||
+		WallRunElapsedTime >= WallRunMaxDuration)
 	{
-		WallRunDir = FVector::CrossProduct(CurrentWallHit.ImpactNormal, FVector::DownVector).GetSafeNormal();
+		ExitWallRun(true);
+		return;
 	}
-
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerWallRunContact), false, PawnOwner);
+	const FVector Start = UpdatedComponent->GetComponentLocation();
+	const float Radius = CharacterPlayer->GetCapsuleComponent()->GetScaledCapsuleRadius();
+	const FVector Normal2D = CurrentWallHit.ImpactNormal.GetSafeNormal2D();
+	const float ProbeRadius = 10.f;
+	const float Range = FMath::Max(0.f, Radius + WallRunContactGap - ProbeRadius);
+	GetWorld()->SweepSingleByChannel(Hit, Start, Start - Normal2D * Range,
+		FQuat::Identity, WALL_TRACE_CHANNEL, FCollisionShape::MakeSphere(ProbeRadius), Params);
+	// Don't adopt a floor, ceiling or a perpendicular forward obstacle as the running wall.
+	if (!IsRunnableWall(Hit) || FVector::DotProduct(Hit.ImpactNormal, CurrentWallHit.ImpactNormal) < 0.5)
+	{
+		ExitWallRun(false);
+		return;
+	}
+	CurrentWallHit = Hit;
+	const bool bLeft = CurrentWallRunSide == EWallRunSide::EWRS_Left;
+	const FVector Tangent = FVector::CrossProduct(Hit.ImpactNormal, bLeft ? FVector::UpVector : FVector::DownVector).GetSafeNormal2D();
+	const FVector Forward = CharacterPlayer->GetActorForwardVector().GetSafeNormal2D();
+	const double ViewAngle = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Tangent, Forward), -1.0, 1.0)));
+	const double ViewSide = FVector::CrossProduct(Tangent, Forward).Z;
+	if ((bLeft ? Input.MovementInput2D.X > 0.1 : Input.MovementInput2D.X < -0.1) ||
+		(ViewAngle > 60.0 && (bLeft ? ViewSide > 0.0 : ViewSide < 0.0)))
+	{
+		ExitWallRun(true);
+		return;
+	}
+	// Wall jump is a distinct action, not an additional primary jump count.
+	if (HasBufferedJump())
+	{
+		ClearJumpBuffer();
+		Velocity = FVector(Velocity.X, Velocity.Y, 0.0) + Hit.ImpactNormal.GetSafeNormal2D() * WallRunJumpNormalForce + FVector::UpVector * WallJumpZVelocity;
+		bWallJumpAirBoost = true;
+		JumpBoostWindowRemaining = 0.f;
+		StartJumpHold();
+		CurrentJumpCount = MaxJumpCount;
+		SetMovementState(EMovementState::EMS_Airborne);
+		OnWallJumpDelegate.Broadcast();
+		return;
+	}
+	const float RemainingTime = FMath::Max(0.f, WallRunMaxDuration - WallRunElapsedTime);
+	const float StepTime = FMath::Min(DeltaTime, RemainingTime);
+	WallRunStepSeconds = StepTime;
 	bControllerTilting = true;
-
-	if (WallRunElapsedTime < (WallRunMaxDuration - 1.f))
-	{
-		AddControllerRoll(DeltaTime, WallRunDir, CurrentWallRunSide);
-	}
+	const float RecoveryDuration = FMath::Min(1.f, WallRunMaxDuration);
+	if (RemainingTime > RecoveryDuration) AddControllerRoll(StepTime, Tangent, CurrentWallRunSide);
 	else
 	{
 		if (!bTiltRecovering)
@@ -909,287 +600,33 @@ void UPlayerMovementComponent::TickWallRun(float DeltaTime)
 			bTiltRecovering = true;
 			RecoverStartRoll = FMath::UnwindDegrees(CharacterPlayer->GetControlRotation().Roll);
 		}
-
-		float RecoverElapsedTime = WallRunElapsedTime - (WallRunMaxDuration - 1.f);
-		float Alpha = FMath::Clamp(RecoverElapsedTime / 1.f, 0.f, 1.f);
-		float NewRoll = 0.f;
-
-		if (WallRunTiltRecoverCurve)
-		{
-			float CurveMultiplier = WallRunTiltRecoverCurve->GetFloatValue(Alpha);
-			NewRoll = CurveMultiplier * RecoverStartRoll;
-		}
-
-		FRotator CurrentControlRotation = CharacterPlayer->GetControlRotation();
-		CurrentControlRotation.Roll = NewRoll;
-		PlayerController->SetControlRotation(CurrentControlRotation);
+		const float Alpha = FMath::Clamp(1.f - RemainingTime / RecoveryDuration, 0.f, 1.f);
+		FRotator Rotation = CharacterPlayer->GetControlRotation();
+		Rotation.Roll = RecoverStartRoll * (IsValid(WallRunTiltRecoverCurve) ? WallRunTiltRecoverCurve->GetFloatValue(Alpha) : 1.f - Alpha);
+		PlayerController->SetControlRotation(Rotation);
 	}
-
-	if (WallRunEnterMode == EWallRunEnter::EWRE_Upward && bIsDeceleratingZ)
+	const double YawDelta = FMath::FindDeltaAngleDegrees(Tangent.Rotation().Yaw, CharacterPlayer->GetControlRotation().Yaw);
+	if (bLeft ? YawDelta < 0.0 : YawDelta > 0.0) CharacterPlayer->AddControllerYawInput((bLeft ? 20.f : -20.f) * StepTime);
+	if (bIsDeceleratingZ)
 	{
-		Velocity.Z = FMath::Max(Velocity.Z - GravityScale * DeltaTime, 0.f);
-		if (Velocity.Z == 0.f)
-		{
-			bIsDeceleratingZ = false;
-		}
+		Velocity.Z = FMath::FInterpConstantTo(static_cast<float>(Velocity.Z), 0.f, StepTime, GravityScale);
+		bIsDeceleratingZ = !FMath::IsNearlyZero(Velocity.Z);
 	}
-	else if (WallRunEnterMode == EWallRunEnter::EWRE_Downward && bIsDeceleratingZ)
-	{
-		Velocity.Z = FMath::Min(Velocity.Z + GravityScale * DeltaTime, 0.f);
-		if (Velocity.Z == 0.f)
-		{
-			bIsDeceleratingZ = false;
-		}
-	}
-
-	if (WallRunElapsedTime < WallRunMaxDuration)
-	{
-		WallRunElapsedTime += DeltaTime;
-	}
-	else
-	{
-		WallRunElapsedTime = 0.f;
-		Velocity += CurrentWallHit.ImpactNormal * 100.f;
-		CurrentJumpCount++;
-		SetMovementState(EMovementState::EMS_Airborne);
-
-		return;
-	}
-
-
-	FHitResult HitResult;
-	FCollisionQueryParams Params;
-	Params.AddIgnoredActor(CharacterPlayer);
-	FVector TraceStart = CharacterPlayer->GetActorLocation();
-	FVector TraceEnd = TraceStart - CurrentWallHit.ImpactNormal * 200.f;
-
-	bool bHit = GetWorld()->SweepSingleByChannel(HitResult, TraceStart, TraceEnd, PawnOwner->GetActorQuat(),
-		WALL_TRACE_CHANNEL, FCollisionShape::MakeSphere(30.f), Params);
-
-	if (!bHit || !HitResult.IsValidBlockingHit())
-	{
-		SetMovementState(EMovementState::EMS_Airborne);
-		return;
-	}
-
-	// Wall was hit - continue with wall run logic
-	CurrentWallHit = HitResult;
-
-	FHitResult ForwardHitResult;
-	FCollisionQueryParams ForwardParams;
-	ForwardParams.AddIgnoredActor(CharacterPlayer);
-	FVector ForwardTraceStart = CharacterPlayer->GetActorLocation();
-	FVector ForwardTraceEnd = ForwardTraceStart + Velocity.GetSafeNormal() * 75.f;
-	bool bForwardHit = GetWorld()->SweepSingleByChannel(ForwardHitResult, ForwardTraceStart, ForwardTraceEnd,
-		PawnOwner->GetActorQuat(), WALL_TRACE_CHANNEL, FCollisionShape::MakeSphere(20.f), ForwardParams);
-
-	if (bForwardHit && ForwardHitResult.bBlockingHit)
-	{
-		CurrentWallHit = ForwardHitResult;
-	}
-
-	FVector VelocityDir;
-
-	// Determine velocity direction based on which side we're running on
-	if (CurrentWallRunSide == EWallRunSide::EWRS_Left)
-	{
-		VelocityDir = FVector::CrossProduct(CurrentWallHit.ImpactNormal, FVector::UpVector).GetSafeNormal();
-
-		// Check if player wants to exit wall to the right
-		if (Input.MovementInput2D.X > 0.f)
-		{
-			Velocity += CurrentWallHit.ImpactNormal * 100.f;
-			CurrentJumpCount++;
-			SetMovementState(EMovementState::EMS_Airborne);
-			return;
-		}
-
-		float WallRunViewAngle = FMath::RadiansToDegrees(FMath::Acos(FVector::DotProduct(VelocityDir, CharacterPlayer->GetActorForwardVector())));
-		bool bIsRight = FVector::CrossProduct(VelocityDir, CharacterPlayer->GetActorForwardVector()).GetSafeNormal().Z > 0;
-
-		if (WallRunViewAngle > 60.f && bIsRight)
-		{
-			Velocity += CurrentWallHit.ImpactNormal * 100.f;
-			CurrentJumpCount++;
-			SetMovementState(EMovementState::EMS_Airborne);
-			return;
-		}
-
-		if (FMath::FindDeltaAngleDegrees(VelocityDir.Rotation().Yaw, CharacterPlayer->GetControlRotation().Yaw) < 0)
-		{
-			CharacterPlayer->AddControllerYawInput(20.f * DeltaTime);
-		}
-	}
-	else // EWRS_Right
-	{
-		VelocityDir = FVector::CrossProduct(CurrentWallHit.ImpactNormal, FVector::DownVector).GetSafeNormal();
-
-		// Check if player wants to exit wall to the left
-		if (Input.MovementInput2D.X < 0.f)
-		{
-			Velocity += CurrentWallHit.ImpactNormal * 100.f;
-			SetMovementState(EMovementState::EMS_Airborne);
-			return;
-		}
-
-		float WallRunViewAngle = FMath::RadiansToDegrees(FMath::Acos(FVector::DotProduct(VelocityDir, CharacterPlayer->GetActorForwardVector())));
-		bool bIsLeft = FVector::CrossProduct(VelocityDir, CharacterPlayer->GetActorForwardVector()).GetSafeNormal().Z < 0;
-
-		if (WallRunViewAngle > 60.f && bIsLeft)
-		{
-			Velocity += CurrentWallHit.ImpactNormal * 100.f;
-			CurrentJumpCount++;
-			SetMovementState(EMovementState::EMS_Airborne);
-			return;
-		}
-
-		if (FMath::FindDeltaAngleDegrees(VelocityDir.Rotation().Yaw, CharacterPlayer->GetControlRotation().Yaw) > 0)
-		{
-			CharacterPlayer->AddControllerYawInput(-20.f * DeltaTime);
-		}
-	}
-
-	// Input W key (Forward)
-	if (Input.MovementInput2D.Y > 0.f)
-	{
-		// Always accelerate in the forward wall run direction when pressing W
-		float CurrentSpeed = Velocity.Size2D();
-		float NewSpeed;
-		if (CurrentSpeed > WallRunMaxSpeed)
-		{
-			NewSpeed = FMath::Max(CurrentSpeed - WallRunDeceleration * DeltaTime, WallRunMaxSpeed);
-		}
-		else
-		{
-			NewSpeed = FMath::Min(CurrentSpeed + WallRunAcceleration * DeltaTime, WallRunMaxSpeed);
-		}
-
-		// Always set velocity in forward wall run direction when pressing W
-		Velocity.X = NewSpeed * VelocityDir.X;
-		Velocity.Y = NewSpeed * VelocityDir.Y;
-
-	}
-	// Input S Key (Backward)
-	else if (Input.MovementInput2D.Y < 0.f)
-	{
-		// // Always accelerate in the backward wall run direction when pressing S
-		// float CurrentSpeed = Velocity.Size2D();
-		// float NewSpeed;
-		// if (CurrentSpeed > WallRunBackwardMaxSpeed)
-		// {
-		// 	NewSpeed = FMath::Max(CurrentSpeed - WallRunDeceleration * DeltaTime, WallRunBackwardMaxSpeed);
-		// }
-		// else
-		// {
-		// 	NewSpeed = FMath::Min(CurrentSpeed + WallRunAcceleration * DeltaTime, WallRunBackwardMaxSpeed);
-		// }
-
-		// // Always set velocity in backward wall run direction when pressing S
-		// Velocity.X = NewSpeed * -VelocityDir.X;
-		// Velocity.Y = NewSpeed * -VelocityDir.Y;
-
-		// Calculate if we're already moving backward along the wall
-		bool bIsMovingBackward = (FVector2D::DotProduct(FVector2D(Velocity), FVector2D(VelocityDir)) < 0);
-		float CurrentSpeed = Velocity.Size2D();
-		float NewSpeed;
-
-		// If already moving backward and above max speed
-		if (bIsMovingBackward && CurrentSpeed > WallRunBackwardMaxSpeed)
-		{
-			// Allow a more gradual deceleration when entering with high backward speed
-			// Apply a smaller deceleration rate initially to preserve momentum
-			float InitialDecelRate = WallRunDeceleration * 0.5f;
-			NewSpeed = FMath::Max(CurrentSpeed - InitialDecelRate * DeltaTime, WallRunBackwardMaxSpeed);
-		}
-		// Standard backward acceleration/deceleration
-		else if (bIsMovingBackward)
-		{
-			NewSpeed = FMath::Min(CurrentSpeed + WallRunAcceleration * DeltaTime, WallRunBackwardMaxSpeed);
-		}
-		// Moving forward but pressing S, decelerate and then reverse
-		else
-		{
-			// First decelerate to zero
-			NewSpeed = FMath::Max(CurrentSpeed - WallRunDeceleration * 1.5f * DeltaTime, 0.f);
-
-			// If completely decelerated, start moving backward
-			if (NewSpeed <= 0.1f)
-			{
-				NewSpeed = FMath::Min(WallRunAcceleration * 0.5f * DeltaTime, WallRunBackwardMaxSpeed);
-				bIsMovingBackward = true;
-			}
-		}
-
-		// Apply velocity in the correct direction
-		if (bIsMovingBackward)
-		{
-			Velocity.X = NewSpeed * -VelocityDir.X;
-			Velocity.Y = NewSpeed * -VelocityDir.Y;
-		}
-		else
-		{
-			Velocity.X = NewSpeed * VelocityDir.X;
-			Velocity.Y = NewSpeed * VelocityDir.Y;
-		}
-	}
-	else
-	{
-		float NewSpeed = FMath::Max(Velocity.Size2D() - WallRunDeceleration * DeltaTime, 0.f);
-		Velocity.X = VelocityDir.X * NewSpeed;
-		Velocity.Y = VelocityDir.Y * NewSpeed;
-		if (!bIsDeceleratingZ)
-		{
-			Velocity.Z = FMath::Max(Velocity.Z - 0.2f * GravityScale * DeltaTime, -300.f);
-		}
-	}
-
-	if (!bIsDeceleratingZ && Input.MovementInput2D.Y != 0.f)
-	{
-		Velocity.Z = 0.f;
-	}
-
-	if (bGravityLaunchForceRequested)
-	{
-		bGravityLaunchForceRequested = false;
-
-		Velocity.X = GravityLaunchForceDir.X * GravityLaunchForceAmount;
-		Velocity.Y = GravityLaunchForceDir.Y * GravityLaunchForceAmount;
-		Velocity.Z = GravityLaunchForceDir.Z * GravityLaunchForceAmount;
-		CurrentJumpCount++;
-		JumpPadInitialVelocityXY = FVector(Velocity.X, Velocity.Y, 0.f);
-		SetIsDashing(false);
-		SetMovementState(EMovementState::EMS_Airborne);
-		return;
-	}
-
-	if (bJumpPadForceRequested)
-	{
-		bJumpPadForceRequested = false;
-		Velocity.Z = JumpPadForceAmount;
-		CurrentJumpCount++;
-		SetIsDashing(false);
-		SetMovementState(EMovementState::EMS_Airborne);
-		return;
-	}
-
-	if (Input.bJumpPressed && CurrentJumpCount < MaxJumpCount)
-	{
-		CurrentJumpCount++;
-		FVector WallNormal2D = CurrentWallHit.ImpactNormal.GetSafeNormal2D();
-		Velocity = FVector(Velocity.X, Velocity.Y, 0.f) + WallNormal2D * WallRunJumpNormalForce + FVector::UpVector * WallJumpZVelocity;
-		OnWallJumpDelegate.Broadcast();
-		SetMovementState(EMovementState::EMS_Airborne);
-		return;
-	}
-
-	if (Input.bCrouchHeld)
-	{
-		Velocity += CurrentWallHit.ImpactNormal * 100.f;
-		SetMovementState(EMovementState::EMS_Airborne);
-		return;
-	}
-
+	const float SignedSpeed = static_cast<float>(FVector::DotProduct(Velocity, Tangent));
+	const float Axis = FMath::Clamp(static_cast<float>(Input.MovementInput2D.Y), -1.f, 1.f);
+	const float Target = Axis >= 0.f ? Axis * WallRunMaxSpeed : Axis * WallRunBackwardMaxSpeed;
+	const bool bReversing = SignedSpeed * Target < 0.f;
+	const float Rate = bReversing || FMath::Abs(Target) < FMath::Abs(SignedSpeed) ? WallRunDeceleration : WallRunAcceleration;
+	const float NewSpeed = FMath::FInterpConstantTo(SignedSpeed, Target, StepTime, Rate);
+	Velocity.X = Tangent.X * NewSpeed;
+	Velocity.Y = Tangent.Y * NewSpeed;
+	if (!bIsDeceleratingZ)
+		Velocity.Z = FMath::IsNearlyZero(Axis) ? FMath::Max(Velocity.Z - 0.2 * GravityScale * StepTime, -300.0) : 0.0;
+	WallRunElapsedTime += StepTime;
+	if (FMath::IsNearlyZero(Axis) && FMath::Abs(NewSpeed) <= WallRunExitSpeed) ExitWallRun(true);
+	// Timeout is finalized after the actual move (see FinishMovement).
 }
+
 
 void UPlayerMovementComponent::TickMantle(float DeltaTime)
 {
@@ -1231,32 +668,13 @@ void UPlayerMovementComponent::TickDowned(float DeltaTime)
 
 	if (!IsGrounded())
 	{
-		float MaxHorizontalSpeed = bIsRunning ? RunSpeed : WalkSpeed;
-		if (bWallJumpAirBoost)
-		{
-			MaxHorizontalSpeed = WallRunJumpAirSpeed2D;
-		}
-		else
-		{
-			if (bShouldKeepSlideSpeed)
-			{
-				MaxHorizontalSpeed = FMath::Max(DashEndSpeed, LastSlideSpeedBeforeAirborne.Size2D());
-			}
-			else if (!bShouldKeepSlideSpeed)
-			{
-				MaxHorizontalSpeed = DashEndSpeed;
-			}
-			else if (bShouldKeepSlideSpeed)
-			{
-				MaxHorizontalSpeed = LastSlideSpeedBeforeAirborne.Size2D();
-			}
-
-		}
+		const float MaxHorizontalSpeed = DashEndSpeed;
 
 		if (Velocity.Size2D() > MaxHorizontalSpeed)
 		{
-			Velocity.X = Velocity.GetSafeNormal2D().X * MaxHorizontalSpeed;
-			Velocity.Y = Velocity.GetSafeNormal2D().Y * MaxHorizontalSpeed;
+			const FVector Horizontal = Velocity.GetSafeNormal2D() * MaxHorizontalSpeed;
+			Velocity.X = Horizontal.X;
+			Velocity.Y = Horizontal.Y;
 		}
 
 		Velocity.Z = FMath::Max(Velocity.Z - GravityScale * DeltaTime, -MaxFallVerticalSpeed);
@@ -1302,68 +720,38 @@ void UPlayerMovementComponent::TickDead(float DeltaTime)
 
 bool UPlayerMovementComponent::CanWallRun()
 {
-	if (Input.bCrouchHeld) return false;
-
-	FCollisionQueryParams WallQueryParams;
-	WallQueryParams.AddIgnoredActor(CharacterPlayer);
-
-	FVector WallTraceStart = PawnOwner->GetActorLocation();
-	FVector WallTraceRightEnd = WallTraceStart + PawnOwner->GetActorRightVector() * 70.f;
-	FVector WallTraceLeftEnd = WallTraceStart - PawnOwner->GetActorRightVector() * 70.f;
-
-
-	FHitResult WallRightHit;
-	bool bWallRightHit = GetWorld()->SweepSingleByChannel(WallRightHit, WallTraceStart, WallTraceRightEnd, FQuat::Identity,
-		WALL_TRACE_CHANNEL, FCollisionShape::MakeSphere(10.f), WallQueryParams);
-
-	bool bRightWallRunnable = false;
-
-	if (bWallRightHit && WallRightHit.bBlockingHit && WallRightHit.ImpactNormal.Z < MinWalkableFloorZ &&
-		FVector::DotProduct(Velocity.GetSafeNormal2D(), WallRightHit.ImpactNormal.GetSafeNormal2D()) < 0.f)
-	{
-
-		bRightWallRunnable = CheckWallCooldown({ WallRightHit, GetWorld()->GetTimeSeconds() });
-	}
-
-	FHitResult WallLeftHit;
-	bool bWallLeftHit = GetWorld()->SweepSingleByChannel(WallLeftHit, WallTraceStart, WallTraceLeftEnd, FQuat::Identity,
-		WALL_TRACE_CHANNEL, FCollisionShape::MakeSphere(10.f), WallQueryParams);
-
-	bool bLeftWallRunnable = false;
-
-	if (bWallLeftHit&& WallLeftHit.bBlockingHit&& WallLeftHit.ImpactNormal.Z < MinWalkableFloorZ&&
-		FVector::DotProduct(Velocity.GetSafeNormal2D(), WallLeftHit.ImpactNormal.GetSafeNormal2D()) < 0.f)
-	{
-		bLeftWallRunnable = CheckWallCooldown({ WallLeftHit, GetWorld()->GetTimeSeconds() });
-	}
-
-	if (bRightWallRunnable && bLeftWallRunnable)
-	{
-		WallRunEnterSpeed2D = Velocity.Size2D();
-		CurrentWallRunSide = WallLeftHit.Distance > WallRightHit.Distance ? EWallRunSide::EWRS_Right : EWallRunSide::EWRS_Left;
-		CurrentWallHit = WallLeftHit.Distance > WallRightHit.Distance ? WallRightHit : WallLeftHit;
-		return true;
-	}
-	else if (bLeftWallRunnable)
-	{
-		WallRunEnterSpeed2D = Velocity.Size2D();
-		CurrentWallRunSide = EWallRunSide::EWRS_Left;
-		CurrentWallHit = WallLeftHit;
-		return true;
-	}
-	else if (bRightWallRunnable)
-	{
-		WallRunEnterSpeed2D = Velocity.Size2D();
-		CurrentWallRunSide = EWallRunSide::EWRS_Right;
-		CurrentWallHit = WallRightHit;
-		return true;
-	}
-	else
-	{
-		CurrentWallRunSide = EWallRunSide::EWRS_None;
-	}
-	return false;
+	if (Input.bCrouchHeld || bIsCrouching || Velocity.Size2D() < WallRunMinEntrySpeed ||
+		GetWorld()->GetTimeSeconds() < WallRunReentryTime) return false;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerWallRunEntry), false, PawnOwner);
+	const FVector Start = UpdatedComponent->GetComponentLocation();
+	const FVector Right = PawnOwner->GetActorRightVector().GetSafeNormal2D();
+	const float ProbeRadius = 10.f;
+	const float Range = FMath::Max(0.f, CharacterPlayer->GetCapsuleComponent()->GetScaledCapsuleRadius() + WallRunContactGap - ProbeRadius);
+	FHitResult RightHit, LeftHit;
+	GetWorld()->SweepSingleByChannel(RightHit, Start, Start + Right * Range, FQuat::Identity,
+		WALL_TRACE_CHANNEL, FCollisionShape::MakeSphere(ProbeRadius), Params);
+	GetWorld()->SweepSingleByChannel(LeftHit, Start, Start - Right * Range, FQuat::Identity,
+		WALL_TRACE_CHANNEL, FCollisionShape::MakeSphere(ProbeRadius), Params);
+	const auto CanUse = [&](const FHitResult& Hit, bool bLeft)
+		{
+			if (!IsRunnableWall(Hit)) return false;
+			const FVector Tangent = FVector::CrossProduct(Hit.ImpactNormal, bLeft ? FVector::UpVector : FVector::DownVector).GetSafeNormal2D();
+			// Sideways impact alone is not sufficient to start wall running.
+			return FVector::DotProduct(Velocity, Tangent) >= WallRunMinEntrySpeed &&
+				FVector::DotProduct(Velocity.GetSafeNormal2D(), Hit.ImpactNormal.GetSafeNormal2D()) <= 0.05 &&
+				CheckWallCooldown({ Hit, GetWorld()->GetTimeSeconds() });
+		};
+	const bool bRight = CanUse(RightHit, false), bLeft = CanUse(LeftHit, true);
+	if (!bRight && !bLeft) return false;
+	const bool bChooseLeft = bLeft && (!bRight || LeftHit.Distance <= RightHit.Distance);
+	CurrentWallRunSide = bChooseLeft ? EWallRunSide::EWRS_Left : EWallRunSide::EWRS_Right;
+	CurrentWallHit = bChooseLeft ? LeftHit : RightHit;
+	const FVector Tangent = FVector::CrossProduct(CurrentWallHit.ImpactNormal,
+		bChooseLeft ? FVector::UpVector : FVector::DownVector).GetSafeNormal2D();
+	WallRunEnterSpeed2D = static_cast<float>(FVector::DotProduct(Velocity, Tangent));
+	return true;
 }
+
 
 bool UPlayerMovementComponent::CheckWallCooldown(const FWallInfo& InWallInfo)
 {
@@ -1403,21 +791,15 @@ void UPlayerMovementComponent::OnMovementStateChanged(EMovementState OldState, E
 	}
 
 	case EMovementState::EMS_Airborne:
-	{
+		bControllerTilting = false;
 		bWallJumpAirBoost = false;
 		bShouldKeepSlideSpeed = false;
 		bAirborneFromGravityLauncher = false;
-		ElapsedTimeFromSurface = 0.f;
-		CurrentJumpCount = 0;
-
-		CurrJumpHoldTime = 0;
-		bCanExtendJump = true;
-
-		JumpBoostWindowRemaining = JumpBoostInputWindow;
-
 		bCoyoteTimeActivated = false;
+		bCanExtendJump = false;
+		JumpBoostWindowRemaining = 0.f;
+		AirborneCarrySpeed = 0.f;
 		break;
-	}
 	case EMovementState::EMS_WallRun:
 	{
 		OnWallRunEndDelegate.Broadcast();
@@ -1427,14 +809,12 @@ void UPlayerMovementComponent::OnMovementStateChanged(EMovementState OldState, E
 
 		CooldownWalls.Add({ CurrentWallHit, GetWorld()->GetTimeSeconds() });
 
-		if (NewState == EMovementState::EMS_Airborne)
-		{
-			bWallJumpAirBoost = true;
-		}
-		else
-		{
-			bControllerTilting = false;
-		}
+		WallRunReentryTime = GetWorld()->GetTimeSeconds() + WallJumpBuffer;
+		bControllerTilting = false;
+		CurrentWallRunSide = EWallRunSide::EWRS_None;
+		CurrentWallHit = FHitResult();
+		bCoyoteTimeActivated = false;
+		CurrentJumpCount = MaxJumpCount;
 		break;
 	}
 
@@ -1446,6 +826,8 @@ void UPlayerMovementComponent::OnMovementStateChanged(EMovementState OldState, E
 		OnSlideEndDelegate.Broadcast();
 		// This is for slide direction.
 		SlideStateElapsedTime = 0.f;
+		SlideElapsedTime = 0.f;
+		SlideResetTimer = 0.f;
 	}
 	break;
 	case EMovementState::EMS_Downed:
@@ -1460,11 +842,19 @@ void UPlayerMovementComponent::OnMovementStateChanged(EMovementState OldState, E
 	{
 	case EMovementState::EMS_Move:
 	{
+		CurrentJumpCount = 0;
+		bCoyoteTimeActivated = false;
+		bCanExtendJump = false;
+		JumpBoostWindowRemaining = 0.f;
+		AirborneCarrySpeed = 0.f;
 		OnMoveDelegate.Broadcast();
 		break;
 	}
 	case EMovementState::EMS_Airborne:
 	{
+		ElapsedTimeFromSurface = 0.f;
+		AirborneCarrySpeed = FMath::Max(static_cast<float>(Velocity.Size2D()), bIsDashing ? DashEndSpeed : 0.f);
+		if (!bCoyoteTimeActivated) CurrentJumpCount = MaxJumpCount;
 		OnAirborneDelegate.Broadcast();
 		break;
 	}
@@ -1473,8 +863,12 @@ void UPlayerMovementComponent::OnMovementStateChanged(EMovementState OldState, E
 		bHasRecentlySlid = false;
 		SlideElapsedTime = 0.f;
 
-		Velocity.X = Velocity.GetSafeNormal2D().X * WallRunEnterSpeed2D;
-		Velocity.Y = Velocity.GetSafeNormal2D().Y * WallRunEnterSpeed2D;
+		const FVector Tangent = FVector::CrossProduct(CurrentWallHit.ImpactNormal,
+			CurrentWallRunSide == EWallRunSide::EWRS_Left ? FVector::UpVector : FVector::DownVector).GetSafeNormal2D();
+		Velocity.X = Tangent.X * WallRunEnterSpeed2D;
+		Velocity.Y = Tangent.Y * WallRunEnterSpeed2D;
+		WallRunElapsedTime = 0.f;
+		CurrentJumpCount = MaxJumpCount;
 
 		if (WallRunEnterMode == EWallRunEnter::EWRE_Upward)
 		{
@@ -1504,13 +898,24 @@ void UPlayerMovementComponent::OnMovementStateChanged(EMovementState OldState, E
 	case EMovementState::EMS_Slide:
 	{
 		bHasRecentlySlid = true;
-		SlideDecelerationAmount = (Velocity.Size() - CrouchSpeed) / FMath::Max(
-			SlideMaxDuration - SlideElapsedTime, 0.1f);
+		CurrentJumpCount = 0;
+		bCoyoteTimeActivated = false;
+		bCanExtendJump = false;
+		JumpBoostWindowRemaining = 0.f;
+		AirborneCarrySpeed = 0.f;
+		SlideElapsedTime = 0.f;
+		SlideStateElapsedTime = 0.f;
+		SlideResetTimer = 0.f;
+		SlideDecelerationAmount = FMath::Max(0.f, static_cast<float>(Velocity.Size()) - CrouchSpeed) / FMath::Max(SlideMaxDuration, 0.01f);
 		OnSlideDelegate.Broadcast();
 		break;
 	}
 	case EMovementState::EMS_Downed:
 	{
+		ClearJumpBuffer();
+		bCanExtendJump = false;
+		bIsRunning = false;
+		SetIsDashing(false);
 		DownedStartControlRotation = CharacterPlayer->GetControlRotation();
 		DownedStartTime = GetWorld()->GetTimeSeconds();
 		// if (OldState == EMovementState::EMS_Move)
@@ -1596,7 +1001,6 @@ void UPlayerMovementComponent::NotifyGravityLaunchForce(const FVector& Direction
 		CurrentMovementState == EMovementState::EMS_Mantle)
 	{
 		bGravityLaunchForceRequested = true;
-		bAirborneFromGravityLauncher = true;
 		GravityLaunchForceDir = Direction;
 		GravityLaunchForceAmount = ForceAmount;
 	}
@@ -1658,19 +1062,31 @@ void UPlayerMovementComponent::SetMovementState(EMovementState NewState)
 
 void UPlayerMovementComponent::SetJumpPressed(bool bPressed)
 {
+	if (bJumpPressed == bPressed) return;
 	bJumpPressed = bPressed;
+	if (bPressed) bJumpPressPending = true;
+	else bJumpReleasePending = true;
 }
+
 
 void UPlayerMovementComponent::SetShiftPressed(bool bPressed)
 {
+	if (bShiftPressed == bPressed) return;
 	bShiftPressed = bPressed;
+	if (bPressed) bShiftPressPending = true;
+	else bShiftReleasePending = true;
 }
+
 
 
 void UPlayerMovementComponent::SetCrouchPressed(bool bPressed)
 {
+	if (bCrouchPressed == bPressed) return;
 	bCrouchPressed = bPressed;
+	if (bPressed) bCrouchPressPending = true;
+	else bCrouchReleasePending = true;
 }
+
 
 bool UPlayerMovementComponent::FindGroundPoint(FVector& OutPoint)
 {
@@ -1701,7 +1117,7 @@ float UPlayerMovementComponent::GetDashGauge() const
 		FMath::Clamp(StaminaComponent->GetCurrentStamina() / Cost, 0.f, 2.f);
 }
 
-void UPlayerMovementComponent::SyncStaminaActivity()
+void UPlayerMovementComponent::SyncStaminaActivity(bool bDashFrame)
 {
 	if (!StaminaComponent) return;
 	const bool bGameplayActive = CurrentMovementState != EMovementState::EMS_Dead &&
@@ -1715,19 +1131,23 @@ void UPlayerMovementComponent::SyncStaminaActivity()
 	// Only actual forward running drains stamina, not standing still or dashing in place.
 	StaminaComponent->SetRunningDrainEnabled(
 		bGameplayActive && CurrentMovementState == EMovementState::EMS_Move &&
-		bIsRunning && Input.MovementInput2D.Y > 0.f && !Input.WorldInputDir.IsNearlyZero());
+		bIsRunning && !bDashFrame && !bIsDashing && Input.MovementInput2D.Y > 0.f && !Input.WorldInputDir.IsNearlyZero());
 }
 
 void UPlayerMovementComponent::CacheInput()
 {
-	Input.WorldInputDir = ConsumeInputVector().GetSafeNormal();
+	const bool bPreviousJump = Input.bJumpPressed;
+	const bool bPreviousShift = Input.bShiftPressed;
+	const bool bPreviousCrouch = Input.bCrouchHeld;
+	FVector Raw = ConsumeInputVector();
+	if (Raw.ContainsNaN()) Raw = FVector::ZeroVector;
+	Input.WorldInputDir = Raw.GetSafeNormal2D();
+	Input.MoveMagnitude = FMath::Clamp(static_cast<float>(Raw.Size2D()), 0.f, 1.f);
 	Input.MovementInput2D = MovementInputVector;
 	Input.bJumpPressed = bJumpPressed;
 	Input.bShiftPressed = bShiftPressed;
 	Input.bCrouchHeld = bCrouchPressed;
 
-	//bJumpPressed = false;
-	//bShiftPressed = false;
 
 	if (bMovementKeyHoldActive)
 	{
@@ -1749,12 +1169,29 @@ void UPlayerMovementComponent::CacheInput()
 		const FVector Right = FRotationMatrix(YawRot).GetUnitAxis(EAxis::Y);
 
 		FVector WorldDir = Forward * Input.MovementInput2D.Y + Right * Input.MovementInput2D.X;
-		Input.WorldInputDir = WorldDir.GetSafeNormal();
+		Input.WorldInputDir = WorldDir.GetSafeNormal2D();
+		Input.MoveMagnitude = FMath::Clamp(static_cast<float>(WorldDir.Size2D()), 0.f, 1.f);
 
 		Input.bJumpPressed = MovementTriggerKeyMap.FindRef(EMovementTriggerKey::Space) || Input.bJumpPressed;
 		Input.bShiftPressed = MovementTriggerKeyMap.FindRef(EMovementTriggerKey::Shift) || Input.bShiftPressed;
 		Input.bCrouchHeld = MovementTriggerKeyMap.FindRef(EMovementTriggerKey::Ctrl) || Input.bCrouchHeld;
 	}
+	Input.bJumpHeld = Input.bJumpPressed;
+	Input.bShiftHeld = Input.bShiftPressed;
+	Input.bJumpJustPressed = bJumpPressPending || (!bPreviousJump && Input.bJumpPressed);
+	Input.bJumpJustReleased = bJumpReleasePending || (bPreviousJump && !Input.bJumpPressed);
+	Input.bShiftJustPressed = bShiftPressPending || (!bPreviousShift && Input.bShiftPressed);
+	Input.bShiftJustReleased = bShiftReleasePending || (bPreviousShift && !Input.bShiftPressed);
+	Input.bCrouchJustPressed = bCrouchPressPending || (!bPreviousCrouch && Input.bCrouchHeld);
+	Input.bCrouchJustReleased = bCrouchReleasePending || (bPreviousCrouch && !Input.bCrouchHeld);
+	bJumpPressPending = bJumpReleasePending = bShiftPressPending = bShiftReleasePending = false;
+	bCrouchPressPending = bCrouchReleasePending = false;
+	if (Input.bJumpJustPressed)
+	{
+		bJumpBuffered = true;
+		JumpBufferExpiresAt = GetWorld()->GetTimeSeconds() + JumpBuffer;
+	}
+	else if (bJumpBuffered && GetWorld()->GetTimeSeconds() > JumpBufferExpiresAt) ClearJumpBuffer();
 }
 
 void UPlayerMovementComponent::UpdateDamageFlags()
@@ -1795,7 +1232,7 @@ void UPlayerMovementComponent::AddControllerRoll(float DeltaTime, const FVector&
 {
 	FVector PlayerForward = CharacterPlayer->GetActorForwardVector();
 
-	float Angle = FMath::RadiansToDegrees(FMath::Acos(FVector::DotProduct(PlayerForward, WallRunDirection)));
+	float Angle = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(PlayerForward, WallRunDirection), -1.0, 1.0)));
 	float DirectionSign = FMath::Sign(FVector::CrossProduct(WallRunDirection, PlayerForward).Z);
 	float SignedAngle = Angle * DirectionSign;
 	float TargetRoll = 0.f;
@@ -1865,6 +1302,8 @@ void UPlayerMovementComponent::SetIsDashing(bool bNewIsDashing)
 void UPlayerMovementComponent::OnIsDashingChanged(bool bNewIsDashing)
 {
 	ElapsedTimeFromDash = 0.f;
+	DashElapsedSeconds = 0.0;
+	DashCollisionScale = 1.f;
 	if (bNewIsDashing)
 	{
 		OnDashDelegate.Broadcast(MovementInputVector);
@@ -1995,6 +1434,15 @@ void UPlayerMovementComponent::ValidateMovementData()
 	Validate(SlideAdditionalSpeed, 700.f, 0.f, TNumericLimits<float>::Max());
 	Validate(GroundPointDetectionLength, 1000.f, 0.f, TNumericLimits<float>::Max());
 	Validate(CoyoteTime, 0.2f, 0.f, TNumericLimits<float>::Max());
+	Validate(JumpBuffer, 0.1f, 0.f, 2.f);
+	Validate(JumpBoostReferenceTime, 1.f / 60.f, 0.f, 1.f);
+	Validate(WallJumpBuffer, 0.5f, 0.f, 10.f);
+	Validate(WallRunMinEntrySpeed, 200.f, 0.f, TNumericLimits<float>::Max());
+	Validate(WallRunExitSpeed, 10.f, 0.f, TNumericLimits<float>::Max());
+	WallRunExitSpeed = FMath::Min(WallRunExitSpeed, WallRunMinEntrySpeed);
+	Validate(WallRunMaxNormalZ, 0.35f, 0.f, 0.9f);
+	Validate(WallRunContactGap, 20.f, 0.f, 200.f);
+	Validate(SlideDownhillMinAngle, 3.f, 0.f, 89.f);
 	Validate(DamageSlowDebuffDuration, 1.f, 0.f, TNumericLimits<float>::Max());
 	Validate(DownedDuration, 2.f, 0.f, TNumericLimits<float>::Max());
 	Validate(DownedInvincibleDuration, 1.f, 0.f, TNumericLimits<float>::Max());
@@ -2064,7 +1512,9 @@ void UPlayerMovementComponent::ClearDeathMovementState()
 	LastSlideSpeedBeforeAirborne = FVector::ZeroVector;
 	ResetMantlePath();
 	ResetMovementObservation();
-	CurrentJumpCount = 0;
+	CurrentJumpCount = MaxJumpCount;
+	AirborneCarrySpeed = 0.f;
+	WallRunReentryTime = 0.0;
 	ElapsedTimeFromSurface = 0.f;
 	bCoyoteTimeActivated = false;
 	bCanExtendJump = false;
@@ -2075,10 +1525,7 @@ void UPlayerMovementComponent::ClearDeathMovementState()
 	bMovementKeyHoldActive = false;
 	bMovementKeyHoldModificationRequested = false;
 	for (auto& Pair : MovementTriggerKeyMap) Pair.Value = false;
-	bJumpPressed = false;
-	bShiftPressed = false;
-	bCrouchPressed = false;
-	ConsumeInputVector();
+	ResetInputState();
 	ReloadSpeedBlend = {};
 	FiringSpeedBlend = {};
 	WeaponMovementSpeedMultiplier = 1.f;
@@ -2112,8 +1559,6 @@ void UPlayerMovementComponent::ConsumeRespawnRequest()
 {
 	if (!bRespawnRequested || CharacterPlayer->IsDead()) return;
 	ClearDeathMovementState();
-	bCanExtendJump = true;
-	JumpBoostWindowRemaining = JumpBoostInputWindow;
 	if (IsValid(CharacterPlayer->GetCameraComponent()))
 	{
 		CharacterPlayer->GetCameraComponent()->SetRelativeLocation(CharacterPlayer->GetDefaultCameraRelativeLocation());
@@ -2521,7 +1966,7 @@ void UPlayerMovementComponent::FinishLanding(const FVector& PreMoveVelocity, con
 	Horizontal = Horizontal.GetClampedToMaxSize(PreMoveVelocity.Size2D());
 	const FVector FloorDirection = FVector::VectorPlaneProject(Horizontal, GroundHit.ImpactNormal).GetSafeNormal();
 	const double Speed = Horizontal.Size();
-	if (Input.bCrouchHeld && Speed >= RunSpeed)
+	if (Input.bCrouchHeld && Speed >= RunSpeed && Speed > CrouchSpeed && !HasBufferedJump())
 	{
 		SlideStartDirection = FloorDirection;
 		Velocity = FloorDirection * (Speed + (bHasRecentlySlid ? 0.f : SlideAdditionalSpeed));
@@ -2531,14 +1976,10 @@ void UPlayerMovementComponent::FinishLanding(const FVector& PreMoveVelocity, con
 		SetMovementState(EMovementState::EMS_Slide);
 		return;
 	}
-	if (bIsDashing || Input.bCrouchHeld || !Input.MovementInput2D.IsZero())
-	{
-		float WishSpeed = (bIsCrouching ? CrouchSpeed : (bIsRunning ? RunSpeed : WalkSpeed)) * WeaponMovementSpeedMultiplier;
-		if (bDamageSlowDebuff) WishSpeed *= DamageSlowDebuffMultiplier;
-		Velocity = FloorDirection * FMath::Min(Speed, static_cast<double>(WishSpeed));
-	}
-	else Velocity = FVector::ZeroVector;
+	Velocity = FloorDirection * Speed;
 	SetMovementState(EMovementState::EMS_Move);
+	// Buffered press is consumed on the landing frame, after OnLand has fired.
+	TryPrimaryJump();
 }
 
 void UPlayerMovementComponent::FinishMovement(const FVector& PreMoveVelocity, const FVector& PreMoveTotalVelocity)
@@ -2561,15 +2002,17 @@ void UPlayerMovementComponent::FinishMovement(const FVector& PreMoveVelocity, co
 		SnapToGround();
 		if (!IsGrounded())
 		{
-			AirborneStartTime = GetWorld()->GetTimeSeconds();
-			bCoyoteTimeActivated = true;
-			if (State == EMovementState::EMS_Slide)
-			{
-				bShouldKeepSlideSpeed = true;
-				LastSlideSpeedBeforeAirborne = Velocity;
-			}
-			SetMovementState(EMovementState::EMS_Airborne);
+			BeginGroundFall();
 		}
+		if (CurrentMovementState == EMovementState::EMS_Slide && Velocity.Size() <= CrouchSpeed + KINDA_SMALL_NUMBER)
+			SetMovementState(EMovementState::EMS_Move);
+		return;
+	}
+	if (State == EMovementState::EMS_WallRun && (!IsGrounded() || PreMoveTotalVelocity.Z > 0.0) &&
+		(WallRunElapsedTime >= WallRunMaxDuration ||
+			(PreMoveVelocity.Size2D() > WallRunExitSpeed && Velocity.Size2D() <= WallRunExitSpeed)))
+	{
+		ExitWallRun(true);
 		return;
 	}
 	// Descending contact only. A floor probe alone must never cancel a jump.
@@ -2581,6 +2024,7 @@ void UPlayerMovementComponent::FinishMovement(const FVector& PreMoveVelocity, co
 	{
 		Velocity = FVector::VectorPlaneProject(Velocity, GroundHit.ImpactNormal);
 		SetMovementState(EMovementState::EMS_Move);
+		TryPrimaryJump();
 	}
 	else if ((State == EMovementState::EMS_Downed || State == EMovementState::EMS_Dead) && IsGrounded())
 	{
@@ -2721,4 +2165,283 @@ void UPlayerMovementComponent::ResetMantlePath()
 	MantleWaypointIndex = INDEX_NONE;
 	MantleElapsedTime = 0.f;
 	bMantleReachedTarget = false;
+}
+
+// Phase 3: input edges, jump timing and frame-integrated movement actions.
+void UPlayerMovementComponent::ClearMovementInput()
+{
+	MovementInputVector = FVector2D::ZeroVector;
+	ConsumeInputVector();
+	Input.MovementInput2D = FVector2D::ZeroVector;
+	Input.WorldInputDir = FVector::ZeroVector;
+	Input.MoveMagnitude = 0.f;
+}
+
+void UPlayerMovementComponent::ResetInputState()
+{
+	ClearMovementInput();
+	Input = FCachedInput();
+	bMovementKeyHoldActive = false;
+	for (auto& Pair : MovementTriggerKeyMap) Pair.Value = false;
+	bJumpPressed = bShiftPressed = bCrouchPressed = false;
+	bJumpPressPending = bJumpReleasePending = bShiftPressPending = bShiftReleasePending = false;
+	bCrouchPressPending = bCrouchReleasePending = false;
+	ClearJumpBuffer();
+	bCanExtendJump = false;
+	CurrJumpHoldTime = 0.f;
+	JumpBoostWindowRemaining = 0.f;
+}
+
+bool UPlayerMovementComponent::HasBufferedJump() const
+{
+	return bJumpBuffered && GetWorld() && GetWorld()->GetTimeSeconds() <= JumpBufferExpiresAt;
+}
+
+void UPlayerMovementComponent::ClearJumpBuffer()
+{
+	bJumpBuffered = false;
+	JumpBufferExpiresAt = 0.0;
+}
+
+float UPlayerMovementComponent::GetGroundWishSpeed() const
+{
+	const float Gait = bIsCrouching ? CrouchSpeed : (bIsRunning ? RunSpeed : WalkSpeed);
+	return Gait * WeaponMovementSpeedMultiplier * (bDamageSlowDebuff ? DamageSlowDebuffMultiplier : 1.f);
+}
+
+float UPlayerMovementComponent::GetAirControlSpeed() const
+{
+	const float Gait = bIsCrouching ? CrouchSpeed : (bIsRunning ? RunSpeed : WalkSpeed);
+	const float ControlSpeed = bWallJumpAirBoost ? FMath::Max(Gait, WallRunJumpAirSpeed2D) : Gait;
+	return ControlSpeed * WeaponMovementSpeedMultiplier * (bDamageSlowDebuff ? DamageSlowDebuffMultiplier : 1.f);
+}
+
+void UPlayerMovementComponent::BeginGroundFall()
+{
+	if (CurrentMovementState != EMovementState::EMS_Move && CurrentMovementState != EMovementState::EMS_Slide) return;
+	if (CurrentMovementState == EMovementState::EMS_Slide)
+	{
+		bShouldKeepSlideSpeed = true;
+		LastSlideSpeedBeforeAirborne = Velocity;
+	}
+	// Coyote time is available only after losing actual ground support, not after a jump or wall exit.
+	AirborneStartTime = GetWorld()->GetTimeSeconds();
+	bCoyoteTimeActivated = CoyoteTime > 0.f && CurrentJumpCount == 0;
+	bCanExtendJump = false;
+	JumpBoostWindowRemaining = 0.f;
+	SetMovementState(EMovementState::EMS_Airborne);
+}
+
+bool UPlayerMovementComponent::TryPrimaryJump()
+{
+	if (!HasBufferedJump() || CurrentJumpCount >= MaxJumpCount || bDownedDamage) return false;
+	const bool bSlide = CurrentMovementState == EMovementState::EMS_Slide;
+	const bool bGround = (CurrentMovementState == EMovementState::EMS_Move || bSlide) && IsGrounded();
+	const bool bCoyote = CurrentMovementState == EMovementState::EMS_Airborne && bCoyoteTimeActivated &&
+		GetWorld()->GetTimeSeconds() - AirborneStartTime <= CoyoteTime;
+	if (!bGround && !bCoyote) return false;
+	ClearJumpBuffer();
+	CurrentJumpCount = MaxJumpCount;
+	bCoyoteTimeActivated = false;
+	if (bSlide)
+	{
+		bShouldKeepSlideSpeed = true;
+		LastSlideSpeedBeforeAirborne = Velocity;
+	}
+	StartJumpHold();
+	Velocity.Z = PrimaryJumpZVelocity;
+	JumpBoostWindowRemaining = JumpBoostInputWindow;
+	// Immediate directional jump boost also works if the late-input window is zero.
+	if (!Input.WorldInputDir.IsNearlyZero())
+	{
+		if (!bSlide && !bIsDashing)
+		{
+			const FVector XY(Velocity.X, Velocity.Y, 0.0);
+			const double Cap = FMath::Max(XY.Size(), static_cast<double>(GetGroundWishSpeed()));
+			const FVector Boosted = (XY + Input.WorldInputDir * (JumpHorizontalBoost * JumpBoostReferenceTime * Input.MoveMagnitude)).GetClampedToMaxSize(Cap);
+			Velocity.X = Boosted.X;
+			Velocity.Y = Boosted.Y;
+		}
+		JumpBoostWindowRemaining = 0.f;
+	}
+	SetMovementState(EMovementState::EMS_Airborne);
+	OnPrimaryJumpDelegate.Broadcast();
+	return true;
+}
+
+void UPlayerMovementComponent::StartJumpHold()
+{
+	CurrJumpHoldTime = 0.f;
+	bCanExtendJump = Input.bJumpHeld && MaxJumpHoldTime > 0.f;
+}
+
+void UPlayerMovementComponent::ApplyJumpHorizontalBoost()
+{
+	if (JumpBoostWindowRemaining <= 0.f || Input.WorldInputDir.IsNearlyZero()) return;
+	JumpBoostWindowRemaining = 0.f;
+	if (bIsDashing || bShouldKeepSlideSpeed) return;
+	const FVector XY(Velocity.X, Velocity.Y, 0.0);
+	const double Cap = FMath::Max(XY.Size(), static_cast<double>(FMath::Max(GetAirControlSpeed(), AirborneCarrySpeed)));
+	const FVector Boosted = (XY + Input.WorldInputDir * (JumpHorizontalBoost * JumpBoostReferenceTime * Input.MoveMagnitude)).GetClampedToMaxSize(Cap);
+	Velocity.X = Boosted.X;
+	Velocity.Y = Boosted.Y;
+}
+
+void UPlayerMovementComponent::UpdateAirControl(float DeltaTime)
+{
+	FVector XY(Velocity.X, Velocity.Y, 0.0);
+	const double Speed = XY.Size();
+	if (Input.MoveMagnitude <= KINDA_SMALL_NUMBER)
+	{
+		if (bAirBrakeWithoutInput)
+			XY = XY.GetSafeNormal() * FMath::Max(0.0, Speed - AirDeceleration * DeltaTime);
+	}
+	else
+	{
+		const double BaseCap = GetAirControlSpeed() * Input.MoveMagnitude;
+		const double Cap = FMath::Max(BaseCap, static_cast<double>(AirborneCarrySpeed));
+		const double Dot = FVector::DotProduct(XY.GetSafeNormal(), Input.WorldInputDir);
+		const double Rate = Dot < 0.0 ? AirDeceleration : AirAcceleration;
+		// Steer high momentum without an instantaneous normalization or direction flip.
+		if (Speed > BaseCap && Dot >= 0.0 && AirDirectionInterpSpeed > 0.f)
+		{
+			const double Alpha = 1.0 - FMath::Exp(-static_cast<double>(AirDirectionInterpSpeed) * DeltaTime);
+			const FVector Desired = Input.WorldInputDir * Speed;
+			XY = FMath::Lerp(XY, Desired, Alpha);
+		}
+		XY += Input.WorldInputDir * (Rate * Input.MoveMagnitude * DeltaTime);
+		// Never instantly discard inherited excess speed. Input can brake it down.
+		XY = XY.GetClampedToMaxSize(FMath::Max(Cap, Speed));
+	}
+	Velocity.X = XY.X;
+	Velocity.Y = XY.Y;
+}
+
+double UPlayerMovementComponent::AdvanceAirVertical(float DeltaTime)
+{
+	if (IsGrounded() && Velocity.Z <= 0.0 && DecompressionVelocity.Z <= 0.0) return 0.0;
+	double Remaining = DeltaTime;
+	double Z = Velocity.Z;
+	double Distance = 0.0;
+	const auto Integrate = [&](double Time, double AccelerationZ)
+		{
+			Distance += Z * Time + 0.5 * AccelerationZ * Time * Time;
+			Z += AccelerationZ * Time;
+		};
+	if (bCanExtendJump && Input.bJumpHeld && Z > 0.0)
+	{
+		const double NetAcceleration = static_cast<double>(ExtraJumpZVel) - GravityScale;
+		double Hold = FMath::Min(Remaining, static_cast<double>(FMath::Max(0.f, MaxJumpHoldTime - CurrJumpHoldTime)));
+		if (NetAcceleration < 0.0) Hold = FMath::Min(Hold, Z / -NetAcceleration);
+		Integrate(Hold, NetAcceleration);
+		Remaining -= Hold;
+		CurrJumpHoldTime += static_cast<float>(Hold);
+		if (CurrJumpHoldTime >= MaxJumpHoldTime - KINDA_SMALL_NUMBER || Z <= KINDA_SMALL_NUMBER) bCanExtendJump = false;
+	}
+	else bCanExtendJump = false;
+	// Integrate the acceleration interval and the terminal-speed tail separately.
+	const double Terminal = -static_cast<double>(MaxFallVerticalSpeed);
+	Z = FMath::Max(Z, Terminal);
+	const double GravityTime = FMath::Min(Remaining, FMath::Max(0.0, (Z - Terminal) / GravityScale));
+	Integrate(GravityTime, -static_cast<double>(GravityScale));
+	Remaining -= GravityTime;
+	Z = FMath::Max(Z, Terminal);
+	Distance += Z * Remaining;
+	Velocity.Z = Z;
+	return Distance - Z * DeltaTime;
+}
+
+bool UPlayerMovementComponent::TryStartDash()
+{
+	if (!Input.bShiftJustPressed || bIsDashing || bDownedDamage ||
+		(CurrentMovementState != EMovementState::EMS_Move && CurrentMovementState != EMovementState::EMS_Slide) ||
+		(CurrentMovementState == EMovementState::EMS_Move && bIsCrouching) || !IsGrounded() ||
+		!IsValid(StaminaComponent) || DashStartSpeed <= 0.f) return false;
+	FVector Direction = Input.WorldInputDir.IsNearlyZero() ? PawnOwner->GetActorForwardVector().GetSafeNormal2D() : Input.WorldInputDir;
+	Direction = FVector::VectorPlaneProject(Direction, GroundHit.ImpactNormal).GetSafeNormal();
+	if (Direction.IsNearlyZero() || !StaminaComponent->TryConsumeDashStamina()) return false;
+	Velocity = Direction * (DashStartSpeed * WeaponMovementSpeedMultiplier);
+	SetIsDashing(true);
+	return true;
+}
+
+FVector UPlayerMovementComponent::AdvanceDash(float DeltaTime, bool& bFinished)
+{
+	bFinished = false;
+	if (!bIsDashing) return FVector::ZeroVector;
+	const bool bAir = CurrentMovementState == EMovementState::EMS_Airborne;
+	FVector Direction = bAir ? Velocity.GetSafeNormal2D() : Velocity.GetSafeNormal();
+	if (!bAir && IsGrounded()) Direction = FVector::VectorPlaneProject(Direction, GroundHit.ImpactNormal).GetSafeNormal();
+	if (Direction.IsNearlyZero()) { SetIsDashing(false); return FVector::ZeroVector; }
+	const double Duration = DashDecelerationTime;
+	const double T0 = FMath::Clamp(DashElapsedSeconds, 0.0, Duration);
+	double T1 = FMath::Min(T0 + DeltaTime, Duration);
+	// Float frame deltas can leave a sub-microsecond remainder at an exact endpoint.
+	if (Duration - T1 <= 1.e-6) T1 = Duration;
+	const double A = DashStartSpeed;
+	const double B = DashEndSpeed - A;
+	// Integral of A + B*(t/T)^2; the remainder uses end speed.
+	const double Distance = A * (T1 - T0) + B * (T1 * T1 * T1 - T0 * T0 * T0) / (3.0 * Duration * Duration)
+		+ DashEndSpeed * FMath::Max(0.0, DeltaTime - (T1 - T0));
+	const double EndSpeed = A + B * (T1 / Duration) * (T1 / Duration);
+	const double Scale = WeaponMovementSpeedMultiplier * DashCollisionScale;
+	const double Z = Velocity.Z;
+	Velocity = Direction * (EndSpeed * Scale);
+	if (bAir) Velocity.Z = Z;
+	DashElapsedSeconds = T1;
+	ElapsedTimeFromDash = static_cast<float>(T1);
+	bFinished = T1 >= Duration;
+	return Direction * ((Distance - EndSpeed * DeltaTime) * Scale);
+}
+
+void UPlayerMovementComponent::FinishDashFrame(const FVector& PreMoveVelocity)
+{
+	if (!bIsDashing) return;
+	const bool bAir = CurrentMovementState == EMovementState::EMS_Airborne;
+	const double Before = bAir ? PreMoveVelocity.Size2D() : PreMoveVelocity.Size();
+	const double After = bAir ? Velocity.Size2D() : Velocity.Size();
+	if (Before > KINDA_SMALL_NUMBER)
+		DashCollisionScale *= static_cast<float>(FMath::Clamp(After / Before, 0.0, 1.0));
+	if (bAir) AirborneCarrySpeed = FMath::Max(AirborneCarrySpeed, static_cast<float>(After));
+	if (After <= KINDA_SMALL_NUMBER) SetIsDashing(false);
+}
+
+bool UPlayerMovementComponent::ConsumePendingLaunch()
+{
+	if ((!bGravityLaunchForceRequested && !bJumpPadForceRequested) || bDownedDamage ||
+		CurrentMovementState == EMovementState::EMS_Downed || CurrentMovementState == EMovementState::EMS_Dead) return false;
+	if (bGravityLaunchForceRequested)
+	{
+		Velocity = GravityLaunchForceDir * GravityLaunchForceAmount;
+		bAirborneFromGravityLauncher = true;
+		JumpPadInitialVelocityXY = FVector(Velocity.X, Velocity.Y, 0.0);
+	}
+	if (bJumpPadForceRequested) Velocity.Z = JumpPadForceAmount;
+	bGravityLaunchForceRequested = bJumpPadForceRequested = false;
+	bCoyoteTimeActivated = false;
+	bCanExtendJump = false;
+	JumpBoostWindowRemaining = 0.f;
+	CurrentJumpCount = MaxJumpCount;
+	ClearJumpBuffer();
+	SetIsDashing(false);
+	SetMovementState(EMovementState::EMS_Airborne);
+	AirborneCarrySpeed = static_cast<float>(Velocity.Size2D());
+	return true;
+}
+
+bool UPlayerMovementComponent::IsRunnableWall(const FHitResult& Hit) const
+{
+	return Hit.IsValidBlockingHit() && IsValid(Hit.GetComponent()) &&
+		FMath::Abs(Hit.ImpactNormal.Z) <= WallRunMaxNormalZ && !Hit.ImpactNormal.GetSafeNormal2D().IsNearlyZero();
+}
+
+void UPlayerMovementComponent::ExitWallRun(bool bPushAway)
+{
+	if (CurrentMovementState != EMovementState::EMS_WallRun) return;
+	if (bPushAway) Velocity += CurrentWallHit.ImpactNormal.GetSafeNormal2D() * 100.f;
+	bCanExtendJump = false;
+	bWallJumpAirBoost = false;
+	bCoyoteTimeActivated = false;
+	CurrentJumpCount = MaxJumpCount;
+	SetMovementState(EMovementState::EMS_Airborne);
 }

@@ -30,6 +30,25 @@ struct FCachedInput
 	bool bShiftPressed = false;
 	UPROPERTY(VisibleAnywhere)
 	bool bCrouchHeld = false;
+	// Legacy Pressed fields above mirror these explicit held-state snapshots.
+	UPROPERTY(VisibleAnywhere)
+	bool bJumpHeld = false;
+	UPROPERTY(VisibleAnywhere)
+	bool bShiftHeld = false;
+	UPROPERTY(VisibleAnywhere)
+	bool bJumpJustPressed = false;
+	UPROPERTY(VisibleAnywhere)
+	bool bJumpJustReleased = false;
+	UPROPERTY(VisibleAnywhere)
+	bool bShiftJustPressed = false;
+	UPROPERTY(VisibleAnywhere)
+	bool bShiftJustReleased = false;
+	UPROPERTY(VisibleAnywhere)
+	bool bCrouchJustPressed = false;
+	UPROPERTY(VisibleAnywhere)
+	bool bCrouchJustReleased = false;
+	UPROPERTY(VisibleAnywhere)
+	float MoveMagnitude = 0.f;
 };
 
 UENUM(BlueprintType)
@@ -123,6 +142,8 @@ public:
 	void SetJumpPressed(bool bPressed);
 	void SetShiftPressed(bool bPressed);
 	void SetCrouchPressed(bool bPressed);
+	void ClearMovementInput();
+	void ResetInputState();
 
 	// Unscaled dimensions, matching UCapsuleComponent::SetCapsuleSize.
 	void SetDefaultCapsuleValues(float Radius, float HalfHeight)
@@ -407,7 +428,20 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Movement|WallRun")
 	float WallRunElapsedTime = 0.f;
 	float WallRunEnterSpeed2D;
+	UPROPERTY(EditAnywhere, Category = "Movement|WallRun", meta = (ClampMin = "0.0", Units = "s"))
 	float WallJumpBuffer = 0.5f;
+	UPROPERTY(EditAnywhere, Category = "Movement|WallRun", meta = (ClampMin = "0.0"))
+	float WallRunMinEntrySpeed = 200.f;
+	UPROPERTY(EditAnywhere, Category = "Movement|WallRun", meta = (ClampMin = "0.0"))
+	float WallRunExitSpeed = 10.f;
+	UPROPERTY(EditAnywhere, Category = "Movement|WallRun", meta = (ClampMin = "0.0", ClampMax = "0.9"))
+	float WallRunMaxNormalZ = 0.35f;
+	UPROPERTY(EditAnywhere, Category = "Movement|WallRun", meta = (ClampMin = "0.0", Units = "cm"))
+	float WallRunContactGap = 20.f;
+	double WallRunReentryTime = 0.0;
+	float WallRunStepSeconds = 0.f;
+	bool IsRunnableWall(const FHitResult& Hit) const;
+	void ExitWallRun(bool bPushAway);
 	EWallRunSide CurrentWallRunSide = EWallRunSide::EWRS_None;
 	FHitResult CurrentWallHit;
 	bool bShouldMoveUpWall = false;
@@ -432,6 +466,12 @@ protected:
 	bool bIsDashing = false;
 	UPROPERTY(VisibleAnywhere, Category = "Movement|Dash")
 	float ElapsedTimeFromDash = 0.f;
+	double DashElapsedSeconds = 0.0;
+	float DashCollisionScale = 1.f;
+	bool TryStartDash();
+	// Returns the difference between integrated displacement and end-speed * dt.
+	FVector AdvanceDash(float DeltaTime, bool& bFinished);
+	void FinishDashFrame(const FVector& PreMoveVelocity);
 
 #pragma endregion Dash
 
@@ -439,7 +479,33 @@ protected:
 
 	float WallJumpZVelocity = 0.f;
 	float PrimaryJumpZVelocity = 0.f;
+	UPROPERTY(EditAnywhere, Category = "Movement|Jump", meta = (ClampMin = "0.0", Units = "s"))
 	float JumpBuffer = 0.1f;
+	// Preserve the legacy 60 Hz jump impulse without multiplying by frame dt.
+	UPROPERTY(EditAnywhere, Category = "Movement|Jump", meta = (ClampMin = "0.0", Units = "s"))
+	float JumpBoostReferenceTime = 1.f / 60.f;
+	UPROPERTY(EditAnywhere, Category = "Movement|Air")
+	bool bAirBrakeWithoutInput = false;
+	float AirborneCarrySpeed = 0.f;
+	bool bJumpBuffered = false;
+	double JumpBufferExpiresAt = 0.0;
+	bool bJumpPressPending = false;
+	bool bJumpReleasePending = false;
+	bool bShiftPressPending = false;
+	bool bShiftReleasePending = false;
+	bool bCrouchPressPending = false;
+	bool bCrouchReleasePending = false;
+	bool HasBufferedJump() const;
+	void ClearJumpBuffer();
+	void BeginGroundFall();
+	bool TryPrimaryJump();
+	void StartJumpHold();
+	void ApplyJumpHorizontalBoost();
+	void UpdateAirControl(float DeltaTime);
+	float GetAirControlSpeed() const;
+	float GetGroundWishSpeed() const;
+	double AdvanceAirVertical(float DeltaTime);
+	bool ConsumePendingLaunch();
 	UPROPERTY(VisibleAnywhere, Category = "Movement|Jump")
 	float ElapsedTimeFromSurface = 0.f;
 	int32 MaxJumpCount = 1;
@@ -447,11 +513,11 @@ protected:
 	int32 CurrentJumpCount = 0;
 
 	float CoyoteTime = 0.2f;
-	float AirborneStartTime;
+	double AirborneStartTime = 0.0;
 	UPROPERTY(VisibleAnywhere, Category = "Movement|Jump")
 	bool bCoyoteTimeActivated = false;
 	//-----------------------------
-	bool bCanExtendJump = true;
+	bool bCanExtendJump = false;
 	float MaxJumpHoldTime = 1.f;
 	float CurrJumpHoldTime = 0.f;
 	float ExtraJumpZVel = 1000.f;
@@ -474,6 +540,10 @@ protected:
 	float SlideResetTimer = 0.f;
 
 	float SlideBoostResetDelay = 0.35f;
+	UPROPERTY(EditAnywhere, Category = "Movement|Slide")
+	bool bAllowSustainedDownhillSlide = true;
+	UPROPERTY(EditAnywhere, Category = "Movement|Slide", meta = (ClampMin = "0.0", ClampMax = "89.0"))
+	float SlideDownhillMinAngle = 3.f;
 
 	UPROPERTY(VisibleAnywhere, Category = "Movement|Slide")
 	float SlideDecelerationAmount = 1600.f;
@@ -717,7 +787,7 @@ protected:
 	void TickDead(float DeltaTime);
 
 	/** Sync movement activity with the owner UStaminaComponent (single source of truth). */
-	void SyncStaminaActivity();
+	void SyncStaminaActivity(bool bDashFrame);
 
 	void CacheInput();
 
