@@ -23,6 +23,7 @@ class UNiagaraComponent;
 class UFootstepComponent; //TODO: ����
 
 class UPlayerMovementComponent;
+class UPawnMovementComponent;
 class UHealthComponent;
 class UStaminaComponent;
 class UBloodTrailComponent;
@@ -121,6 +122,7 @@ public:
 	void UpdateLookInputVector2D(const FInputActionValue& InputValue);
 	void SetLookInputVector2DZero();
 	FVector2D GetPlayerLookInputVector() const { return PlayerLookInputVector2D; }
+	virtual UPawnMovementComponent* GetMovementComponent() const override;
 	UPlayerMovementComponent* GetPlayerMovementComponent() { return MovementComponent; }
 	UHealthComponent* GetHealthComponent() { return HealthComponent; }
 	UStaminaComponent* GetStaminaComponent() const { return StaminaComponent; }

@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 
 #include "CoreMinimal.h"
 #include "PlayerCameraMovementData.h"
@@ -53,7 +53,7 @@ public:
 	UCameraShakeBase* RequestCameraShake(TSubclassOf<UCameraShakeBase> ShakeClass, float Scale = 1.f);
 	void StopCameraShake(UCameraShakeBase* ShakeInstance, bool bImmediately = false);
 
-	// ±âÁ¸ ÄÚµå¿ÍÀÇ È£È¯¼º À¯Áö
+	// ï¿½ï¿½ï¿½ï¿½ ï¿½Úµï¿½ï¿½ï¿½ï¿½ È£È¯ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½
 	void PlayOneShotCameraShake(const TSubclassOf<UCameraShakeBase>& InShake);
 	// ----------------------------------------------------------------
 	// Reset

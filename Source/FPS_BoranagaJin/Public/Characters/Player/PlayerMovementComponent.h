@@ -156,6 +156,10 @@ public:
 
 	void NotifyDeath();
 
+	// Call only after health has been restored by an explicit load/respawn.
+	// Does not resurrect the player or change health itself.
+	void NotifyRespawned();
+
 	FOnMoveSignature OnMoveDelegate;
 	FOnWallRunSignature OnWallRunDelegate;
 	FOnWallRunEndSignature OnWallRunEndDelegate;
@@ -479,6 +483,9 @@ protected:
 #pragma region Dead
 
 	bool bDeadRequested = false;
+	bool bRespawnRequested = false;
+	void ClearDeathMovementState();
+	void ConsumeRespawnRequest();
 
 	void ConsumeDeadRequest();
 
@@ -519,10 +526,10 @@ protected:
 	void UpdateDecompressionVelocity(float DeltaTime);
 
 	UPROPERTY(VisibleAnywhere, Category = "Movement")
-	EMovementState PreviousMovementState;
+	EMovementState PreviousMovementState = EMovementState::EMS_Airborne;
 
 	UPROPERTY(VisibleAnywhere, Category = "Movement")
-	EMovementState CurrentMovementState;
+	EMovementState CurrentMovementState = EMovementState::EMS_Airborne;
 
 	UPROPERTY(VisibleAnywhere, Category = "Movement")
 	FVector2D MovementInputVector = FVector2D::ZeroVector;
@@ -568,6 +575,7 @@ protected:
 	void OnIsDashingChanged(bool bNewIsDashing);
 
 	void ApplyMovementDataTable();
+	void ValidateMovementData();
 
 	void AddControllerRoll(float DeltaTime, const FVector& WallRunDirection, EWallRunSide WallRunSide);
 

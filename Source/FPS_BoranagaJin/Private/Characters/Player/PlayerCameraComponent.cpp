@@ -1,4 +1,4 @@
-
+ï»¿
 
 
 #include "Characters/Player/PlayerCameraComponent.h"
@@ -58,12 +58,14 @@ void UPlayerCameraComponent::BeginPlay()
 
 	DownedFloorImpactDelegate.BindWeakLambda(this, [this]()
 		{
+			if (!IsValid(MovementComponent) || MovementComponent->GetMovementState() != EMovementState::EMS_Downed) return;
 			PlayOneShotCameraShake(DownedFloorImpactShake);
 			PlayOneShotCameraShake(DownedFloorIdleShake);
 		});
 
 	DownedGoingUpShakeDelegate.BindWeakLambda(this, [this]()
 		{
+			if (!IsValid(MovementComponent) || MovementComponent->GetMovementState() != EMovementState::EMS_Downed) return;
 			PlayOneShotCameraShake(DownedGoingUpShake);
 		});
 }
@@ -78,8 +80,11 @@ void UPlayerCameraComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	ActiveZoomRequests.Empty();
 	ActiveCameraMovementRequests.Empty();
 
-	GetWorld()->GetTimerManager().ClearTimer(DownFloorImpactTimerHandle);
-	GetWorld()->GetTimerManager().ClearTimer(DownGoingUpTimerHandle);
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(DownFloorImpactTimerHandle);
+		World->GetTimerManager().ClearTimer(DownGoingUpTimerHandle);
+	}
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -143,16 +148,17 @@ void UPlayerCameraComponent::ReleaseCameraMovement(const FGuid& Handle)
 
 APlayerCameraManager* UPlayerCameraComponent::GetPlayerCameraManager()
 {
-	if (!IsValid(PlayerController) && IsValid(PlayerRef))
+	APlayerController* NewController = IsValid(PlayerRef) ? PlayerRef->GetController<APlayerController>() : nullptr;
+	if (PlayerController != NewController)
 	{
-		PlayerController = PlayerRef->GetController<APlayerController>();
+		if (CurrentLoopShake && IsValid(PlayerController) && IsValid(PlayerController->PlayerCameraManager))
+		{
+			PlayerController->PlayerCameraManager->StopAllInstancesOfCameraShake(CurrentLoopShake, false);
+		}
+		CurrentLoopShake = nullptr;
+		PlayerController = NewController;
 	}
-
-	if (!IsValid(PlayerController))
-	{
-		return nullptr;
-	}
-
+	if (!IsValid(PlayerController) || !IsValid(PlayerController->PlayerCameraManager)) return nullptr;
 	return PlayerController->PlayerCameraManager;
 }
 
@@ -208,7 +214,7 @@ void UPlayerCameraComponent::TickZoomRequests(float DeltaTime)
 		CurrentResolvedZoomHandle.Invalidate();
 	}
 
-	//MEMO: ÀÌ·¸°ÔÇÏ¸é ¼±ÇüÀûÀ¸·Î Interp µÇ´Â °ÍÀÌ ¾Æ´Ï¶ó, Áö¼öÀûÀ¸·Î InterpµÇ´Â °Í ¾Æ´Ñ°¡? Interp ÇÔ¼ö ±¸Çö »ìÆìº¸¾Æ¾ßÇÔ.
+	//MEMO: ï¿½Ì·ï¿½ï¿½ï¿½ï¿½Ï¸ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Interp ï¿½Ç´ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Æ´Ï¶ï¿½, ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Interpï¿½Ç´ï¿½ ï¿½ï¿½ ï¿½Æ´Ñ°ï¿½? Interp ï¿½Ô¼ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ìº¸ï¿½Æ¾ï¿½ï¿½ï¿½.
 	CurrentZoomFOVOffset = FMath::FInterpTo(CurrentZoomFOVOffset, TargetFOVOffset, DeltaTime, InterpSpeed);
 
 	if (!Request && FMath::IsNearlyZero(CurrentZoomFOVOffset, 0.01f))
@@ -280,7 +286,7 @@ void UPlayerCameraComponent::TickCameraMovementRequests(float DeltaTime)
 void UPlayerCameraComponent::ApplyExternalCameraOffset()
 {
 	if (!IsValid(PlayerCamera)) { return; }
-	// ÀÌÀü ÇÁ·¹ÀÓÀÇ External Layer Á¦°Å
+	// ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ External Layer ï¿½ï¿½ï¿½ï¿½
 	PlayerCamera->ClearAdditiveOffset();
 
 	const FTransform CameraOffset(
@@ -297,7 +303,7 @@ void UPlayerCameraComponent::ChangeCameraLoopShake(const TSubclassOf<UCameraShak
 	APlayerCameraManager* CameraManager = GetPlayerCameraManager();
 	if (!IsValid(CameraManager)) { return; }
 
-	// ÀÌ¹Ì °°Àº Shake°¡ ½ÇÇà ÁßÀÌ¶ó¸é ¾Æ¹«°Íµµ ÇÏÁö ¾ÊÀ½
+	// ï¿½Ì¹ï¿½ ï¿½ï¿½ï¿½ï¿½ Shakeï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½Ì¶ï¿½ï¿½ ï¿½Æ¹ï¿½ï¿½Íµï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½
 	if (CurrentLoopShake == InShake) { return; }
 
 	if (CurrentLoopShake)
@@ -331,10 +337,6 @@ void UPlayerCameraComponent::StopCameraShake(UCameraShakeBase* ShakeInstance, bo
 
 void UPlayerCameraComponent::PlayOneShotCameraShake(const TSubclassOf<UCameraShakeBase>& InShake)
 {
-	PlayerController->PlayerCameraManager->StartCameraShake(InShake);
-
-	//--------------------
-
 	RequestCameraShake(InShake, 1.f);
 }
 
@@ -347,8 +349,8 @@ void UPlayerCameraComponent::ResetExternalCameraRequests(bool bImmediate)
 	{
 		ActiveCameraMovementRequests.Empty();
 		CurrentZoomFOVOffset = 0.f;
-		CurrentExternalLocationOffset =	FVector::ZeroVector;
-		CurrentExternalRotationOffset =	FRotator::ZeroRotator;
+		CurrentExternalLocationOffset = FVector::ZeroVector;
+		CurrentExternalRotationOffset = FRotator::ZeroRotator;
 		if (IsValid(PlayerCamera))
 		{
 			PlayerCamera->ClearAdditiveOffset();
@@ -446,6 +448,7 @@ void UPlayerCameraComponent::TickAirborneStateCamera(float DeltaTime)
 
 void UPlayerCameraComponent::InterpCameraData(const FMovementCameraData& InData, float DeltaTime)
 {
+	if (!IsValid(PlayerCamera) || !IsValid(MovementComponent) || !IsValid(PlayerController)) return;
 	PlayerCamera->SetFieldOfView(FMath::FInterpTo(PlayerCamera->FieldOfView, InData.TargetFOV, DeltaTime, InData.FOVInterpSpeed));
 	PlayerCamera->PostProcessSettings.DepthOfFieldFocalDistance =
 		FMath::FInterpTo(PlayerCamera->PostProcessSettings.DepthOfFieldFocalDistance,
@@ -467,6 +470,22 @@ void UPlayerCameraComponent::InterpCameraData(const FMovementCameraData& InData,
 void UPlayerCameraComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	if (!IsValid(PlayerRef) || !IsValid(MovementComponent) || !IsValid(PlayerCamera)) return;
+	GetPlayerCameraManager(); // Refresh possession before any camera/controller access.
+	if (!IsValid(PlayerController)) return;
+
+	if (MovementComponent->GetMovementState() == EMovementState::EMS_Dead)
+	{
+		ChangeCameraLoopShake(nullptr);
+		if (UWorld* World = GetWorld())
+		{
+			World->GetTimerManager().ClearTimer(DownFloorImpactTimerHandle);
+			World->GetTimerManager().ClearTimer(DownGoingUpTimerHandle);
+		}
+		TickExternalCameraRequests(DeltaTime);
+		return; // Death curves are owned by movement in phase 1.
+	}
 
 	TickMoveStateCamera(DeltaTime);
 	TickWallRunStateCamera(DeltaTime);
@@ -590,6 +609,7 @@ void UPlayerCameraComponent::OnDash(FVector2D MovementInput)
 
 void UPlayerCameraComponent::OnDowned()
 {
+	if (!GetWorld()) return;
 	PlayOneShotCameraShake(DownedImpactShake);
 
 	GetWorld()->GetTimerManager().SetTimer(DownFloorImpactTimerHandle, DownedFloorImpactDelegate, 0.4f, false);
@@ -599,6 +619,7 @@ void UPlayerCameraComponent::OnDowned()
 
 void UPlayerCameraComponent::OnDeath()
 {
+	if (!GetWorld()) return;
 	PlayOneShotCameraShake(DeathStartCameraShake);
 
 	TWeakObjectPtr WeakThis = this;
@@ -617,15 +638,22 @@ void UPlayerCameraComponent::OnDeath()
 		{
 			if (auto Comp = WeakThis.Get())
 			{
-				Comp->PlayerController->PlayerCameraManager->StartCameraFade(0.f, 1.f, 0.5f, FColor::Black, true,
-					true);
+				if (APlayerCameraManager* Manager = Comp->GetPlayerCameraManager())
+				{
+					Manager->StartCameraFade(0.f, 1.f, 0.5f, FLinearColor::Black, true, true);
+				}
 			}
 		}, 0.7, false);
 }
 
 void UPlayerCameraComponent::InitCameraShakes()
 {
-	FPlayerCameraMovementRow* Row = CameraDataTable->FindRow<FPlayerCameraMovementRow>("Player", "");
+	if (!IsValid(CameraDataTable))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("PlayerCamera: CameraDataTable missing; using component defaults."));
+		return;
+	}
+	const FPlayerCameraMovementRow* Row = CameraDataTable->FindRow<FPlayerCameraMovementRow>("Player", "");
 	if (!Row) return;
 
 	IdleCameraData = Row->IdleCameraData;

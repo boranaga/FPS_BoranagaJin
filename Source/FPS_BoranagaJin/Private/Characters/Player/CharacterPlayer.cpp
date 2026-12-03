@@ -283,6 +283,11 @@ void ACharacterPlayer::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	//GetDamageSystemComponent()->OnDeath.RemoveAll(this);
 }
 
+UPawnMovementComponent* ACharacterPlayer::GetMovementComponent() const
+{
+	return MovementComponent.Get();
+}
+
 UCapsuleComponent* ACharacterPlayer::GetCapsuleComponent()
 {
 	return CapsuleComponent;
@@ -471,7 +476,14 @@ void ACharacterPlayer::LoadPlayerSaveData(const FPlayerSaveData& SaveData)
 	if (IsValid(BloodTrailComponent))
 		BloodTrailComponent->LoadBloodTrailSaveData(SaveData.BloodTrailData);
 	if (IsValid(HealthComponent))
+	{
 		HealthComponent->LoadHealthSaveData(SaveData.CurrentHealth);
+		if (IsValid(MovementComponent))
+		{
+			if (HealthComponent->IsDead()) MovementComponent->NotifyDeath();
+			else MovementComponent->NotifyRespawned();
+		}
+	}
 }
 
 void ACharacterPlayer::Tick(float DeltaTime)
