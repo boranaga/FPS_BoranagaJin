@@ -72,6 +72,26 @@ struct FWallInfo
 	double TimeStamp = 0;
 };
 
+/** Floor query for the current capsule pose. Distance is in world-space cm. */
+USTRUCT(BlueprintType)
+struct FPlayerGroundInfo
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Movement|Ground")
+	bool bBlockingHit = false;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Movement|Ground")
+	bool bWalkableFloor = false;
+
+	// -1 means no usable distance (no hit or initial penetration).
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Movement|Ground")
+	float FloorDistance = -1.f;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Movement|Ground")
+	FHitResult Hit;
+};
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnMoveSignature);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnAirborneSignature);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnMantleSignature);
@@ -104,6 +124,7 @@ public:
 	void SetShiftPressed(bool bPressed);
 	void SetCrouchPressed(bool bPressed);
 
+	// Unscaled dimensions, matching UCapsuleComponent::SetCapsuleSize.
 	void SetDefaultCapsuleValues(float Radius, float HalfHeight)
 	{
 		DefaultCapsuleRadius = Radius;
@@ -116,6 +137,22 @@ public:
 
 	UFUNCTION(BlueprintCallable)
 	bool IsGrounded();
+
+	// Cached for this frame and capsule pose; refreshed after movement.
+	UFUNCTION(BlueprintCallable, Category = "Movement|Ground")
+	FPlayerGroundInfo GetGroundInfo();
+
+	// Velocity is still the simulation/locomotion velocity for existing callers.
+	UFUNCTION(BlueprintPure, Category = "Movement|Velocity")
+	FVector GetLocomotionVelocity() const { return Velocity; }
+
+	// Measured displacement velocity, including airflow and successful steps.
+	// Excludes posture changes, floor snap and penetration recovery.
+	UFUNCTION(BlueprintPure, Category = "Movement|Velocity")
+	FVector GetActualVelocity() const { return ActualVelocity; }
+
+	// Call after a direct teleport/load. Full locomotion reset is a separate API.
+	void ResetMovementObservation();
 
 	UFUNCTION(BlueprintCallable)
 	bool IsRunning() const { return bIsRunning; }
@@ -310,7 +347,42 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Movement")
 	bool bIsCrouching = false;
 
+	// The legacy hit is kept synchronized for existing state logic.
 	FHitResult GroundHit;
+
+	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Movement|Ground")
+	FPlayerGroundInfo GroundInfo;
+
+	UPROPERTY(EditAnywhere, Category = "Movement|Ground", meta = (ClampMin = "0.1", Units = "cm"))
+	float GroundContactTolerance = 2.5f;
+
+	UPROPERTY(EditAnywhere, Category = "Movement|Ground", meta = (ClampMin = "0.1", Units = "cm"))
+	float GroundSnapDistance = 8.f;
+
+	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Movement|Velocity")
+	FVector ActualVelocity = FVector::ZeroVector;
+
+	bool bGroundCacheValid = false;
+	uint64 GroundCacheFrame = 0;
+	FVector GroundCacheLocation = FVector::ZeroVector;
+	FQuat GroundCacheRotation = FQuat::Identity;
+	float GroundCacheRadius = 0.f;
+	float GroundCacheHalfHeight = 0.f;
+	bool bMeasuringMovement = false;
+	uint32 MovementObservationRevision = 0;
+	FVector PenetrationCorrection = FVector::ZeroVector;
+
+	bool IsWalkableFloorHit(const FHitResult& Hit) const;
+	FPlayerGroundInfo QueryGround(const FVector& Location, float SearchDistance) const;
+	void RefreshGroundInfo(bool bForce = false);
+	void SnapToGround();
+	void MoveWithCollisions(const FVector& Delta, bool bAllowStep);
+	bool TryStepUp(const FHitResult& BarrierHit, const FVector& RemainingDelta);
+	void FinishMovement(const FVector& PreMoveVelocity, const FVector& PreMoveTotalVelocity);
+	void FinishLanding(const FVector& PreMoveVelocity, const FVector& PreMoveTotalVelocity);
+	bool ResizeCapsuleSafely(float NewUnscaledHalfHeight);
+	virtual bool ResolvePenetrationImpl(const FVector& Adjustment, const FHitResult& Hit,
+		const FQuat& NewRotation) override;
 
 #pragma region Move
 
@@ -425,6 +497,24 @@ protected:
 	FHitResult MantleWallHit;
 
 	FHitResult MantleFloorHit;
+
+	UPROPERTY(EditAnywhere, Category = "Movement|Mantle", meta = (ClampMin = "0.0", Units = "cm"))
+	float MantleMinHeight = 25.f;
+	UPROPERTY(EditAnywhere, Category = "Movement|Mantle", meta = (ClampMin = "0.0", Units = "cm"))
+	float MantleMaxHeight = 200.f;
+	UPROPERTY(EditAnywhere, Category = "Movement|Mantle", meta = (ClampMin = "1.0", Units = "cm/s"))
+	float MantleMoveSpeed = 800.f;
+	UPROPERTY(EditAnywhere, Category = "Movement|Mantle", meta = (ClampMin = "0.1", Units = "s"))
+	float MantleTimeout = 1.f;
+
+	FVector MantleWaypoints[3] = { FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector };
+	int32 MantleWaypointIndex = INDEX_NONE;
+	float MantleElapsedTime = 0.f;
+	bool bMantleReachedTarget = false;
+	bool TryStartMantle();
+	void MoveMantle(float DeltaTime);
+	void AbortMantle();
+	void ResetMantlePath();
 
 
 #pragma endregion Mantle
@@ -635,7 +725,6 @@ protected:
 
 	void UpdateDependentMovementData();
 
-	void TryStartStep();
 
 #pragma region Stamina
 protected:

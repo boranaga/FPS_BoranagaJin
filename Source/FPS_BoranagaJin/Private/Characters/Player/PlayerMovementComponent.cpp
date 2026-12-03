@@ -2,6 +2,8 @@
 #include "Characters/Player/PlayerMovementComponent.h"
 #include "Objects/Atmosphere/DecompressionSubsystem.h"
 #include "Engine/World.h"
+#include "Engine/ScopedMovementUpdate.h"
+#include "EngineGlobals.h"
 #include "Engine/Engine.h"
 #include "GameFramework/PlayerController.h"
 #include "Camera/PlayerCameraManager.h"
@@ -46,6 +48,12 @@ void UPlayerMovementComponent::BeginPlay()
 	InitMovementDataTypeMap();
 	InitMovementTriggerKeyMap();
 
+	// Read the actual BP instance size before any runtime posture changes.
+	if (IsValid(CharacterPlayer) && IsValid(CharacterPlayer->GetCapsuleComponent()))
+	{
+		const UCapsuleComponent* Capsule = CharacterPlayer->GetCapsuleComponent();
+		SetDefaultCapsuleValues(Capsule->GetUnscaledCapsuleRadius(), Capsule->GetUnscaledCapsuleHalfHeight());
+	}
 	// Initialize player movement data values.
 	ApplyMovementDataTable();
 	ValidateMovementData();
@@ -86,12 +94,17 @@ void UPlayerMovementComponent::TickComponent(float DeltaTime, enum ELevelTick Ti
 			StaminaComponent->SetRecoveryEnabled(false);
 		}
 		ResetDecompressionVelocity();
+		ResetMovementObservation();
 		ReloadSpeedBlend = {};
 		FiringSpeedBlend = {};
 		WeaponMovementSpeedMultiplier = 1.f;
 		return;
 	}
 
+	if (!FMath::IsFinite(DeltaTime) || DeltaTime <= SMALL_NUMBER) return;
+
+	bIsStepping = false;
+	RefreshGroundInfo(true);
 	ConsumeDeadRequest();
 	ConsumeRespawnRequest();
 	UpdateWeaponMovementSpeedMultiplier(DeltaTime);
@@ -131,36 +144,46 @@ void UPlayerMovementComponent::TickComponent(float DeltaTime, enum ELevelTick Ti
 
 	CacheInput();
 
+	// Posture adjustments occur before the measurement origin is captured.
 	TickState(DeltaTime);
-	SyncStaminaActivity();
-
+	if (!IsValid(UpdatedComponent) || !IsValid(CharacterPlayer)) return;
 	UpdateDecompressionVelocity(DeltaTime);
-	const bool bHasDecompressionDrift = !DecompressionVelocity.IsNearlyZero();
-	// Keep state-machine Velocity separate: walking/air speed caps never erase suction.
-	FVector DesiredTickMovement = (Velocity + DecompressionVelocity) * DeltaTime;
-	if (!DesiredTickMovement.IsNearlyZero())
-	{
-		FHitResult Hit;
-		SafeMoveUpdatedComponent(DesiredTickMovement, UpdatedComponent->GetComponentRotation(), true, Hit);
-		if (Hit.IsValidBlockingHit())
-		{
-			const FVector BlockingNormal = Hit.Normal;
-			const double IntoSurface = FVector::DotProduct(DecompressionVelocity, BlockingNormal);
-			if (IntoSurface < 0.0) DecompressionVelocity -= BlockingNormal * IntoSurface;
-			if (!bHasDecompressionDrift && CurrentMovementState == EMovementState::EMS_Move && Hit.ImpactNormal.Z < MinWalkableFloorZ)
-			{
-				FVector AdjustedTickMovement = FVector(DesiredTickMovement.X, DesiredTickMovement.Y, 0).GetSafeNormal() * DesiredTickMovement.Size();
-				FVector AdjustedNormal = FVector(Hit.Normal.X, Hit.Normal.Y, 0).GetSafeNormal();
-				SlideAlongSurface(AdjustedTickMovement, 1.f - Hit.Time, AdjustedNormal, Hit);
-			}
-			else
-			{
-				SlideAlongSurface(DesiredTickMovement, 1.f - Hit.Time, Hit.Normal, Hit);
-			}
-		}
-	}
 
+	const FVector PreMoveVelocity = Velocity;
+	const FVector PreMoveTotalVelocity = Velocity + DecompressionVelocity;
+	const FVector MovementStart = UpdatedComponent->GetComponentLocation();
+	const uint32 ObservationRevision = MovementObservationRevision;
+	PenetrationCorrection = FVector::ZeroVector;
+	bMeasuringMovement = true;
+	if (CurrentMovementState == EMovementState::EMS_Mantle)
+	{
+		MoveMantle(DeltaTime);
+	}
+	else
+	{
+		MoveWithCollisions(PreMoveTotalVelocity * DeltaTime,
+			CurrentMovementState == EMovementState::EMS_Move && IsGrounded());
+	}
+	bMeasuringMovement = false;
+	if (!IsValid(UpdatedComponent)) return;
+	// A hit/overlap callback can load a save or teleport during the sweep.
+	// Do not measure that discontinuity or finalize the old floor transition.
+	if (ObservationRevision != MovementObservationRevision) return;
+	ActualVelocity = (UpdatedComponent->GetComponentLocation() - MovementStart - PenetrationCorrection) / DeltaTime;
+	if (ActualVelocity.ContainsNaN()) ActualVelocity = FVector::ZeroVector;
+
+	// Floor snapping is a contact correction, not locomotion displacement.
+	RefreshGroundInfo(true);
+	FinishMovement(PreMoveVelocity, PreMoveTotalVelocity);
+	SyncStaminaActivity();
 	UpdateComponentVelocity();
+	if (IsValid(UpdatedComponent)) UpdatedComponent->ComponentVelocity = ActualVelocity;
+	if (bPrintMovementDebug && GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(2, 0.f, FColor::Cyan,
+			FString::Printf(TEXT("Actual speed: %.1f | Floor distance: %.2f | Walkable: %d"),
+				ActualVelocity.Size(), GroundInfo.FloorDistance, GroundInfo.bWalkableFloor ? 1 : 0));
+	}
 }
 
 void UPlayerMovementComponent::UpdateDecompressionVelocity(float DeltaTime)
@@ -220,29 +243,29 @@ void UPlayerMovementComponent::TickState(float DeltaTime)
 
 void UPlayerMovementComponent::CrouchCapsule(float DeltaTime)
 {
-	UCapsuleComponent* PlayerCapsule = CharacterPlayer->GetCapsuleComponent();
-	if (!PlayerCapsule) return;
-	float CurrentHalfHeight = PlayerCapsule->GetScaledCapsuleHalfHeight();
-	if (CurrentHalfHeight > CrouchCapsuleHalfHeight)
-	{
-		float NewHeight = FMath::FInterpTo(CurrentHalfHeight, CrouchCapsuleHalfHeight, DeltaTime, 7.f);
-		float HeightDelta = CurrentHalfHeight - NewHeight;
-		PlayerCapsule->SetCapsuleHalfHeight(NewHeight);
-		CharacterPlayer->AddActorWorldOffset(FVector(0, 0, -HeightDelta));
-	}
+	UCapsuleComponent* Capsule = CharacterPlayer->GetCapsuleComponent();
+	const float Current = Capsule->GetUnscaledCapsuleHalfHeight();
+	const float Target = FMath::Max(Capsule->GetUnscaledCapsuleRadius(), CrouchCapsuleHalfHeight);
+	bIsCrouching = true;
+	if (Current <= Target + 0.01f) return;
+	float Next = FMath::FInterpTo(Current, Target, DeltaTime, 7.f);
+	if (FMath::Abs(Next - Target) <= 0.1f) Next = Target;
+	ResizeCapsuleSafely(Next);
 }
 
 void UPlayerMovementComponent::UnCrouchCapsule(float DeltaTime)
 {
-	UCapsuleComponent* PlayerCapsule = CharacterPlayer->GetCapsuleComponent();
-	float CurrentHalfHeight = PlayerCapsule->GetScaledCapsuleHalfHeight();
-	if (CurrentHalfHeight < DefaultCapsuleHalfHeight)
+	UCapsuleComponent* Capsule = CharacterPlayer->GetCapsuleComponent();
+	const float Current = Capsule->GetUnscaledCapsuleHalfHeight();
+	const float Target = FMath::Max(Capsule->GetUnscaledCapsuleRadius(), DefaultCapsuleHalfHeight);
+	if (Current < Target - 0.01f)
 	{
-		float NewHeight = FMath::FInterpTo(CurrentHalfHeight, DefaultCapsuleHalfHeight, DeltaTime, 7.f);
-		float HeightDelta = NewHeight - CurrentHalfHeight;
-		CharacterPlayer->AddActorWorldOffset(FVector(0, 0, HeightDelta));
-		PlayerCapsule->SetCapsuleHalfHeight(NewHeight);
+		float Next = FMath::FInterpTo(Current, Target, DeltaTime, 7.f);
+		if (FMath::Abs(Next - Target) <= 0.1f) Next = Target;
+		ResizeCapsuleSafely(Next);
 	}
+	// Remain crouched while expanding or blocked, not just while Ctrl is held.
+	bIsCrouching = Capsule->GetUnscaledCapsuleHalfHeight() < Target - 0.01f;
 }
 
 float UPlayerMovementComponent::FMovementSpeedBlend::Update(float Target, float SlowdownTime, float RecoveryTime, float DeltaTime)
@@ -285,38 +308,6 @@ void UPlayerMovementComponent::TickMove(float DeltaTime)
 		return;
 	}
 
-	if (bIsStepping)
-	{
-		FVector StepWallRight = FVector::CrossProduct(StepWallHit.ImpactNormal, FVector::UpVector).GetSafeNormal();
-		FVector StepUpDir = FVector::CrossProduct(StepWallRight, StepWallHit.ImpactNormal).GetSafeNormal();
-
-		FHitResult SteppingFrontHit;
-		FCollisionQueryParams SteppingFrontParams;
-		SteppingFrontParams.AddIgnoredActor(CharacterPlayer);
-
-		bool bSteppingFrontHit = GetWorld()->SweepSingleByChannel(SteppingFrontHit, CharacterPlayer->GetActorLocation(),
-			CharacterPlayer->GetActorLocation() + CharacterPlayer->GetActorForwardVector() * 50.f, CharacterPlayer->GetActorQuat(),
-			ECC_WorldStatic, CharacterPlayer->GetCapsuleComponent()->GetCollisionShape(), SteppingFrontParams);
-
-		Velocity = StepUpDir * ((bIsRunning ? RunSpeed : WalkSpeed) * WeaponMovementSpeedMultiplier);
-
-		Velocity = bDamageSlowDebuff ? Velocity * DamageSlowDebuffMultiplier : Velocity;
-
-
-		if (!bSteppingFrontHit || FVector::DotProduct(Input.WorldInputDir, StepWallHit.ImpactNormal) >= 0.f)
-		{
-			Velocity = FVector::VectorPlaneProject(Input.WorldInputDir, StepFloorHit.ImpactNormal).GetSafeNormal() * LastVelocityBeforeStep.Size();
-			if (WeaponMovementSpeedMultiplier < 1.f)
-			{
-				const float SpeedLimit = (bIsRunning ? RunSpeed : WalkSpeed) * WeaponMovementSpeedMultiplier;
-				Velocity = Velocity.GetClampedToMaxSize(SpeedLimit);
-			}
-			bIsStepping = false;
-		}
-
-		return;
-	}
-
 	if (!IsGrounded())
 	{
 		AirborneStartTime = GetWorld()->GetTimeSeconds();
@@ -343,40 +334,10 @@ void UPlayerMovementComponent::TickMove(float DeltaTime)
 	}
 	else
 	{
-		float CurrentCapsuleHalfHeight = CharacterPlayer->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-
-		if (GetWorld() && CurrentCapsuleHalfHeight < DefaultCapsuleHalfHeight)
-		{
-			FHitResult UnCrouchHitResult;
-			FCollisionQueryParams UnCrouchParams;
-			UnCrouchParams.AddIgnoredActor(CharacterPlayer);
-
-			FVector UnCrouchSweepStart = CharacterPlayer->GetActorLocation();
-			// (DefaultHalfHeight - CurrentHalfHeight) for default height assumed actor location adjustment
-			// (DefaultHalfHeight - DefaultRadius) for default capsule half height excluding hemisphere
-			// 5.f for offset
-			// (DefaultHalfHeight - CurrentHalfHeight) + (DefaultHalfHeight - DefaultRadius) + 5.f
-			// There is a built-in function to get the half height without hemisphere but didn't want to make another member var
-			FVector UnCrouchSweepEnd = UnCrouchSweepStart + FVector::UpVector * (2 * DefaultCapsuleHalfHeight - CurrentCapsuleHalfHeight - DefaultCapsuleRadius + 5.f);
-
-			bool bUnCrouchHit = GetWorld()->SweepSingleByChannel(
-				UnCrouchHitResult,
-				UnCrouchSweepStart,
-				UnCrouchSweepEnd,
-				FQuat::Identity,
-				ECC_Visibility,
-				FCollisionShape::MakeSphere(DefaultCapsuleRadius),
-				UnCrouchParams);
-
-			if (!bUnCrouchHit)
-			{
-				bIsCrouching = false;
-
-				UnCrouchCapsule(DeltaTime);
-			}
-		}
+		UnCrouchCapsule(DeltaTime);
 	}
 
+	RefreshGroundInfo();
 	if (bHasRecentlySlid)
 	{
 		SlideResetTimer += DeltaTime;
@@ -460,7 +421,6 @@ void UPlayerMovementComponent::TickMove(float DeltaTime)
 	// Sprint drain/recovery is handled only by UStaminaComponent::TickComponent.
 
 
-	TryStartStep();
 
 	if (bGravityLaunchForceRequested)
 	{
@@ -553,7 +513,7 @@ void UPlayerMovementComponent::TickSlide(float DeltaTime)
 
 	if (!Input.bCrouchHeld)
 	{
-		bIsCrouching = false;
+		UnCrouchCapsule(DeltaTime);
 		SetMovementState(EMovementState::EMS_Move);
 		return;
 	}
@@ -561,6 +521,7 @@ void UPlayerMovementComponent::TickSlide(float DeltaTime)
 	SlideStateElapsedTime += DeltaTime;
 
 	CrouchCapsule(DeltaTime);
+	RefreshGroundInfo();
 
 	bool bIsSlidingDown = false;
 	FVector DownwardDirection = FVector::VectorPlaneProject(FVector::DownVector, GroundHit.ImpactNormal).GetSafeNormal();
@@ -689,69 +650,14 @@ void UPlayerMovementComponent::TickAirborne(float DeltaTime)
 	}
 	else
 	{
-		float CurrentCapsuleHalfHeight = CharacterPlayer->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-		if (GetWorld() && CurrentCapsuleHalfHeight < DefaultCapsuleHalfHeight)
-		{
-			FHitResult UnCrouchHitResult;
-			FCollisionQueryParams UnCrouchParams;
-			UnCrouchParams.AddIgnoredActor(CharacterPlayer);
-
-			FVector UnCrouchSweepStart = CharacterPlayer->GetActorLocation();
-			// (DefaultHalfHeight - CurrentHalfHeight) for default height assumed actor location adjustment
-			// (DefaultHalfHeight - DefaultRadius) for default capsule half height excluding hemisphere
-			// 5.f for offset
-			// (DefaultHalfHeight - CurrentHalfHeight) + (DefaultHalfHeight - DefaultRadius) + 5.f
-			// There is a built-in function to get the half height without hemisphere but didn't want to make another member var
-			FVector UnCrouchSweepEnd = UnCrouchSweepStart + FVector::UpVector * (2 * DefaultCapsuleHalfHeight - CurrentCapsuleHalfHeight - DefaultCapsuleRadius + 5.f);
-
-			bool bUnCrouchHit = GetWorld()->SweepSingleByChannel(
-				UnCrouchHitResult,
-				UnCrouchSweepStart,
-				UnCrouchSweepEnd,
-				FQuat::Identity,
-				ECC_Visibility,
-				FCollisionShape::MakeSphere(DefaultCapsuleRadius),
-				UnCrouchParams);
-
-			if (!bUnCrouchHit)
-			{
-				bIsCrouching = false;
-
-				UnCrouchCapsule(DeltaTime);
-			}
-		}
+		UnCrouchCapsule(DeltaTime);
 	}
 
-	if (IsGrounded())
+	// Already-supported spawn/teleport: let the post-move landing path own the event.
+	if (IsGrounded() && Velocity.Z + DecompressionVelocity.Z <= 0.f &&
+		!bGravityLaunchForceRequested && !bJumpPadForceRequested)
 	{
-		if ((PreviousMovementState != EMovementState::EMS_Move && PreviousMovementState != EMovementState::EMS_Slide) || (ElapsedTimeFromSurface > JumpBuffer))
-		{
-			if (GroundHit.ImpactNormal.Z >= MinWalkableFloorZ)
-			{
-				if (Input.bCrouchHeld && Velocity.Size2D() >= RunSpeed)
-				{
-					SlideStartDirection = FVector::VectorPlaneProject(Velocity, GroundHit.ImpactNormal).GetSafeNormal();
-					Velocity = bHasRecentlySlid ? SlideStartDirection * Velocity.Size() : SlideStartDirection * (Velocity.Size() + SlideAdditionalSpeed);
-					SetIsDashing(false);
-					ElapsedTimeFromDash = 0.f;
-					SlideResetTimer = 0.f;
-
-					SetMovementState(EMovementState::EMS_Slide);
-					return;
-				}
-
-				if (bIsDashing || Input.bCrouchHeld || !Input.MovementInput2D.IsZero())
-				{
-					Velocity = FVector::VectorPlaneProject(Velocity, GroundHit.ImpactNormal).GetSafeNormal() * (bIsRunning ? RunSpeed : WalkSpeed);
-				}
-				else
-				{
-					Velocity = FVector::ZeroVector;
-				}
-			}
-			SetMovementState(EMovementState::EMS_Move);
-			return;
-		}
+		return;
 	}
 
 	FHitResult PreWallRightHit;
@@ -767,13 +673,13 @@ void UPlayerMovementComponent::TickAirborne(float DeltaTime)
 	bool bPreWallLeftHit = GetWorld()->SweepSingleByChannel(PreWallLeftHit, TraceStart, TraceLeftEnd, CharacterPlayer->GetActorQuat(),
 		WALL_TRACE_CHANNEL, FCollisionShape::MakeSphere(40.f), PreWallParams);
 
-	if (bPreWallRightHit && FVector::DotProduct(CharacterPlayer->GetVelocity().GetSafeNormal2D(), PreWallRightHit.ImpactNormal) < 0.f)
+	if (bPreWallRightHit && FVector::DotProduct(Velocity.GetSafeNormal2D(), PreWallRightHit.ImpactNormal) < 0.f)
 	{
 		bControllerTilting = true;
 		FVector WallRunDirection = FVector::CrossProduct(PreWallRightHit.ImpactNormal, FVector::DownVector).GetSafeNormal();
 		AddControllerRoll(DeltaTime, WallRunDirection, EWallRunSide::EWRS_Right);
 	}
-	else if (bPreWallLeftHit && FVector::DotProduct(CharacterPlayer->GetVelocity().GetSafeNormal2D(), PreWallLeftHit.ImpactNormal) < 0.f)
+	else if (bPreWallLeftHit && FVector::DotProduct(Velocity.GetSafeNormal2D(), PreWallLeftHit.ImpactNormal) < 0.f)
 	{
 		bControllerTilting = true;
 		FVector WallRunDirection = FVector::CrossProduct(PreWallLeftHit.ImpactNormal, FVector::UpVector).GetSafeNormal();
@@ -819,37 +725,7 @@ void UPlayerMovementComponent::TickAirborne(float DeltaTime)
 		}
 	}
 
-	// Mantle Sweep Section
-	FCollisionShape PlayerCapsule = CharacterPlayer->GetCapsuleComponent()->GetCollisionShape();
-	FCollisionQueryParams MantleParams;
-	MantleParams.AddIgnoredActor(CharacterPlayer);
-	FVector MantleSweepEnd = CharacterPlayer->GetActorLocation() + CharacterPlayer->GetActorForwardVector() * PlayerCapsule.GetCapsuleRadius();
-	bool bMantleWallHit = GetWorld()->SweepSingleByChannel(MantleWallHit, CharacterPlayer->GetActorLocation(),
-		MantleSweepEnd, CharacterPlayer->GetActorQuat(), WALL_TRACE_CHANNEL, PlayerCapsule, MantleParams);
-
-	if (bMantleWallHit && MantleWallHit.bBlockingHit && MantleWallHit.ImpactNormal.Z < MinWalkableFloorZ && MantleWallHit.ImpactPoint.Z > -0.3f)
-	{
-		if (Input.MovementInput2D.Y > 0.f && !Input.bCrouchHeld)
-		{
-			// TODO: Make Mantle Available Height as a variable 50.f
-			FVector FloorHitStart = FVector(MantleWallHit.ImpactPoint.X, MantleWallHit.ImpactPoint.Y, CharacterPlayer->GetActorLocation().Z + 200.f);
-			FVector FloorHitEnd = FloorHitStart - FVector(0, 0, PlayerCapsule.GetCapsuleHalfHeight() + 210.f);
-			bool bMantleFloorHit = GetWorld()->SweepSingleByChannel(MantleFloorHit, FloorHitStart, FloorHitEnd,
-				CharacterPlayer->GetActorQuat(), ECC_WorldStatic, PlayerCapsule, MantleParams);
-
-			// DrawDebugCapsuleTraceSingle(GetWorld(), FloorHitStart, FloorHitEnd, PlayerCapsule.GetCapsuleRadius(),
-			// PlayerCapsule.GetCapsuleHalfHeight(), EDrawDebugTrace::ForDuration, bMantleFloorHit && MantleFloorHit.IsValidBlockingHit(),
-			// MantleFloorHit, FLinearColor::Red, FLinearColor::Green, 1.f);
-
-			if (bMantleFloorHit && MantleFloorHit.IsValidBlockingHit() && MantleFloorHit.ImpactNormal.Z >= MinWalkableFloorZ)
-			{
-				SetIsDashing(false);
-				ElapsedTimeFromDash = 0.f;
-				SetMovementState(EMovementState::EMS_Mantle);
-				return;
-			}
-		}
-	}
+	if (TryStartMantle()) return;
 
 	if (bIsDashing) //TODO: ����
 	{
@@ -1313,34 +1189,22 @@ void UPlayerMovementComponent::TickWallRun(float DeltaTime)
 		return;
 	}
 
-	if (IsGrounded())
-	{
-		SetMovementState(EMovementState::EMS_Move);
-		return;
-	}
 }
 
 void UPlayerMovementComponent::TickMantle(float DeltaTime)
 {
-	FVector MantleFloorSlope = FVector::VectorPlaneProject(CharacterPlayer->GetActorForwardVector(),
-		MantleFloorHit.ImpactNormal).GetSafeNormal();
-
-	FHitResult Hit;
-	FCollisionShape PlayerCapsule = CharacterPlayer->GetCapsuleComponent()->GetCollisionShape();
-	FCollisionQueryParams MantleParams;
-	MantleParams.AddIgnoredActor(CharacterPlayer);
-	FVector MantleSweepEnd = CharacterPlayer->GetActorLocation() + MantleFloorSlope * PlayerCapsule.GetCapsuleRadius();
-	bool bMantleWallHit = GetWorld()->SweepSingleByChannel(Hit, CharacterPlayer->GetActorLocation(),
-		MantleSweepEnd, CharacterPlayer->GetActorQuat(), WALL_TRACE_CHANNEL, PlayerCapsule, MantleParams);
-
-	if (!bMantleWallHit)
+	MantleElapsedTime += DeltaTime;
+	if (bDownedDamage)
 	{
-		Velocity = MantleFloorSlope * (bIsRunning ? RunSpeed : WalkSpeed);
-		SetMovementState(EMovementState::EMS_Move);
+		bDownedDamage = false;
+		SetMovementState(EMovementState::EMS_Downed);
 		return;
 	}
-
-	Velocity = FVector::VectorPlaneProject(FVector::UpVector, Hit.ImpactNormal).GetSafeNormal() * 800.f;
+	if (MantleWaypointIndex == INDEX_NONE || MantleElapsedTime >= MantleTimeout || Input.bCrouchHeld ||
+		bGravityLaunchForceRequested || bJumpPadForceRequested)
+	{
+		AbortMantle();
+	}
 }
 
 void UPlayerMovementComponent::TickDowned(float DeltaTime)
@@ -1349,7 +1213,7 @@ void UPlayerMovementComponent::TickDowned(float DeltaTime)
 
 	if (ElapsedTime >= DownedDuration)
 	{
-		SetMovementState(EMovementState::EMS_Move);
+		SetMovementState(IsGrounded() ? EMovementState::EMS_Move : EMovementState::EMS_Airborne);
 		return;
 	}
 
@@ -1575,6 +1439,7 @@ void UPlayerMovementComponent::OnMovementStateChanged(EMovementState OldState, E
 	}
 
 	case EMovementState::EMS_Mantle:
+		ResetMantlePath();
 		break;
 	case EMovementState::EMS_Slide:
 	{
@@ -1683,38 +1548,15 @@ void UPlayerMovementComponent::OnMovementStateChanged(EMovementState OldState, E
 
 bool UPlayerMovementComponent::IsGrounded()
 {
-	if (!IsValid(PawnOwner) || !IsValid(CharacterPlayer) ||
-		!IsValid(CharacterPlayer->GetCapsuleComponent()) || !GetWorld()) return false;
-	FCollisionQueryParams GroundSweepParams;
-	GroundSweepParams.AddIgnoredActor(PawnOwner);
+	RefreshGroundInfo();
+	return GroundInfo.bWalkableFloor && GroundInfo.FloorDistance >= 0.f &&
+		GroundInfo.FloorDistance <= GroundContactTolerance;
+}
 
-	FCollisionResponseParams ResponseParams;
-	ResponseParams.CollisionResponse.SetResponse(ECC_GameTraceChannel3, ECR_Ignore);
-	ResponseParams.CollisionResponse.SetResponse(ECC_GameTraceChannel4, ECR_Ignore);
-
-	FVector SweepStart = CharacterPlayer->GetActorLocation();
-	FVector SweepEnd = CharacterPlayer->GetActorLocation() +
-		FVector::DownVector * (CharacterPlayer->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
-
-	float CapsuleRadius = CharacterPlayer->GetCapsuleComponent()->GetScaledCapsuleRadius();
-
-	bool bHit = GetWorld()->SweepSingleByChannel(GroundHit, SweepStart, SweepEnd, FQuat::Identity, ECC_WorldStatic,
-		FCollisionShape::MakeSphere(CapsuleRadius - 5.f), GroundSweepParams, ResponseParams);
-	//MEMO: �� CapsuleRadius - 5 �� �ϴ°�?
-
-	if (!bHit || !GroundHit.bBlockingHit)
-	{
-		return false;
-	}
-
-	if (GroundHit.ImpactNormal.Z < MinWalkableFloorZ)
-	{
-		return false;
-	}
-
-	LastVelocityBeforeLand = Velocity;
-
-	return true;
+FPlayerGroundInfo UPlayerMovementComponent::GetGroundInfo()
+{
+	RefreshGroundInfo();
+	return GroundInfo;
 }
 
 void UPlayerMovementComponent::NotifyDamageData(const FDamageParams& DamageInfo)
@@ -1750,7 +1592,8 @@ void UPlayerMovementComponent::NotifyGravityLaunchForce(const FVector& Direction
 	if (CurrentMovementState == EMovementState::EMS_Airborne ||
 		CurrentMovementState == EMovementState::EMS_Move ||
 		CurrentMovementState == EMovementState::EMS_Slide ||
-		CurrentMovementState == EMovementState::EMS_WallRun)
+		CurrentMovementState == EMovementState::EMS_WallRun ||
+		CurrentMovementState == EMovementState::EMS_Mantle)
 	{
 		bGravityLaunchForceRequested = true;
 		bAirborneFromGravityLauncher = true;
@@ -1764,7 +1607,8 @@ void UPlayerMovementComponent::NotifyJumpPadLaunchForce(float ForceAmount)
 	if (CurrentMovementState == EMovementState::EMS_Airborne ||
 		CurrentMovementState == EMovementState::EMS_Move ||
 		CurrentMovementState == EMovementState::EMS_Slide ||
-		CurrentMovementState == EMovementState::EMS_WallRun)
+		CurrentMovementState == EMovementState::EMS_WallRun ||
+		CurrentMovementState == EMovementState::EMS_Mantle)
 	{
 		bJumpPadForceRequested = true;
 		JumpPadForceAmount = ForceAmount;
@@ -1944,64 +1788,8 @@ void UPlayerMovementComponent::UpdateDependentMovementData()
 	WallJumpZVelocity = FMath::Sqrt(2 * GravityScale * WallJumpHeight);
 }
 
-void UPlayerMovementComponent::TryStartStep()
-{
-	TArray<FHitResult> StepHits;
-	FCollisionQueryParams StepParams;
-	StepParams.AddIgnoredActor(CharacterPlayer);
-
-	FVector StepTraceStart = CharacterPlayer->GetActorLocation() + FVector(0, 0, -1) * (CharacterPlayer->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 5.f);
-	FVector StepTraceEnd = StepTraceStart + FVector::VectorPlaneProject(Input.WorldInputDir, GroundHit.ImpactNormal).GetSafeNormal() * CharacterPlayer->GetCapsuleComponent()->GetScaledCapsuleRadius();
-	FCollisionShape StepShape = FCollisionShape::MakeSphere(5.f);
-
-	bool bStepHit = GetWorld()->SweepMultiByChannel(StepHits, StepTraceStart, StepTraceEnd, FQuat::Identity, ECC_WorldStatic, StepShape, StepParams);
-
-	// DrawDebugSphereTraceMulti(GetWorld(), StepTraceStart, StepTraceEnd,
-	// 	5.f, EDrawDebugTrace::ForDuration, bStepHit, StepHits, FLinearColor::Red, FLinearColor::Green, 1.f);
-
-
-	if (bStepHit)
-	{
-		bool bFoundStepWall = false;
-		for (const FHitResult& StepHit : StepHits)
-		{
-			if (StepHit.IsValidBlockingHit() && StepHit.ImpactNormal.Z < MinWalkableFloorZ)
-			{
-				bFoundStepWall = true;
-				StepWallHit = StepHit;
-				break;
-			}
-		}
-
-		if (bFoundStepWall)
-		{
-			FCollisionShape CapsuleShape = CharacterPlayer->GetCapsuleComponent()->GetCollisionShape();
-			FPlane GroundPlane(GroundHit.ImpactPoint, GroundHit.ImpactNormal);
-			float PlanePointZ = (GroundPlane.W - GroundPlane.X * StepWallHit.ImpactPoint.X - GroundPlane.Y * StepWallHit.ImpactPoint.Y) / GroundPlane.Z;
-			float StepHeightZ = PlanePointZ + CapsuleShape.GetCapsuleHalfHeight() + MaxStepHeight;
-
-			FVector DownStepTraceStart =
-				FVector(StepWallHit.ImpactPoint.X, StepWallHit.ImpactPoint.Y, StepHeightZ) +
-				FVector::VectorPlaneProject(Input.WorldInputDir, GroundHit.ImpactNormal).GetSafeNormal() * 3.f;
-			FVector DownStepTraceEnd = DownStepTraceStart + FVector(0, 0, -1) * (StepHeightZ + 10.f);
-
-			FCollisionQueryParams StepFloorParams;
-			StepFloorParams.AddIgnoredActor(CharacterPlayer);
-
-			bool bStepFloorHit = GetWorld()->SweepSingleByChannel(StepFloorHit, DownStepTraceStart, DownStepTraceEnd, FQuat::Identity, ECC_WorldStatic,
-				CapsuleShape, StepFloorParams);
-
-			// DrawDebugCapsuleTraceSingle(GetWorld(), DownStepTraceStart, DownStepTraceEnd, 40.f, 90.f, EDrawDebugTrace::ForDuration, bStepFloorHit,
-			// 	StepFloorHit, FLinearColor::Green, FLinearColor::Red, 1.f);
-
-			if (bStepFloorHit && StepFloorHit.IsValidBlockingHit() && StepFloorHit.ImpactNormal.Z >= MinWalkableFloorZ)
-			{
-				bIsStepping = true;
-				LastVelocityBeforeStep = Velocity;
-			}
-		}
-	}
-}
+// Phase 2 collision helpers are implemented below; the old multi-frame
+// wall-climbing Step state is intentionally no longer used.
 
 void UPlayerMovementComponent::AddControllerRoll(float DeltaTime, const FVector& WallRunDirection, EWallRunSide WallRunSide)
 {
@@ -2187,6 +1975,14 @@ void UPlayerMovementComponent::ValidateMovementData()
 	Validate(AirDirectionInterpSpeed, 10.f, 0.f, TNumericLimits<float>::Max());
 	Validate(MaxFallVerticalSpeed, 3000.f, 0.f, TNumericLimits<float>::Max());
 	Validate(MaxStepHeight, 30.f, 0.f, TNumericLimits<float>::Max());
+	Validate(GroundContactTolerance, 2.5f, 0.1f, 20.f);
+	Validate(GroundSnapDistance, 8.f, GroundContactTolerance, 100.f);
+	GroundSnapDistance = FMath::Max(GroundSnapDistance, GroundContactTolerance);
+	Validate(MantleMinHeight, 25.f, 0.f, 1000.f);
+	Validate(MantleMaxHeight, 200.f, MantleMinHeight, 1000.f);
+	MantleMaxHeight = FMath::Max(MantleMaxHeight, MantleMinHeight);
+	Validate(MantleMoveSpeed, 800.f, 1.f, 10000.f);
+	Validate(MantleTimeout, 1.f, 0.1f, 30.f);
 	Validate(WallRunAcceleration, 4000.f, 0.f, TNumericLimits<float>::Max());
 	Validate(WallRunDeceleration, 2000.f, 0.f, TNumericLimits<float>::Max());
 	Validate(WallRunMaxSpeed, 1200.f, 0.f, TNumericLimits<float>::Max());
@@ -2214,8 +2010,8 @@ void UPlayerMovementComponent::ValidateMovementData()
 	Validate(CrouchHeightScale, 0.5f, KINDA_SMALL_NUMBER, 1.f);
 	Validate(WallRunCameraTiltAngle, 15.f, 0.f, TNumericLimits<float>::Max());
 	const UCapsuleComponent* Capsule = IsValid(CharacterPlayer) ? CharacterPlayer->GetCapsuleComponent() : nullptr;
-	const float FallbackRadius = IsValid(Capsule) ? Capsule->GetScaledCapsuleRadius() : 40.f;
-	const float FallbackHalfHeight = IsValid(Capsule) ? Capsule->GetScaledCapsuleHalfHeight() : 90.f;
+	const float FallbackRadius = IsValid(Capsule) ? Capsule->GetUnscaledCapsuleRadius() : 40.f;
+	const float FallbackHalfHeight = IsValid(Capsule) ? Capsule->GetUnscaledCapsuleHalfHeight() : 90.f;
 	Validate(DefaultCapsuleRadius, FallbackRadius, KINDA_SMALL_NUMBER, TNumericLimits<float>::Max());
 	Validate(DefaultCapsuleHalfHeight, FallbackHalfHeight, DefaultCapsuleRadius, TNumericLimits<float>::Max());
 	DefaultCapsuleHalfHeight = FMath::Max(DefaultCapsuleHalfHeight, DefaultCapsuleRadius);
@@ -2266,10 +2062,8 @@ void UPlayerMovementComponent::ClearDeathMovementState()
 	SlideElapsedTime = 0.f;
 	SlideResetTimer = 0.f;
 	LastSlideSpeedBeforeAirborne = FVector::ZeroVector;
-	MantleWallHit = FHitResult();
-	MantleFloorHit = FHitResult();
-	GroundHit = FHitResult();
-	LastVelocityBeforeLand = FVector::ZeroVector;
+	ResetMantlePath();
+	ResetMovementObservation();
 	CurrentJumpCount = 0;
 	ElapsedTimeFromSurface = 0.f;
 	bCoyoteTimeActivated = false;
@@ -2293,7 +2087,7 @@ void UPlayerMovementComponent::ClearDeathMovementState()
 	// Keep the actual capsule size: standing up under a ceiling is unsafe.
 	if (IsValid(CharacterPlayer) && IsValid(CharacterPlayer->GetCapsuleComponent()))
 	{
-		bIsCrouching = CharacterPlayer->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()
+		bIsCrouching = CharacterPlayer->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()
 			< DefaultCapsuleHalfHeight - KINDA_SMALL_NUMBER;
 	}
 	if (IsValid(StaminaComponent))
@@ -2390,3 +2184,541 @@ void UPlayerMovementComponent::InitMovementTriggerKeyMap()
 	MovementTriggerKeyMap.Add(EMovementTriggerKey::D, false);
 }
 
+
+// -----------------------------------------------------------------------------
+// Phase 2: capsule support, collision response and bounded parkour movement.
+// All movement queries below use the UpdatedComponent's physical collision
+// responses. WALL_TRACE_CHANNEL is used only to identify eligible mantle walls.
+// -----------------------------------------------------------------------------
+
+bool UPlayerMovementComponent::IsWalkableFloorHit(const FHitResult& Hit) const
+{
+	return Hit.IsValidBlockingHit() && Hit.ImpactNormal.Z >= MinWalkableFloorZ &&
+		Hit.Normal.Z > KINDA_SMALL_NUMBER;
+}
+
+FPlayerGroundInfo UPlayerMovementComponent::QueryGround(const FVector& Location, float SearchDistance) const
+{
+	FPlayerGroundInfo Result;
+	const UCapsuleComponent* Capsule = Cast<UCapsuleComponent>(UpdatedComponent);
+	if (!IsValid(Capsule) || !GetWorld() || !Capsule->IsQueryCollisionEnabled()) return Result;
+
+	const float Radius = Capsule->GetScaledCapsuleRadius();
+	const float HalfHeight = Capsule->GetScaledCapsuleHalfHeight();
+	// Shrink only the outer shell; preserves the lower hemisphere center.
+	// Avoid treating a side wall which is merely touching the capsule as a floor.
+	const float Skin = FMath::Min(0.5f, Radius * 0.05f);
+	const FCollisionShape Shape = FCollisionShape::MakeCapsule(Radius - Skin, HalfHeight - Skin);
+	const FVector Start = Location + FVector::UpVector * Skin;
+	const FVector End = Location - FVector::UpVector * (SearchDistance + Skin * 2.f / FMath::Max(MinWalkableFloorZ, 0.1f));
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerGround), false, PawnOwner);
+	FCollisionResponseParams Responses;
+	InitCollisionParams(Params, Responses);
+	Params.AddIgnoredActor(PawnOwner);
+	GetWorld()->SweepSingleByChannel(Result.Hit, Start, End, Capsule->GetComponentQuat(),
+		Capsule->GetCollisionObjectType(), Shape, Params, Responses);
+	Result.bBlockingHit = Result.Hit.bBlockingHit;
+	Result.bWalkableFloor = IsWalkableFloorHit(Result.Hit);
+	if (Result.Hit.IsValidBlockingHit())
+	{
+		// Shell shrink along the contact normal is converted into vertical distance.
+		const double VerticalSkin = Skin / FMath::Max(Result.Hit.Normal.Z, 0.1);
+		Result.FloorDistance = static_cast<float>(FMath::Max(0.0, Location.Z - Result.Hit.Location.Z - VerticalSkin));
+		if (Result.FloorDistance > SearchDistance + KINDA_SMALL_NUMBER) Result.bWalkableFloor = false;
+	}
+	return Result;
+}
+
+void UPlayerMovementComponent::RefreshGroundInfo(bool bForce)
+{
+	const UCapsuleComponent* Capsule = Cast<UCapsuleComponent>(UpdatedComponent);
+	if (!IsValid(Capsule) || !GetWorld())
+	{
+		bGroundCacheValid = false;
+		GroundInfo = FPlayerGroundInfo();
+		GroundHit = FHitResult();
+		return;
+	}
+	const FVector Location = Capsule->GetComponentLocation();
+	const FQuat Rotation = Capsule->GetComponentQuat();
+	const float Radius = Capsule->GetScaledCapsuleRadius();
+	const float Height = Capsule->GetScaledCapsuleHalfHeight();
+	if (!bForce && bGroundCacheValid && GroundCacheFrame == GFrameCounter &&
+		GroundCacheLocation.Equals(Location, 0.001) && GroundCacheRotation.Equals(Rotation, 0.0001) &&
+		FMath::IsNearlyEqual(GroundCacheRadius, Radius) && FMath::IsNearlyEqual(GroundCacheHalfHeight, Height)) return;
+
+	GroundInfo = QueryGround(Location, FMath::Max(GroundSnapDistance, GroundContactTolerance));
+	GroundHit = GroundInfo.Hit;
+	GroundCacheFrame = GFrameCounter;
+	GroundCacheLocation = Location;
+	GroundCacheRotation = Rotation;
+	GroundCacheRadius = Radius;
+	GroundCacheHalfHeight = Height;
+	bGroundCacheValid = true;
+}
+
+void UPlayerMovementComponent::SnapToGround()
+{
+	if (!IsValid(UpdatedComponent) || !GroundInfo.bWalkableFloor ||
+		GroundInfo.FloorDistance <= 0.5f || GroundInfo.FloorDistance > GroundSnapDistance) return;
+	// Never pull a jumping or suction-lifted pawn back to the floor. Callers
+	// only request this for supported states or a confirmed descending landing.
+	if (DecompressionVelocity.Z > 1.f) return;
+	FHitResult Hit;
+	MoveUpdatedComponent(FVector::DownVector * (GroundInfo.FloorDistance - 0.5f),
+		UpdatedComponent->GetComponentQuat(), true, &Hit);
+	RefreshGroundInfo(true);
+}
+
+void UPlayerMovementComponent::ResetMovementObservation()
+{
+	++MovementObservationRevision;
+	ActualVelocity = FVector::ZeroVector;
+	LastVelocityBeforeLand = FVector::ZeroVector;
+	PenetrationCorrection = FVector::ZeroVector;
+	bMeasuringMovement = false;
+	bGroundCacheValid = false;
+	GroundInfo = FPlayerGroundInfo();
+	GroundHit = FHitResult();
+	// A world-space mantle route cannot survive a direct teleport.
+	if (CurrentMovementState == EMovementState::EMS_Mantle)
+	{
+		// This method may be called during death cleanup or before BeginPlay.
+		ResetMantlePath();
+		if (IsValid(CharacterPlayer) && IsValid(PlayerController) && IsValid(UpdatedComponent) && GetWorld()) AbortMantle();
+	}
+	if (IsValid(UpdatedComponent)) UpdatedComponent->ComponentVelocity = FVector::ZeroVector;
+}
+
+bool UPlayerMovementComponent::ResolvePenetrationImpl(const FVector& Adjustment, const FHitResult& Hit,
+	const FQuat& NewRotation)
+{
+	const FVector Before = IsValid(UpdatedComponent) ? UpdatedComponent->GetComponentLocation() : FVector::ZeroVector;
+	const bool bResolved = Super::ResolvePenetrationImpl(Adjustment, Hit, NewRotation);
+	if (bMeasuringMovement && IsValid(UpdatedComponent))
+	{
+		PenetrationCorrection += UpdatedComponent->GetComponentLocation() - Before;
+	}
+	bGroundCacheValid = false;
+	return bResolved;
+}
+
+bool UPlayerMovementComponent::ResizeCapsuleSafely(float NewUnscaledHalfHeight)
+{
+	UCapsuleComponent* Capsule = Cast<UCapsuleComponent>(UpdatedComponent);
+	if (!IsValid(Capsule) || !GetWorld() || !FMath::IsFinite(NewUnscaledHalfHeight)) return false;
+	const float Radius = Capsule->GetUnscaledCapsuleRadius();
+	const float OldHeight = Capsule->GetUnscaledCapsuleHalfHeight();
+	const float NewHeight = FMath::Max(NewUnscaledHalfHeight, Radius);
+	if (FMath::IsNearlyEqual(OldHeight, NewHeight)) return true;
+	const float Scale = Capsule->GetShapeScale();
+	if (Scale <= SMALL_NUMBER) return false;
+	const FVector Start = Capsule->GetComponentLocation();
+	const FQuat Rotation = Capsule->GetComponentQuat();
+	// The capsule axis is used so the lower pole remains at the same position.
+	FVector Delta = Rotation.GetUpVector() * ((NewHeight - OldHeight) * Scale);
+	FVector Target = Start + Delta;
+	const bool bExpanding = NewHeight > OldHeight;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerCapsuleResize), false, PawnOwner);
+	FCollisionResponseParams Responses;
+	InitCollisionParams(Params, Responses);
+	Params.AddIgnoredActor(PawnOwner);
+	const FCollisionShape TargetShape = FCollisionShape::MakeCapsule(Radius * Scale, NewHeight * Scale);
+	// Shrinking with a fixed lower pole stays inside the previous capsule.
+	// For expansion test the final full shape, not an upward line/sphere.
+	if (bExpanding && Capsule->IsQueryCollisionEnabled())
+	{
+		const auto IsBlocked = [&](const FVector& At)
+			{
+				return GetWorld()->OverlapBlockingTestByChannel(At, Rotation,
+					Capsule->GetCollisionObjectType(), TargetShape, Params, Responses);
+			};
+		if (IsBlocked(Target))
+		{
+			// Permit a tiny floor-contact tolerance; still test the full shape.
+			// This avoids an exact floor tangency preventing all uncrouching.
+			Delta += Rotation.GetUpVector() * 0.5;
+			Target = Start + Delta;
+			if (IsBlocked(Target)) return false;
+		}
+	}
+
+	bool bSuccess = false;
+	{
+		FScopedMovementUpdate Scope(Capsule, EScopedUpdate::DeferredUpdates);
+		// Shrink before lowering the center; raise before expanding. Do not
+		// request depenetration: a blocked posture change must be rolled back.
+		if (!bExpanding) Capsule->SetCapsuleHalfHeight(NewHeight, false);
+		FHitResult Hit;
+		MoveUpdatedComponent(Delta, Rotation, true, &Hit);
+		const bool bReached = !Hit.bBlockingHit && Capsule->GetComponentLocation().Equals(Target, 0.01);
+		// Swept movement backs away slightly from a blocking floor. Accept a
+		// small, nonpenetrating walkable contact only when reducing the shape.
+		const bool bShrinkFloorContact = !bExpanding && IsWalkableFloorHit(Hit) &&
+			Capsule->GetComponentLocation().Equals(Target, GroundContactTolerance);
+		if (!bReached && !bShrinkFloorContact)
+		{
+			Scope.RevertMove();
+			if (!bExpanding) Capsule->SetCapsuleHalfHeight(OldHeight, false);
+		}
+		else
+		{
+			if (bExpanding) Capsule->SetCapsuleHalfHeight(NewHeight, false);
+			bSuccess = true;
+		}
+	}
+	Capsule->UpdateOverlaps();
+	bGroundCacheValid = false;
+	return bSuccess;
+}
+
+namespace
+{
+	// A second corner hit must not reintroduce velocity into the first wall.
+	// Project against the active planes, then stop if a valid result could not
+	// be obtained. Magnitude can only decrease, never grow through clipping.
+	void ClipPlayerVelocity(FVector& Value, const TArray<FVector, TInlineAllocator<3>>& Planes)
+	{
+		for (int32 Pass = 0; Pass < 4; ++Pass)
+		{
+			bool bChanged = false;
+			for (const FVector& Normal : Planes)
+			{
+				const double Into = FVector::DotProduct(Value, Normal);
+				if (Into < -KINDA_SMALL_NUMBER)
+				{
+					Value -= Normal * Into;
+					bChanged = true;
+				}
+			}
+			if (!bChanged) return;
+		}
+		for (const FVector& Normal : Planes)
+		{
+			if (FVector::DotProduct(Value, Normal) < -KINDA_SMALL_NUMBER)
+			{
+				Value = FVector::ZeroVector;
+				return;
+			}
+		}
+	}
+}
+
+void UPlayerMovementComponent::MoveWithCollisions(const FVector& Delta, bool bAllowStep)
+{
+	if (!IsValid(UpdatedComponent) || Delta.ContainsNaN()) return;
+	FVector Remaining = Delta;
+	const uint32 ObservationRevision = MovementObservationRevision;
+	TArray<FVector, TInlineAllocator<3>> Planes;
+	for (int32 Iteration = 0; Iteration < 3 && !Remaining.IsNearlyZero(0.001); ++Iteration)
+	{
+		FHitResult Hit;
+		SafeMoveUpdatedComponent(Remaining, UpdatedComponent->GetComponentQuat(), true, Hit);
+		if (!IsValid(UpdatedComponent) || ObservationRevision != MovementObservationRevision) return;
+		if (!Hit.bBlockingHit) break;
+		if (Hit.bStartPenetrating)
+		{
+			// SafeMove attempted recovery but could not establish a valid move.
+			Velocity = FVector::ZeroVector;
+			DecompressionVelocity = FVector::ZeroVector;
+			break;
+		}
+		Remaining *= FMath::Clamp(1.f - Hit.Time, 0.f, 1.f);
+		if (Iteration == 0 && bAllowStep && !IsWalkableFloorHit(Hit) &&
+			TryStepUp(Hit, Remaining)) return;
+
+		FVector Normal = Hit.Normal.GetSafeNormal();
+		if (Normal.IsNearlyZero()) break;
+		const bool bGroundMotion = CurrentMovementState == EMovementState::EMS_Move ||
+			CurrentMovementState == EMovementState::EMS_Slide;
+		// Do not turn a horizontal ground move into upward travel on a steep wall.
+		// Real upward airflow is still free to lift the player.
+		if (bGroundMotion && !IsWalkableFloorHit(Hit) && Hit.ImpactNormal.Z >= 0.f &&
+			!Normal.GetSafeNormal2D().IsNearlyZero())
+		{
+			Normal = Normal.GetSafeNormal2D();
+			if (Velocity.Z > 0.f) Velocity.Z = 0.f;
+			if (DecompressionVelocity.Z <= 1.f && Remaining.Z > 0.f) Remaining.Z = 0.f;
+		}
+		Planes.Add(Normal);
+		ClipPlayerVelocity(Velocity, Planes);
+		ClipPlayerVelocity(DecompressionVelocity, Planes);
+		ClipPlayerVelocity(Remaining, Planes);
+	}
+	bGroundCacheValid = false;
+}
+
+bool UPlayerMovementComponent::TryStepUp(const FHitResult& BarrierHit, const FVector& RemainingDelta)
+{
+	UCapsuleComponent* Capsule = Cast<UCapsuleComponent>(UpdatedComponent);
+	if (!IsValid(Capsule) || MaxStepHeight <= 0.f || !GroundInfo.bWalkableFloor ||
+		GroundInfo.FloorDistance > GroundContactTolerance || DecompressionVelocity.Z > 1.f ||
+		BarrierHit.ImpactNormal.Z < -0.01f ||
+		Input.WorldInputDir.IsNearlyZero() || !IsValid(BarrierHit.GetComponent()) ||
+		!BarrierHit.GetComponent()->CanCharacterStepUp(PawnOwner)) return false;
+	const FVector Forward(RemainingDelta.X, RemainingDelta.Y, 0.0);
+	if (Forward.IsNearlyZero(0.01) || FVector::DotProduct(Forward, BarrierHit.ImpactNormal) >= 0.0) return false;
+
+	const FVector Start = Capsule->GetComponentLocation();
+	const FQuat Rotation = Capsule->GetComponentQuat();
+	const FVector BasePoint = GroundInfo.Hit.ImpactPoint;
+	const FVector BaseNormal = GroundInfo.Hit.ImpactNormal;
+	const float Lift = MaxStepHeight + GroundContactTolerance + 0.5f;
+	FScopedMovementUpdate StepScope(Capsule, EScopedUpdate::DeferredUpdates);
+	FHitResult UpHit;
+	MoveUpdatedComponent(FVector::UpVector * Lift, Rotation, true, &UpHit);
+	if (UpHit.bBlockingHit || !Capsule->GetComponentLocation().Equals(Start + FVector::UpVector * Lift, 0.01))
+	{
+		StepScope.RevertMove();
+		return false;
+	}
+	FHitResult ForwardHit;
+	MoveUpdatedComponent(Forward, Rotation, true, &ForwardHit);
+	if (ForwardHit.bBlockingHit || !Capsule->GetComponentLocation().Equals(Start + FVector::UpVector * Lift + Forward, 0.01))
+	{
+		StepScope.RevertMove();
+		return false;
+	}
+	FHitResult DownHit;
+	MoveUpdatedComponent(FVector::DownVector * (Lift + GroundSnapDistance), Rotation, true, &DownHit);
+	const FVector End = Capsule->GetComponentLocation();
+	if (!IsWalkableFloorHit(DownHit) || !IsValid(DownHit.GetComponent()) ||
+		!DownHit.GetComponent()->CanCharacterStepUp(PawnOwner) || BaseNormal.Z <= KINDA_SMALL_NUMBER)
+	{
+		StepScope.RevertMove();
+		return false;
+	}
+	// Relative to the original floor plane, not the world's Z origin.
+	const FVector Offset = DownHit.ImpactPoint - BasePoint;
+	const double Height = FVector::DotProduct(Offset, BaseNormal) / BaseNormal.Z;
+	if (Height <= 0.1 || Height > MaxStepHeight + 0.1 || End.Z - Start.Z > MaxStepHeight + GroundContactTolerance)
+	{
+		StepScope.RevertMove();
+		return false;
+	}
+	const FPlayerGroundInfo NewGround = QueryGround(End, GroundContactTolerance);
+	if (!NewGround.bWalkableFloor || NewGround.FloorDistance > GroundContactTolerance)
+	{
+		StepScope.RevertMove();
+		return false;
+	}
+	bIsStepping = true; // diagnostic: step committed this tick, never a persistent mode
+	StepWallHit = BarrierHit;
+	StepFloorHit = DownHit;
+	LastVelocityBeforeStep = Velocity;
+	bGroundCacheValid = false;
+	return true;
+}
+
+void UPlayerMovementComponent::FinishLanding(const FVector& PreMoveVelocity, const FVector& PreMoveTotalVelocity)
+{
+	if (!IsGrounded()) return;
+	// Capture impact BEFORE floor collision removes downward velocity.
+	LastVelocityBeforeLand = PreMoveTotalVelocity;
+	LastVelocityBeforeLand.Z = FMath::Min(0.0, LastVelocityBeforeLand.Z);
+	// Falling speed must not turn into extra horizontal slide/ground speed.
+	FVector Horizontal(Velocity.X, Velocity.Y, 0.0);
+	Horizontal = Horizontal.GetClampedToMaxSize(PreMoveVelocity.Size2D());
+	const FVector FloorDirection = FVector::VectorPlaneProject(Horizontal, GroundHit.ImpactNormal).GetSafeNormal();
+	const double Speed = Horizontal.Size();
+	if (Input.bCrouchHeld && Speed >= RunSpeed)
+	{
+		SlideStartDirection = FloorDirection;
+		Velocity = FloorDirection * (Speed + (bHasRecentlySlid ? 0.f : SlideAdditionalSpeed));
+		SetIsDashing(false);
+		SlideResetTimer = 0.f;
+		CrouchCapsule(0.f); // set the stance flag; interpolation starts next tick
+		SetMovementState(EMovementState::EMS_Slide);
+		return;
+	}
+	if (bIsDashing || Input.bCrouchHeld || !Input.MovementInput2D.IsZero())
+	{
+		float WishSpeed = (bIsCrouching ? CrouchSpeed : (bIsRunning ? RunSpeed : WalkSpeed)) * WeaponMovementSpeedMultiplier;
+		if (bDamageSlowDebuff) WishSpeed *= DamageSlowDebuffMultiplier;
+		Velocity = FloorDirection * FMath::Min(Speed, static_cast<double>(WishSpeed));
+	}
+	else Velocity = FVector::ZeroVector;
+	SetMovementState(EMovementState::EMS_Move);
+}
+
+void UPlayerMovementComponent::FinishMovement(const FVector& PreMoveVelocity, const FVector& PreMoveTotalVelocity)
+{
+	const EMovementState State = CurrentMovementState;
+	if (State == EMovementState::EMS_Mantle)
+	{
+		if (!bMantleReachedTarget) return;
+		SnapToGround();
+		if (IsGrounded())
+		{
+			Velocity = FVector::VectorPlaneProject(Velocity, GroundHit.ImpactNormal);
+			SetMovementState(EMovementState::EMS_Move);
+		}
+		else AbortMantle();
+		return;
+	}
+	if (State == EMovementState::EMS_Move || State == EMovementState::EMS_Slide)
+	{
+		SnapToGround();
+		if (!IsGrounded())
+		{
+			AirborneStartTime = GetWorld()->GetTimeSeconds();
+			bCoyoteTimeActivated = true;
+			if (State == EMovementState::EMS_Slide)
+			{
+				bShouldKeepSlideSpeed = true;
+				LastSlideSpeedBeforeAirborne = Velocity;
+			}
+			SetMovementState(EMovementState::EMS_Airborne);
+		}
+		return;
+	}
+	// Descending contact only. A floor probe alone must never cancel a jump.
+	if (PreMoveTotalVelocity.Z > 0.0 || DecompressionVelocity.Z > 1.f ||
+		!IsGrounded() || bGravityLaunchForceRequested || bJumpPadForceRequested) return;
+	SnapToGround();
+	if (State == EMovementState::EMS_Airborne) FinishLanding(PreMoveVelocity, PreMoveTotalVelocity);
+	else if (State == EMovementState::EMS_WallRun && IsGrounded())
+	{
+		Velocity = FVector::VectorPlaneProject(Velocity, GroundHit.ImpactNormal);
+		SetMovementState(EMovementState::EMS_Move);
+	}
+	else if ((State == EMovementState::EMS_Downed || State == EMovementState::EMS_Dead) && IsGrounded())
+	{
+		if (Velocity.Z < 0.0) Velocity.Z = 0.0;
+	}
+}
+
+bool UPlayerMovementComponent::TryStartMantle()
+{
+	UCapsuleComponent* Capsule = Cast<UCapsuleComponent>(UpdatedComponent);
+	if (!IsValid(Capsule) || !GetWorld() || Input.MovementInput2D.Y <= 0.f ||
+		Input.bCrouchHeld || bIsCrouching || bGravityLaunchForceRequested || bJumpPadForceRequested ||
+		MantleMaxHeight <= 0.f) return false;
+	const FVector Start = Capsule->GetComponentLocation();
+	const FQuat Rotation = Capsule->GetComponentQuat();
+	const FVector Forward = CharacterPlayer->GetActorForwardVector().GetSafeNormal2D();
+	const float Radius = Capsule->GetScaledCapsuleRadius();
+	const FCollisionShape Shape = Capsule->GetCollisionShape();
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerMantleWall), false, PawnOwner);
+	FHitResult Wall;
+	GetWorld()->SweepSingleByChannel(Wall, Start, Start + Forward * Radius, Rotation,
+		WALL_TRACE_CHANNEL, Shape, Params);
+	if (!Wall.IsValidBlockingHit() || FMath::Abs(Wall.ImpactNormal.Z) >= MinWalkableFloorZ ||
+		FVector::DotProduct(Forward, Wall.ImpactNormal) >= -0.1) return false;
+
+	FCollisionResponseParams Responses;
+	InitCollisionParams(Params, Responses);
+	Params.AddIgnoredActor(PawnOwner);
+	const double Ahead = FMath::Max(static_cast<double>(Radius),
+		FVector::DotProduct(Wall.ImpactPoint - Start, Forward) + Radius + 3.0);
+	const FVector AheadCenter = Start + Forward * Ahead;
+	const FVector TopSearchStart = AheadCenter + FVector::UpVector * (MantleMaxHeight + 3.f);
+	const FVector TopSearchEnd = AheadCenter + FVector::UpVector * FMath::Max(0.f, MantleMinHeight - 2.f);
+	FHitResult Top;
+	GetWorld()->SweepSingleByChannel(Top, TopSearchStart, TopSearchEnd, Rotation,
+		Capsule->GetCollisionObjectType(), Shape, Params, Responses);
+	if (!IsWalkableFloorHit(Top) || !IsValid(Top.GetComponent()) ||
+		!Top.GetComponent()->CanCharacterStepUp(PawnOwner)) return false;
+	const double Rise = Top.Location.Z - Start.Z;
+	if (Rise < MantleMinHeight || Rise > MantleMaxHeight) return false;
+	const FVector Target = Top.Location + FVector::UpVector * 0.5;
+	const FVector Lift = FVector(Start.X, Start.Y, Target.Z + 2.0);
+	const FVector Across = FVector(Target.X, Target.Y, Lift.Z);
+	if (GetWorld()->OverlapBlockingTestByChannel(Target, Rotation, Capsule->GetCollisionObjectType(), Shape, Params, Responses)) return false;
+
+	// Preflight the whole capsule path, not just a trace of the center point.
+	const auto IsClear = [&](const FVector& From, const FVector& To)
+		{
+			FHitResult Hit;
+			return !GetWorld()->SweepSingleByChannel(Hit, From, To, Rotation,
+				Capsule->GetCollisionObjectType(), Shape, Params, Responses);
+		};
+	if (!IsClear(Start, Lift) || !IsClear(Lift, Across) || !IsClear(Across, Target)) return false;
+	ResetMantlePath();
+	MantleWaypointIndex = 0;
+	MantleWallHit = Wall;
+	MantleFloorHit = Top;
+	MantleWaypoints[0] = Lift;
+	MantleWaypoints[1] = Across;
+	MantleWaypoints[2] = Target;
+	Velocity = (Lift - Start).GetSafeNormal() * MantleMoveSpeed;
+	SetIsDashing(false);
+	SetMovementState(EMovementState::EMS_Mantle);
+	return true;
+}
+
+void UPlayerMovementComponent::MoveMantle(float DeltaTime)
+{
+	if (!IsValid(UpdatedComponent)) return;
+	if (MantleWaypointIndex < 0 || MantleWaypointIndex >= 3)
+	{
+		AbortMantle();
+		return;
+	}
+	// Airflow is still independent of locomotion. Apply it with collision
+	// handling before following the remaining path; changed geometry aborts.
+	const uint32 ObservationRevision = MovementObservationRevision;
+	if (!DecompressionVelocity.IsNearlyZero()) MoveWithCollisions(DecompressionVelocity * DeltaTime, false);
+	if (!IsValid(UpdatedComponent) || CurrentMovementState != EMovementState::EMS_Mantle ||
+		ObservationRevision != MovementObservationRevision) return;
+	double Budget = MantleMoveSpeed * DeltaTime;
+	for (int32 Segment = 0; Segment < 3 && Budget > SMALL_NUMBER; ++Segment)
+	{
+		const FVector Start = UpdatedComponent->GetComponentLocation();
+		const FVector ToTarget = MantleWaypoints[MantleWaypointIndex] - Start;
+		const double Distance = ToTarget.Size();
+		if (Distance <= 0.1)
+		{
+			if (++MantleWaypointIndex == 3) { bMantleReachedTarget = true; break; }
+			continue;
+		}
+		const double Travel = FMath::Min(Distance, Budget);
+		const FVector Direction = ToTarget / Distance;
+		Velocity = Direction * MantleMoveSpeed;
+		FHitResult Hit;
+		// No depenetration/teleport through a newly closed door or obstruction.
+		MoveUpdatedComponent(Direction * Travel, UpdatedComponent->GetComponentQuat(), true, &Hit);
+		if (!IsValid(UpdatedComponent) || ObservationRevision != MovementObservationRevision) return;
+		if (Hit.bBlockingHit)
+		{
+			if (MantleWaypointIndex == 2 && IsWalkableFloorHit(Hit) &&
+				UpdatedComponent->GetComponentLocation().Equals(MantleWaypoints[2], GroundContactTolerance))
+			{
+				bMantleReachedTarget = true;
+				MantleWaypointIndex = 3;
+				break;
+			}
+			AbortMantle();
+			return;
+		}
+		if (!UpdatedComponent->GetComponentLocation().Equals(Start + Direction * Travel, 0.01))
+		{
+			AbortMantle();
+			return;
+		}
+		Budget -= Travel;
+		if (Travel >= Distance - 0.01)
+		{
+			if (++MantleWaypointIndex == 3) { bMantleReachedTarget = true; break; }
+		}
+	}
+	if (bMantleReachedTarget) Velocity = FVector::ZeroVector;
+	bGroundCacheValid = false;
+}
+
+void UPlayerMovementComponent::AbortMantle()
+{
+	// No climb velocity may survive an aborted path.
+	Velocity = FVector::ZeroVector;
+	SetMovementState(EMovementState::EMS_Airborne);
+}
+
+void UPlayerMovementComponent::ResetMantlePath()
+{
+	MantleWallHit = FHitResult();
+	MantleFloorHit = FHitResult();
+	for (FVector& Point : MantleWaypoints) Point = FVector::ZeroVector;
+	MantleWaypointIndex = INDEX_NONE;
+	MantleElapsedTime = 0.f;
+	bMantleReachedTarget = false;
+}

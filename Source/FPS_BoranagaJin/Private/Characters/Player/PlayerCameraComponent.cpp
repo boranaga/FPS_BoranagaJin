@@ -43,6 +43,7 @@ void UPlayerCameraComponent::BeginPlay()
 
 	if (IsValid(MovementComponent))
 	{
+		AddTickPrerequisiteComponent(MovementComponent);
 		MovementComponent->OnMoveDelegate.AddDynamic(this, &UPlayerCameraComponent::OnMove);
 		MovementComponent->OnAirborneDelegate.AddDynamic(this, &UPlayerCameraComponent::OnAirborne);
 		MovementComponent->OnSlideDelegate.AddDynamic(this, &UPlayerCameraComponent::OnSlide);
@@ -376,7 +377,7 @@ void UPlayerCameraComponent::TickMoveStateCamera(float DeltaTime)
 	{
 		if (MovementComponent->IsCrouching())
 		{
-			if (MovementComponent->Velocity.IsNearlyZero(0.001))
+			if (MovementComponent->GetActualVelocity().IsNearlyZero(0.5))
 			{
 				ChangeCameraLoopShake(CrouchIdleCameraShake);
 			}
@@ -389,7 +390,7 @@ void UPlayerCameraComponent::TickMoveStateCamera(float DeltaTime)
 		}
 		else
 		{
-			if (MovementComponent->Velocity.IsNearlyZero(0.001))
+			if (MovementComponent->GetActualVelocity().IsNearlyZero(0.5))
 			{
 				ChangeCameraLoopShake(IdleCameraShake);
 

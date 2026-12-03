@@ -123,6 +123,7 @@ public:
 	void SetLookInputVector2DZero();
 	FVector2D GetPlayerLookInputVector() const { return PlayerLookInputVector2D; }
 	virtual UPawnMovementComponent* GetMovementComponent() const override;
+	virtual FVector GetVelocity() const override;
 	UPlayerMovementComponent* GetPlayerMovementComponent() { return MovementComponent; }
 	UHealthComponent* GetHealthComponent() { return HealthComponent; }
 	UStaminaComponent* GetStaminaComponent() const { return StaminaComponent; }

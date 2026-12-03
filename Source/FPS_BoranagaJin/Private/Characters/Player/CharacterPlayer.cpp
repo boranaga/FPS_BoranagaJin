@@ -72,7 +72,7 @@ ACharacterPlayer::ACharacterPlayer()
 
 	MovementComponent = CreateDefaultSubobject<UPlayerMovementComponent>(TEXT("Movement Component"));
 	MovementComponent->UpdatedComponent = RootComponent;
-	MovementComponent->SetDefaultCapsuleValues(CapsuleComponent->GetScaledCapsuleRadius(), CapsuleComponent->GetScaledCapsuleHalfHeight());
+	MovementComponent->SetDefaultCapsuleValues(CapsuleComponent->GetUnscaledCapsuleRadius(), CapsuleComponent->GetUnscaledCapsuleHalfHeight());
 
 	CameraMovementComponent = CreateDefaultSubobject<UPlayerCameraComponent>(TEXT("CameraMovement Component"));
 
@@ -288,6 +288,11 @@ UPawnMovementComponent* ACharacterPlayer::GetMovementComponent() const
 	return MovementComponent.Get();
 }
 
+FVector ACharacterPlayer::GetVelocity() const
+{
+	return IsValid(MovementComponent) ? MovementComponent->GetActualVelocity() : Super::GetVelocity();
+}
+
 UCapsuleComponent* ACharacterPlayer::GetCapsuleComponent()
 {
 	return CapsuleComponent;
@@ -450,7 +455,11 @@ void ACharacterPlayer::LoadPlayerSaveData(const FPlayerSaveData& SaveData)
 	UE_LOG(LogTemp, Error, TEXT("void ACharacterPlayer::LoadPlayerSaveData(const FPlayerSaveData& SaveData)"));
 
 	SetActorTransform(SaveData.PlayerTransform, false, nullptr, ETeleportType::TeleportPhysics);
-	if (MovementComponent) MovementComponent->ResetDecompressionVelocity();
+	if (IsValid(MovementComponent))
+	{
+		MovementComponent->ResetDecompressionVelocity();
+		MovementComponent->ResetMovementObservation();
+	}
 	if (InventorySystem)
 	{
 		UE_LOG(LogTemp, Error, TEXT("void ACharacterPlayer::LoadPlayerSaveData(const FPlayerSaveData& SaveData 2)"));
@@ -704,7 +713,7 @@ void ACharacterPlayer::HandleWallRunAudioPlayback(const USoundWave* PlayingSound
 {
 	const FPlayerSoundData& Data = PlayerSound_DataAsset->WallRunSound;
 	float VolumeMultiplier, PitchMultiplier;
-	float Speed = GetPlayerMovementComponent()->Velocity.Size();
+	float Speed = GetPlayerMovementComponent()->GetActualVelocity().Size();
 	CalculateMappedSoundValue(Data, Speed, VolumeMultiplier, PitchMultiplier);
 
 	WallRunAudioComponent->VolumeMultiplier = VolumeMultiplier;
@@ -723,7 +732,7 @@ void ACharacterPlayer::HandleSlideAudioPlayback(const USoundWave* PlayingSoundWa
 {
 	const FPlayerSoundData& Data = PlayerSound_DataAsset->SlideSound;
 	float VolumeMultiplier, PitchMultiplier;
-	float Speed = GetPlayerMovementComponent()->Velocity.Size();
+	float Speed = GetPlayerMovementComponent()->GetActualVelocity().Size();
 	CalculateMappedSoundValue(Data, Speed, VolumeMultiplier, PitchMultiplier);
 
 	SlideAudioComponent->VolumeMultiplier = VolumeMultiplier;
