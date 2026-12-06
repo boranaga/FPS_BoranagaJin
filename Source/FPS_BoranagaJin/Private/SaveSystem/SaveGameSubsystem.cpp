@@ -1141,21 +1141,7 @@ bool USaveGameSubsystem::RestorePlayerData(const UFPSGameSave& SaveObject)
 	SaveablePlayer->LoadPlayerSaveData(SaveObject.PlayerData);
 	if (!Inventory->WasInventoryRestoreSuccessful()) return false;
 
-	FTransform TargetTransform = SaveObject.PlayerData.PlayerTransform;
-
-	// TODO: ���� Respawn ��� ������ ���.
-	//if (SaveObject.CheckpointData.IsValid())
-	//{
-	//	TargetTransform = SaveObject.CheckpointData.RespawnTransform;
-	//}
-
-	Player->SetActorTransform(
-		TargetTransform,
-		false,
-		nullptr,
-		ETeleportType::TeleportPhysics);
-
-	//TODO: PlayerMovementComponent���� Player�� ���� �ӵ��� ���� �ʵ��� �ʱ�ȭ�ؾ���
+	// CharacterPlayer restores its transform once and queues a full movement reset.
 
 	return true;
 }

@@ -6,19 +6,14 @@
 #include "EngineGlobals.h"
 #include "Engine/Engine.h"
 #include "GameFramework/PlayerController.h"
-#include "Camera/PlayerCameraManager.h"
 
 #include "Characters/Player/PlayerMovementData.h"
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/StaminaComponent.h"
 
 #include "Items/InventorySystemComponent.h"
-#include "UI/WeaponAimUIWidget.h"
 
-#include "EngineCamerasSubsystem.h"
 #include "KismetTraceUtils.h"
-#include "Animations/CameraAnimationCameraModifier.h"
-#include "Camera/CameraComponent.h"
 
 #include "Components/CapsuleComponent.h"
 #include "Curves/CurveVector.h"
@@ -43,6 +38,8 @@ void UPlayerMovementComponent::BeginPlay()
 		PlayerController = Cast<APlayerController>(PawnOwner->GetController());
 		StaminaComponent = CharacterPlayer ? CharacterPlayer->GetStaminaComponent() : nullptr;
 	}
+
+	if (IsValid(StaminaComponent)) StaminaComponent->AddTickPrerequisiteComponent(this);
 
 	// Init trigger box related maps
 	InitMovementDataTypeMap();
@@ -91,13 +88,13 @@ void UPlayerMovementComponent::TickComponent(float DeltaTime, enum ELevelTick Ti
 	{
 		if (IsValid(StaminaComponent))
 		{
-			StaminaComponent->SetRunningDrainEnabled(false);
-			StaminaComponent->SetRecoveryEnabled(false);
+			StaminaComponent->SetMovementActivity(false, false);
 		}
 		ResetInputState();
 		SetIsDashing(false);
 		bIsRunning = false;
 		ResetDecompressionVelocity();
+		ClearExternalMovementRequests();
 		ResetMovementObservation();
 		ReloadSpeedBlend = {};
 		FiringSpeedBlend = {};
@@ -110,8 +107,11 @@ void UPlayerMovementComponent::TickComponent(float DeltaTime, enum ELevelTick Ti
 	bIsStepping = false;
 	WallRunStepSeconds = DeltaTime;
 	RefreshGroundInfo(true);
+	ConsumeRuntimeReset();
 	ConsumeDeadRequest();
-	ConsumeRespawnRequest();
+	const uint32 TickResetRevision = MovementResetRevision;
+	bControllerTilting = false;
+	WallCameraTargetRoll = 0.f;
 	UpdateWeaponMovementSpeedMultiplier(DeltaTime);
 
 	//// If requested reset and remove all movement modifications.
@@ -134,25 +134,14 @@ void UPlayerMovementComponent::TickComponent(float DeltaTime, enum ELevelTick Ti
 
 	UpdateWallCooldowns();
 
-	if (!bControllerTilting && CurrentMovementState != EMovementState::EMS_Dead &&
-		CurrentMovementState != EMovementState::EMS_Downed)
-	{
-		if (PlayerController->GetControlRotation().Roll != 0.f)
-		{
-			FRotator CurrentControlRotation = CharacterPlayer->GetControlRotation();
-			FRotator NewRotation = FMath::RInterpTo(CurrentControlRotation, FRotator(CurrentControlRotation.Pitch, CurrentControlRotation.Yaw, 0.f), DeltaTime, 7.f);
-			PlayerController->SetControlRotation(NewRotation);
-		}
-	}
-
 	UpdateDamageFlags();
 
 	CacheInput();
 	if (Input.bJumpJustReleased || !Input.bJumpHeld) bCanExtendJump = false;
 	if (CurrentMovementState == EMovementState::EMS_Downed || CurrentMovementState == EMovementState::EMS_Dead)
 	{
-		bGravityLaunchForceRequested = false;
-		bJumpPadForceRequested = false;
+		bPendingLaunchXY = bPendingLaunchZ = false;
+		if (CurrentMovementState == EMovementState::EMS_Dead) PendingMovementImpulse = FVector::ZeroVector;
 		ClearJumpBuffer();
 		bCanExtendJump = false;
 		bIsRunning = false;
@@ -165,22 +154,31 @@ void UPlayerMovementComponent::TickComponent(float DeltaTime, enum ELevelTick Ti
 	}
 
 	// Launch requests take priority over ordinary movement actions, except downing/death.
-	if (!ConsumePendingLaunch()) TickState(DeltaTime);
+	if (bDownedDamage && CurrentMovementState != EMovementState::EMS_Dead &&
+		CurrentMovementState != EMovementState::EMS_Downed)
+	{
+		bDownedDamage = false;
+		SetMovementState(EMovementState::EMS_Downed);
+	}
+	else if (!ConsumePendingLaunch()) TickState(DeltaTime);
+	ConsumePendingImpulse();
 	if (CurrentMovementState != EMovementState::EMS_Move && CurrentMovementState != EMovementState::EMS_Airborne)
 		SetIsDashing(false);
 	if (CurrentMovementState == EMovementState::EMS_Downed || CurrentMovementState == EMovementState::EMS_Dead)
 	{
-		bGravityLaunchForceRequested = false;
-		bJumpPadForceRequested = false;
+		bPendingLaunchXY = bPendingLaunchZ = false;
+		if (CurrentMovementState == EMovementState::EMS_Dead) PendingMovementImpulse = FVector::ZeroVector;
 		ClearJumpBuffer();
 	}
 
-	if (!IsValid(UpdatedComponent) || !IsValid(CharacterPlayer)) return;
+	if (!IsValid(UpdatedComponent) || !IsValid(CharacterPlayer) || TickResetRevision != MovementResetRevision) return;
 	UpdateDecompressionVelocity(DeltaTime);
+	UpdateExternalAccelerationVelocity(DeltaTime);
 
 	bool bDashFinished = false;
 	const bool bDashFrame = bIsDashing;
 	FVector DisplacementCorrection = AdvanceDash(DeltaTime, bDashFinished);
+	DisplacementCorrection += AdvanceGroundImpulse(DeltaTime);
 	if (CurrentMovementState == EMovementState::EMS_Airborne)
 	{
 		// Exact constant-acceleration displacement for ordinary free flight.
@@ -188,8 +186,9 @@ void UPlayerMovementComponent::TickComponent(float DeltaTime, enum ELevelTick Ti
 		JumpBoostWindowRemaining = FMath::Max(0.f, JumpBoostWindowRemaining - DeltaTime);
 	}
 
+	if (TickResetRevision != MovementResetRevision || !IsValid(UpdatedComponent)) return;
 	const FVector PreMoveVelocity = Velocity;
-	const FVector PreMoveTotalVelocity = Velocity + DecompressionVelocity;
+	const FVector PreMoveTotalVelocity = Velocity + GetContinuousExternalVelocity() + GroundImpulseVelocity;
 	const FVector MovementStart = UpdatedComponent->GetComponentLocation();
 	const uint32 ObservationRevision = MovementObservationRevision;
 	PenetrationCorrection = FVector::ZeroVector;
@@ -201,7 +200,7 @@ void UPlayerMovementComponent::TickComponent(float DeltaTime, enum ELevelTick Ti
 	else
 	{
 		const float LocomotionTime = CurrentMovementState == EMovementState::EMS_WallRun ? WallRunStepSeconds : DeltaTime;
-		MoveWithCollisions(PreMoveVelocity * LocomotionTime + DecompressionVelocity * DeltaTime + DisplacementCorrection,
+		MoveWithCollisions(PreMoveVelocity * LocomotionTime + (GetContinuousExternalVelocity() + GroundImpulseVelocity) * DeltaTime + DisplacementCorrection,
 			CurrentMovementState == EMovementState::EMS_Move && IsGrounded());
 	}
 	bMeasuringMovement = false;
@@ -218,7 +217,9 @@ void UPlayerMovementComponent::TickComponent(float DeltaTime, enum ELevelTick Ti
 	if (CurrentMovementState == EMovementState::EMS_Airborne)
 		AirborneCarrySpeed = FMath::Min(AirborneCarrySpeed, static_cast<float>(Velocity.Size2D()));
 	FinishMovement(PreMoveVelocity, PreMoveTotalVelocity);
+	if (ObservationRevision != MovementObservationRevision) return;
 	if (bDashFrame && bDashFinished && bIsDashing) SetIsDashing(false);
+	if (ObservationRevision != MovementObservationRevision) return;
 	SyncStaminaActivity(bDashFrame);
 	UpdateComponentVelocity();
 	if (IsValid(UpdatedComponent)) UpdatedComponent->ComponentVelocity = ActualVelocity;
@@ -242,15 +243,13 @@ void UPlayerMovementComponent::UpdateDecompressionVelocity(float DeltaTime)
 	if (const UDecompressionSubsystem* System = GetWorld()->GetSubsystem<UDecompressionSubsystem>())
 		Pull = System->GetPullAcceleration(UpdatedComponent->GetComponentLocation(), PawnOwner);
 
+	if (Pull.ContainsNaN()) Pull = FVector::ZeroVector;
 	const FVector InputDirection = Input.WorldInputDir.GetSafeNormal2D();
 	const FVector PullDirection = Pull.GetSafeNormal2D();
 	const double Opposition = FMath::Clamp(-FVector::DotProduct(InputDirection, PullDirection), 0.0, 1.0);
 	Pull *= FMath::Lerp(1.0, static_cast<double>(FMath::Clamp(CounterInputPullScale, 0.f, 1.f)), Opposition);
 
-	const double Damping = FMath::Max(0.1f, DecompressionDamping);
-	const double Decay = FMath::Exp(-Damping * DeltaTime);
-	DecompressionVelocity = (DecompressionVelocity * Decay + Pull * ((1.0 - Decay) / Damping))
-		.GetClampedToMaxSize(FMath::Max(0.f, MaxDecompressionSpeed));
+	DecompressionVelocity = IntegrateDampedVelocity(DecompressionVelocity, Pull, DecompressionDamping, MaxDecompressionSpeed, DeltaTime);
 	if (DecompressionVelocity.IsNearlyZero(0.5) && Pull.IsNearlyZero(0.5)) ResetDecompressionVelocity();
 }
 
@@ -335,8 +334,9 @@ void UPlayerMovementComponent::UpdateWeaponMovementSpeedMultiplier(float DeltaTi
 {
 	const UInventorySystemComponent* Inventory = IsValid(CharacterPlayer) && !CharacterPlayer->IsDead()
 		? CharacterPlayer->GetInventorySystemComponent() : nullptr;
-	const float ReloadTarget = IsValid(Inventory) ? Inventory->GetReloadMovementSpeedMultiplier() : 1.f;
-	const float FiringTarget = IsValid(Inventory) ? Inventory->GetFiringMovementSpeedMultiplier() : 1.f;
+	const auto SafeMultiplier = [](float Value) { return FMath::IsFinite(Value) ? FMath::Clamp(Value, 0.05f, 1.f) : 1.f; };
+	const float ReloadTarget = SafeMultiplier(IsValid(Inventory) ? Inventory->GetReloadMovementSpeedMultiplier() : 1.f);
+	const float FiringTarget = SafeMultiplier(IsValid(Inventory) ? Inventory->GetFiringMovementSpeedMultiplier() : 1.f);
 	const float ReloadMultiplier = ReloadSpeedBlend.Update(ReloadTarget, ReloadSlowdownBlendTime, ReloadRecoveryBlendTime, DeltaTime);
 	const float FiringMultiplier = FiringSpeedBlend.Update(FiringTarget, FiringSlowdownBlendTime, FiringRecoveryBlendTime, DeltaTime);
 	// Use the stronger slowdown when firing and reload transitions overlap.
@@ -365,7 +365,7 @@ void UPlayerMovementComponent::TickMove(float DeltaTime)
 			GroundHit.ImpactNormal.Z >= MinWalkableFloorZ)
 		{
 			SlideStartDirection = FVector::VectorPlaneProject(Velocity, GroundHit.ImpactNormal).GetSafeNormal();
-			Velocity = SlideStartDirection * (Velocity.Size() + (bHasRecentlySlid ? 0.f : SlideAdditionalSpeed));
+			Velocity = SlideStartDirection * (Velocity.Size() + (bHasRecentlySlid ? 0.f : SlideAdditionalSpeed * GetVoluntarySpeedMultiplier()));
 			SetMovementState(EMovementState::EMS_Slide);
 			TickSlide(DeltaTime);
 			return;
@@ -487,7 +487,7 @@ void UPlayerMovementComponent::TickAirborne(float DeltaTime)
 	}
 	// A real coyote jump takes precedence over wall/mantle acquisition.
 	if (TryPrimaryJump()) return;
-	if (IsGrounded() && Velocity.Z + DecompressionVelocity.Z <= 0.0) return;
+	if (IsGrounded() && Velocity.Z + GetContinuousExternalVelocity().Z <= 0.0) return;
 	FHitResult PreWallRightHit;
 	FHitResult PreWallLeftHit;
 	FCollisionQueryParams PreWallParams;
@@ -505,13 +505,13 @@ void UPlayerMovementComponent::TickAirborne(float DeltaTime)
 	{
 		bControllerTilting = true;
 		FVector WallRunDirection = FVector::CrossProduct(PreWallRightHit.ImpactNormal, FVector::DownVector).GetSafeNormal();
-		AddControllerRoll(DeltaTime, WallRunDirection, EWallRunSide::EWRS_Right);
+		SetWallCameraTarget(WallRunDirection, EWallRunSide::EWRS_Right);
 	}
 	else if (bPreWallLeftHit && IsRunnableWall(PreWallLeftHit) && FVector::DotProduct(Velocity.GetSafeNormal2D(), PreWallLeftHit.ImpactNormal) < 0.f)
 	{
 		bControllerTilting = true;
 		FVector WallRunDirection = FVector::CrossProduct(PreWallLeftHit.ImpactNormal, FVector::UpVector).GetSafeNormal();
-		AddControllerRoll(DeltaTime, WallRunDirection, EWallRunSide::EWRS_Left);
+		SetWallCameraTarget(WallRunDirection, EWallRunSide::EWRS_Left);
 	}
 	else
 	{
@@ -591,20 +591,8 @@ void UPlayerMovementComponent::TickWallRun(float DeltaTime)
 	const float StepTime = FMath::Min(DeltaTime, RemainingTime);
 	WallRunStepSeconds = StepTime;
 	bControllerTilting = true;
-	const float RecoveryDuration = FMath::Min(1.f, WallRunMaxDuration);
-	if (RemainingTime > RecoveryDuration) AddControllerRoll(StepTime, Tangent, CurrentWallRunSide);
-	else
-	{
-		if (!bTiltRecovering)
-		{
-			bTiltRecovering = true;
-			RecoverStartRoll = FMath::UnwindDegrees(CharacterPlayer->GetControlRotation().Roll);
-		}
-		const float Alpha = FMath::Clamp(1.f - RemainingTime / RecoveryDuration, 0.f, 1.f);
-		FRotator Rotation = CharacterPlayer->GetControlRotation();
-		Rotation.Roll = RecoverStartRoll * (IsValid(WallRunTiltRecoverCurve) ? WallRunTiltRecoverCurve->GetFloatValue(Alpha) : 1.f - Alpha);
-		PlayerController->SetControlRotation(Rotation);
-	}
+	SetWallCameraTarget(Tangent, CurrentWallRunSide);
+	// Gameplay heading assistance (not camera roll/pose); preserve the existing wall steering.
 	const double YawDelta = FMath::FindDeltaAngleDegrees(Tangent.Rotation().Yaw, CharacterPlayer->GetControlRotation().Yaw);
 	if (bLeft ? YawDelta < 0.0 : YawDelta > 0.0) CharacterPlayer->AddControllerYawInput((bLeft ? 20.f : -20.f) * StepTime);
 	if (bIsDeceleratingZ)
@@ -614,7 +602,7 @@ void UPlayerMovementComponent::TickWallRun(float DeltaTime)
 	}
 	const float SignedSpeed = static_cast<float>(FVector::DotProduct(Velocity, Tangent));
 	const float Axis = FMath::Clamp(static_cast<float>(Input.MovementInput2D.Y), -1.f, 1.f);
-	const float Target = Axis >= 0.f ? Axis * WallRunMaxSpeed : Axis * WallRunBackwardMaxSpeed;
+	const float Target = (Axis >= 0.f ? Axis * WallRunMaxSpeed : Axis * WallRunBackwardMaxSpeed) * GetVoluntarySpeedMultiplier();
 	const bool bReversing = SignedSpeed * Target < 0.f;
 	const float Rate = bReversing || FMath::Abs(Target) < FMath::Abs(SignedSpeed) ? WallRunDeceleration : WallRunAcceleration;
 	const float NewSpeed = FMath::FInterpConstantTo(SignedSpeed, Target, StepTime, Rate);
@@ -638,7 +626,7 @@ void UPlayerMovementComponent::TickMantle(float DeltaTime)
 		return;
 	}
 	if (MantleWaypointIndex == INDEX_NONE || MantleElapsedTime >= MantleTimeout || Input.bCrouchHeld ||
-		bGravityLaunchForceRequested || bJumpPadForceRequested)
+		HasPendingLaunch())
 	{
 		AbortMantle();
 	}
@@ -654,17 +642,6 @@ void UPlayerMovementComponent::TickDowned(float DeltaTime)
 		return;
 	}
 
-	if (IsValid(DownedPositionCurve) && IsValid(CharacterPlayer->GetCameraComponent()))
-	{
-		const FVector TargetCameraLocation = CharacterPlayer->GetDefaultCameraRelativeLocation()
-			+ DownedPositionCurve->GetVectorValue(ElapsedTime);
-		CharacterPlayer->GetCameraComponent()->SetRelativeLocation(TargetCameraLocation);
-	}
-	if (IsValid(DownedRotationCurve) && IsValid(PlayerController))
-	{
-		const FVector Rotation = DownedRotationCurve->GetVectorValue(ElapsedTime);
-		PlayerController->SetControlRotation(DownedStartControlRotation + FRotator(Rotation.Y, Rotation.Z, Rotation.X));
-	}
 
 	if (!IsGrounded())
 	{
@@ -687,24 +664,7 @@ void UPlayerMovementComponent::TickDowned(float DeltaTime)
 
 void UPlayerMovementComponent::TickDead(float DeltaTime)
 {
-	// Death is terminal until an explicit respawn/load restores health.
-	// Hold the final curve pose rather than returning to normal locomotion.
-	const float ElapsedTime = FMath::Clamp(static_cast<float>(GetWorld()->GetTimeSeconds() - DeathStartTime),
-		0.f, DeathCameraAnimDuration + 0.7f);
-	if (IsValid(DeathCameraLocationCurve) && IsValid(CharacterPlayer->GetCameraComponent()))
-	{
-		const FVector Target = CharacterPlayer->GetDefaultCameraRelativeLocation()
-			+ DeathCameraLocationCurve->GetVectorValue(ElapsedTime);
-		CharacterPlayer->GetCameraComponent()->SetRelativeLocation(Target);
-	}
-	if (IsValid(DeathCameraRotationCurve) && IsValid(PlayerController))
-	{
-		const FVector Rotation = DeathCameraRotationCurve->GetVectorValue(ElapsedTime);
-		FRotator Target = DeathStartControlRotation + FRotator(Rotation.Y, Rotation.Z, Rotation.X);
-		Target.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Target.Pitch), -90.f, 90.f);
-		PlayerController->SetControlRotation(Target);
-	}
-
+	// Death presentation is owned by UPlayerCameraComponent.
 	// Preserve gravity for an airborne death, but never accept locomotion input.
 	Velocity.X = 0.f;
 	Velocity.Y = 0.f;
@@ -720,7 +680,7 @@ void UPlayerMovementComponent::TickDead(float DeltaTime)
 
 bool UPlayerMovementComponent::CanWallRun()
 {
-	if (Input.bCrouchHeld || bIsCrouching || Velocity.Size2D() < WallRunMinEntrySpeed ||
+	if (Input.bCrouchHeld || bIsCrouching || !GroundImpulseVelocity.IsNearlyZero(1.0) || Velocity.Size2D() < WallRunMinEntrySpeed ||
 		GetWorld()->GetTimeSeconds() < WallRunReentryTime) return false;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerWallRunEntry), false, PawnOwner);
 	const FVector Start = UpdatedComponent->GetComponentLocation();
@@ -792,9 +752,9 @@ void UPlayerMovementComponent::OnMovementStateChanged(EMovementState OldState, E
 
 	case EMovementState::EMS_Airborne:
 		bControllerTilting = false;
+		WallCameraTargetRoll = 0.f;
 		bWallJumpAirBoost = false;
 		bShouldKeepSlideSpeed = false;
-		bAirborneFromGravityLauncher = false;
 		bCoyoteTimeActivated = false;
 		bCanExtendJump = false;
 		JumpBoostWindowRemaining = 0.f;
@@ -805,12 +765,13 @@ void UPlayerMovementComponent::OnMovementStateChanged(EMovementState OldState, E
 		OnWallRunEndDelegate.Broadcast();
 		WallRunElapsedTime = 0.f;
 		bIsDeceleratingZ = false;
-		bTiltRecovering = false;
 
-		CooldownWalls.Add({ CurrentWallHit, GetWorld()->GetTimeSeconds() });
+		if (!bResettingMovement && CurrentWallHit.IsValidBlockingHit())
+			CooldownWalls.Add({ CurrentWallHit, GetWorld()->GetTimeSeconds() });
 
 		WallRunReentryTime = GetWorld()->GetTimeSeconds() + WallJumpBuffer;
 		bControllerTilting = false;
+		WallCameraTargetRoll = 0.f;
 		CurrentWallRunSide = EWallRunSide::EWRS_None;
 		CurrentWallHit = FHitResult();
 		bCoyoteTimeActivated = false;
@@ -865,8 +826,8 @@ void UPlayerMovementComponent::OnMovementStateChanged(EMovementState OldState, E
 
 		const FVector Tangent = FVector::CrossProduct(CurrentWallHit.ImpactNormal,
 			CurrentWallRunSide == EWallRunSide::EWRS_Left ? FVector::UpVector : FVector::DownVector).GetSafeNormal2D();
-		Velocity.X = Tangent.X * WallRunEnterSpeed2D;
-		Velocity.Y = Tangent.Y * WallRunEnterSpeed2D;
+		Velocity.X = Tangent.X * WallRunEnterSpeed2D * GetVoluntarySpeedMultiplier();
+		Velocity.Y = Tangent.Y * WallRunEnterSpeed2D * GetVoluntarySpeedMultiplier();
 		WallRunElapsedTime = 0.f;
 		CurrentJumpCount = MaxJumpCount;
 
@@ -915,22 +876,21 @@ void UPlayerMovementComponent::OnMovementStateChanged(EMovementState OldState, E
 		ClearJumpBuffer();
 		bCanExtendJump = false;
 		bIsRunning = false;
+		bPendingLaunchXY = bPendingLaunchZ = false;
+		PendingLaunchVelocity = FVector::ZeroVector;
 		SetIsDashing(false);
-		DownedStartControlRotation = CharacterPlayer->GetControlRotation();
 		DownedStartTime = GetWorld()->GetTimeSeconds();
 		// if (OldState == EMovementState::EMS_Move)
 		// {
 		// 	Velocity = FVector::ZeroVector;
 		// }
 
-		Velocity += ReceivedDamageDirection * ReceivedDamageForce;
 		OnDownedDelegate.Broadcast();
 		break;
 	}
 	case EMovementState::EMS_Dead:
 	{
 		ClearDeathMovementState();
-		DeathStartControlRotation = CharacterPlayer->GetControlRotation();
 		DeathStartTime = GetWorld()->GetTimeSeconds();
 		break;
 	}
@@ -938,17 +898,11 @@ void UPlayerMovementComponent::OnMovementStateChanged(EMovementState OldState, E
 		break;
 	}
 
-	if (OldState == EMovementState::EMS_Airborne && (NewState == EMovementState::EMS_Move || NewState == EMovementState::EMS_Slide))
+	if (!bResettingMovement && OldState == EMovementState::EMS_Airborne && (NewState == EMovementState::EMS_Move || NewState == EMovementState::EMS_Slide))
 	{
 		OnLandDelegate.Broadcast(LastVelocityBeforeLand.Z);
 	}
 
-	if (OldState == EMovementState::EMS_Dead && NewState != EMovementState::EMS_Dead &&
-		IsValid(PlayerController) && IsValid(PlayerController->PlayerCameraManager))
-	{
-		PlayerController->PlayerCameraManager->StopCameraFade();
-		PlayerController->PlayerCameraManager->StartCameraFade(1.f, 0.f, 1.f, FLinearColor::Black, true);
-	}
 }
 
 bool UPlayerMovementComponent::IsGrounded()
@@ -966,58 +920,56 @@ FPlayerGroundInfo UPlayerMovementComponent::GetGroundInfo()
 
 void UPlayerMovementComponent::NotifyDamageData(const FDamageParams& DamageInfo)
 {
+	// CharacterPlayer supplies actual applied HP loss, after mitigation and critical damage.
 	if (bDeadRequested || CurrentMovementState == EMovementState::EMS_Dead ||
-		!IsValid(CharacterPlayer) || CharacterPlayer->IsDead() || !GetWorld()) return;
+		!IsValid(CharacterPlayer) || CharacterPlayer->IsDead() || !GetWorld() ||
+		!FMath::IsFinite(DamageInfo.DamageAmount) || DamageInfo.DamageAmount <= 0.f) return;
+	const bool bEnvironmental = IsEnvironmentalDamage(DamageInfo.DamageType);
+	if (bEnvironmental && (!FMath::IsFinite(DamageInfo.ImpulseMagnitude) || DamageInfo.ImpulseMagnitude <= 0.f)) return;
 	ReceivedDamageType = DamageInfo.DamageType;
-	LastDamagedWorldTime = GetWorld()->GetTimeSeconds();
-	ReceivedDamageDirection = DamageInfo.HitDirection;
-	ReceivedDamageForce = DamageInfo.DamageAmount; //TODO: ���� �ʿ�
-
-	switch (ReceivedDamageType)
+	const bool bCharge = DamageInfo.DamageType == EGameDamageType::Charge;
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (bCharge && CurrentMovementState != EMovementState::EMS_Downed && !bDownedDamage)
 	{
-	case EGameDamageType::Melee:
-		bDamageSlowDebuff = true;
-		break;
-	case EGameDamageType::Charge:
-		if (CurrentMovementState == EMovementState::EMS_Move ||
-			CurrentMovementState == EMovementState::EMS_Airborne)
-		{
-			bIsInvincible = true;
-			bDownedDamage = true;
-		}
-		break;
-	default:
-		bDamageSlowDebuff = true;
-		break;
+		bDownedDamage = true;
+		InvincibleUntil = Now + DownedInvincibleDuration;
+		bIsInvincible = DownedInvincibleDuration > 0.f;
 	}
+	else if (!bCharge && !bEnvironmental)
+	{
+		DamageSlowUntil = Now + DamageSlowDebuffDuration;
+		bDamageSlowDebuff = DamageSlowDebuffDuration > 0.f;
+	}
+
+	// HitDirection is the travel direction; ImpulseDirection is explicit only when
+	// an impulse magnitude is supplied (projectiles otherwise store surface normal).
+	const bool bExplicitImpulse = FMath::IsFinite(DamageInfo.ImpulseMagnitude) && DamageInfo.ImpulseMagnitude > 0.f;
+	FVector Direction = bExplicitImpulse ? DamageInfo.ImpulseDirection : DamageInfo.HitDirection;
+	if (Direction.ContainsNaN() || Direction.IsNearlyZero()) Direction = DamageInfo.HitDirection;
+	if (Direction.ContainsNaN() || Direction.IsNearlyZero())
+	{
+		if (IsValid(DamageInfo.DamageCauser)) Direction = CharacterPlayer->GetActorLocation() - DamageInfo.DamageCauser->GetActorLocation();
+	}
+	Direction = Direction.ContainsNaN() ? FVector::ZeroVector : Direction.GetSafeNormal();
+	const float RequestedSpeed = bExplicitImpulse ? DamageInfo.ImpulseMagnitude : (bCharge ? DefaultChargeKnockbackSpeed : 0.f);
+	ReceivedDamageDirection = Direction;
+	ReceivedDamageForce = FMath::Clamp(RequestedSpeed, 0.f, FMath::Max(0.f, MaxDamageKnockbackSpeed));
+	if (ReceivedDamageForce > 0.f && !Direction.IsNearlyZero()) QueueMovementImpulse(Direction * ReceivedDamageForce);
 }
+
 
 void UPlayerMovementComponent::NotifyGravityLaunchForce(const FVector& Direction, float ForceAmount)
 {
-	if (CurrentMovementState == EMovementState::EMS_Airborne ||
-		CurrentMovementState == EMovementState::EMS_Move ||
-		CurrentMovementState == EMovementState::EMS_Slide ||
-		CurrentMovementState == EMovementState::EMS_WallRun ||
-		CurrentMovementState == EMovementState::EMS_Mantle)
-	{
-		bGravityLaunchForceRequested = true;
-		GravityLaunchForceDir = Direction;
-		GravityLaunchForceAmount = ForceAmount;
-	}
+	// Preserve the legacy direction * amount convention.
+	if (!Direction.ContainsNaN() && FMath::IsFinite(ForceAmount)) QueueLaunchVelocity(Direction * ForceAmount, true, true);
 }
+
 
 void UPlayerMovementComponent::NotifyJumpPadLaunchForce(float ForceAmount)
 {
-	if (CurrentMovementState == EMovementState::EMS_Airborne ||
-		CurrentMovementState == EMovementState::EMS_Move ||
-		CurrentMovementState == EMovementState::EMS_Slide ||
-		CurrentMovementState == EMovementState::EMS_WallRun ||
-		CurrentMovementState == EMovementState::EMS_Mantle)
-	{
-		bJumpPadForceRequested = true;
-		JumpPadForceAmount = ForceAmount;
-	}
+	if (FMath::IsFinite(ForceAmount)) QueueLaunchVelocity(FVector(0.0, 0.0, ForceAmount), false, true);
 }
+
 
 //void UPlayerMovementComponent::NotifyMovementDataModification(const TArray<FPlayerMovementDataModifier>& Modifiers)
 //{
@@ -1119,20 +1071,18 @@ float UPlayerMovementComponent::GetDashGauge() const
 
 void UPlayerMovementComponent::SyncStaminaActivity(bool bDashFrame)
 {
-	if (!StaminaComponent) return;
-	const bool bGameplayActive = CurrentMovementState != EMovementState::EMS_Dead &&
-		CurrentMovementState != EMovementState::EMS_Downed;
-	StaminaComponent->SetRecoveryEnabled(bGameplayActive);
-	// Finish a dash even if it spends the last points; don't keep sprinting afterward.
-	if (!bIsDashing && bIsRunning && !StaminaComponent->CanRun())
-	{
-		bIsRunning = false;
-	}
-	// Only actual forward running drains stamina, not standing still or dashing in place.
-	StaminaComponent->SetRunningDrainEnabled(
-		bGameplayActive && CurrentMovementState == EMovementState::EMS_Move &&
-		bIsRunning && !bDashFrame && !bIsDashing && Input.MovementInput2D.Y > 0.f && !Input.WorldInputDir.IsNearlyZero());
+	if (!IsValid(StaminaComponent)) return;
+	const bool bActive = CurrentMovementState != EMovementState::EMS_Dead &&
+		CurrentMovementState != EMovementState::EMS_Downed && !CharacterPlayer->IsDead();
+	if (!bIsDashing && bIsRunning && !StaminaComponent->CanRun()) bIsRunning = false;
+	const bool bDashActive = bDashFrame || bIsDashing;
+	const bool bDrain = bActive && CurrentMovementState == EMovementState::EMS_Move &&
+		bIsRunning && !bDashActive && Input.MovementInput2D.Y > 0.f &&
+		FVector::DotProduct(ActualVelocity, Input.WorldInputDir) > 1.0 && Velocity.Size2D() > 1.0;
+	// Recovery and running drain are mutually exclusive. No recovery during dash, downed or dead.
+	StaminaComponent->SetMovementActivity(bDrain, bActive && !bDashActive && !bDrain);
 }
+
 
 void UPlayerMovementComponent::CacheInput()
 {
@@ -1196,24 +1146,11 @@ void UPlayerMovementComponent::CacheInput()
 
 void UPlayerMovementComponent::UpdateDamageFlags()
 {
-	const float ElapsedTimeFromLastDamage = GetWorld()->GetTimeSeconds() - LastDamagedWorldTime;
-
-	if (bDamageSlowDebuff)
-	{
-		if (ElapsedTimeFromLastDamage > DamageSlowDebuffDuration)
-		{
-			bDamageSlowDebuff = false;
-		}
-	}
-
-	if (bIsInvincible)
-	{
-		if (ElapsedTimeFromLastDamage > DownedInvincibleDuration)
-		{
-			bIsInvincible = false;
-		}
-	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	bDamageSlowDebuff = Now < DamageSlowUntil;
+	bIsInvincible = Now < InvincibleUntil;
 }
+
 
 void UPlayerMovementComponent::UpdateDependentMovementData()
 {
@@ -1228,38 +1165,16 @@ void UPlayerMovementComponent::UpdateDependentMovementData()
 // Phase 2 collision helpers are implemented below; the old multi-frame
 // wall-climbing Step state is intentionally no longer used.
 
-void UPlayerMovementComponent::AddControllerRoll(float DeltaTime, const FVector& WallRunDirection, EWallRunSide WallRunSide)
+void UPlayerMovementComponent::SetWallCameraTarget(const FVector& WallRunDirection, EWallRunSide WallRunSide)
 {
-	FVector PlayerForward = CharacterPlayer->GetActorForwardVector();
-
-	float Angle = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(PlayerForward, WallRunDirection), -1.0, 1.0)));
-	float DirectionSign = FMath::Sign(FVector::CrossProduct(WallRunDirection, PlayerForward).Z);
-	float SignedAngle = Angle * DirectionSign;
-	float TargetRoll = 0.f;
-
-	if (WallRunSide == EWallRunSide::EWRS_Left)
-	{
-		TargetRoll = FMath::GetMappedRangeValueClamped(
-			FVector2D(0.f, 90.f),
-			FVector2D(WallRunCameraTiltAngle, 0.f),
-			FMath::Abs(SignedAngle));
-
-	}
-	else if (WallRunSide == EWallRunSide::EWRS_Right)
-	{
-		TargetRoll = FMath::GetMappedRangeValueClamped(
-			FVector2D(0.f, 90.f),
-			FVector2D(-WallRunCameraTiltAngle, 0.f),
-			FMath::Abs(SignedAngle));
-	}
-
-	FRotator CurrentControlRotation = CharacterPlayer->GetControlRotation();
-	float CurrentRoll = FMath::UnwindDegrees(CurrentControlRotation.Roll);
-	float NewRoll = FMath::FInterpTo(CurrentRoll, TargetRoll, DeltaTime, WallRunCameraTiltInterpSpeed);
-	FRotator NewControlRotation = CurrentControlRotation;
-	NewControlRotation.Roll = NewRoll;
-	PlayerController->SetControlRotation(NewControlRotation);
+	const FVector Forward = CharacterPlayer->GetActorForwardVector().GetSafeNormal2D();
+	const double Dot = FMath::Clamp(FVector::DotProduct(Forward, WallRunDirection.GetSafeNormal2D()), -1.0, 1.0);
+	const double Angle = FMath::RadiansToDegrees(FMath::Acos(Dot));
+	const float Sign = WallRunSide == EWallRunSide::EWRS_Left ? 1.f : -1.f;
+	bControllerTilting = WallRunSide != EWallRunSide::EWRS_None;
+	WallCameraTargetRoll = bControllerTilting ? Sign * WallRunCameraTiltAngle * static_cast<float>(1.0 - FMath::Clamp(Angle / 90.0, 0.0, 1.0)) : 0.f;
 }
+
 
 void UPlayerMovementComponent::ApplyMovementDataModifiers()
 {
@@ -1443,6 +1358,11 @@ void UPlayerMovementComponent::ValidateMovementData()
 	Validate(WallRunMaxNormalZ, 0.35f, 0.f, 0.9f);
 	Validate(WallRunContactGap, 20.f, 0.f, 200.f);
 	Validate(SlideDownhillMinAngle, 3.f, 0.f, 89.f);
+	Validate(DefaultChargeKnockbackSpeed, 600.f, 0.f, TNumericLimits<float>::Max());
+	Validate(MaxDamageKnockbackSpeed, 3000.f, 0.f, TNumericLimits<float>::Max());
+	Validate(GroundImpulseDamping, 8.f, 0.1f, TNumericLimits<float>::Max());
+	Validate(ExternalAccelerationDamping, 4.f, 0.1f, TNumericLimits<float>::Max());
+	Validate(MaxExternalAccelerationSpeed, 1000.f, 0.f, TNumericLimits<float>::Max());
 	Validate(DamageSlowDebuffDuration, 1.f, 0.f, TNumericLimits<float>::Max());
 	Validate(DownedDuration, 2.f, 0.f, TNumericLimits<float>::Max());
 	Validate(DownedInvincibleDuration, 1.f, 0.f, TNumericLimits<float>::Max());
@@ -1484,20 +1404,16 @@ void UPlayerMovementComponent::ClearDeathMovementState()
 	StepWallHit = FHitResult();
 	StepFloorHit = FHitResult();
 	LastVelocityBeforeStep = FVector::ZeroVector;
-	bGravityLaunchForceRequested = false;
-	bJumpPadForceRequested = false;
-	bAirborneFromGravityLauncher = false;
-	GravityLaunchForceDir = FVector::ZeroVector;
-	GravityLaunchForceAmount = 0.f;
-	JumpPadForceAmount = 0.f;
-	JumpPadInitialVelocityXY = FVector::ZeroVector;
+	ClearExternalMovementRequests();
 	bDownedDamage = false;
 	bDamageSlowDebuff = false;
 	bIsInvincible = false;
+	DamageSlowUntil = InvincibleUntil = 0.0;
+	ReceivedDamageType = EGameDamageType::None;
 	ReceivedDamageDirection = FVector::ZeroVector;
 	ReceivedDamageForce = 0.f;
 	bControllerTilting = false;
-	bTiltRecovering = false;
+	WallCameraTargetRoll = 0.f;
 	bIsDeceleratingZ = false;
 	CurrentWallRunSide = EWallRunSide::EWRS_None;
 	CurrentWallHit = FHitResult();
@@ -1531,6 +1447,8 @@ void UPlayerMovementComponent::ClearDeathMovementState()
 	WeaponMovementSpeedMultiplier = 1.f;
 	SetIsDashing(false);
 	ElapsedTimeFromDash = 0.f;
+	DashElapsedSeconds = 0.0;
+	DashCollisionScale = 1.f;
 	// Keep the actual capsule size: standing up under a ceiling is unsafe.
 	if (IsValid(CharacterPlayer) && IsValid(CharacterPlayer->GetCapsuleComponent()))
 	{
@@ -1539,35 +1457,38 @@ void UPlayerMovementComponent::ClearDeathMovementState()
 	}
 	if (IsValid(StaminaComponent))
 	{
-		StaminaComponent->SetRunningDrainEnabled(false);
-		StaminaComponent->SetRecoveryEnabled(false);
+		StaminaComponent->SetMovementActivity(false, false);
 	}
 	UpdateComponentVelocity();
 }
 
 void UPlayerMovementComponent::NotifyRespawned()
 {
-	// This API is for an explicit recovery, not ordinary live-player teleports.
-	if (bDeadRequested || CurrentMovementState == EMovementState::EMS_Dead)
-	{
-		bDeadRequested = false;
-		bRespawnRequested = true;
-	}
+	if (IsValid(CharacterPlayer) && CharacterPlayer->IsDead()) return;
+	ResetMovementRuntime();
 }
 
-void UPlayerMovementComponent::ConsumeRespawnRequest()
+
+void UPlayerMovementComponent::ConsumeRuntimeReset()
 {
-	if (!bRespawnRequested || CharacterPlayer->IsDead()) return;
+	if (!bRuntimeResetRequested) return;
+	bRuntimeResetRequested = false;
+	bResettingMovement = true;
 	ClearDeathMovementState();
-	if (IsValid(CharacterPlayer->GetCameraComponent()))
-	{
-		CharacterPlayer->GetCameraComponent()->SetRelativeLocation(CharacterPlayer->GetDefaultCameraRelativeLocation());
-	}
-	PlayerController->SetControlRotation(CharacterPlayer->GetActorRotation());
-	const bool bGrounded = IsGrounded();
-	SetMovementState(bGrounded ? EMovementState::EMS_Move : EMovementState::EMS_Airborne);
+	bDeadRequested = false;
+	const bool bDead = CharacterPlayer->IsDead();
+	bRespawnRequested = !bDead;
+	RefreshGroundInfo(true);
+	SetMovementState(bDead ? EMovementState::EMS_Dead :
+		(IsGrounded() ? EMovementState::EMS_Move : EMovementState::EMS_Airborne));
+	if (bDead) DeathStartTime = GetWorld()->GetTimeSeconds();
 	bRespawnRequested = false;
+	bResettingMovement = false;
+	CooldownWalls.Reset();
+	WallRunReentryTime = 0.0;
+	if (CurrentMovementState == EMovementState::EMS_Move) CurrentJumpCount = 0;
 }
+
 
 
 void UPlayerMovementComponent::InitMovementDataTypeMap()
@@ -1708,7 +1629,7 @@ void UPlayerMovementComponent::SnapToGround()
 		GroundInfo.FloorDistance <= 0.5f || GroundInfo.FloorDistance > GroundSnapDistance) return;
 	// Never pull a jumping or suction-lifted pawn back to the floor. Callers
 	// only request this for supported states or a confirmed descending landing.
-	if (DecompressionVelocity.Z > 1.f) return;
+	if (GetContinuousExternalVelocity().Z > 1.f) return;
 	FHitResult Hit;
 	MoveUpdatedComponent(FVector::DownVector * (GroundInfo.FloorDistance - 0.5f),
 		UpdatedComponent->GetComponentQuat(), true, &Hit);
@@ -1730,7 +1651,7 @@ void UPlayerMovementComponent::ResetMovementObservation()
 	{
 		// This method may be called during death cleanup or before BeginPlay.
 		ResetMantlePath();
-		if (IsValid(CharacterPlayer) && IsValid(PlayerController) && IsValid(UpdatedComponent) && GetWorld()) AbortMantle();
+		if (!bResettingMovement && IsValid(CharacterPlayer) && IsValid(PlayerController) && IsValid(UpdatedComponent) && GetWorld()) AbortMantle();
 	}
 	if (IsValid(UpdatedComponent)) UpdatedComponent->ComponentVelocity = FVector::ZeroVector;
 }
@@ -1865,7 +1786,8 @@ void UPlayerMovementComponent::MoveWithCollisions(const FVector& Delta, bool bAl
 		{
 			// SafeMove attempted recovery but could not establish a valid move.
 			Velocity = FVector::ZeroVector;
-			DecompressionVelocity = FVector::ZeroVector;
+			DecompressionVelocity = ExternalAccelerationVelocity = FVector::ZeroVector;
+			GroundImpulseVelocity = FVector::ZeroVector;
 			break;
 		}
 		Remaining *= FMath::Clamp(1.f - Hit.Time, 0.f, 1.f);
@@ -1883,11 +1805,14 @@ void UPlayerMovementComponent::MoveWithCollisions(const FVector& Delta, bool bAl
 		{
 			Normal = Normal.GetSafeNormal2D();
 			if (Velocity.Z > 0.f) Velocity.Z = 0.f;
-			if (DecompressionVelocity.Z <= 1.f && Remaining.Z > 0.f) Remaining.Z = 0.f;
+			if (GetContinuousExternalVelocity().Z <= 1.f && Remaining.Z > 0.f) Remaining.Z = 0.f;
 		}
 		Planes.Add(Normal);
 		ClipPlayerVelocity(Velocity, Planes);
 		ClipPlayerVelocity(DecompressionVelocity, Planes);
+		ClipPlayerVelocity(ExternalAccelerationVelocity, Planes);
+		ClipPlayerVelocity(GroundImpulseVelocity, Planes);
+		GroundImpulseVelocity.Z = 0.0;
 		ClipPlayerVelocity(Remaining, Planes);
 	}
 	bGroundCacheValid = false;
@@ -1897,7 +1822,7 @@ bool UPlayerMovementComponent::TryStepUp(const FHitResult& BarrierHit, const FVe
 {
 	UCapsuleComponent* Capsule = Cast<UCapsuleComponent>(UpdatedComponent);
 	if (!IsValid(Capsule) || MaxStepHeight <= 0.f || !GroundInfo.bWalkableFloor ||
-		GroundInfo.FloorDistance > GroundContactTolerance || DecompressionVelocity.Z > 1.f ||
+		GroundInfo.FloorDistance > GroundContactTolerance || GetContinuousExternalVelocity().Z > 1.f ||
 		BarrierHit.ImpactNormal.Z < -0.01f ||
 		Input.WorldInputDir.IsNearlyZero() || !IsValid(BarrierHit.GetComponent()) ||
 		!BarrierHit.GetComponent()->CanCharacterStepUp(PawnOwner)) return false;
@@ -1969,7 +1894,7 @@ void UPlayerMovementComponent::FinishLanding(const FVector& PreMoveVelocity, con
 	if (Input.bCrouchHeld && Speed >= RunSpeed && Speed > CrouchSpeed && !HasBufferedJump())
 	{
 		SlideStartDirection = FloorDirection;
-		Velocity = FloorDirection * (Speed + (bHasRecentlySlid ? 0.f : SlideAdditionalSpeed));
+		Velocity = FloorDirection * (Speed + (bHasRecentlySlid ? 0.f : SlideAdditionalSpeed * GetVoluntarySpeedMultiplier()));
 		SetIsDashing(false);
 		SlideResetTimer = 0.f;
 		CrouchCapsule(0.f); // set the stance flag; interpolation starts next tick
@@ -2016,8 +1941,8 @@ void UPlayerMovementComponent::FinishMovement(const FVector& PreMoveVelocity, co
 		return;
 	}
 	// Descending contact only. A floor probe alone must never cancel a jump.
-	if (PreMoveTotalVelocity.Z > 0.0 || DecompressionVelocity.Z > 1.f ||
-		!IsGrounded() || bGravityLaunchForceRequested || bJumpPadForceRequested) return;
+	if (PreMoveTotalVelocity.Z > 0.0 || GetContinuousExternalVelocity().Z > 1.f ||
+		!IsGrounded() || HasPendingLaunch()) return;
 	SnapToGround();
 	if (State == EMovementState::EMS_Airborne) FinishLanding(PreMoveVelocity, PreMoveTotalVelocity);
 	else if (State == EMovementState::EMS_WallRun && IsGrounded())
@@ -2036,7 +1961,7 @@ bool UPlayerMovementComponent::TryStartMantle()
 {
 	UCapsuleComponent* Capsule = Cast<UCapsuleComponent>(UpdatedComponent);
 	if (!IsValid(Capsule) || !GetWorld() || Input.MovementInput2D.Y <= 0.f ||
-		Input.bCrouchHeld || bIsCrouching || bGravityLaunchForceRequested || bJumpPadForceRequested ||
+		Input.bCrouchHeld || bIsCrouching || HasPendingLaunch() || !GroundImpulseVelocity.IsNearlyZero(1.0) ||
 		MantleMaxHeight <= 0.f) return false;
 	const FVector Start = Capsule->GetComponentLocation();
 	const FQuat Rotation = Capsule->GetComponentQuat();
@@ -2102,7 +2027,7 @@ void UPlayerMovementComponent::MoveMantle(float DeltaTime)
 	// Airflow is still independent of locomotion. Apply it with collision
 	// handling before following the remaining path; changed geometry aborts.
 	const uint32 ObservationRevision = MovementObservationRevision;
-	if (!DecompressionVelocity.IsNearlyZero()) MoveWithCollisions(DecompressionVelocity * DeltaTime, false);
+	if (!GetContinuousExternalVelocity().IsNearlyZero()) MoveWithCollisions(GetContinuousExternalVelocity() * DeltaTime, false);
 	if (!IsValid(UpdatedComponent) || CurrentMovementState != EMovementState::EMS_Mantle ||
 		ObservationRevision != MovementObservationRevision) return;
 	double Budget = MantleMoveSpeed * DeltaTime;
@@ -2206,14 +2131,14 @@ void UPlayerMovementComponent::ClearJumpBuffer()
 float UPlayerMovementComponent::GetGroundWishSpeed() const
 {
 	const float Gait = bIsCrouching ? CrouchSpeed : (bIsRunning ? RunSpeed : WalkSpeed);
-	return Gait * WeaponMovementSpeedMultiplier * (bDamageSlowDebuff ? DamageSlowDebuffMultiplier : 1.f);
+	return Gait * GetVoluntarySpeedMultiplier();
 }
 
 float UPlayerMovementComponent::GetAirControlSpeed() const
 {
 	const float Gait = bIsCrouching ? CrouchSpeed : (bIsRunning ? RunSpeed : WalkSpeed);
 	const float ControlSpeed = bWallJumpAirBoost ? FMath::Max(Gait, WallRunJumpAirSpeed2D) : Gait;
-	return ControlSpeed * WeaponMovementSpeedMultiplier * (bDamageSlowDebuff ? DamageSlowDebuffMultiplier : 1.f);
+	return ControlSpeed * GetVoluntarySpeedMultiplier();
 }
 
 void UPlayerMovementComponent::BeginGroundFall()
@@ -2319,7 +2244,7 @@ void UPlayerMovementComponent::UpdateAirControl(float DeltaTime)
 
 double UPlayerMovementComponent::AdvanceAirVertical(float DeltaTime)
 {
-	if (IsGrounded() && Velocity.Z <= 0.0 && DecompressionVelocity.Z <= 0.0) return 0.0;
+	if (IsGrounded() && Velocity.Z <= 0.0 && GetContinuousExternalVelocity().Z <= 0.0) return 0.0;
 	double Remaining = DeltaTime;
 	double Z = Velocity.Z;
 	double Distance = 0.0;
@@ -2356,11 +2281,11 @@ bool UPlayerMovementComponent::TryStartDash()
 	if (!Input.bShiftJustPressed || bIsDashing || bDownedDamage ||
 		(CurrentMovementState != EMovementState::EMS_Move && CurrentMovementState != EMovementState::EMS_Slide) ||
 		(CurrentMovementState == EMovementState::EMS_Move && bIsCrouching) || !IsGrounded() ||
-		!IsValid(StaminaComponent) || DashStartSpeed <= 0.f) return false;
+		!IsValid(StaminaComponent) || DashStartSpeed * GetVoluntarySpeedMultiplier() <= KINDA_SMALL_NUMBER) return false;
 	FVector Direction = Input.WorldInputDir.IsNearlyZero() ? PawnOwner->GetActorForwardVector().GetSafeNormal2D() : Input.WorldInputDir;
 	Direction = FVector::VectorPlaneProject(Direction, GroundHit.ImpactNormal).GetSafeNormal();
 	if (Direction.IsNearlyZero() || !StaminaComponent->TryConsumeDashStamina()) return false;
-	Velocity = Direction * (DashStartSpeed * WeaponMovementSpeedMultiplier);
+	Velocity = Direction * (DashStartSpeed * GetVoluntarySpeedMultiplier());
 	SetIsDashing(true);
 	return true;
 }
@@ -2384,7 +2309,7 @@ FVector UPlayerMovementComponent::AdvanceDash(float DeltaTime, bool& bFinished)
 	const double Distance = A * (T1 - T0) + B * (T1 * T1 * T1 - T0 * T0 * T0) / (3.0 * Duration * Duration)
 		+ DashEndSpeed * FMath::Max(0.0, DeltaTime - (T1 - T0));
 	const double EndSpeed = A + B * (T1 / Duration) * (T1 / Duration);
-	const double Scale = WeaponMovementSpeedMultiplier * DashCollisionScale;
+	const double Scale = GetVoluntarySpeedMultiplier() * DashCollisionScale;
 	const double Z = Velocity.Z;
 	Velocity = Direction * (EndSpeed * Scale);
 	if (bAir) Velocity.Z = Z;
@@ -2408,16 +2333,13 @@ void UPlayerMovementComponent::FinishDashFrame(const FVector& PreMoveVelocity)
 
 bool UPlayerMovementComponent::ConsumePendingLaunch()
 {
-	if ((!bGravityLaunchForceRequested && !bJumpPadForceRequested) || bDownedDamage ||
-		CurrentMovementState == EMovementState::EMS_Downed || CurrentMovementState == EMovementState::EMS_Dead) return false;
-	if (bGravityLaunchForceRequested)
-	{
-		Velocity = GravityLaunchForceDir * GravityLaunchForceAmount;
-		bAirborneFromGravityLauncher = true;
-		JumpPadInitialVelocityXY = FVector(Velocity.X, Velocity.Y, 0.0);
-	}
-	if (bJumpPadForceRequested) Velocity.Z = JumpPadForceAmount;
-	bGravityLaunchForceRequested = bJumpPadForceRequested = false;
+	if (!HasPendingLaunch() || bDownedDamage || CurrentMovementState == EMovementState::EMS_Downed ||
+		CurrentMovementState == EMovementState::EMS_Dead) return false;
+	if (bPendingLaunchXY) { Velocity.X = PendingLaunchVelocity.X; Velocity.Y = PendingLaunchVelocity.Y; GroundImpulseVelocity = FVector::ZeroVector; }
+	else { Velocity += GroundImpulseVelocity; GroundImpulseVelocity = FVector::ZeroVector; }
+	if (bPendingLaunchZ) Velocity.Z = PendingLaunchVelocity.Z;
+	bPendingLaunchXY = bPendingLaunchZ = false;
+	PendingLaunchVelocity = FVector::ZeroVector;
 	bCoyoteTimeActivated = false;
 	bCanExtendJump = false;
 	JumpBoostWindowRemaining = 0.f;
@@ -2428,6 +2350,7 @@ bool UPlayerMovementComponent::ConsumePendingLaunch()
 	AirborneCarrySpeed = static_cast<float>(Velocity.Size2D());
 	return true;
 }
+
 
 bool UPlayerMovementComponent::IsRunnableWall(const FHitResult& Hit) const
 {
@@ -2444,4 +2367,208 @@ void UPlayerMovementComponent::ExitWallRun(bool bPushAway)
 	bCoyoteTimeActivated = false;
 	CurrentJumpCount = MaxJumpCount;
 	SetMovementState(EMovementState::EMS_Airborne);
+}
+
+
+bool UPlayerMovementComponent::IsEnvironmentalDamage(EGameDamageType Type)
+{
+	return Type == EGameDamageType::Gas || Type == EGameDamageType::Suffocation ||
+		Type == EGameDamageType::Fire || Type == EGameDamageType::Poison;
+}
+
+bool UPlayerMovementComponent::GetIsInvincible() const
+{
+	return GetWorld() && GetWorld()->GetTimeSeconds() < InvincibleUntil;
+}
+
+bool UPlayerMovementComponent::CanReceiveDamage(const FDamageParams& DamageInfo) const
+{
+	// Downed grace protects combat hits, not environmental hazards or force-damage requests.
+	return DamageInfo.bCanForceDamage || IsEnvironmentalDamage(DamageInfo.DamageType) || !GetIsInvincible();
+}
+
+float UPlayerMovementComponent::GetVoluntarySpeedMultiplier() const
+{
+	// Strongest weapon effect, multiplied by independent injury penalty.
+	const bool bSlow = GetWorld() && GetWorld()->GetTimeSeconds() < DamageSlowUntil;
+	return WeaponMovementSpeedMultiplier * (bSlow ? DamageSlowDebuffMultiplier : 1.f);
+}
+
+bool UPlayerMovementComponent::CanQueueExternalMovement() const
+{
+	return !bRuntimeResetRequested && !bDeadRequested && CurrentMovementState != EMovementState::EMS_Dead &&
+		IsValid(CharacterPlayer) && !CharacterPlayer->IsDead();
+}
+
+bool UPlayerMovementComponent::QueueMovementImpulse(FVector DeltaVelocity)
+{
+	if (!CanQueueExternalMovement() || DeltaVelocity.ContainsNaN() || DeltaVelocity.IsNearlyZero()) return false;
+	const FVector Combined = PendingMovementImpulse + DeltaVelocity;
+	if (Combined.ContainsNaN()) return false;
+	PendingMovementImpulse = Combined;
+	return true;
+}
+
+bool UPlayerMovementComponent::QueueLaunchVelocity(FVector LaunchVelocity, bool bOverrideXY, bool bOverrideZ)
+{
+	if (!CanQueueExternalMovement() || bDownedDamage || CurrentMovementState == EMovementState::EMS_Downed ||
+		LaunchVelocity.ContainsNaN() || (!bOverrideXY && !bOverrideZ)) return false;
+	if (bOverrideXY) { PendingLaunchVelocity.X = LaunchVelocity.X; PendingLaunchVelocity.Y = LaunchVelocity.Y; bPendingLaunchXY = true; }
+	if (bOverrideZ) { PendingLaunchVelocity.Z = LaunchVelocity.Z; bPendingLaunchZ = true; }
+	return true;
+}
+
+void UPlayerMovementComponent::ClearExternalMovementRequests()
+{
+	PendingLaunchVelocity = PendingMovementImpulse = GroundImpulseVelocity = FVector::ZeroVector;
+	ExternalAccelerationSources.Reset();
+	ExternalAccelerationVelocity = FVector::ZeroVector;
+	bPendingLaunchXY = bPendingLaunchZ = false;
+}
+
+void UPlayerMovementComponent::ConsumePendingImpulse()
+{
+	const FVector Delta = PendingMovementImpulse;
+	PendingMovementImpulse = FVector::ZeroVector;
+	if (Delta.IsNearlyZero() || CurrentMovementState == EMovementState::EMS_Dead) return;
+	SetIsDashing(false);
+	const bool bGroundedMotion = (CurrentMovementState == EMovementState::EMS_Move || CurrentMovementState == EMovementState::EMS_Slide) && IsGrounded();
+	// A horizontal kick on ground must not be discarded by next frame's wish-speed cap.
+	if (bGroundedMotion && Delta.Z <= 0.0)
+	{
+		const FVector Combined = GroundImpulseVelocity + FVector(Delta.X, Delta.Y, 0.0);
+		if (!Combined.ContainsNaN()) GroundImpulseVelocity = Combined;
+		return;
+	}
+	const FVector Combined = Velocity + Delta + GroundImpulseVelocity;
+	if (Combined.ContainsNaN()) return;
+	GroundImpulseVelocity = FVector::ZeroVector;
+	Velocity = Combined;
+	if (CurrentMovementState != EMovementState::EMS_Downed &&
+		(CurrentMovementState == EMovementState::EMS_Mantle || CurrentMovementState == EMovementState::EMS_WallRun || Delta.Z > 0.0))
+	{
+		bCoyoteTimeActivated = false;
+		bCanExtendJump = false;
+		ClearJumpBuffer();
+		SetMovementState(EMovementState::EMS_Airborne);
+	}
+	if (CurrentMovementState == EMovementState::EMS_Airborne)
+		AirborneCarrySpeed = FMath::Max(AirborneCarrySpeed, static_cast<float>(Velocity.Size2D()));
+}
+
+
+void UPlayerMovementComponent::ResetMovementRuntime()
+{
+	if (bResettingMovement) return;
+	bRuntimeResetRequested = true;
+	++MovementResetRevision;
+	// Invalidate the sweep immediately, including a teleport from a hit callback.
+	bResettingMovement = true;
+	if (HasBegunPlay()) ClearDeathMovementState();
+	else ResetMovementObservation();
+	bResettingMovement = false;
+}
+
+FPlayerMovementCameraPresentation UPlayerMovementComponent::GetCameraPresentation() const
+{
+	FPlayerMovementCameraPresentation Data;
+	Data.bWallTiltActive = bControllerTilting;
+	Data.WallTargetRoll = WallCameraTargetRoll;
+	Data.WallTiltInterpSpeed = WallRunCameraTiltInterpSpeed;
+	Data.WallRecoveryCurve = WallRunTiltRecoverCurve.Get();
+	if (CurrentMovementState == EMovementState::EMS_WallRun)
+	{
+		const float RecoveryDuration = FMath::Min(1.f, WallRunMaxDuration);
+		if (RecoveryDuration > SMALL_NUMBER && WallRunElapsedTime >= WallRunMaxDuration - RecoveryDuration)
+			Data.WallRecoveryAlpha = FMath::Clamp(1.f - (WallRunMaxDuration - WallRunElapsedTime) / RecoveryDuration, 0.f, 1.f);
+	}
+	else if (CurrentMovementState == EMovementState::EMS_Downed)
+	{
+		Data.StateElapsed = GetWorld() ? FMath::Max(0.f, static_cast<float>(GetWorld()->GetTimeSeconds() - DownedStartTime)) : 0.f;
+		Data.PositionCurve = DownedPositionCurve.Get();
+		Data.RotationCurve = DownedRotationCurve.Get();
+	}
+	else if (CurrentMovementState == EMovementState::EMS_Dead)
+	{
+		Data.StateElapsed = GetWorld() ? FMath::Clamp(static_cast<float>(GetWorld()->GetTimeSeconds() - DeathStartTime), 0.f, DeathCameraAnimDuration + 0.7f) : 0.f;
+		Data.PositionCurve = DeathCameraLocationCurve.Get();
+		Data.RotationCurve = DeathCameraRotationCurve.Get();
+	}
+	return Data;
+}
+
+
+FVector UPlayerMovementComponent::AdvanceGroundImpulse(float DeltaTime)
+{
+	if (GroundImpulseVelocity.IsNearlyZero(0.01)) { GroundImpulseVelocity = FVector::ZeroVector; return FVector::ZeroVector; }
+	if (CurrentMovementState == EMovementState::EMS_Airborne || CurrentMovementState == EMovementState::EMS_Downed)
+	{
+		SetIsDashing(false);
+		Velocity += GroundImpulseVelocity;
+		GroundImpulseVelocity = FVector::ZeroVector;
+		if (CurrentMovementState == EMovementState::EMS_Airborne)
+			AirborneCarrySpeed = FMath::Max(AirborneCarrySpeed, static_cast<float>(Velocity.Size2D()));
+		return FVector::ZeroVector;
+	}
+	if (CurrentMovementState == EMovementState::EMS_Dead || CurrentMovementState == EMovementState::EMS_Mantle || CurrentMovementState == EMovementState::EMS_WallRun)
+	{
+		GroundImpulseVelocity = FVector::ZeroVector;
+		return FVector::ZeroVector;
+	}
+	const double K = FMath::Max(0.1, static_cast<double>(GroundImpulseDamping));
+	const double Decay = FMath::Exp(-K * DeltaTime);
+	const FVector Distance = GroundImpulseVelocity * ((1.0 - Decay) / K);
+	GroundImpulseVelocity *= Decay;
+	return Distance - GroundImpulseVelocity * DeltaTime;
+}
+
+bool UPlayerMovementComponent::IsGameplayActionBlocked() const
+{
+	return bDeadRequested || bDownedDamage || CurrentMovementState == EMovementState::EMS_Dead ||
+		CurrentMovementState == EMovementState::EMS_Downed || (IsValid(CharacterPlayer) && CharacterPlayer->IsDead());
+}
+
+
+bool UPlayerMovementComponent::SetExternalAcceleration(FName Source, FVector WorldAcceleration)
+{
+	if (Source.IsNone() || WorldAcceleration.ContainsNaN() || !CanQueueExternalMovement()) return false;
+	if (WorldAcceleration.IsNearlyZero()) ExternalAccelerationSources.Remove(Source);
+	else ExternalAccelerationSources.Add(Source, WorldAcceleration);
+	return true;
+}
+
+void UPlayerMovementComponent::ClearExternalAcceleration(FName Source)
+{
+	ExternalAccelerationSources.Remove(Source);
+}
+
+FVector UPlayerMovementComponent::IntegrateDampedVelocity(const FVector& InitialVelocity, const FVector& Acceleration,
+	float Damping, float MaxSpeed, float DeltaTime)
+{
+	if (InitialVelocity.ContainsNaN() || Acceleration.ContainsNaN() || !FMath::IsFinite(DeltaTime) || DeltaTime <= 0.f)
+		return FVector::ZeroVector;
+	const double K = FMath::Max(0.1, static_cast<double>(Damping));
+	const double Decay = FMath::Exp(-K * DeltaTime);
+	const FVector Result = InitialVelocity * Decay + Acceleration * ((1.0 - Decay) / K);
+	return Result.ContainsNaN() ? FVector::ZeroVector : Result.GetClampedToMaxSize(FMath::Max(0.f, MaxSpeed));
+}
+
+void UPlayerMovementComponent::UpdateExternalAccelerationVelocity(float DeltaTime)
+{
+	if (CurrentMovementState == EMovementState::EMS_Dead || CharacterPlayer->IsDead())
+	{
+		ExternalAccelerationSources.Reset();
+		ExternalAccelerationVelocity = FVector::ZeroVector;
+		return;
+	}
+	FVector acceleration = FVector::ZeroVector;
+	for (const TPair<FName, FVector>& Pair : ExternalAccelerationSources)
+	{
+		const FVector Sum = acceleration + Pair.Value;
+		if (!Sum.ContainsNaN()) acceleration = Sum;
+	}
+	ExternalAccelerationVelocity = IntegrateDampedVelocity(ExternalAccelerationVelocity, acceleration,
+		ExternalAccelerationDamping, MaxExternalAccelerationSpeed, DeltaTime);
+	if (acceleration.IsNearlyZero() && ExternalAccelerationVelocity.IsNearlyZero(0.5))
+		ExternalAccelerationVelocity = FVector::ZeroVector;
 }

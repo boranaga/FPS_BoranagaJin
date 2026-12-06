@@ -101,6 +101,12 @@ bool UStaminaComponent::TryConsumeDashStamina()
     return ConsumeStamina(DashStaminaCost);
 }
 
+void UStaminaComponent::SetMovementActivity(bool bRunningDrain, bool bAllowRecovery)
+{
+    bContinuousRunningDrain = bRunningDrain;
+    bRecoveryEnabled = bAllowRecovery && !bRunningDrain;
+}
+
 void UStaminaComponent::SetRunningDrainEnabled(bool bEnabled)
 {
     bContinuousRunningDrain = bEnabled;

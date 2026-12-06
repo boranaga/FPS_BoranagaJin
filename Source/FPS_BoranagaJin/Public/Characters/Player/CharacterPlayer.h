@@ -102,6 +102,10 @@ public:
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 	virtual void PossessedBy(AController* NewController) override;
 	virtual void UnPossessed() override;
+	virtual bool TeleportTo(const FVector& DestLocation, const FRotator& DestRotation,
+		bool bIsATest = false, bool bNoCheck = false) override;
+	UFUNCTION(BlueprintCallable, Category = "Player|Movement")
+	void ResetPlayerMovementAfterTeleport();
 
 	UCapsuleComponent* GetCapsuleComponent();
 	UCameraComponent* GetCameraComponent() const { return Camera; };

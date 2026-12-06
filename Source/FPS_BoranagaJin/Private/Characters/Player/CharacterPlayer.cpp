@@ -339,48 +339,23 @@ float ACharacterPlayer::FilterDamageExposure(const FDamageParams& DamageData, fl
 
 float ACharacterPlayer::ReceiveDamage(const FDamageParams& DamageInfo)
 {
-	if (!HealthComponent || HealthComponent->IsDead()) { return 0.f; }
-
-	float ActualDamage = DamageInfo.DamageAmount;
-
-	if (DamageInfo.bIsCritical)
-	{
-		ActualDamage *= 2.f; //TODO: Set Critical Damage as Variable
-	}
-
-	UE_LOG(LogTemp, Error, TEXT("float ACharacterPlayer::ReceiveDamage(const FDamageParams& DamageInfo)"));
-	const float AppliedDamage = HealthComponent->ApplyDamage(ActualDamage);
-
-	AActor* DamageInstigator = nullptr;
-
-	if (DamageInfo.InstigatorController)
-	{
-		DamageInstigator = DamageInfo.InstigatorController->GetPawn();
-	}
-
-	if (!DamageInstigator)
-	{
-		DamageInstigator = DamageInfo.DamageCauser;
-	}
-
-	if (!HealthComponent->IsDead())
-	{
-	}
-
-	//if (BloodTrailComponent)
-	//{
-	//	BloodTrailComponent->NotifyDamageReceived(AppliedDamage);
-	//}
-
-	// Suffocation still damages HealthComponent, but must not permanently refresh
-	// the hit-reaction slowdown and prevent escape from decompression.
-	if (MovementComponent && DamageInfo.DamageType != EGameDamageType::Suffocation)
-	{
-		MovementComponent->NotifyDamageData(DamageInfo);
-	}
-
+	if (!IsValid(HealthComponent) || HealthComponent->IsDead() ||
+		!FMath::IsFinite(DamageInfo.DamageAmount) || DamageInfo.DamageAmount <= 0.f) return 0.f;
+	if (IsValid(MovementComponent) && !MovementComponent->CanReceiveDamage(DamageInfo)) return 0.f;
+	const float RequestedDamage = DamageInfo.DamageAmount * (DamageInfo.bIsCritical ? 2.f : 1.f);
+	if (!FMath::IsFinite(RequestedDamage)) return 0.f;
+	const float AppliedDamage = HealthComponent->ApplyDamage(RequestedDamage);
+	if (AppliedDamage <= 0.f || HealthComponent->IsDead()) return AppliedDamage;
+	FDamageParams AppliedInfo = DamageInfo;
+	AppliedInfo.DamageAmount = AppliedDamage;
+	if (IsValid(MovementComponent)) MovementComponent->NotifyDamageData(AppliedInfo);
+	if (IsValid(InventorySystem)) InventorySystem->RefreshMovementInputBlock();
+	if (IsValid(CameraMovementComponent) && DamageInfo.DamageType != EGameDamageType::Charge &&
+		!UPlayerMovementComponent::IsEnvironmentalDamage(DamageInfo.DamageType))
+		CameraMovementComponent->OnDamaged();
 	return AppliedDamage;
 }
+
 
 bool ACharacterPlayer::IsDead() const
 {
@@ -455,11 +430,7 @@ void ACharacterPlayer::LoadPlayerSaveData(const FPlayerSaveData& SaveData)
 	UE_LOG(LogTemp, Error, TEXT("void ACharacterPlayer::LoadPlayerSaveData(const FPlayerSaveData& SaveData)"));
 
 	SetActorTransform(SaveData.PlayerTransform, false, nullptr, ETeleportType::TeleportPhysics);
-	if (IsValid(MovementComponent))
-	{
-		MovementComponent->ResetDecompressionVelocity();
-		MovementComponent->ResetMovementObservation();
-	}
+	ResetPlayerMovementAfterTeleport();
 	if (InventorySystem)
 	{
 		UE_LOG(LogTemp, Error, TEXT("void ACharacterPlayer::LoadPlayerSaveData(const FPlayerSaveData& SaveData 2)"));
@@ -487,11 +458,7 @@ void ACharacterPlayer::LoadPlayerSaveData(const FPlayerSaveData& SaveData)
 	if (IsValid(HealthComponent))
 	{
 		HealthComponent->LoadHealthSaveData(SaveData.CurrentHealth);
-		if (IsValid(MovementComponent))
-		{
-			if (HealthComponent->IsDead()) MovementComponent->NotifyDeath();
-			else MovementComponent->NotifyRespawned();
-		}
+		// The queued movement reset resolves against restored health on the next movement tick.
 	}
 }
 
@@ -577,7 +544,7 @@ void ACharacterPlayer::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 void ACharacterPlayer::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
-	if (IsValid(MovementComponent)) MovementComponent->ResetInputState();
+	if (IsValid(MovementComponent)) MovementComponent->ResetMovementRuntime();
 
 	if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
 	{
@@ -593,7 +560,7 @@ void ACharacterPlayer::PossessedBy(AController* NewController)
 
 void ACharacterPlayer::UnPossessed()
 {
-	if (IsValid(MovementComponent)) MovementComponent->ResetInputState();
+	if (IsValid(MovementComponent)) MovementComponent->ResetMovementRuntime();
 	Super::UnPossessed();
 }
 
@@ -786,7 +753,7 @@ void ACharacterPlayer::HandleLookInput(const FInputActionValue& Value)
 {
 	//UE_LOG(LogTemp, Error, TEXT("Player Mouse Input!"));
 
-	if (MovementComponent->GetMovementState() == EMovementState::EMS_Downed ||
+	if (!IsValid(MovementComponent) || IsDead() || MovementComponent->GetMovementState() == EMovementState::EMS_Downed ||
 		MovementComponent->GetMovementState() == EMovementState::EMS_Dead)
 	{
 		return;
@@ -1005,6 +972,7 @@ void ACharacterPlayer::OnDeath()
 {
 	if (GEngine) { GEngine->AddOnScreenDebugMessage(10, 15.0f, FColor::Yellow, TEXT("Player Dead")); }
 	if (IsValid(MovementComponent)) { MovementComponent->NotifyDeath(); }
+	if (IsValid(InventorySystem)) InventorySystem->RefreshMovementInputBlock();
 }
 
 void ACharacterPlayer::OnDash(FVector2D MovementInput)
@@ -1229,4 +1197,19 @@ void ACharacterPlayer::UpdateDurabilityDebug(float DeltaTime)
 		}
 	}
 #endif
+}
+
+
+bool ACharacterPlayer::TeleportTo(const FVector& DestLocation, const FRotator& DestRotation, bool bIsATest, bool bNoCheck)
+{
+	const bool bSucceeded = Super::TeleportTo(DestLocation, DestRotation, bIsATest, bNoCheck);
+	if (bSucceeded && !bIsATest) ResetPlayerMovementAfterTeleport();
+	return bSucceeded;
+}
+
+void ACharacterPlayer::ResetPlayerMovementAfterTeleport()
+{
+	if (IsValid(MovementComponent)) MovementComponent->ResetMovementRuntime();
+	PlayerLookInputVector2D = FVector2D::ZeroVector;
+	if (AController* PC = GetController()) PC->SetControlRotation(GetActorRotation());
 }

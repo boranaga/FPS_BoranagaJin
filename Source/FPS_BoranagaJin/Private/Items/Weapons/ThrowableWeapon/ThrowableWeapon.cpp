@@ -1,4 +1,5 @@
 ﻿#include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
+#include "Items/Weapons/WeaponCamShakeBase.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeaponProjectile.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableTrajectoryIndicator.h"
 #include "Items/InventorySystemComponent.h"
@@ -8,6 +9,7 @@
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Characters/Player/CharacterPlayer.h"
+#include "Characters/Player/PlayerCameraComponent.h"
 #include "PlayerUISubsystem.h"
 #include "ObjectPoolSubsystem.h"
 
@@ -1363,14 +1365,11 @@ void AThrowableWeapon::ActivateAmmoCounterWidget(bool bFlag)
 
 void AThrowableWeapon::ApplyCameraShake(TSubclassOf<UWeaponCamShakeBase> CamShakeClass, float Scale)
 {
-	if (Character && CamShakeClass)
-	{
-		if (APlayerController* PlayerController = Cast<APlayerController>(Character->GetController()))
-		{
-			PlayerController->PlayerCameraManager->StartCameraShake(CamShakeClass, Scale);
-		}
-	}
+	if (!IsValid(Character) || Character->IsDead() || !CamShakeClass) return;
+	if (UPlayerCameraComponent* CameraController = Character->GetPlayerCameraComponent(); IsValid(CameraController))
+		CameraController->RequestCameraShake(TSubclassOf<UCameraShakeBase>(CamShakeClass.Get()), Scale);
 }
+
 
 FTransform AThrowableWeapon::GetMuzzlePointTransform() const
 {

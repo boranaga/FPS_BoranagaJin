@@ -3,6 +3,7 @@
 #include "Items/Weapons/Weapon.h"
 
 #include "Characters/Player/CharacterPlayer.h"
+#include "Characters/Player/PlayerCameraComponent.h"
 #include "Characters/Player/PlayerMovementComponent.h"
 #include "Data/PlayerWeaponPrimaryDataAsset.h"
 #include "Data/WeaponData.h"
@@ -4244,14 +4245,11 @@ void AWeapon::ForceStopCamModification()
 #pragma region CameraShake
 void AWeapon::ApplyCameraShake(TSubclassOf<UWeaponCamShakeBase> CamShakeClass, float Scale)
 {
-	if (Character && CamShakeClass)
-	{
-		if (APlayerController* PlayerController = Cast<APlayerController>(Character->GetController()))
-		{
-			PlayerController->PlayerCameraManager->StartCameraShake(CamShakeClass, Scale);
-		}
-	}
+	if (!IsValid(Character) || Character->IsDead() || !CamShakeClass) return;
+	if (UPlayerCameraComponent* CameraController = Character->GetPlayerCameraComponent(); IsValid(CameraController))
+		CameraController->RequestCameraShake(TSubclassOf<UCameraShakeBase>(CamShakeClass.Get()), Scale);
 }
+
 #pragma endregion
 
 

@@ -11,6 +11,7 @@ class APlayerCameraManager;
 class UCameraComponent;
 class UCameraShakeBase;
 class UPlayerMovementComponent;
+enum class EMovementState : uint8;
 
 struct FActiveCameraZoomRequest
 {
@@ -267,6 +268,26 @@ protected:
 	UFUNCTION()
 	void OnDowned();
 	void OnDeath();
+	void TickMovementPresentation(float DeltaTime);
+	void ClearReactionPresentation(APlayerCameraManager* Manager, bool bFadeBackIn);
+	void ResetPresentationForDiscontinuity(APlayerCameraManager* Manager, bool bFadeBackIn);
+	void ClearExternalCameraBlend();
+	void PlayReactionShake(const TSubclassOf<UCameraShakeBase>& Shake);
+	bool bHasObservedMovementState = false;
+	EMovementState ObservedMovementState{};
+	uint32 ObservedMovementResetRevision = 0;
+	FRotator ReactionStartRotation = FRotator::ZeroRotator;
+	float BaseTargetRoll = 0.f;
+	float BaseRollInterpSpeed = 7.f;
+	bool bWallRollRecovering = false;
+	float WallRecoveryStartRoll = 0.f;
+	bool bDeathFloorShakePlayed = false;
+	bool bDeathFadeStarted = false;
+	TWeakObjectPtr<UCameraShakeBase> MovementLoopShakeInstance;
+	TArray<TWeakObjectPtr<UCameraShakeBase>> ReactionShakeInstances;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Camera Transition|Death")
+	bool bFadeOnDeath = false;
 
 	void InitCameraShakes();
 };
