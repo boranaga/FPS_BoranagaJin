@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 
 #include "CoreMinimal.h"
 #include "PlayerCameraMovementData.h"
@@ -11,6 +11,7 @@ class APlayerCameraManager;
 class UCameraComponent;
 class UCameraShakeBase;
 class UPlayerMovementComponent;
+enum class EMovementState : uint8;
 
 struct FActiveCameraZoomRequest
 {
@@ -53,7 +54,7 @@ public:
 	UCameraShakeBase* RequestCameraShake(TSubclassOf<UCameraShakeBase> ShakeClass, float Scale = 1.f);
 	void StopCameraShake(UCameraShakeBase* ShakeInstance, bool bImmediately = false);
 
-	// ±âÁ¸ ÄÚµå¿ÍÀÇ È£È¯¼º À¯Áö
+	// ï¿½ï¿½ï¿½ï¿½ ï¿½Úµï¿½ï¿½ï¿½ï¿½ È£È¯ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½
 	void PlayOneShotCameraShake(const TSubclassOf<UCameraShakeBase>& InShake);
 	// ----------------------------------------------------------------
 	// Reset
@@ -267,6 +268,26 @@ protected:
 	UFUNCTION()
 	void OnDowned();
 	void OnDeath();
+	void TickMovementPresentation(float DeltaTime);
+	void ClearReactionPresentation(APlayerCameraManager* Manager, bool bFadeBackIn);
+	void ResetPresentationForDiscontinuity(APlayerCameraManager* Manager, bool bFadeBackIn);
+	void ClearExternalCameraBlend();
+	void PlayReactionShake(const TSubclassOf<UCameraShakeBase>& Shake);
+	bool bHasObservedMovementState = false;
+	EMovementState ObservedMovementState{};
+	uint32 ObservedMovementResetRevision = 0;
+	FRotator ReactionStartRotation = FRotator::ZeroRotator;
+	float BaseTargetRoll = 0.f;
+	float BaseRollInterpSpeed = 7.f;
+	bool bWallRollRecovering = false;
+	float WallRecoveryStartRoll = 0.f;
+	bool bDeathFloorShakePlayed = false;
+	bool bDeathFadeStarted = false;
+	TWeakObjectPtr<UCameraShakeBase> MovementLoopShakeInstance;
+	TArray<TWeakObjectPtr<UCameraShakeBase>> ReactionShakeInstances;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Camera Transition|Death")
+	bool bFadeOnDeath = false;
 
 	void InitCameraShakes();
 };

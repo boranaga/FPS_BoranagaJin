@@ -13,6 +13,7 @@
 #include "Misc/EnumRange.h"
 #include "Templates/UnrealTemplate.h"
 #include "Characters/Player/CharacterPlayer.h"
+#include "Characters/Player/PlayerMovementComponent.h"
 
 #include "Items/Weapons/WeaponName.h"
 
@@ -57,6 +58,7 @@ void UInventorySystemComponent::BeginPlay()
 void UInventorySystemComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	RefreshMovementInputBlock();
 	UpdateGameplayItemInputRelease();
 	//CalculateScreenCenterWorldPositionAndDirection(ScreenCenterWorldLocation, ScreenCenterWorldDirection);
 	CalculateTargetRightHandPosition();
@@ -2444,31 +2446,24 @@ bool UInventorySystemComponent::TryDropEquippedHeadgear()
 
 bool UInventorySystemComponent::IsGameplayItemInputBlocked() const
 {
-	return bGameplayItemInputBlockedByUI || bWaitingForGameplayInputRelease;
+	return bGameplayItemInputBlockedByUI || bGameplayItemInputBlockedByMovement ||
+		IsMovementInputBlockedNow() || bWaitingForGameplayInputRelease;
 }
+
 
 void UInventorySystemComponent::SetGameplayItemInputBlockedByUI(bool bBlocked)
 {
 	if (bGameplayItemInputBlockedByUI == bBlocked) return;
+	const bool bWasBlocked = bGameplayItemInputBlockedByUI || bGameplayItemInputBlockedByMovement;
 	bGameplayItemInputBlockedByUI = bBlocked;
-	GameplayInputTransitionFrame = GFrameCounter;
-	bGameplayInputFlushed = false;
-	if (bBlocked)
-	{
-		bWaitingForGameplayInputRelease = false;
-		// Set the gate BEFORE cancellation; state changes may call AutoReload or other actions.
-		NotifyEquippedItemInputBlockChanged(true);
-	}
-	else
-	{
-		// No input is accepted on the same frame that a menu closes or switches.
-		bWaitingForGameplayInputRelease = true;
-	}
+	bGameplayItemInputBlockedByMovement = IsMovementInputBlockedNow();
+	HandleCombinedInputBlockChange(bWasBlocked);
 }
+
 
 void UInventorySystemComponent::UpdateGameplayItemInputRelease()
 {
-	if (bGameplayItemInputBlockedByUI || !bWaitingForGameplayInputRelease ||
+	if (bGameplayItemInputBlockedByUI || bGameplayItemInputBlockedByMovement || IsMovementInputBlockedNow() || !bWaitingForGameplayInputRelease ||
 		GameplayInputTransitionFrame == GFrameCounter) return;
 
 	// Slate tracks pointer state even when a widget consumes the mouse release.
@@ -2506,4 +2501,32 @@ void UInventorySystemComponent::NotifyEquippedItemInputBlockChanged(bool bBlocke
 	{
 		if (IsValid(Item)) Item->OnGameplayItemInputBlockChanged(bBlocked);
 	}
+}
+
+
+bool UInventorySystemComponent::IsMovementInputBlockedNow() const
+{
+	if (!IsValid(PlayerOwner)) return false;
+	if (PlayerOwner->IsDead()) return true;
+	const UPlayerMovementComponent* Movement = PlayerOwner->GetPlayerMovementComponent();
+	return IsValid(Movement) && Movement->IsGameplayActionBlocked();
+}
+
+void UInventorySystemComponent::RefreshMovementInputBlock()
+{
+	const bool bNewBlocked = IsMovementInputBlockedNow();
+	if (bGameplayItemInputBlockedByMovement == bNewBlocked) return;
+	const bool bWasBlocked = bGameplayItemInputBlockedByUI || bGameplayItemInputBlockedByMovement;
+	bGameplayItemInputBlockedByMovement = bNewBlocked;
+	HandleCombinedInputBlockChange(bWasBlocked);
+}
+
+void UInventorySystemComponent::HandleCombinedInputBlockChange(bool bWasBlocked)
+{
+	const bool bBlocked = bGameplayItemInputBlockedByUI || bGameplayItemInputBlockedByMovement;
+	if (bBlocked == bWasBlocked) return;
+	GameplayInputTransitionFrame = GFrameCounter;
+	bGameplayInputFlushed = false;
+	bWaitingForGameplayInputRelease = !bBlocked;
+	if (bBlocked) NotifyEquippedItemInputBlockChanged(true);
 }

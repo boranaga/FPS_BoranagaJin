@@ -49,11 +49,15 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Inventory|Input")
 	bool IsGameplayItemInputBlocked() const;
 	void SetGameplayItemInputBlockedByUI(bool bBlocked);
+	void RefreshMovementInputBlock();
 	bool TryTransferWeaponAttachment(FName WeaponInventoryName, int32 WeaponIndex,
 		EWeaponAttachmentSlot SlotType, int32 ItemIndex, bool bAttach);
 
 private:
 	bool bGameplayItemInputBlockedByUI = false;
+	bool bGameplayItemInputBlockedByMovement = false;
+	bool IsMovementInputBlockedNow() const;
+	void HandleCombinedInputBlockChange(bool bWasBlocked);
 	bool bWaitingForGameplayInputRelease = false;
 	bool bGameplayInputFlushed = false;
 	uint64 GameplayInputTransitionFrame = 0;

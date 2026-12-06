@@ -71,6 +71,7 @@ public:
     bool TryConsumeDashStamina();
 
     /** Called by movement after state/input processing. StaminaComponent ticks after movement. */
+    void SetMovementActivity(bool bRunningDrain, bool bAllowRecovery);
     void SetRunningDrainEnabled(bool bEnabled);
     void SetRecoveryEnabled(bool bEnabled);
 

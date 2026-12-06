@@ -23,6 +23,7 @@ class UNiagaraComponent;
 class UFootstepComponent; //TODO: ����
 
 class UPlayerMovementComponent;
+class UPawnMovementComponent;
 class UHealthComponent;
 class UStaminaComponent;
 class UBloodTrailComponent;
@@ -100,6 +101,11 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 	virtual void PossessedBy(AController* NewController) override;
+	virtual void UnPossessed() override;
+	virtual bool TeleportTo(const FVector& DestLocation, const FRotator& DestRotation,
+		bool bIsATest = false, bool bNoCheck = false) override;
+	UFUNCTION(BlueprintCallable, Category = "Player|Movement")
+	void ResetPlayerMovementAfterTeleport();
 
 	UCapsuleComponent* GetCapsuleComponent();
 	UCameraComponent* GetCameraComponent() const { return Camera; };
@@ -121,6 +127,8 @@ public:
 	void UpdateLookInputVector2D(const FInputActionValue& InputValue);
 	void SetLookInputVector2DZero();
 	FVector2D GetPlayerLookInputVector() const { return PlayerLookInputVector2D; }
+	virtual UPawnMovementComponent* GetMovementComponent() const override;
+	virtual FVector GetVelocity() const override;
 	UPlayerMovementComponent* GetPlayerMovementComponent() { return MovementComponent; }
 	UHealthComponent* GetHealthComponent() { return HealthComponent; }
 	UStaminaComponent* GetStaminaComponent() const { return StaminaComponent; }
@@ -288,6 +296,7 @@ protected:
 
 
 	void HandleMoveInput(const FInputActionValue& Value);
+	void ClearMoveInput();
 	void HandleLookInput(const FInputActionValue& Value);
 	void StartJumpInput();
 	void StopJumpInput();
