@@ -1,10 +1,303 @@
-
+﻿
 
 #pragma once
 
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
 #include "PlayerMovementData.generated.h"
+
+class UCurveFloat;
+
+USTRUCT(BlueprintType)
+struct FPlayerMovementGroundSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Ground")
+	float WalkSpeed = 600.f;
+
+	UPROPERTY(EditAnywhere, Category = "Ground")
+	float RunSpeed = 1000.f;
+
+	UPROPERTY(EditAnywhere, Category = "Ground")
+	float CrouchSpeed = 400.f;
+
+	UPROPERTY(EditAnywhere, Category = "Ground")
+	float Acceleration = 8000.f;
+
+	UPROPERTY(EditAnywhere, Category = "Ground")
+	float Deceleration = 8000.f;
+
+	UPROPERTY(EditAnywhere, Category = "Ground")
+	float MaxWalkableFloorAngle = 50.f;
+
+	UPROPERTY(EditAnywhere, Category = "Ground")
+	float MaxStepHeight = 30.f;
+
+	UPROPERTY(EditAnywhere, Category = "Ground")
+	float GroundPointDetectionLength = 1000.f;
+
+	UPROPERTY(EditAnywhere, Category = "Ground")
+	float GroundContactTolerance = 2.5f;
+
+	UPROPERTY(EditAnywhere, Category = "Ground")
+	float GroundSnapDistance = 8.f;
+
+	UPROPERTY(EditAnywhere, Category = "Ground")
+	float CrouchCapsuleHalfHeight = 40.f;
+};
+
+USTRUCT(BlueprintType)
+struct FPlayerMovementAirSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Air")
+	float GravityScale = 1500.f;
+
+	UPROPERTY(EditAnywhere, Category = "Air")
+	float AirDirectionInterpSpeed = 10.f;
+
+	UPROPERTY(EditAnywhere, Category = "Air")
+	float AirAcceleration = 5000.f;
+
+	UPROPERTY(EditAnywhere, Category = "Air")
+	float AirDeceleration = 2000.f;
+
+	UPROPERTY(EditAnywhere, Category = "Air")
+	float MaxFallVerticalSpeed = 3000.f;
+
+	UPROPERTY(EditAnywhere, Category = "Air")
+	bool bAirBrakeWithoutInput = false;
+};
+
+USTRUCT(BlueprintType)
+struct FPlayerMovementJumpSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Jump")
+	float PrimaryJumpHeight = 200.f;
+
+	UPROPERTY(EditAnywhere, Category = "Jump")
+	float ExtraJumpHeight = 200.f;
+
+	UPROPERTY(EditAnywhere, Category = "Jump")
+	float WallJumpHeight = 200.f;
+
+	UPROPERTY(EditAnywhere, Category = "Jump")
+	float JumpHorizontalBoost = 20000.f;
+
+	UPROPERTY(EditAnywhere, Category = "Jump")
+	float JumpBoostInputWindow = 0.1f;
+
+	UPROPERTY(EditAnywhere, Category = "Jump")
+	float MaxJumpHoldTime = 1.f;
+
+	UPROPERTY(EditAnywhere, Category = "Jump")
+	float CoyoteTime = 0.2f;
+
+	UPROPERTY(EditAnywhere, Category = "Jump")
+	float JumpBuffer = 0.1f;
+
+	UPROPERTY(EditAnywhere, Category = "Jump")
+	float JumpBoostReferenceTime = 1.f / 60.f;
+};
+
+USTRUCT(BlueprintType)
+struct FPlayerMovementDashSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Dash")
+	float DashStartSpeed = 3000.f;
+
+	UPROPERTY(EditAnywhere, Category = "Dash")
+	float DashEndSpeed = 1500.f;
+
+	UPROPERTY(EditAnywhere, Category = "Dash")
+	float DashDecelerationTime = 0.4f;
+};
+
+USTRUCT(BlueprintType)
+struct FPlayerMovementSlideSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Slide")
+	float SlideInitialWindow = 0.65f;
+
+	UPROPERTY(EditAnywhere, Category = "Slide")
+	float SlideMaxDuration = 1.25f;
+
+	UPROPERTY(EditAnywhere, Category = "Slide")
+	float SlideAdditionalSpeed = 700.f;
+
+	UPROPERTY(EditAnywhere, Category = "Slide")
+	bool bAllowSustainedDownhillSlide = true;
+
+	UPROPERTY(EditAnywhere, Category = "Slide")
+	float SlideDownhillMinAngle = 3.f;
+
+	UPROPERTY(EditAnywhere, Category = "Slide")
+	float SlideBoostResetDelay = 0.35f;
+};
+
+USTRUCT(BlueprintType)
+struct FPlayerMovementWallRunSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "WallRun")
+	float WallRunMaxDuration = 2.f;
+
+	UPROPERTY(EditAnywhere, Category = "WallRun")
+	float WallRunAcceleration = 4000.f;
+
+	UPROPERTY(EditAnywhere, Category = "WallRun")
+	float WallRunDeceleration = 2000.f;
+
+	UPROPERTY(EditAnywhere, Category = "WallRun")
+	float WallRunMaxSpeed = 1200.f;
+
+	UPROPERTY(EditAnywhere, Category = "WallRun")
+	float WallRunBackwardMaxSpeed = 100.f;
+
+	UPROPERTY(EditAnywhere, Category = "WallRun")
+	float WallRunJumpAirSpeed2D = 1400.f;
+
+	UPROPERTY(EditAnywhere, Category = "WallRun")
+	float WallRunJumpNormalForce = 1800.f;
+
+	UPROPERTY(EditAnywhere, Category = "WallRun")
+	float WallRunCameraTiltAngle = 15.f;
+
+	UPROPERTY(EditAnywhere, Category = "WallRun")
+	float PreWallRunDetectionRange = 200.f;
+
+	UPROPERTY(EditAnywhere, Category = "WallRun")
+	float WallRunCameraTiltInterpSpeed = 5.f;
+
+	UPROPERTY(EditAnywhere, Category = "WallRun")
+	TObjectPtr<UCurveFloat> WallRunTiltRecoverCurve;
+
+	UPROPERTY(EditAnywhere, Category = "WallRun")
+	float WallJumpBuffer = 0.5f;
+
+	UPROPERTY(EditAnywhere, Category = "WallRun")
+	float WallRunMinEntrySpeed = 200.f;
+
+	UPROPERTY(EditAnywhere, Category = "WallRun")
+	float WallRunExitSpeed = 10.f;
+
+	UPROPERTY(EditAnywhere, Category = "WallRun")
+	float WallRunMaxNormalZ = 0.35f;
+
+	UPROPERTY(EditAnywhere, Category = "WallRun")
+	float WallRunContactGap = 20.f;
+
+	UPROPERTY(EditAnywhere, Category = "WallRun")
+	float WallCooldown = 2.f;
+};
+
+USTRUCT(BlueprintType)
+struct FPlayerMovementMantleSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Mantle")
+	float MantleMinHeight = 25.f;
+
+	UPROPERTY(EditAnywhere, Category = "Mantle")
+	float MantleMaxHeight = 200.f;
+
+	UPROPERTY(EditAnywhere, Category = "Mantle")
+	float MantleMoveSpeed = 800.f;
+
+	UPROPERTY(EditAnywhere, Category = "Mantle")
+	float MantleTimeout = 1.f;
+};
+
+USTRUCT(BlueprintType)
+struct FPlayerMovementDamageSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Damage")
+	float DamageSlowDebuffMultiplier = 0.3f;
+
+	UPROPERTY(EditAnywhere, Category = "Damage")
+	float DamageSlowDebuffDuration = 1.f;
+
+	UPROPERTY(EditAnywhere, Category = "Damage")
+	float DownedDuration = 2.f;
+
+	UPROPERTY(EditAnywhere, Category = "Damage")
+	float DownedInvincibleDuration = 1.f;
+
+	UPROPERTY(EditAnywhere, Category = "Damage")
+	float DefaultChargeKnockbackSpeed = 600.f;
+
+	UPROPERTY(EditAnywhere, Category = "Damage")
+	float MaxDamageKnockbackSpeed = 3000.f;
+};
+
+USTRUCT(BlueprintType)
+struct FPlayerMovementWeaponSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Weapon")
+	float ReloadSlowdownBlendTime = 0.20f;
+
+	UPROPERTY(EditAnywhere, Category = "Weapon")
+	float ReloadRecoveryBlendTime = 0.30f;
+
+	UPROPERTY(EditAnywhere, Category = "Weapon")
+	float FiringSlowdownBlendTime = 0.12f;
+
+	UPROPERTY(EditAnywhere, Category = "Weapon")
+	float FiringRecoveryBlendTime = 0.20f;
+};
+
+USTRUCT(BlueprintType)
+struct FPlayerMovementExternalSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "External")
+	float MaxDecompressionSpeed = 500.f;
+
+	UPROPERTY(EditAnywhere, Category = "External")
+	float DecompressionDamping = 4.f;
+
+	UPROPERTY(EditAnywhere, Category = "External")
+	float CounterInputPullScale = 0.65f;
+
+	UPROPERTY(EditAnywhere, Category = "External")
+	float GroundImpulseDamping = 8.f;
+
+	UPROPERTY(EditAnywhere, Category = "External")
+	float ExternalAccelerationDamping = 4.f;
+
+	UPROPERTY(EditAnywhere, Category = "External")
+	float MaxExternalAccelerationSpeed = 1000.f;
+};
+
+USTRUCT(BlueprintType)
+struct FPlayerMovementSimulationSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Simulation")
+	bool bEnableMovementSubstepping = true;
+
+	UPROPERTY(EditAnywhere, Category = "Simulation")
+	float MaxSimulationStep = 1.f / 60.f;
+
+	UPROPERTY(EditAnywhere, Category = "Simulation")
+	int32 MaxSimulationIterations = 8;
+};
 
 USTRUCT(BlueprintType)
 struct FPS_BORANAGAJIN_API FPlayerMovementRow : public FTableRowBase
@@ -160,4 +453,95 @@ struct FPS_BORANAGAJIN_API FPlayerMovementRow : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, Category = "Movement|Decompression", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float CounterInputPullScale = 0.65f;
+
+	// Opt in only after migrating legacy values into these groups. Existing assets keep flat settings.
+	UPROPERTY(EditAnywhere, Category = "Grouped Settings")
+	bool bUseGroupedSettings = false;
+
+	UPROPERTY(EditAnywhere, Category = "Grouped Settings", meta = (EditCondition = "bUseGroupedSettings"))
+	FPlayerMovementGroundSettings Ground;
+
+	UPROPERTY(EditAnywhere, Category = "Grouped Settings", meta = (EditCondition = "bUseGroupedSettings"))
+	FPlayerMovementAirSettings Air;
+
+	UPROPERTY(EditAnywhere, Category = "Grouped Settings", meta = (EditCondition = "bUseGroupedSettings"))
+	FPlayerMovementJumpSettings Jump;
+
+	UPROPERTY(EditAnywhere, Category = "Grouped Settings", meta = (EditCondition = "bUseGroupedSettings"))
+	FPlayerMovementDashSettings Dash;
+
+	UPROPERTY(EditAnywhere, Category = "Grouped Settings", meta = (EditCondition = "bUseGroupedSettings"))
+	FPlayerMovementSlideSettings Slide;
+
+	UPROPERTY(EditAnywhere, Category = "Grouped Settings", meta = (EditCondition = "bUseGroupedSettings"))
+	FPlayerMovementWallRunSettings WallRun;
+
+	UPROPERTY(EditAnywhere, Category = "Grouped Settings", meta = (EditCondition = "bUseGroupedSettings"))
+	FPlayerMovementMantleSettings Mantle;
+
+	UPROPERTY(EditAnywhere, Category = "Grouped Settings", meta = (EditCondition = "bUseGroupedSettings"))
+	FPlayerMovementDamageSettings Damage;
+
+	UPROPERTY(EditAnywhere, Category = "Grouped Settings", meta = (EditCondition = "bUseGroupedSettings"))
+	FPlayerMovementWeaponSettings Weapon;
+
+	UPROPERTY(EditAnywhere, Category = "Grouped Settings", meta = (EditCondition = "bUseGroupedSettings"))
+	FPlayerMovementExternalSettings External;
+
+	UPROPERTY(EditAnywhere, Category = "Grouped Settings", meta = (EditCondition = "bUseGroupedSettings"))
+	FPlayerMovementSimulationSettings Simulation;
+
+	// Explicit migration helper for editor tooling. Does not enable grouped settings automatically.
+	// Phase 2-4 component-only values must be copied from the actual BP instance separately.
+	void CopyLegacySettingsToGroups()
+	{
+		Ground.WalkSpeed = WalkSpeed;
+		Ground.RunSpeed = RunSpeed;
+		Ground.CrouchSpeed = CrouchSpeed;
+		Ground.Acceleration = Acceleration;
+		Ground.Deceleration = Deceleration;
+		Ground.MaxWalkableFloorAngle = MaxWalkableFloorAngle;
+		Ground.MaxStepHeight = MaxStepHeight;
+		Ground.GroundPointDetectionLength = GroundPointDetectionLength;
+		Air.GravityScale = GravityScale;
+		Air.AirDirectionInterpSpeed = AirDirectionInterpSpeed;
+		Air.AirAcceleration = AirAcceleration;
+		Air.AirDeceleration = AirDeceleration;
+		Air.MaxFallVerticalSpeed = MaxFallVerticalSpeed;
+		Jump.PrimaryJumpHeight = PrimaryJumpHeight;
+		Jump.ExtraJumpHeight = ExtraJumpHeight;
+		Jump.WallJumpHeight = WallJumpHeight;
+		Jump.JumpHorizontalBoost = JumpHorizontalBoost;
+		Jump.JumpBoostInputWindow = JumpBoostInputWindow;
+		Jump.MaxJumpHoldTime = MaxJumpHoldTime;
+		Jump.CoyoteTime = CoyoteTime;
+		Dash.DashStartSpeed = DashStartSpeed;
+		Dash.DashEndSpeed = DashEndSpeed;
+		Dash.DashDecelerationTime = DashDecelerationTime;
+		Slide.SlideInitialWindow = SlideInitialWindow;
+		Slide.SlideMaxDuration = SlideMaxDuration;
+		Slide.SlideAdditionalSpeed = SlideAdditionalSpeed;
+		WallRun.WallRunMaxDuration = WallRunMaxDuration;
+		WallRun.WallRunAcceleration = WallRunAcceleration;
+		WallRun.WallRunDeceleration = WallRunDeceleration;
+		WallRun.WallRunMaxSpeed = WallRunMaxSpeed;
+		WallRun.WallRunBackwardMaxSpeed = WallRunBackwardMaxSpeed;
+		WallRun.WallRunJumpAirSpeed2D = WallRunJumpAirSpeed2D;
+		WallRun.WallRunJumpNormalForce = WallRunJumpNormalForce;
+		WallRun.WallRunCameraTiltAngle = WallRunCameraTiltAngle;
+		WallRun.PreWallRunDetectionRange = PreWallRunDetectionRange;
+		WallRun.WallRunCameraTiltInterpSpeed = WallRunCameraTiltInterpSpeed;
+		WallRun.WallRunTiltRecoverCurve = WallRunTiltRecoverCurve;
+		Damage.DamageSlowDebuffMultiplier = DamageSlowDebuffMultiplier;
+		Damage.DamageSlowDebuffDuration = DamageSlowDebuffDuration;
+		Damage.DownedDuration = DownedDuration;
+		Damage.DownedInvincibleDuration = DownedInvincibleDuration;
+		Weapon.ReloadSlowdownBlendTime = ReloadSlowdownBlendTime;
+		Weapon.ReloadRecoveryBlendTime = ReloadRecoveryBlendTime;
+		Weapon.FiringSlowdownBlendTime = FiringSlowdownBlendTime;
+		Weapon.FiringRecoveryBlendTime = FiringRecoveryBlendTime;
+		External.MaxDecompressionSpeed = MaxDecompressionSpeed;
+		External.DecompressionDamping = DecompressionDamping;
+		External.CounterInputPullScale = CounterInputPullScale;
+	}
 };

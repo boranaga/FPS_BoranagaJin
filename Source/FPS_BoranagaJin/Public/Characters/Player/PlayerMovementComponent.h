@@ -11,8 +11,7 @@
 class UCurveVector;
 class UCurveFloat;
 
-class AController;
-//class APlayerController;
+class APlayerController;
 class ACharacterPlayer;
 class UStaminaComponent;
 
@@ -70,6 +69,18 @@ enum class EMovementState : uint8
 	EMS_Mantle,
 	EMS_Downed,
 	EMS_Dead,
+};
+
+UENUM(BlueprintType)
+enum class EPlayerLocomotionMode : uint8
+{
+	Grounded, Airborne, Slide, WallRun, Mantle
+};
+
+UENUM(BlueprintType)
+enum class EPlayerActionState : uint8
+{
+	Normal, Downed, Dead
 };
 
 UENUM(BlueprintType)
@@ -208,6 +219,13 @@ public:
 	UFUNCTION(BlueprintCallable)
 	EMovementState GetMovementState() const { return CurrentMovementState; }
 
+	UFUNCTION(BlueprintPure, Category = "Movement|State")
+	EPlayerLocomotionMode GetLocomotionMode() const { return LocomotionMode; }
+	UFUNCTION(BlueprintPure, Category = "Movement|State")
+	EPlayerActionState GetActionState() const { return ActionState; }
+	UFUNCTION(BlueprintPure, Category = "Movement|Simulation")
+	int32 GetLastSimulationStepCount() const { return LastSimulationStepCount; }
+
 	bool GetIsInvincible() const;
 	static bool IsEnvironmentalDamage(EGameDamageType Type);
 	bool CanReceiveDamage(const FDamageParams& DamageInfo) const;
@@ -218,7 +236,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Movement|External")
 	bool QueueMovementImpulse(FVector DeltaVelocity);
 	UFUNCTION(BlueprintPure, Category = "Movement|External")
-	FVector GetGroundImpulseVelocity() const { return GroundImpulseVelocity; }
+	FVector GetGroundImpulseVelocity() const { return ExternalRuntime.GroundImpulseVelocity; }
 	UFUNCTION(BlueprintCallable, Category = "Movement|External")
 	bool QueueLaunchVelocity(FVector LaunchVelocity, bool bOverrideXY = true, bool bOverrideZ = true);
 	// Persistent named acceleration source in cm/s^2. Caller removes its source on end/exit.
@@ -227,13 +245,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Movement|External")
 	void ClearExternalAcceleration(FName Source);
 	UFUNCTION(BlueprintPure, Category = "Movement|External")
-	FVector GetExternalAccelerationVelocity() const { return ExternalAccelerationVelocity; }
+	FVector GetExternalAccelerationVelocity() const { return ExternalRuntime.ExternalAccelerationVelocity; }
 
 	// Full discontinuity reset: immediately invalidates an in-flight sweep; resolves state next tick.
 	// Never changes HP or the stamina pool. For direct SetActorTransform callers, call after teleport.
 	UFUNCTION(BlueprintCallable, Category = "Movement|Reset")
 	void ResetMovementRuntime();
-	uint32 GetMovementResetRevision() const { return MovementResetRevision; }
+	uint32 GetMovementResetRevision() const { return ResetRuntime.MovementResetRevision; }
 	UFUNCTION(BlueprintPure, Category = "Movement|Speed")
 	float GetVoluntarySpeedMultiplier() const;
 
@@ -248,10 +266,8 @@ public:
 
 	void NotifyJumpPadLaunchForce(float ForceAmount);
 
-	//void NotifyMovementDataModification(const TArray<FPlayerMovementDataModifier>& Modifiers);
 
-	//void NotifyMovementKeyHoldModification(const TArray<FPlayerKeyHoldModifier>& Modifiers);
-
+	// Compatibility no-op for the removed inactive trigger modifier system.
 	void NotifyResetModification();
 
 	void NotifyDeath();
@@ -274,6 +290,126 @@ public:
 	FOnDashSignature OnDashDelegate;
 	FOnDownedSignature OnDownedDelegate;
 	FOnDashEndSignature OnDashEndDelegate;
+private:
+
+	// Non-reflected state grouped by lifetime/feature. Existing reflected debug properties remain at their original paths.
+	struct FPlayerDashRuntime
+	{
+		double DashElapsedSeconds = 0.0;
+		float DashCollisionScale = 1.f;
+	};
+	FPlayerDashRuntime DashRuntime;
+
+	struct FPlayerJumpRuntime
+	{
+		float AirborneCarrySpeed = 0.f;
+		bool bJumpBuffered = false;
+		double JumpBufferExpiresAt = 0.0;
+		double AirborneStartTime = 0.0;
+		bool bCanExtendJump = false;
+		float CurrJumpHoldTime = 0.f;
+		float JumpBoostWindowRemaining = 0.f;
+		bool bWallJumpAirBoost = false;
+		bool bShouldKeepSlideSpeed = false;
+	};
+	FPlayerJumpRuntime JumpRuntime;
+
+	struct FPlayerInputRuntime
+	{
+		bool bJumpPressPending = false;
+		bool bJumpReleasePending = false;
+		bool bShiftPressPending = false;
+		bool bShiftReleasePending = false;
+		bool bCrouchPressPending = false;
+		bool bCrouchReleasePending = false;
+	};
+	FPlayerInputRuntime InputRuntime;
+
+	struct FPlayerGroundRuntime
+	{
+		bool bGroundCacheValid = false;
+		uint64 GroundCacheFrame = 0;
+		FVector GroundCacheLocation = FVector::ZeroVector;
+		FQuat GroundCacheRotation = FQuat::Identity;
+		float GroundCacheRadius = 0.f;
+		float GroundCacheHalfHeight = 0.f;
+	};
+	FPlayerGroundRuntime GroundRuntime;
+
+	struct FPlayerObservationRuntime
+	{
+		bool bMeasuringMovement = false;
+		uint32 MovementObservationRevision = 0;
+		FVector PenetrationCorrection = FVector::ZeroVector;
+		FVector LastVelocityBeforeLand = FVector::ZeroVector;
+	};
+	FPlayerObservationRuntime ObservationRuntime;
+
+	struct FPlayerWallRuntime
+	{
+		EWallRunEnter WallRunEnterMode = EWallRunEnter::EWRE_Neutral;
+		bool bIsDeceleratingZ = false;
+		float WallRunEnterSpeed2D = 0.f;
+		double WallRunReentryTime = 0.0;
+		float WallRunStepSeconds = 0.f;
+		EWallRunSide CurrentWallRunSide = EWallRunSide::EWRS_None;
+		FHitResult CurrentWallHit;
+		float WallCameraTargetRoll = 0.f;
+		TArray<FWallInfo> CooldownWalls;
+	};
+	FPlayerWallRuntime WallRuntime;
+
+	struct FPlayerSlideRuntime
+	{
+		FVector SlideStartDirection = FVector::ZeroVector;
+	};
+	FPlayerSlideRuntime SlideRuntime;
+
+	struct FPlayerMantleRuntime
+	{
+
+		FVector MantleWaypoints[3] = { FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector };
+		int32 MantleWaypointIndex = INDEX_NONE;
+		float MantleElapsedTime = 0.f;
+		bool bMantleReachedTarget = false;
+	};
+	FPlayerMantleRuntime MantleRuntime;
+
+	struct FPlayerDamageRuntime
+	{
+
+		double DamageSlowUntil = 0.0;
+		double InvincibleUntil = 0.0;
+
+		bool bDownedDamage = false;
+		double DownedStartTime = 0.0;
+		double DeathStartTime = 0.0;
+	};
+	FPlayerDamageRuntime DamageRuntime;
+
+	struct FPlayerExternalRuntime
+	{
+		FVector PendingLaunchVelocity = FVector::ZeroVector;
+		FVector PendingMovementImpulse = FVector::ZeroVector;
+		FVector GroundImpulseVelocity = FVector::ZeroVector;
+		bool bPendingLaunchXY = false;
+		bool bPendingLaunchZ = false;
+		TMap<FName, FVector> ExternalAccelerationSources;
+		FVector ExternalAccelerationVelocity = FVector::ZeroVector;
+	};
+	FPlayerExternalRuntime ExternalRuntime;
+
+	struct FPlayerResetRuntime
+	{
+		bool bDeadRequested = false;
+		bool bRespawnRequested = false;
+		bool bRuntimeResetRequested = false;
+		bool bResettingMovement = false;
+		uint32 MovementResetRevision = 0;
+	};
+	FPlayerResetRuntime ResetRuntime;
+
+
 protected:
 
 	UPROPERTY(EditAnywhere)
@@ -283,10 +419,10 @@ protected:
 	TObjectPtr<UDataTable> MovementDataTable;
 
 	UPROPERTY(EditAnywhere, Category = "Movement|Capsule")
-	float DefaultCapsuleRadius;
+	float DefaultCapsuleRadius = 40.f;
 
 	UPROPERTY(EditAnywhere, Category = "Movement|Capsule")
-	float DefaultCapsuleHalfHeight;
+	float DefaultCapsuleHalfHeight = 90.f;
 
 	UPROPERTY(EditAnywhere, Category = "Movement|Capsule")
 	float CrouchCapsuleHalfHeight = 40.f;
@@ -396,8 +532,6 @@ protected:
 
 protected:
 
-	FVector LastVelocityBeforeLand = FVector::ZeroVector;
-
 	UPROPERTY(VisibleAnywhere, Category = "Input")
 	FCachedInput Input;
 
@@ -425,16 +559,6 @@ protected:
 	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Movement|Velocity")
 	FVector ActualVelocity = FVector::ZeroVector;
 
-	bool bGroundCacheValid = false;
-	uint64 GroundCacheFrame = 0;
-	FVector GroundCacheLocation = FVector::ZeroVector;
-	FQuat GroundCacheRotation = FQuat::Identity;
-	float GroundCacheRadius = 0.f;
-	float GroundCacheHalfHeight = 0.f;
-	bool bMeasuringMovement = false;
-	uint32 MovementObservationRevision = 0;
-	FVector PenetrationCorrection = FVector::ZeroVector;
-
 	bool IsWalkableFloorHit(const FHitResult& Hit) const;
 	FPlayerGroundInfo QueryGround(const FVector& Location, float SearchDistance) const;
 	void RefreshGroundInfo(bool bForce = false);
@@ -455,21 +579,13 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Movement")
 	bool bIsStepping = false;
 
-	FHitResult StepWallHit;
-	FHitResult StepFloorHit;
-
-	FVector LastVelocityBeforeStep;
 
 #pragma endregion Move
 
 #pragma region WallRun
 
-	EWallRunEnter WallRunEnterMode;
-	bool bWallJumpAirBoost = false;
-	bool bIsDeceleratingZ = false;
 	UPROPERTY(VisibleAnywhere, Category = "Movement|WallRun")
 	float WallRunElapsedTime = 0.f;
-	float WallRunEnterSpeed2D;
 	UPROPERTY(EditAnywhere, Category = "Movement|WallRun", meta = (ClampMin = "0.0", Units = "s"))
 	float WallJumpBuffer = 0.5f;
 	UPROPERTY(EditAnywhere, Category = "Movement|WallRun", meta = (ClampMin = "0.0"))
@@ -480,23 +596,13 @@ protected:
 	float WallRunMaxNormalZ = 0.35f;
 	UPROPERTY(EditAnywhere, Category = "Movement|WallRun", meta = (ClampMin = "0.0", Units = "cm"))
 	float WallRunContactGap = 20.f;
-	double WallRunReentryTime = 0.0;
-	float WallRunStepSeconds = 0.f;
 	bool IsRunnableWall(const FHitResult& Hit) const;
 	void ExitWallRun(bool bPushAway);
-	EWallRunSide CurrentWallRunSide = EWallRunSide::EWRS_None;
-	FHitResult CurrentWallHit;
-	bool bShouldMoveUpWall = false;
-	bool bShouldMoveDownWall = false;
-
 	float WallRunCameraTiltInterpSpeed = 5.f;
 	float WallRunCameraTiltAngle = 15.f;
 	float PreWallRunDetectionRange = 200.f;
 	float WallRunJumpNormalForce = 1800.f;
 
-	float WallCameraTargetRoll = 0.f;
-
-	TArray<FWallInfo> CooldownWalls;
 	float WallCooldown = 2.f;
 #pragma endregion WallRun
 
@@ -506,8 +612,6 @@ protected:
 	bool bIsDashing = false;
 	UPROPERTY(VisibleAnywhere, Category = "Movement|Dash")
 	float ElapsedTimeFromDash = 0.f;
-	double DashElapsedSeconds = 0.0;
-	float DashCollisionScale = 1.f;
 	bool TryStartDash();
 	// Returns the difference between integrated displacement and end-speed * dt.
 	FVector AdvanceDash(float DeltaTime, bool& bFinished);
@@ -526,15 +630,6 @@ protected:
 	float JumpBoostReferenceTime = 1.f / 60.f;
 	UPROPERTY(EditAnywhere, Category = "Movement|Air")
 	bool bAirBrakeWithoutInput = false;
-	float AirborneCarrySpeed = 0.f;
-	bool bJumpBuffered = false;
-	double JumpBufferExpiresAt = 0.0;
-	bool bJumpPressPending = false;
-	bool bJumpReleasePending = false;
-	bool bShiftPressPending = false;
-	bool bShiftReleasePending = false;
-	bool bCrouchPressPending = false;
-	bool bCrouchReleasePending = false;
 	bool HasBufferedJump() const;
 	void ClearJumpBuffer();
 	void BeginGroundFall();
@@ -553,16 +648,11 @@ protected:
 	int32 CurrentJumpCount = 0;
 
 	float CoyoteTime = 0.2f;
-	double AirborneStartTime = 0.0;
 	UPROPERTY(VisibleAnywhere, Category = "Movement|Jump")
 	bool bCoyoteTimeActivated = false;
 	//-----------------------------
-	bool bCanExtendJump = false;
 	float MaxJumpHoldTime = 1.f;
-	float CurrJumpHoldTime = 0.f;
 	float ExtraJumpZVel = 1000.f;
-	float JumpBoostWindowRemaining = 0.f;
-
 #pragma endregion Jump
 
 #pragma region Slide
@@ -588,25 +678,16 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Movement|Slide")
 	float SlideDecelerationAmount = 1600.f;
 
-	FVector SlideStartDirection;
 
 	UPROPERTY(VisibleAnywhere, Category = "Movement|Slide")
 	bool bHasRecentlySlid = false;
 
-	bool bShouldKeepSlideSpeed = false;
-
 	float SlideAdditionalSpeed = 700.f;
-
-	FVector LastSlideSpeedBeforeAirborne;
 
 
 #pragma endregion Slide
 
 #pragma region Mantle
-
-	FHitResult MantleWallHit;
-
-	FHitResult MantleFloorHit;
 
 	UPROPERTY(EditAnywhere, Category = "Movement|Mantle", meta = (ClampMin = "0.0", Units = "cm"))
 	float MantleMinHeight = 25.f;
@@ -617,10 +698,6 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Movement|Mantle", meta = (ClampMin = "0.1", Units = "s"))
 	float MantleTimeout = 1.f;
 
-	FVector MantleWaypoints[3] = { FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector };
-	int32 MantleWaypointIndex = INDEX_NONE;
-	float MantleElapsedTime = 0.f;
-	bool bMantleReachedTarget = false;
 	bool TryStartMantle();
 	void MoveMantle(float DeltaTime);
 	void AbortMantle();
@@ -632,17 +709,11 @@ protected:
 #pragma region Damage
 	UPROPERTY(EditAnywhere, Category = "Movement|Damage")
 	EGameDamageType ReceivedDamageType = EGameDamageType::None;
-	bool bDamageSlowDebuff = false;
-	double DamageSlowUntil = 0.0;
-	double InvincibleUntil = 0.0;
 	float DamageSlowDebuffDuration = 1.f;
 	float DamageSlowDebuffMultiplier = 0.3f;
-	bool bIsInvincible = false;
 #pragma endregion Damage
 
 #pragma region Downed
-
-	bool bDownedDamage = false;
 
 	UPROPERTY(EditAnywhere, Category = "Movement|Damage", meta = (ClampMin = "0.0", Units = "cm/s"))
 	float DefaultChargeKnockbackSpeed = 600.f;
@@ -650,8 +721,6 @@ protected:
 	float MaxDamageKnockbackSpeed = 3000.f;
 
 	float DownedDuration = 2.f;
-
-	float DownedStartTime = 0.f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Editor Assign")
 	TObjectPtr<UCurveVector> DownedPositionCurve;
@@ -668,15 +737,10 @@ protected:
 #pragma endregion Downed
 
 #pragma region ExternalMovement
-	FVector PendingLaunchVelocity = FVector::ZeroVector;
-	FVector PendingMovementImpulse = FVector::ZeroVector;
-	FVector GroundImpulseVelocity = FVector::ZeroVector;
 	UPROPERTY(EditAnywhere, Category = "Movement|External", meta = (ClampMin = "0.1"))
 	float GroundImpulseDamping = 8.f;
 	FVector AdvanceGroundImpulse(float DeltaTime);
-	bool bPendingLaunchXY = false;
-	bool bPendingLaunchZ = false;
-	bool HasPendingLaunch() const { return bPendingLaunchXY || bPendingLaunchZ; }
+	bool HasPendingLaunch() const { return ExternalRuntime.bPendingLaunchXY || ExternalRuntime.bPendingLaunchZ; }
 	void ClearExternalMovementRequests();
 	void ConsumePendingImpulse();
 	bool CanQueueExternalMovement() const;
@@ -684,14 +748,8 @@ protected:
 
 #pragma region Dead
 
-	bool bDeadRequested = false;
-	bool bRespawnRequested = false;
 	void ClearDeathMovementState();
 	void ConsumeRuntimeReset();
-	bool bRuntimeResetRequested = false;
-	bool bResettingMovement = false;
-	uint32 MovementResetRevision = 0;
-
 	void ConsumeDeadRequest();
 
 	UPROPERTY(EditAnywhere)
@@ -702,8 +760,6 @@ protected:
 	const float DeathCameraAnimDuration = 0.7667f;
 
 
-	float DeathStartTime = 0.f;
-
 #pragma endregion Dead
 
 	UPROPERTY()
@@ -712,7 +768,6 @@ protected:
 	UPROPERTY()
 	TObjectPtr<APlayerController> PlayerController = nullptr;
 
-	FVector GravityAcceleration;
 
 	UPROPERTY(EditAnywhere, Category = "Movement|Decompression", meta = (ClampMin = "0.0"))
 	float MaxDecompressionSpeed = 500.f;
@@ -729,14 +784,12 @@ protected:
 
 	void UpdateDecompressionVelocity(float DeltaTime);
 	// Separate from decompression so legacy GetDecompressionVelocity remains meaningful.
-	TMap<FName, FVector> ExternalAccelerationSources;
-	FVector ExternalAccelerationVelocity = FVector::ZeroVector;
 	UPROPERTY(EditAnywhere, Category = "Movement|External", meta = (ClampMin = "0.1"))
 	float ExternalAccelerationDamping = 4.f;
 	UPROPERTY(EditAnywhere, Category = "Movement|External", meta = (ClampMin = "0.0", Units = "cm/s"))
 	float MaxExternalAccelerationSpeed = 1000.f;
 	void UpdateExternalAccelerationVelocity(float DeltaTime);
-	FVector GetContinuousExternalVelocity() const { return DecompressionVelocity + ExternalAccelerationVelocity; }
+	FVector GetContinuousExternalVelocity() const { return DecompressionVelocity + ExternalRuntime.ExternalAccelerationVelocity; }
 	static FVector IntegrateDampedVelocity(const FVector& InitialVelocity, const FVector& Acceleration,
 		float Damping, float MaxSpeed, float DeltaTime);
 
@@ -760,30 +813,6 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Movement|Crouch")
 	bool bCrouchPressed = false;
 
-	bool bMovementDataModificationRequested = false;
-
-	bool bMovementKeyHoldModificationRequested = false;
-
-	bool bMovementKeyHoldActive = false;
-
-	bool bMovementModificationResetRequested = false;
-
-	//TArray<FPlayerMovementDataModifier> MovementDataModifiers;
-
-	//TArray<FPlayerKeyHoldModifier> KeyHoldModifiers;
-
-	TMap<EMovementDataType, float*> MovementDataTypeMap;
-
-	UPROPERTY(VisibleAnywhere, Category = "Movement Modification")
-	TMap<EMovementTriggerKey, bool> MovementTriggerKeyMap;
-
-	void InitMovementDataTypeMap();
-
-	void InitMovementTriggerKeyMap();
-
-	void ApplyMovementDataModifiers();
-
-	void ApplyKeyHoldModifiers();
 
 	void SetIsDashing(bool bNewIsDashing);
 
@@ -797,6 +826,29 @@ protected:
 	void SetMovementState(EMovementState NewState);
 
 	void OnMovementStateChanged(EMovementState OldState, EMovementState NewState);
+
+	// Action state takes precedence over locomotion; legacy EMovementState remains a compatibility projection.
+	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Movement|State")
+	EPlayerLocomotionMode LocomotionMode = EPlayerLocomotionMode::Airborne;
+	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Movement|State")
+	EPlayerActionState ActionState = EPlayerActionState::Normal;
+	void UpdateIndependentStates(EMovementState State);
+	void RefreshIncapacitatedLocomotionMode();
+
+	UPROPERTY(EditAnywhere, Category = "Movement|Simulation")
+	bool bEnableMovementSubstepping = true;
+	UPROPERTY(EditAnywhere, Category = "Movement|Simulation", meta = (ClampMin = "0.001", ClampMax = "0.1", Units = "s"))
+	float MaxSimulationStep = 1.f / 60.f;
+	UPROPERTY(EditAnywhere, Category = "Movement|Simulation", meta = (ClampMin = "1", ClampMax = "32"))
+	int32 MaxSimulationIterations = 8;
+	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Movement|Simulation")
+	int32 LastSimulationStepCount = 0;
+	bool bInsideSimulation = false;
+	double SimulationTime = 0.0;
+	double LastFrameWorldTime = -1.0;
+	double GetMovementTime() const;
+	bool SimulateMovementStep(float DeltaTime, FVector& OutDisplacement, bool& bOutDashFrame);
+	void ClearInputEdges();
 
 	void TickState(float DeltaTime);
 
@@ -846,7 +898,6 @@ protected:
 
 	void CacheInput();
 
-	void UpdateDamageFlags();
 
 	void UpdateDependentMovementData();
 
