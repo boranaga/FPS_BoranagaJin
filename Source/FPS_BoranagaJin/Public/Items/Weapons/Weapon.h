@@ -14,6 +14,7 @@
 #include "WeaponInterface.h"
 #include "WeaponName.h"
 #include "WeaponGripMode.h"
+#include "WeaponAdsSettings.h"
 
 #include "Items/QuickSlotType.h"
 #include "Items/Weapons/WeaponAttachmentSlot.h"
@@ -239,6 +240,38 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Weapon")
 	void ZoomOut();
+
+	/** True while the weapon is aimed down sights (same flag the fire/recoil/spread code already uses). */
+	UFUNCTION(BlueprintPure, Category = "Weapon|ADS")
+	bool IsAiming() const { return bIsZoomIn; }
+
+	/** Idle/Firing/FullAutoFiring only, never while input is blocked or the weapon is not equipped. */
+	UFUNCTION(BlueprintPure, Category = "Weapon|ADS")
+	bool CanAim() const;
+
+	const FWeaponAdsSettings& GetAdsSettings() const { return AdsSettings; }
+
+protected:
+	/** ADS tuning: input mode, sight alignment, FOV zoom, sway and ADS recoil kick. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|ADS")
+	FWeaponAdsSettings AdsSettings;
+
+	/** Used when RightZoomAction is not assigned on the Blueprint. */
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon|ADS")
+	TSoftObjectPtr<UInputAction> DefaultAimInputAction = TSoftObjectPtr<UInputAction>(FSoftObjectPath(TEXT("/Game/Inputs/InputActions/Weapon/IA_RightZoom.IA_RightZoom")));
+
+	/** Right mouse is physically held (hold-to-aim re-enters ADS after reload etc.). */
+	bool bAimInputHeld = false;
+
+	/** Handle of the FOV request on UPlayerCameraComponent. */
+	FGuid AdsZoomRequestHandle;
+
+	void OnAimInputStarted();
+	void OnAimInputReleased();
+	bool ShouldBindRightMouseToAds() const;
+	UInputAction* ResolveAimInputAction();
+	void RequestAdsCameraZoom();
+	void ReleaseAdsCameraZoom();
 #pragma endregion
 
 

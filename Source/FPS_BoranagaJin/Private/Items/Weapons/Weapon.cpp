@@ -834,6 +834,7 @@ void AWeapon::Tick(float DeltaTime)
 void AWeapon::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (EndPlayReason == EEndPlayReason::Destroyed) ReleaseAttachments();
+	ReleaseAdsCameraZoom();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -1306,7 +1307,10 @@ void AWeapon::OnDeactivateToPool()
 	bFireInputDuringReload = false;
 	BurstShotFired = 0;
 	ElapsedChargeTime = 0.f;
+	if (bIsZoomIn) ZoomOut();
+	ReleaseAdsCameraZoom();
 	bIsZoomIn = false;
+	bAimInputHeld = false;
 	bIsUsingPlayerCamFov = false;
 	bIsRecoiling = false;
 	bIsSpreading = false;
@@ -1347,6 +1351,10 @@ void AWeapon::EnterState(EWeaponStateType NewState)
 		break;
 	case EWeaponStateType::WeaponStateType_Idle:
 		AutoReload();
+		if (AdsSettings.bHoldToAim && bAimInputHeld && !bIsZoomIn && CurrentState == EWeaponStateType::WeaponStateType_Idle && CanAim())
+		{
+			ZoomIn();
+		}
 		break;
 	case EWeaponStateType::WeaponStateType_Firing:
 		break;
@@ -1360,11 +1368,14 @@ void AWeapon::EnterState(EWeaponStateType NewState)
 		break;
 	case EWeaponStateType::WeaponStateType_Unequipped:
 		ForceStopCamModification();
+		if (bIsZoomIn) ZoomOut();
+		bAimInputHeld = false;
 		ActivateAimUIWidget(false);
 		ActivateAmmoCounterWidget(false);
 		break;
 	case EWeaponStateType::WeaponStateType_Switching:
 		ZoomOut();
+		bAimInputHeld = false;
 		break;
 	case EWeaponStateType::WeaponStateType_Targeting:
 		break;
@@ -1682,26 +1693,111 @@ void AWeapon::ZoomToggle()
 void AWeapon::ZoomIn()
 {
 	if (IsGameplayItemInputBlocked()) return;
+	if (bIsZoomIn || !IsValid(Character)) return;
 	bIsZoomIn = true;
 
 	if (Character->GetInventorySystemComponent() && Character->GetInventorySystemComponent()->GetClass()->ImplementsInterface(UWeaponInterface::StaticClass()))
 	{
+		// InventorySystem -> AnimInstance::bIsZoomIn -> AdsAlpha blends the right hand FABRIK effector to the sight pose.
 		Character->GetInventorySystemComponent()->ZoomIn(true);
-		StartCameraSettingChange(&CamSetting_ZoomIn);
 	}
+	// FOV goes through the shared camera zoom stack (same API the flashlight uses).
+	RequestAdsCameraZoom();
 	ActivateAimUIWidget(false);
 }
 
 void AWeapon::ZoomOut()
 {
+	const bool bWasZoomIn = bIsZoomIn;
 	bIsZoomIn = false;
+	ReleaseAdsCameraZoom();
+
+	if (!IsValid(Character)) return;
 
 	if (Character->GetInventorySystemComponent() && Character->GetInventorySystemComponent()->GetClass()->ImplementsInterface(UWeaponInterface::StaticClass()))
 	{
 		Character->GetInventorySystemComponent()->ZoomIn(false);
-		StartCameraSettingChange(&CamSetting_Default);
 	}
-	ActivateAimUIWidget(true);
+	// Only restore the crosshair if this call actually left ADS (Switching/Unequipped hide it themselves).
+	if (bWasZoomIn && (CurrentState == EWeaponStateType::WeaponStateType_Idle
+		|| CurrentState == EWeaponStateType::WeaponStateType_Firing
+		|| CurrentState == EWeaponStateType::WeaponStateType_FullAutoFiring
+		|| CurrentState == EWeaponStateType::WeaponStateType_Reloading
+		|| CurrentState == EWeaponStateType::WeaponStateType_PumpActionReloading
+		|| CurrentState == EWeaponStateType::WeaponStateType_Charging))
+	{
+		ActivateAimUIWidget(true);
+	}
+}
+
+bool AWeapon::CanAim() const
+{
+	if (!AdsSettings.bEnableADS || IsGameplayItemInputBlocked() || !IsValid(Character) || Character->IsDead()) return false;
+	return CurrentState == EWeaponStateType::WeaponStateType_Idle
+		|| CurrentState == EWeaponStateType::WeaponStateType_Firing
+		|| CurrentState == EWeaponStateType::WeaponStateType_FullAutoFiring;
+}
+
+void AWeapon::OnAimInputStarted()
+{
+	bAimInputHeld = true;
+	if (!AdsSettings.bHoldToAim)
+	{
+		ZoomToggle();
+		return;
+	}
+	if (CanAim()) ZoomIn();
+}
+
+void AWeapon::OnAimInputReleased()
+{
+	bAimInputHeld = false;
+	if (AdsSettings.bHoldToAim && bIsZoomIn) ZoomOut();
+}
+
+bool AWeapon::ShouldBindRightMouseToAds() const
+{
+	if (!AdsSettings.bEnableADS) return false;
+	return AdsSettings.bRightMouseOverridesAltFire || RightMouseAction == EWeaponAction::WeaponAction_Zoom;
+}
+
+UInputAction* AWeapon::ResolveAimInputAction()
+{
+	if (!RightZoomAction && !DefaultAimInputAction.IsNull())
+	{
+		RightZoomAction = DefaultAimInputAction.LoadSynchronous();
+		if (!RightZoomAction)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("%s: ADS input action could not be loaded (%s)."), *GetName(), *DefaultAimInputAction.ToString());
+		}
+	}
+	return RightZoomAction;
+}
+
+void AWeapon::RequestAdsCameraZoom()
+{
+	if (!IsValid(Character)) return;
+	UPlayerCameraComponent* CameraComponent = Character->GetPlayerCameraComponent();
+	if (!IsValid(CameraComponent)) return;
+
+	if (AdsZoomRequestHandle.IsValid() && CameraComponent->UpdateZoomRequest(AdsZoomRequestHandle, AdsSettings.ZoomRequest))
+	{
+		return;
+	}
+	AdsZoomRequestHandle = CameraComponent->RequestZoom(AdsSettings.ZoomRequest);
+}
+
+void AWeapon::ReleaseAdsCameraZoom()
+{
+	if (!AdsZoomRequestHandle.IsValid()) return;
+	if (IsValid(Character))
+	{
+		if (UPlayerCameraComponent* CameraComponent = Character->GetPlayerCameraComponent())
+		{
+			CameraComponent->ReleaseZoom(AdsZoomRequestHandle);
+		}
+	}
+	AdsZoomRequestHandle.Invalidate();
 }
 
 //#pragma region WeaponState
@@ -2136,7 +2232,17 @@ void AWeapon::SetInputActionBinding()
 				}
 
 				// <RightMouseAction>
-				if (RightMouseAction == EWeaponAction::WeaponAction_SingleShot)
+				if (ShouldBindRightMouseToAds())
+				{
+					// ADS owns the right mouse button. Hold: Started/Completed. Toggle: Started only.
+					if (UInputAction* AimAction = ResolveAimInputAction())
+					{
+						InputActionBindingHandles.Add(&EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Started, this, &AWeapon::OnAimInputStarted));
+						InputActionBindingHandles.Add(&EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Completed, this, &AWeapon::OnAimInputReleased));
+						InputActionBindingHandles.Add(&EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Canceled, this, &AWeapon::OnAimInputReleased));
+					}
+				}
+				else if (RightMouseAction == EWeaponAction::WeaponAction_SingleShot)
 				{
 					InputActionBindingHandles.Add(&EnhancedInputComponent->BindActionValueLambda(
 						RightSingleShotAction,

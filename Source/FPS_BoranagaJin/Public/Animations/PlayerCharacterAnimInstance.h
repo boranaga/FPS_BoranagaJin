@@ -15,6 +15,7 @@ class ACharacterPlayer;
 class UInventorySystemComponent;
 class AItem;
 class AWeapon;
+struct FWeaponAdsSettings;
 
 // Ring buffer for float with O(1) moving average
 
@@ -417,6 +418,51 @@ protected:
 #pragma region Tilt
 protected:
 	void UpdateRightHandTilt(float DeltaTime);
+#pragma endregion
+
+#pragma region ADS
+protected:
+	/** 0 = hip, 1 = fully aimed down sights. Smoothed; use it for any extra ADS blending in the AnimBP. */
+	UPROPERTY(BlueprintReadOnly, Category = "Weapon|ADS")
+	float AdsAlpha = 0.f;
+
+	/** ADS hand_r target in ArmMesh component space, before it is blended into ConvertedCurrentRecoil_Rot/Vec. */
+	UPROPERTY(BlueprintReadOnly, Category = "Weapon|ADS")
+	FTransform AdsHandTargetTransform;
+
+	/** Current spring offset (sway + ADS recoil kick) applied around the sight point, in sight space. */
+	UPROPERTY(BlueprintReadOnly, Category = "Weapon|ADS")
+	FRotator AdsSwayRotation = FRotator::ZeroRotator;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Weapon|ADS")
+	FVector AdsSwayLocation = FVector::ZeroVector;
+
+	/** FABRIK tip bone driven by ConvertedCurrentRecoil_Rot/Vec in ABP_PlayerCharacter (RightArmIK). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|ADS")
+	FName AdsHandBoneName = FName(TEXT("hand_r"));
+
+	/** Low-pass speed for the camera turn rate that feeds look sway (higher = snappier, noisier). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|ADS")
+	float AdsLookRateSmoothing = 20.f;
+
+	AWeapon* GetAdsWeapon() const;
+	void UpdateAdsAim(float DeltaTime);
+	/** Hand transform (component space) that puts the weapon's Aim socket on the screen-center ray, incl. sway/kick. */
+	bool ComputeAdsHandTarget(AWeapon* Weapon, FTransform& OutHandRelative) const;
+	/** Blends the ADS hand target into ConvertedCurrentRecoil_Rot/Vec (the FABRIK effector) by AdsAlpha. */
+	void ApplyAdsToRightHand(AWeapon* Weapon, const FWeaponAdsSettings& Settings);
+	void UpdateAdsSway(float DeltaTime, const FWeaponAdsSettings& Settings);
+	void AddAdsRecoilKick(const FWeaponAdsSettings& Settings);
+	void ResetAdsSway();
+
+private:
+	// Spring state. Rotation is stored as (Pitch, Yaw, Roll).
+	FVector AdsSwayRotationState = FVector::ZeroVector;
+	FVector AdsSwayRotationVelocity = FVector::ZeroVector;
+	FVector AdsSwayLocationVelocity = FVector::ZeroVector;
+	FVector2D AdsSmoothedLookRate = FVector2D::ZeroVector;
+	FRotator AdsLastControlRotation = FRotator::ZeroRotator;
+	bool bHasAdsLastControlRotation = false;
 #pragma endregion
 
 #pragma region MLS
