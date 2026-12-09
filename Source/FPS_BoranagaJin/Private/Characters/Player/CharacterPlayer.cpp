@@ -497,6 +497,8 @@ void ACharacterPlayer::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 
 		if (IsValid(LeanLeftAction))
 		{
+			UE_LOG(LogTemp, Error, TEXT("void ACharacterPlayer::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)"));
+
 			EnhancedInputComponent->BindAction(LeanLeftAction, ETriggerEvent::Started, this, &ACharacterPlayer::StartLeanLeftInput);
 			EnhancedInputComponent->BindAction(LeanLeftAction, ETriggerEvent::Completed, this, &ACharacterPlayer::StopLeanLeftInput);
 			EnhancedInputComponent->BindAction(LeanLeftAction, ETriggerEvent::Canceled, this, &ACharacterPlayer::StopLeanLeftInput);
