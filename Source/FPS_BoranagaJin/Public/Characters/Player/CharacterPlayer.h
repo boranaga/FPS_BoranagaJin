@@ -16,6 +16,7 @@ class ADestructibleObject;
 class UCameraComponent;
 class UCapsuleComponent;
 struct FInputActionValue;
+struct FMinimalViewInfo;
 class UInputAction;
 class UInputMappingContext;
 class UNiagaraComponent;
@@ -100,6 +101,7 @@ public:
 	virtual void Tick(float DeltaTime) override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
+	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
 	virtual void PossessedBy(AController* NewController) override;
 	virtual void UnPossessed() override;
 	virtual bool TeleportTo(const FVector& DestLocation, const FRotator& DestRotation,
@@ -263,6 +265,12 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Editor Assign")
 	TObjectPtr<UInputAction> CrouchAction;
 
+	// Digital Enhanced Input actions: hold Q/E to peek left/right.
+	UPROPERTY(EditAnywhere, Category = "Editor Assign|Lean")
+	TObjectPtr<UInputAction> LeanLeftAction;
+	UPROPERTY(EditAnywhere, Category = "Editor Assign|Lean")
+	TObjectPtr<UInputAction> LeanRightAction;
+
 	UPROPERTY(EditAnywhere, Category = "Editor Assign")
 	TObjectPtr<UInputAction> TeleportToLastCheckpointAction;
 
@@ -304,6 +312,10 @@ protected:
 	void StopShiftInput();
 	void StartCrouchInput();
 	void StopCrouchInput();
+	void StartLeanLeftInput();
+	void StopLeanLeftInput();
+	void StartLeanRightInput();
+	void StopLeanRightInput();
 	void StartTeleportToLastCheckpointInput();
 
 #pragma region DurabilityDebug

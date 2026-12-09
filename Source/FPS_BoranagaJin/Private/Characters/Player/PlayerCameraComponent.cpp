@@ -10,6 +10,9 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "CameraAnimationCameraModifier.h"
 #include "Engine/World.h"
+#include "CollisionQueryParams.h"
+#include "CollisionShape.h"
+#include "Math/RotationMatrix.h"
 
 #include "Camera/CameraComponent.h"
 #include "Camera/CameraShakeBase.h"
@@ -454,9 +457,21 @@ void UPlayerCameraComponent::InterpCameraData(const FMovementCameraData& InData,
 void UPlayerCameraComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-	if (!IsValid(PlayerRef) || !IsValid(MovementComponent) || !IsValid(PlayerCamera)) return;
+	if (!IsValid(PlayerRef) || !IsValid(MovementComponent) || !IsValid(PlayerCamera))
+	{
+		ResetLeanPresentation();
+		return;
+	}
 	APlayerCameraManager* Manager = GetPlayerCameraManager();
-	if (!IsValid(PlayerController) || !IsValid(Manager) || !FMath::IsFinite(DeltaTime) || DeltaTime <= 0.f) return;
+	if (!IsValid(PlayerController) || !IsValid(Manager))
+	{
+		ResetLeanPresentation();
+		return;
+	}
+	if (!FMath::IsFinite(DeltaTime) || DeltaTime <= 0.f) return;
+
+	// Existing camera transitions must always interpolate from the neutral base.
+	RemoveLeanLocationOffset();
 
 	const EMovementState State = MovementComponent->GetMovementState();
 	const bool bReaction = State == EMovementState::EMS_Downed || State == EMovementState::EMS_Dead;
@@ -479,6 +494,8 @@ void UPlayerCameraComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		if (State == EMovementState::EMS_WallRun) OnWallRun();
 		if (bReaction)
 		{
+			ResetLeanPresentation();
+			MovementComponent->ResetLeanInput();
 			ReactionStartRotation = PlayerController->GetControlRotation();
 			ChangeCameraLoopShake(nullptr);
 			ClearExternalCameraBlend();
@@ -502,10 +519,138 @@ void UPlayerCameraComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		else if (State == EMovementState::EMS_Mantle) ChangeCameraLoopShake(nullptr);
 	}
 	TickMovementPresentation(DeltaTime);
-	if (!bReaction) TickExternalCameraRequests(DeltaTime);
+	if (!bReaction)
+	{
+		TickLeanPresentation(DeltaTime);
+		TickExternalCameraRequests(DeltaTime);
+	}
 	else if (IsValid(PlayerCamera)) PlayerCamera->ClearAdditiveOffset();
 }
 
+
+void UPlayerCameraComponent::RemoveLeanLocationOffset()
+{
+	if (IsValid(PlayerCamera) && !AppliedLeanRelativeOffset.IsZero())
+	{
+		PlayerCamera->SetRelativeLocation(PlayerCamera->GetRelativeLocation() - AppliedLeanRelativeOffset);
+	}
+	AppliedLeanRelativeOffset = FVector::ZeroVector;
+}
+
+void UPlayerCameraComponent::RestoreLeanViewRotation()
+{
+	if (bOwnsLeanRotation && IsValid(PlayerCamera))
+	{
+		PlayerCamera->bUsePawnControlRotation = bSavedUsePawnControlRotation;
+		if (bSavedUsePawnControlRotation && IsValid(PlayerRef) && IsValid(PlayerRef->GetController()))
+			PlayerCamera->SetWorldRotation(PlayerRef->GetViewRotation());
+		else
+			PlayerCamera->SetRelativeRotation(SavedLeanRelativeRotation);
+	}
+	bOwnsLeanRotation = false;
+	AppliedLeanRoll = 0.f;
+}
+
+void UPlayerCameraComponent::ResetLeanPresentation()
+{
+	RemoveLeanLocationOffset();
+	RestoreLeanViewRotation();
+	CurrentLeanAlpha = 0.f;
+}
+
+void UPlayerCameraComponent::RefreshLeanViewRotation()
+{
+	if (!bOwnsLeanRotation || !IsValid(PlayerCamera) || !IsValid(PlayerRef)) return;
+	if (!IsValid(PlayerRef->GetController()))
+	{
+		ResetLeanPresentation();
+		return;
+	}
+	// Positive FRotator roll tilts the camera to the right. Compose in camera-local X,
+	// rather than writing lean into the controller's existing WallRun/base roll.
+	const FQuat LeanRotation = FRotator(0.f, 0.f, AppliedLeanRoll).Quaternion();
+	if (bSavedUsePawnControlRotation)
+	{
+		const FRotator ViewRotation = PlayerRef->GetViewRotation();
+		if (!ViewRotation.ContainsNaN())
+			PlayerCamera->SetWorldRotation(ViewRotation.Quaternion() * LeanRotation);
+	}
+	else
+	{
+		PlayerCamera->SetRelativeRotation(SavedLeanRelativeRotation.Quaternion() * LeanRotation);
+	}
+}
+
+float UPlayerCameraComponent::GetSafeLeanFraction(const FVector& Start, const FVector& Delta) const
+{
+	if (!bCheckLeanCollision || Delta.IsNearlyZero()) return 1.f;
+	UWorld* World = GetWorld();
+	if (!IsValid(World) || !IsValid(PlayerRef)) return 0.f;
+	const float Radius = FMath::IsFinite(LeanCollisionRadius) ? FMath::Clamp(LeanCollisionRadius, 1.f, 40.f) : 10.f;
+	const float Padding = FMath::IsFinite(LeanCollisionPadding) ? FMath::Clamp(LeanCollisionPadding, 0.f, 10.f) : 2.f;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerLean), false, PlayerRef.Get());
+	// Ignore the player's attached equipment as well as the owning pawn.
+	TArray<AActor*> AttachedActors;
+	PlayerRef->GetAttachedActors(AttachedActors, true, true);
+	Params.AddIgnoredActors(AttachedActors);
+	// Sweep a little beyond the requested center so the clearance is enforced even
+	// when a single frame advances less than Padding (prevents jitter at high FPS).
+	const float Distance = static_cast<float>(Delta.Size());
+	const FVector SweepDelta = Delta * (1.f + Padding / Distance);
+	FHitResult Hit;
+	if (!World->SweepSingleByChannel(Hit, Start, Start + SweepDelta, FQuat::Identity,
+		LeanCollisionChannel.GetValue(), FCollisionShape::MakeSphere(Radius), Params)) return 1.f;
+	if (Hit.bStartPenetrating) return 0.f;
+	return FMath::Clamp((Hit.Time * (Distance + Padding) - Padding) / Distance, 0.f, 1.f);
+}
+
+void UPlayerCameraComponent::TickLeanPresentation(float DeltaTime)
+{
+	if (!IsValid(PlayerCamera) || !IsValid(MovementComponent) || !IsValid(PlayerController))
+	{
+		ResetLeanPresentation();
+		return;
+	}
+	const float Target = bEnableLean ? MovementComponent->GetLeanInputDirection() : 0.f;
+	const float Duration = FMath::IsNearlyZero(Target) ? LeanOutTime : LeanInTime;
+	const float SafeDuration = FMath::IsFinite(Duration) ? FMath::Clamp(Duration, 0.01f, 2.f) : 0.18f;
+	// Constant-rate signed alpha gives a predictable full lean/return duration.
+	// Switching direction passes smoothly through zero, without accumulating transforms.
+	float Candidate = FMath::FInterpConstantTo(CurrentLeanAlpha, Target, DeltaTime, 1.f / SafeDuration);
+	if (FMath::IsNearlyZero(Candidate, 0.0001f))
+	{
+		ResetLeanPresentation();
+		return;
+	}
+	const float Distance = FMath::IsFinite(LeanDistance) ? FMath::Clamp(LeanDistance, 0.f, 100.f) : 45.f;
+	const float Drop = FMath::IsFinite(LeanDownOffset) ? FMath::Clamp(LeanDownOffset, 0.f, 30.f) : 4.f;
+	const float RollAngle = FMath::IsFinite(LeanRollAngle) ? FMath::Clamp(LeanRollAngle, 0.f, 45.f) : 15.f;
+	const FRotator ViewRotation = PlayerController->GetControlRotation();
+	if (ViewRotation.ContainsNaN()) { ResetLeanPresentation(); return; }
+	const FVector Right = FRotationMatrix(FRotator(0.f, ViewRotation.Yaw, 0.f)).GetUnitAxis(EAxis::Y);
+	const FVector BaseWorldLocation = PlayerCamera->GetComponentLocation();
+	const FVector BaseRelativeLocation = PlayerCamera->GetRelativeLocation();
+	const FVector RequestedDelta = Right * (Distance * Candidate) - FVector::UpVector * (Drop * FMath::Abs(Candidate));
+	const float SafeFraction = GetSafeLeanFraction(BaseWorldLocation, RequestedDelta);
+	// Collision clamps the same alpha used for translation AND roll. Retraction is
+	// immediate if a moving obstacle would otherwise leave the camera inside a wall.
+	Candidate *= SafeFraction;
+	CurrentLeanAlpha = Candidate;
+	if (FMath::IsNearlyZero(CurrentLeanAlpha, 0.0001f)) { ResetLeanPresentation(); return; }
+
+	PlayerCamera->SetWorldLocation(BaseWorldLocation + RequestedDelta * SafeFraction);
+	AppliedLeanRelativeOffset = PlayerCamera->GetRelativeLocation() - BaseRelativeLocation;
+	AppliedLeanRoll = RollAngle * CurrentLeanAlpha;
+	if (!bOwnsLeanRotation)
+	{
+		bSavedUsePawnControlRotation = PlayerCamera->bUsePawnControlRotation;
+		SavedLeanRelativeRotation = PlayerCamera->GetRelativeRotation();
+		bOwnsLeanRotation = true;
+	}
+	// UCameraComponent::GetCameraView would otherwise overwrite the component's roll.
+	PlayerCamera->bUsePawnControlRotation = false;
+	RefreshLeanViewRotation();
+}
 
 void UPlayerCameraComponent::OnAirborne()
 {
@@ -730,6 +875,7 @@ void UPlayerCameraComponent::ClearExternalCameraBlend()
 
 void UPlayerCameraComponent::ResetPresentationForDiscontinuity(APlayerCameraManager* Manager, bool bFadeBackIn)
 {
+	ResetLeanPresentation();
 	ClearReactionPresentation(Manager, bFadeBackIn);
 	if (IsValid(Manager))
 		if (UCameraShakeBase* Shake = MovementLoopShakeInstance.Get()) Manager->StopCameraShake(Shake, true);

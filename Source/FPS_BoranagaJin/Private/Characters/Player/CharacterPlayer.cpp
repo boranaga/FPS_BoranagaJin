@@ -494,6 +494,20 @@ void ACharacterPlayer::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		EnhancedInputComponent->BindAction(CrouchAction, ETriggerEvent::Completed, this, &ACharacterPlayer::StopCrouchInput);
 		EnhancedInputComponent->BindAction(CrouchAction, ETriggerEvent::Canceled, this, &ACharacterPlayer::StopCrouchInput);
 
+
+		if (IsValid(LeanLeftAction))
+		{
+			EnhancedInputComponent->BindAction(LeanLeftAction, ETriggerEvent::Started, this, &ACharacterPlayer::StartLeanLeftInput);
+			EnhancedInputComponent->BindAction(LeanLeftAction, ETriggerEvent::Completed, this, &ACharacterPlayer::StopLeanLeftInput);
+			EnhancedInputComponent->BindAction(LeanLeftAction, ETriggerEvent::Canceled, this, &ACharacterPlayer::StopLeanLeftInput);
+		}
+		if (IsValid(LeanRightAction))
+		{
+			EnhancedInputComponent->BindAction(LeanRightAction, ETriggerEvent::Started, this, &ACharacterPlayer::StartLeanRightInput);
+			EnhancedInputComponent->BindAction(LeanRightAction, ETriggerEvent::Completed, this, &ACharacterPlayer::StopLeanRightInput);
+			EnhancedInputComponent->BindAction(LeanRightAction, ETriggerEvent::Canceled, this, &ACharacterPlayer::StopLeanRightInput);
+		}
+
 		// Developer-only durability overlay. Never bind in a packaged game.
 #if WITH_EDITOR && ENABLE_DRAW_DEBUG
 		if (GetWorld() && GetWorld()->WorldType == EWorldType::PIE)
@@ -541,8 +555,17 @@ void ACharacterPlayer::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 	}
 }
 
+void ACharacterPlayer::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
+{
+	// Keep the actual camera (and its attached arms) in sync with the latest view
+	// rotation before UCameraComponent produces the final camera view.
+	if (IsValid(CameraMovementComponent)) CameraMovementComponent->RefreshLeanViewRotation();
+	Super::CalcCamera(DeltaTime, OutResult);
+}
+
 void ACharacterPlayer::PossessedBy(AController* NewController)
 {
+	if (IsValid(CameraMovementComponent)) CameraMovementComponent->ResetLeanPresentation();
 	Super::PossessedBy(NewController);
 	if (IsValid(MovementComponent)) MovementComponent->ResetMovementRuntime();
 
@@ -560,6 +583,7 @@ void ACharacterPlayer::PossessedBy(AController* NewController)
 
 void ACharacterPlayer::UnPossessed()
 {
+	if (IsValid(CameraMovementComponent)) CameraMovementComponent->ResetLeanPresentation();
 	if (IsValid(MovementComponent)) MovementComponent->ResetMovementRuntime();
 	Super::UnPossessed();
 }
@@ -831,6 +855,28 @@ void ACharacterPlayer::StopCrouchInput()
 		return;
 	}
 	MovementComponent->SetCrouchPressed(false);
+}
+
+void ACharacterPlayer::StartLeanLeftInput()
+{
+	UE_LOG(LogTemp, Error, TEXT("void ACharacterPlayer::StartLeanLeftInput()"));
+
+	if (IsValid(MovementComponent)) MovementComponent->SetLeanLeftPressed(true);
+}
+
+void ACharacterPlayer::StopLeanLeftInput()
+{
+	if (IsValid(MovementComponent)) MovementComponent->SetLeanLeftPressed(false);
+}
+
+void ACharacterPlayer::StartLeanRightInput()
+{
+	if (IsValid(MovementComponent)) MovementComponent->SetLeanRightPressed(true);
+}
+
+void ACharacterPlayer::StopLeanRightInput()
+{
+	if (IsValid(MovementComponent)) MovementComponent->SetLeanRightPressed(false);
 }
 
 void ACharacterPlayer::StartTeleportToLastCheckpointInput()
@@ -1209,6 +1255,7 @@ bool ACharacterPlayer::TeleportTo(const FVector& DestLocation, const FRotator& D
 
 void ACharacterPlayer::ResetPlayerMovementAfterTeleport()
 {
+	if (IsValid(CameraMovementComponent)) CameraMovementComponent->ResetLeanPresentation();
 	if (IsValid(MovementComponent)) MovementComponent->ResetMovementRuntime();
 	PlayerLookInputVector2D = FVector2D::ZeroVector;
 	if (AController* PC = GetController()) PC->SetControlRotation(GetActorRotation());

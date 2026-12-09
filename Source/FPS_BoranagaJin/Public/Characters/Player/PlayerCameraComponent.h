@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "PlayerCameraMovementData.h"
 #include "Components/ActorComponent.h"
+#include "Engine/EngineTypes.h"
 #include "PlayerCameraComponent.generated.h"
 
 class ACharacterPlayer;
@@ -64,6 +65,13 @@ public:
 
 public:
 	void OnDamaged();
+
+	UFUNCTION(BlueprintPure, Category = "Camera|Lean")
+	float GetCurrentLeanAlpha() const { return CurrentLeanAlpha; }
+
+	// Called before CalcCamera and on discontinuities, respectively.
+	void RefreshLeanViewRotation();
+	void ResetLeanPresentation();
 protected:
 	// =========================================================================
 	// References
@@ -82,6 +90,28 @@ protected:
 	// =========================================================================
 
 	bool bIsMoveState = false;
+
+	// Camera-only peek settings. Distances are world centimeters; roll is degrees.
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean")
+	bool bEnableLean = true;
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean", meta = (ClampMin = "0.0", ClampMax = "100.0"))
+	float LeanDistance = 45.f;
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean", meta = (ClampMin = "0.0", ClampMax = "45.0"))
+	float LeanRollAngle = 15.f;
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean", meta = (ClampMin = "0.0", ClampMax = "30.0"))
+	float LeanDownOffset = 4.f;
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean", meta = (ClampMin = "0.01", ClampMax = "2.0"))
+	float LeanInTime = 0.18f;
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean", meta = (ClampMin = "0.01", ClampMax = "2.0"))
+	float LeanOutTime = 0.15f;
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean|Collision")
+	bool bCheckLeanCollision = true;
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean|Collision", meta = (ClampMin = "1.0", ClampMax = "40.0"))
+	float LeanCollisionRadius = 10.f;
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean|Collision", meta = (ClampMin = "0.0", ClampMax = "10.0"))
+	float LeanCollisionPadding = 2.f;
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean|Collision")
+	TEnumAsByte<ECollisionChannel> LeanCollisionChannel = ECC_Camera;
 
 	UPROPERTY(EditDefaultsOnly)
 	TObjectPtr<UDataTable> CameraDataTable;
@@ -234,6 +264,17 @@ private:
 	void TickZoomRequests(float DeltaTime);
 	void TickCameraMovementRequests(float DeltaTime);
 	void ApplyExternalCameraOffset();
+	void TickLeanPresentation(float DeltaTime);
+	void RemoveLeanLocationOffset();
+	float GetSafeLeanFraction(const FVector& Start, const FVector& Delta) const;
+	void RestoreLeanViewRotation();
+
+	float CurrentLeanAlpha = 0.f;
+	float AppliedLeanRoll = 0.f;
+	FVector AppliedLeanRelativeOffset = FVector::ZeroVector;
+	bool bOwnsLeanRotation = false;
+	bool bSavedUsePawnControlRotation = false;
+	FRotator SavedLeanRelativeRotation = FRotator::ZeroRotator;
 protected:
 
 	void ChangeCameraLoopShake(const TSubclassOf<UCameraShakeBase>& InShake);

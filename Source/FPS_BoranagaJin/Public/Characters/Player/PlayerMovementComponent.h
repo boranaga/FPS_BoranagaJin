@@ -171,6 +171,15 @@ public:
 	void ClearMovementInput();
 	void ResetInputState();
 
+	void SetLeanLeftPressed(bool bPressed);
+	void SetLeanRightPressed(bool bPressed);
+	void ResetLeanInput();
+	// -1 = left, 0 = neutral, +1 = right. No locomotion velocity is modified.
+	UFUNCTION(BlueprintPure, Category = "Movement|Lean")
+	float GetLeanInputDirection() const;
+	UFUNCTION(BlueprintPure, Category = "Movement|Lean")
+	bool CanLean() const;
+
 	// Unscaled dimensions, matching UCapsuleComponent::SetCapsuleSize.
 	void SetDefaultCapsuleValues(float Radius, float HalfHeight)
 	{
@@ -322,6 +331,8 @@ private:
 		bool bShiftReleasePending = false;
 		bool bCrouchPressPending = false;
 		bool bCrouchReleasePending = false;
+		bool bLeanLeftHeld = false;
+		bool bLeanRightHeld = false;
 	};
 	FPlayerInputRuntime InputRuntime;
 
@@ -897,6 +908,7 @@ protected:
 	void SyncStaminaActivity(bool bDashFrame);
 
 	void CacheInput();
+	bool CanAcceptLeanInput() const;
 
 
 	void UpdateDependentMovementData();

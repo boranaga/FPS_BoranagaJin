@@ -1,5 +1,6 @@
 ﻿#include "Characters/Player/PlayerMovementComponent.h"
 #include "Characters/Player/CharacterPlayer.h"
+#include "Items/InventorySystemComponent.h"
 #include "Engine/World.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Components/CapsuleComponent.h"
@@ -34,6 +35,46 @@ void UPlayerMovementComponent::SetCrouchPressed(bool bPressed)
 	else InputRuntime.bCrouchReleasePending = true;
 }
 
+bool UPlayerMovementComponent::CanAcceptLeanInput() const
+{
+	if (!IsValid(CharacterPlayer) || !IsValid(CharacterPlayer->GetController()) ||
+		ResetRuntime.bRuntimeResetRequested || ResetRuntime.bResettingMovement || IsGameplayActionBlocked())
+	{
+		return false;
+	}
+	const UInventorySystemComponent* Inventory = CharacterPlayer->GetInventorySystemComponent();
+	return !IsValid(Inventory) || !Inventory->IsGameplayItemInputBlocked();
+}
+
+bool UPlayerMovementComponent::CanLean() const
+{
+	// Lean is a camera-only action, not a locomotion mode. Allow idle, walk and crouch.
+	return CanAcceptLeanInput() && LocomotionMode == EPlayerLocomotionMode::Grounded &&
+		!bIsDashing && !bIsRunning;
+}
+
+void UPlayerMovementComponent::SetLeanLeftPressed(bool bPressed)
+{
+	InputRuntime.bLeanLeftHeld = bPressed && CanAcceptLeanInput();
+}
+
+void UPlayerMovementComponent::SetLeanRightPressed(bool bPressed)
+{
+	InputRuntime.bLeanRightHeld = bPressed && CanAcceptLeanInput();
+}
+
+void UPlayerMovementComponent::ResetLeanInput()
+{
+	InputRuntime.bLeanLeftHeld = false;
+	InputRuntime.bLeanRightHeld = false;
+}
+
+float UPlayerMovementComponent::GetLeanInputDirection() const
+{
+	if (!CanLean()) return 0.f;
+	return (InputRuntime.bLeanRightHeld ? 1.f : 0.f) - (InputRuntime.bLeanLeftHeld ? 1.f : 0.f);
+}
+
 void UPlayerMovementComponent::ClearMovementInput()
 {
 	MovementInputVector = FVector2D::ZeroVector;
@@ -45,6 +86,7 @@ void UPlayerMovementComponent::ClearMovementInput()
 
 void UPlayerMovementComponent::ResetInputState()
 {
+	ResetLeanInput();
 	ClearMovementInput();
 	Input = FCachedInput();
 
@@ -61,6 +103,7 @@ void UPlayerMovementComponent::ResetInputState()
 void UPlayerMovementComponent::CacheInput()
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(PlayerMovement_CacheInput);
+	if (!CanAcceptLeanInput()) ResetLeanInput();
 	const bool bPreviousJump = Input.bJumpPressed;
 	const bool bPreviousShift = Input.bShiftPressed;
 	const bool bPreviousCrouch = Input.bCrouchHeld;

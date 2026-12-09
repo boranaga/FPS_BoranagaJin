@@ -2456,6 +2456,12 @@ void UInventorySystemComponent::SetGameplayItemInputBlockedByUI(bool bBlocked)
 	if (bGameplayItemInputBlockedByUI == bBlocked) return;
 	const bool bWasBlocked = bGameplayItemInputBlockedByUI || bGameplayItemInputBlockedByMovement;
 	bGameplayItemInputBlockedByUI = bBlocked;
+	// UI-only input can consume the key release while the movement tick is paused.
+	if (bBlocked && IsValid(PlayerOwner))
+	{
+		if (UPlayerMovementComponent* Movement = PlayerOwner->GetPlayerMovementComponent())
+			Movement->ResetLeanInput();
+	}
 	bGameplayItemInputBlockedByMovement = IsMovementInputBlockedNow();
 	HandleCombinedInputBlockChange(bWasBlocked);
 }
