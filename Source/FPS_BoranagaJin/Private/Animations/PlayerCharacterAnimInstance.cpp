@@ -363,10 +363,8 @@ bool UPlayerCharacterAnimInstance::ComputeAdsHandTarget(AWeapon* Weapon, FTransf
 	// 2) Desired sight transform (world): SightDistance in front of the camera on its forward axis = screen center.
 	const FTransform SightOnCenterRay(Ads.SightRotationOffset, FVector(Ads.SightDistance, 0.f, 0.f) + Ads.SightLocationOffset);
 
-	// 3) Sway + ADS recoil kick: spring offset around the sight point that returns to zero by itself.
-	const FTransform SpringOffset(AdsSwayRotation, AdsSwayLocation);
-
-	FTransform DesiredSightWorld = SpringOffset * SightOnCenterRay * FTransform(CameraTransform.GetRotation(), CameraTransform.GetLocation());
+	// 3) Sway / ADS kick are NOT added here; ApplySwayToRightHand adds them to the final (hip or ADS) hand.
+	FTransform DesiredSightWorld = SightOnCenterRay * FTransform(CameraTransform.GetRotation(), CameraTransform.GetLocation());
 	DesiredSightWorld.SetScale3D(AimSocketTransform.GetScale3D());
 
 	// 4) hand_r transform that puts the sight there, in ArmMesh component space (= FABRIK Component Space).
@@ -424,6 +422,42 @@ void UPlayerCharacterAnimInstance::UpdateAdsAim(float DeltaTime)
 
 	UpdateAdsSway(DeltaTime, Settings);
 	ApplyAdsToRightHand(Weapon, Settings);
+	ApplySwayToRightHand(Weapon, Settings);
+}
+
+void UPlayerCharacterAnimInstance::ApplySwayToRightHand(AWeapon* Weapon, const FWeaponAdsSettings& Settings)
+{
+	if (AdsSwayRotation.IsNearlyZero(KINDA_SMALL_NUMBER) && AdsSwayLocation.IsNearlyZero(KINDA_SMALL_NUMBER)) { return; }
+	if (!PlayerCharacter || !IsValid(Weapon) || !IsValid(Weapon->GetWeaponMesh())) { return; }
+
+	USkeletalMeshComponent* ArmMesh = PlayerCharacter->GetArmMesh();
+	UCameraComponent* Camera = PlayerCharacter->GetCameraComponent();
+	if (!IsValid(ArmMesh) || !IsValid(Camera)) { return; }
+
+	const FName AimSocketName = Settings.AimSocketName.IsNone() ? FName(TEXT("Aim")) : Settings.AimSocketName;
+	const int32 HandBoneIndex = ArmMesh->GetBoneIndex(AdsHandBoneName);
+	if (HandBoneIndex == INDEX_NONE || !Weapon->GetWeaponMesh()->DoesSocketExist(AimSocketName)) { return; }
+
+	const FTransform RootTransform = ArmMesh->GetComponentTransform();
+	const FTransform AimSocketTransform = Weapon->GetWeaponMesh()->GetSocketTransform(AimSocketName);
+	const FTransform HandTransform = ArmMesh->GetBoneTransform(HandBoneIndex);
+
+	// Final hand_r effector (hip socket + crouch + spring damper + arm recoil, already blended to ADS by AdsAlpha).
+	const FTransform FinalHand(ConvertedCurrentRecoil_Rot, ConvertedCurrentRecoil_Vec);
+
+	// Sight location for that final hand: the sight is rigid relative to hand_r.
+	const FTransform SightInHand = AimSocketTransform.GetRelativeTransform(HandTransform);
+	const FVector SightLocation = (SightInHand * FinalHand).GetLocation();
+
+	// Pivot = sight point with camera axes, so pitch/yaw sway always reads as up/down/left/right on screen.
+	const FQuat CameraRotation = Camera->GetComponentTransform().GetRelativeTransform(RootTransform).GetRotation();
+	const FTransform Pivot(CameraRotation, SightLocation);
+
+	const FTransform SpringOffset(AdsSwayRotation, AdsSwayLocation);
+	const FTransform SwayedHand = FinalHand.GetRelativeTransform(Pivot) * SpringOffset * Pivot;
+
+	ConvertedCurrentRecoil_Rot = SwayedHand.Rotator();
+	ConvertedCurrentRecoil_Vec = SwayedHand.GetLocation();
 }
 
 void UPlayerCharacterAnimInstance::UpdateAdsSway(float DeltaTime, const FWeaponAdsSettings& Settings)
@@ -448,7 +482,9 @@ void UPlayerCharacterAnimInstance::UpdateAdsSway(float DeltaTime, const FWeaponA
 	// --- Spring targets in sight space (X forward, Y right, Z up). The weapon lags behind the view.
 	FVector TargetRotation = FVector::ZeroVector; // Pitch, Yaw, Roll
 	FVector TargetLocation = FVector::ZeroVector;
-	if (Settings.bEnableSway && AdsAlpha > 0.f)
+	const float HipWeight = Settings.bEnableHipSway ? Settings.HipSwayScale : 0.f;
+	const float SwayWeight = FMath::Lerp(HipWeight, 1.f, AdsAlpha);
+	if (Settings.bEnableSway && SwayWeight > 0.f)
 	{
 		const FVector2D MoveInput = MovementInputVector; // X = right, Y = forward
 
@@ -460,8 +496,8 @@ void UPlayerCharacterAnimInstance::UpdateAdsSway(float DeltaTime, const FWeaponA
 		TargetLocation.Y = -AdsSmoothedLookRate.Y * Settings.LookSwayLocationScale.Y - MoveInput.X * Settings.MoveSwayLateral;
 		TargetLocation.Z = -AdsSmoothedLookRate.X * Settings.LookSwayLocationScale.X;
 
-		TargetRotation = TargetRotation.BoundToBox(-Settings.MaxSwayRotation, Settings.MaxSwayRotation) * AdsAlpha;
-		TargetLocation = TargetLocation.BoundToBox(-Settings.MaxSwayLocation, Settings.MaxSwayLocation) * AdsAlpha;
+		TargetRotation = TargetRotation.BoundToBox(-Settings.MaxSwayRotation, Settings.MaxSwayRotation) * SwayWeight;
+		TargetLocation = TargetLocation.BoundToBox(-Settings.MaxSwayLocation, Settings.MaxSwayLocation) * SwayWeight;
 	}
 
 	// --- Spring toward the target. When input stops the target is zero and the sight returns to center.

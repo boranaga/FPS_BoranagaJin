@@ -14,6 +14,7 @@
 > 처음에는 legacy 변수 `HandTargetRelativeLocation/Rotation`에 ADS 결과를 썼습니다.
 > 이 변수들은 실제로 쓰이지 않는다는 점을 확인하고, ADS 결과를 **`ConvertedCurrentRecoil_Rot/Vec`(FABRIK Effector)에 블렌드**하는 방식으로 바꿨습니다.
 > legacy 함수 `SetTargetRightHandTransform()`은 원래 코드로 되돌렸습니다.
+> 이어서 흔들림(Sway)을 ADS 목표 계산에서 분리했습니다. 이제 흔들림은 **최종 오른손 Transform에 적용되기 때문에 정조준이 아닐 때(지향사격)에도 작동합니다.**
 
 ---
 
@@ -37,11 +38,13 @@ AWeapon::ZoomIn()
    ConvertSkillWeaponRecoilValueFrame (기존)
    UpdateAdsAim(DeltaTime)        (추가)
       ├─ AdsAlpha 보간 (0 = 지향사격, 1 = 정조준)
-      ├─ UpdateAdsSway()          시점 회전 / 이동 입력 + 사격 킥 → 스프링 오프셋
-      └─ ApplyAdsToRightHand()
-            ├─ ComputeAdsHandTarget() : Aim 소켓이 화면 중앙 광선 위에 오는 hand_r Transform
-            ├─ 기존 팔 반동 일부를 손 프레임에 적용
-            └─ ConvertedCurrentRecoil_Rot/Vec = Blend(지향사격 결과, ADS 결과, AdsAlpha)
+      ├─ UpdateAdsSway()          시점 회전 / 이동 입력 + 사격 킥 → 스프링 오프셋 (지향사격/정조준 공통)
+      ├─ ApplyAdsToRightHand()    (AdsAlpha > 0일 때만)
+      │     ├─ ComputeAdsHandTarget() : Aim 소켓이 화면 중앙 광선 위에 오는 hand_r Transform
+      │     ├─ 기존 팔 반동 일부를 손 프레임에 적용
+      │     └─ ConvertedCurrentRecoil_Rot/Vec = Blend(지향사격 결과, ADS 결과, AdsAlpha)
+      └─ ApplySwayToRightHand()   (항상)
+            └─ ConvertedCurrentRecoil_Rot/Vec에 스프링 오프셋 적용 (조준선 지점 피벗, 카메라 축 기준)
 
 [ABP_PlayerCharacter > RightArmIK]  (변경 없음)
    FABRIK  Tip = hand_r, Root = upperarm_r,
@@ -95,8 +98,8 @@ AnimBP는 **수정할 필요가 없습니다.** FABRIK이 이미 `ConvertedCurre
 2. **SightOnCenterRay** = 카메라 앞 `SightDistance`(cm) 지점, 즉 카메라 Forward 축 위의 한 점입니다. 회전은 카메라와 같습니다.
    카메라 Forward 축 위의 점은 FOV와 상관없이 항상 화면 중앙에 투영됩니다.
    그래서 FOV 줌이나 1인칭 렌더링(FirstPerson FOV/Scale)과 무관하게 조준선이 크로스헤어 위치, 즉 실제 탄이 나가는 `CalculateScreenCenterWorldPositionAndDirection`에 맞습니다.
-3. **SpringOffset** = 흔들림과 ADS 킥 오프셋입니다. 조준선 지점을 피벗으로 적용됩니다.
-4. **ADS 손 목표** = `HandInSight * (SpringOffset * SightOnCenterRay * Camera)`를 ArmMesh 컴포넌트 공간으로 바꾼 값입니다.
+3. **ADS 손 목표** = `HandInSight * (SightOnCenterRay * Camera)`를 ArmMesh 컴포넌트 공간으로 바꾼 값입니다.
+   흔들림과 ADS 킥은 여기에 넣지 않고, 블렌드가 끝난 최종 손에 `ApplySwayToRightHand`가 더합니다(5장).
 
 ### ConvertedCurrentRecoil에 블렌드 (`ApplyAdsToRightHand`)
 
@@ -109,7 +112,7 @@ Vec       = Lerp (ConvertedCurrentRecoil_Vec, AdsHand.Location, AdsAlpha)
 ```
 
 - `AdsAlpha = 0`(지향사격)일 때는 아무것도 바꾸지 않습니다. 기존 결과가 100% 그대로 유지됩니다.
-- `AdsAlpha = 1`(정조준)일 때는 손이 조준 자세에 고정됩니다. 지향사격용 SpringDamper 흔들림과 Crouch 손 위치는 ADS 스프링(5장)으로 대체됩니다.
+- `AdsAlpha = 1`(정조준)일 때는 손이 조준 자세에 고정됩니다. 지향사격용 SpringDamper 흔들림과 Crouch 손 위치는 쓰지 않고, 흔들림은 5장의 스프링 오프셋만 남습니다.
 - 진입/이탈 속도는 `AdsAlphaInterpSpeed`로 정합니다. AnimBP에 블렌드 노드를 추가할 필요가 없습니다.
 - 계산에 쓰는 뼈는 `AdsHandBoneName`(기본 `hand_r`)으로, FABRIK의 Tip Bone과 같아야 합니다.
 
@@ -129,7 +132,28 @@ Vec       = Lerp (ConvertedCurrentRecoil_Vec, AdsHand.Location, AdsAlpha)
 
 ## 5. 흔들림 (Sway)
 
-`UPlayerCharacterAnimInstance::UpdateAdsSway()`
+계산은 `UPlayerCharacterAnimInstance::UpdateAdsSway()`, 적용은 `ApplySwayToRightHand()`에서 합니다. **지향사격과 정조준 모두에서 작동합니다.**
+
+### 적용 방식 (`ApplySwayToRightHand`)
+
+```
+FinalHand = (ConvertedCurrentRecoil_Rot, ConvertedCurrentRecoil_Vec)   // 지향사격 결과 또는 ADS 블렌드 결과
+Sight     = SightInHand * FinalHand                                   // 이 손일 때의 Aim 소켓 위치
+Pivot     = (카메라 회전, Sight 위치)                                   // 조준선 지점 + 카메라 축
+SwayHand  = FinalHand.GetRelativeTransform(Pivot) * SpringOffset * Pivot
+→ ConvertedCurrentRecoil_Rot / Vec
+```
+
+- 피벗이 조준선 지점이고 축이 카메라 축이라서, 지향사격이든 정조준이든 Pitch/Yaw 흔들림이 화면에서 항상 위/아래, 좌/우로 보입니다.
+- 정조준일 때는 결과가 이전 구현(ADS 목표 안에서 오프셋 적용)과 같습니다.
+- 강도는 `SwayWeight = Lerp(HipSwayScale, 1, AdsAlpha)`입니다.
+  - 지향사격(`AdsAlpha = 0`): `HipSwayScale`(기본 1.5배)
+  - 정조준(`AdsAlpha = 1`): 1배
+  - `bEnableHipSway = false`이면 지향사격 흔들림은 0이고, 정조준할 때만 흔들립니다.
+- 지향사격에서는 기존 SpringDamper(이동 관성) 결과 위에 흔들림이 더해집니다.
+- 사격 킥(`AddAdsRecoilKick`)은 정조준 중에만 들어갑니다. 지향사격 반동은 기존 팔 반동이 담당합니다.
+
+### 입력별 동작
 
 - **시점 입력**: `ControlRotation`의 프레임간 변화량(도/초)을 씁니다. 마우스 감도나 Y축 반전 설정과 상관없이 실제로 화면이 돈 방향을 기준으로 합니다.
   플레이어가 해당 축의 Look 입력을 넣고 있을 때만 반영하기 때문에, `AWeapon::ApplyRecoil`이 만드는 카메라 반동은 흔들림으로 잡히지 않습니다.
@@ -138,7 +162,7 @@ Vec       = Lerp (ConvertedCurrentRecoil_Vec, AdsHand.Location, AdsAlpha)
 - **이동 입력**: `MovementInputVector`(X = 우, Y = 전)
   - 좌우 이동: 반대쪽으로 밀리면서(`MoveSwayLateral`) 이동 방향으로 기웁니다(`MoveSwayRoll`).
   - 전진: 무기가 살짝 뒤로 당겨집니다(`MoveSwayForward`).
-- 목표값은 `MaxSwayRotation/Location`으로 제한하고 `AdsAlpha`를 곱합니다. 지향사격일 때는 0입니다.
+- 목표값은 `MaxSwayRotation/Location`으로 제한한 뒤 `SwayWeight`를 곱합니다.
 - 실제 오프셋은 기존 `SpringDamper_f`(감쇠비 + 반감기 방식 스프링)로 목표를 따라갑니다. 입력이 멈추면 목표가 0이 되어 **중앙으로 돌아옵니다**.
   - `SpringDampingRatio` 0.65: 1보다 작으면 살짝 지나쳤다가 돌아옵니다. 1이면 오버슈트가 없습니다.
   - `SpringHalfLife` 0.09초: 남은 거리의 절반을 따라잡는 데 걸리는 시간입니다.
@@ -174,6 +198,7 @@ ADS 중 한 발을 쏘면 다음이 함께 일어납니다.
 | 정조준 진입/이탈이 너무 빠름 / 느림 | `AdsAlphaInterpSpeed` |
 | 줌 배율 | `ZoomRequest.TargetFOV`를 낮출수록 더 많이 확대됩니다. |
 | 흔들림이 과함 / 부족함 | `LookSwayRotationScale`, `LookSwayLocationScale`, `MoveSway*`, `MaxSway*` |
+| 지향사격 흔들림만 조절 | `HipSwayScale` (끄려면 `bEnableHipSway = false`) |
 | 복귀가 너무 출렁임 | `SpringDampingRatio`를 1에 가깝게 올립니다. |
 | 복귀가 느림 | `SpringHalfLife`를 줄입니다. |
 | ADS 킥이 약함 / 강함 | `KickBack`, `KickPitch`, `KickYawRandom`, `KickRollRandom` |
@@ -186,11 +211,11 @@ ADS 중 한 발을 쏘면 다음이 함께 일어납니다.
 
 | 파일 | 내용 |
 |---|---|
-| `Source/.../Public/Items/Weapons/WeaponAdsSettings.h` | **신규**. 무기별 ADS 설정 구조체 `FWeaponAdsSettings` |
+| `Source/.../Public/Items/Weapons/WeaponAdsSettings.h` | **신규**. 무기별 ADS 설정 구조체 `FWeaponAdsSettings` (지향사격 흔들림 `bEnableHipSway`, `HipSwayScale` 포함) |
 | `Public/Items/Weapons/Weapon.h` | `AdsSettings`, `DefaultAimInputAction`, `IsAiming/CanAim`, 입력/FOV 헬퍼 선언 |
 | `Private/Items/Weapons/Weapon.cpp` | 우클릭 ADS 바인딩, 홀드/토글, FOV 요청·해제, 상태 전환 시 ADS 정리 |
 | `Public/Animations/PlayerCharacterAnimInstance.h` | `AdsAlpha`, `AdsHandTargetTransform`, `AdsSwayRotation/Location`, `AdsHandBoneName`, 스프링 상태, ADS 함수 선언 |
-| `Private/Animations/PlayerCharacterAnimInstance.cpp` | `UpdateAdsAim/UpdateAdsSway/AddAdsRecoilKick/ComputeAdsHandTarget/ApplyAdsToRightHand` 추가, `AddArmRecoil`에서 ADS 킥 호출. legacy `SetTargetRightHandTransform`은 원래 코드 그대로입니다. |
+| `Private/Animations/PlayerCharacterAnimInstance.cpp` | `UpdateAdsAim/UpdateAdsSway/AddAdsRecoilKick/ComputeAdsHandTarget/ApplyAdsToRightHand/ApplySwayToRightHand` 추가, `AddArmRecoil`에서 ADS 킥 호출. legacy `SetTargetRightHandTransform`은 원래 코드 그대로입니다. |
 | `ABP_PlayerCharacter` | 변경 없음 |
 
 > 인코딩 참고: `Weapon.h`와 `PlayerCharacterAnimInstance.cpp`는 원래 CP949(EUC-KR) 인코딩이라서 기존 인코딩을 그대로 유지한 채 수정했습니다. 새로 추가한 코드 주석은 영어입니다.

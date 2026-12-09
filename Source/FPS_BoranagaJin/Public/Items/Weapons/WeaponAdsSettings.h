@@ -69,11 +69,20 @@ struct FPS_BORANAGAJIN_API FWeaponAdsSettings
 	FPlayerCameraZoomRequest ZoomRequest = MakeDefaultZoomRequest();
 
 	// ---------------------------------------------------------------------
-	// Sway (spring offset in sight space; springs back to center when input stops)
+	// Sway (spring offset around the sight, camera axes; springs back to center when input stops).
+	// Used both while aimed and at the hip (see bEnableHipSway / HipSwayScale).
 	// ---------------------------------------------------------------------
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ADS|Sway")
 	bool bEnableSway = true;
+
+	/** Also sway while NOT aimed (hip). The sway is applied to the final right hand transform in both modes. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ADS|Sway", meta = (EditCondition = "bEnableSway"))
+	bool bEnableHipSway = true;
+
+	/** Sway strength multiplier while not aimed. Blends to 1.0 as AdsAlpha goes to 1. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ADS|Sway", meta = (EditCondition = "bEnableSway && bEnableHipSway", ClampMin = "0.0", ClampMax = "5.0"))
+	float HipSwayScale = 1.5f;
 
 	/** Degrees of weapon lag per (degrees per second) of camera rotation. Pitch, Yaw. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ADS|Sway|Look", meta = (EditCondition = "bEnableSway"))

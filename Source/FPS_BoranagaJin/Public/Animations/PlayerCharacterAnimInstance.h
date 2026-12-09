@@ -430,7 +430,7 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "Weapon|ADS")
 	FTransform AdsHandTargetTransform;
 
-	/** Current spring offset (sway + ADS recoil kick) applied around the sight point, in sight space. */
+	/** Current spring offset (sway + ADS recoil kick) applied around the sight point, in camera axes. Hip and ADS. */
 	UPROPERTY(BlueprintReadOnly, Category = "Weapon|ADS")
 	FRotator AdsSwayRotation = FRotator::ZeroRotator;
 
@@ -451,6 +451,8 @@ protected:
 	bool ComputeAdsHandTarget(AWeapon* Weapon, FTransform& OutHandRelative) const;
 	/** Blends the ADS hand target into ConvertedCurrentRecoil_Rot/Vec (the FABRIK effector) by AdsAlpha. */
 	void ApplyAdsToRightHand(AWeapon* Weapon, const FWeaponAdsSettings& Settings);
+	/** Applies the sway/kick spring offset to ConvertedCurrentRecoil_Rot/Vec around the sight, hip and ADS alike. */
+	void ApplySwayToRightHand(AWeapon* Weapon, const FWeaponAdsSettings& Settings);
 	void UpdateAdsSway(float DeltaTime, const FWeaponAdsSettings& Settings);
 	void AddAdsRecoilKick(const FWeaponAdsSettings& Settings);
 	void ResetAdsSway();
