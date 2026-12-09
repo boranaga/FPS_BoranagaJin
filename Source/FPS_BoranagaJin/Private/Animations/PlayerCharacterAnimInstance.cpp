@@ -107,7 +107,12 @@ void UPlayerCharacterAnimInstance::NativeUpdateAnimation(float DeltaTime)
 				//UpdateSpringDamper_Upgrade_2(DeltaTime);
 				//UpdateSpringDamper_Upgrade(DeltaTime);
 
-				if (bUseMLS)
+				if (bUseRelativeSpringDamper)
+				{
+					// MLS (bUseMLS) is applied inside as an output-only filter.
+					UpdateSpringDamper_Relative(DeltaTime);
+				}
+				else if (bUseMLS)
 				{
 					UpdateSpringDamper_MLS(DeltaTime);
 				}
@@ -987,49 +992,55 @@ void UPlayerCharacterAnimInstance::SpringDamper_f(float CurrPos, float CurrVel, 
 
 	//--------------------------
 	// <New Version> //fast negexp ´ë½Å exp
-	float x = CurrPos;
-	float v = CurrVel;
-	float dt = DeltaTime;
+	// Evaluated in double. The critical branch is chosen with a tolerance RELATIVE to the stiffness:
+	// in float, s - d*d/4 for damping_ratio = 1 is a rounding residue (~1e-7..1e-5), never < 1e-8, so the old code took the
+	// under/over-damped branch with w ~ 0 (or y0 ~ y1) and divided by it. That blew up the amplitude terms (j, j0, j1) and
+	// the result lost almost all precision, worst when |v| is large (e.g. falling at 3000 cm/s).
+	const double x0 = CurrPos;
+	const double v0 = CurrVel;
+	const double dt = DeltaTime;
+	const double g = GoalPos;
+	const double q = GoalVel;
+	const double ratio = FMath::Max(static_cast<double>(damping_ratio), 1e-4);
+	const double d = (4.0 * 0.69314718056) / (static_cast<double>(halflife) + 1e-5);
+	const double s = FMath::Square(d / (ratio * 2.0));
+	const double c = g + (d * q) / s;
+	const double y = d / 2.0;
+	const double disc = s - (d * d) / 4.0;
 
-	float g = GoalPos;
-	float q = GoalVel;
-	float d = halflife_to_damping(halflife);
-	float s = damping_ratio_to_stiffness(damping_ratio, d);
-	float c = g + (d * q) / (s + eps);
-	float y = d / 2.0f;
+	double x = x0;
+	double v = v0;
 
-	if (fabs(s - (d * d) / 4.0f) < eps) // Critically Damped
+	if (FMath::Abs(disc) <= 1e-4 * s) // Critically Damped
 	{
-		float j0 = x - c;
-		float j1 = v + j0 * y;
-
-		float eydt = FMath::Exp(-(y * dt));
+		const double j0 = x0 - c;
+		const double j1 = v0 + j0 * y;
+		const double eydt = FMath::Exp(-y * dt);
 
 		x = j0 * eydt + dt * j1 * eydt + c;
 		v = -y * j0 * eydt - y * dt * j1 * eydt + j1 * eydt;
 	}
-	else if (s - (d * d) / 4.0f > 0.0) // Under Damped
+	else if (disc > 0.0) // Under Damped (cos/sin form: no atan, no division by a near-zero w)
 	{
-		float w = FMath::Sqrt(s - (d * d) / 4.0f);
-		float j = FMath::Sqrt(FMath::Square(v + y * (x - c)) / (w * w + eps) + FMath::Square(x - c));
-		float p = FMath::Atan((v + (x - c) * y) / (-(x - c) * w + eps)); //TODO: Atan or Atan2 ???
+		const double w = FMath::Sqrt(disc);
+		const double j0 = x0 - c;
+		const double j1 = (v0 + y * j0) / w;
+		const double eydt = FMath::Exp(-y * dt);
+		const double cs = FMath::Cos(w * dt);
+		const double sn = FMath::Sin(w * dt);
 
-		j = (x - c) > 0.0f ? j : -j;
-
-		float eydt = FMath::Exp(-(y * dt));
-
-		x = j * eydt * FMath::Cos(w * dt + p) + c;
-		v = -y * j * eydt * FMath::Cos(w * dt + p) - w * j * eydt * FMath::Sin(w * dt + p);
+		x = eydt * (j0 * cs + j1 * sn) + c;
+		v = eydt * ((-y * j0 + w * j1) * cs - (w * j0 + y * j1) * sn);
 	}
-	else if (s - (d * d) / 4.0f < 0.0) // Over Damped
+	else // Over Damped
 	{
-		float y0 = (d + FMath::Sqrt(d * d - 4 * s)) / 2.0f;
-		float y1 = (d - FMath::Sqrt(d * d - 4 * s)) / 2.0f;
-		float j1 = (c * y0 - x * y0 - v) / (y1 - y0);
-		float j0 = x - j1 - c;
-
-		float ey0dt = FMath::Exp(-(y0 * dt));
-		float ey1dt = FMath::Exp(-(y1 * dt));
+		const double root = FMath::Sqrt(d * d - 4.0 * s);
+		const double y0 = (d + root) / 2.0;
+		const double y1 = (d - root) / 2.0;
+		const double j1 = (c * y0 - x0 * y0 - v0) / (y1 - y0);
+		const double j0 = x0 - j1 - c;
+		const double ey0dt = FMath::Exp(-y0 * dt);
+		const double ey1dt = FMath::Exp(-y1 * dt);
 
 		x = j0 * ey0dt + j1 * ey1dt + c;
 		v = -y0 * j0 * ey0dt - y1 * j1 * ey1dt;
@@ -1128,6 +1139,90 @@ void UPlayerCharacterAnimInstance::UpdateSpringDamper_Upgrade(float DeltaTime)
 	//RightHandSocketSpringDamperTransform.SetRotation(RotByX * RotByZ * CurrentRightHandSocketTransform.GetRotation());
 	RightHandSocketSpringDamperTransform.SetRotation(RotByY * RotByX * RotByZ * CurrentRightHandSocketTransform.GetRotation()); //Test
 }
+void UPlayerCharacterAnimInstance::ResetSpringDamperRelative()
+{
+	SpringRelOffset = FVector::ZeroVector;
+	SpringRelVelocity = FVector::ZeroVector;
+	bSpringRelValid = false;
+	SpringDamperPosBuffer.Reset();
+}
+
+void UPlayerCharacterAnimInstance::UpdateSpringDamper_Relative(float DeltaTime)
+{
+	USkeletalMeshComponent* ArmMesh = PlayerCharacter->GetArmMesh();
+	if (!IsValid(ArmMesh)) { return; }
+
+	const FTransform MeshToWorldTransform = ArmMesh->GetComponentTransform();
+	const FTransform ActorToWorldTransform = PlayerCharacter->GetTransform();
+
+	const FVector GoalWorld = MeshToWorldTransform.TransformPosition(CurrentRightHandSocketTransform.GetLocation());
+	const FVector GoalArm = GoalWorld - ActorToWorldTransform.GetLocation(); // world axes, small numbers
+	const FVector ActorVelocity = PlayerCharacter->GetVelocity();             // movement's ActualVelocity
+
+	if (!bSpringRelValid || !FMath::IsFinite(DeltaTime) || DeltaTime > SpringDamperResetDeltaTime)
+	{
+		ResetSpringDamperRelative();
+		bSpringRelValid = true;
+	}
+	else
+	{
+		// Same physics as a world-space hand chasing its socket, but only the DIFFERENCE is simulated:
+		//  - The socket moved relative to the actor (camera pitch, yaw, socket interp): the hand stays where it was.
+		//  - The actor's velocity changed (jump, gravity, landing, start/stop): the hand keeps its old velocity.
+		// Constant velocity (also a terminal-velocity fall) injects nothing, so the hand rests on its socket, and the
+		// result no longer depends on whether this anim update ran before or after the movement tick of this frame.
+		SpringRelOffset -= GoalArm - SpringRelPrevGoalArm;
+		SpringRelVelocity -= ActorVelocity - SpringRelPrevActorVelocity;
+	}
+	SpringRelPrevGoalArm = GoalArm;
+	SpringRelPrevActorVelocity = ActorVelocity;
+
+	// Spring the offset back to zero per actor-local axis (DampingRatio / HalfLife are authored per local axis).
+	FVector LocalOffset = ActorToWorldTransform.InverseTransformVectorNoScale(SpringRelOffset);
+	FVector LocalVelocity = ActorToWorldTransform.InverseTransformVectorNoScale(SpringRelVelocity);
+	if (DeltaTime > 0.f)
+	{
+		for (int32 Axis = 0; Axis < 3; ++Axis)
+		{
+			double OutPos = 0.0;
+			double OutVel = 0.0;
+			SpringDamper_f(static_cast<float>(LocalOffset[Axis]), static_cast<float>(LocalVelocity[Axis]), 0.f, 0.f, OutPos, OutVel,
+				static_cast<float>(DampingRatio[Axis]), static_cast<float>(HalfLife[Axis]), DeltaTime);
+			LocalOffset[Axis] = OutPos;
+			LocalVelocity[Axis] = OutVel;
+		}
+	}
+	SpringRelOffset = ActorToWorldTransform.TransformVectorNoScale(LocalOffset);
+	SpringRelVelocity = ActorToWorldTransform.TransformVectorNoScale(LocalVelocity);
+
+	// Optional smoothing of the OUTPUT only. It is never written back into the spring state
+	// (the old MLS path overwrote the position but kept the velocity, which made the state inconsistent).
+	FVector OutputOffset = LocalOffset;
+	if (bUseMLS)
+	{
+		SpringDamperPosBuffer.Push(static_cast<float>(OutputOffset.Z), true);
+		OutputOffset.Z = SpringDamperPosBuffer.GetApproximation();
+	}
+
+	// Kept up to date for debugging / switching back to the legacy path.
+	CurrentComponentPos = GoalWorld + SpringRelOffset;
+	CurrentComponentVel = ActorVelocity + SpringRelVelocity;
+
+	const FVector GoalPos = ActorToWorldTransform.InverseTransformPosition(GoalWorld); //Actor
+	FVector ConvertedPos = GoalPos + OutputOffset * DamperScale;
+	ConvertedPos.X = GoalPos.X;
+	ConvertedPos = MeshToWorldTransform.InverseTransformPosition(ActorToWorldTransform.TransformPosition(ConvertedPos));
+
+	// Same hand orientation logic as UpdateSpringDamper_MLS.
+	FVector DirectionVec = ConvertedPos - (CurrentRightHandSocketTransform.GetLocation() + FVector(0.f, -20.f, 0.f));
+	FQuat RotByZ = FQuat(FVector::ZAxisVector, -FMath::Atan(DirectionVec.X / DirectionVec.Y));
+	FQuat RotByX = FQuat(FVector::XAxisVector, FMath::Atan(DirectionVec.Z / FMath::Sqrt(DirectionVec.X * DirectionVec.X + DirectionVec.Y * DirectionVec.Y)));
+	FQuat RotByY = FQuat(FVector::YAxisVector, (CurrentRightHandSocketTransform.GetLocation().X - ConvertedPos.X) * (0.3f));
+
+	RightHandSocketSpringDamperTransform.SetLocation(ConvertedPos);
+	RightHandSocketSpringDamperTransform.SetRotation(RotByY * RotByX * RotByZ * CurrentRightHandSocketTransform.GetRotation());
+}
+
 void UPlayerCharacterAnimInstance::UpdateSpringDamper_MLS(float DeltaTime)
 {
 	FTransform MeshToWorldTransform = PlayerCharacter->GetArmMesh()->GetComponentTransform();

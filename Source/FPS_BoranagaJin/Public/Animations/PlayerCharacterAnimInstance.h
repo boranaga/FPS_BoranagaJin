@@ -378,6 +378,24 @@ protected:
 
 #pragma region Spring Damper
 protected:
+	/**
+	 * true: UpdateSpringDamper_Relative (offset-only spring, stable at any fall speed / frame time).
+	 * false: legacy UpdateSpringDamper_MLS / _Upgrade (world-space state). Only used when bUseDampingRatio is true.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpringDamper")
+	bool bUseRelativeSpringDamper = true;
+
+	/** Frames longer than this (hitch, load, teleport) reset the relative spring instead of integrating a huge step. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpringDamper", meta = (ClampMin = "0.02"))
+	float SpringDamperResetDeltaTime = 0.25f;
+
+	// Relative spring state (world axes, cm and cm/s): hand offset from its goal socket.
+	FVector SpringRelOffset = FVector::ZeroVector;
+	FVector SpringRelVelocity = FVector::ZeroVector;
+	FVector SpringRelPrevGoalArm = FVector::ZeroVector;     // goal - actor location, world axes
+	FVector SpringRelPrevActorVelocity = FVector::ZeroVector;
+	bool bSpringRelValid = false;
+
 	FVector CurrentComponentPos;
 	FVector CurrentComponentVel;
 
@@ -413,6 +431,9 @@ protected:
 	void UpdateSpringDamper(float DeltaTime);
 	void UpdateSpringDamper_Upgrade(float DeltaTime);
 	void UpdateSpringDamper_MLS(float DeltaTime);
+	/** Goal-relative spring: simulates only the hand offset from its socket, driven by changes of actor velocity. */
+	void UpdateSpringDamper_Relative(float DeltaTime);
+	void ResetSpringDamperRelative();
 #pragma endregion
 
 #pragma region Tilt
