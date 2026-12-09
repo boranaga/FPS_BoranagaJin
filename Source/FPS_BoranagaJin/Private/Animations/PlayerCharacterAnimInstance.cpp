@@ -4,6 +4,7 @@
 #include "Animations/PlayerCharacterAnimInstance.h"
 
 #include "Characters/Player/CharacterPlayer.h"
+#include "Characters/Player/PlayerCameraComponent.h"
 
 #include "Items/InventorySystemComponent.h"
 #include "Items/FlashlightItem.h"
@@ -14,6 +15,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Kismet/KismetMathLibrary.h"
+#include "Curves/CurveFloat.h"
 
 
 void UPlayerCharacterAnimInstance::NativeInitializeAnimation()
@@ -135,8 +137,14 @@ void UPlayerCharacterAnimInstance::NativeUpdateAnimation(float DeltaTime)
 			UpdateSkillWeaponRecoil(DeltaTime);
 			ConvertSkillWeaponRecoilValueFrame();
 
+			// <Sprint> low-ready pose + footstep cycle on the final hand. Before ADS so ADS overrides it.
+			UpdateSprintPose(DeltaTime);
+
 			// <ADS> alpha, sway/kick spring, then blend ConvertedCurrentRecoil_Rot/Vec (FABRIK effector) to the sight pose
 			UpdateAdsAim(DeltaTime);
+
+			// <Sprint> the weapon follows the camera sprint bob (view-only offset), so hand and view stay in step.
+			ApplyCameraBobToRightHand();
 
 			LeftHandTransform = GetLeftHandTransform();
 			TargetLeftHandSocketTransform = GetTargetLeftHandTransfrom();
@@ -546,6 +554,191 @@ void UPlayerCharacterAnimInstance::ResetAdsSway()
 	AdsSwayRotation = FRotator::ZeroRotator;
 	AdsSmoothedLookRate = FVector2D::ZeroVector;
 	bHasAdsLastControlRotation = false;
+}
+#pragma endregion
+
+#pragma region Sprint
+const FWeaponSprintSettings* UPlayerCharacterAnimInstance::GetSprintSettings() const
+{
+	if (!PlayerCharacter) { return nullptr; }
+	UInventorySystemComponent* Inventory = PlayerCharacter->GetInventorySystemComponent();
+	if (!IsValid(Inventory)) { return nullptr; }
+	if (Inventory->IsUsingFlashLight())
+	{
+		return IsValid(Inventory->GetCurrFlashLightItem()) ? &FlashlightSprintSettings : nullptr;
+	}
+	if (AWeapon* Weapon = GetAdsWeapon()) { return &Weapon->GetSprintSettings(); }
+	return nullptr;
+}
+
+void UPlayerCharacterAnimInstance::UpdateSprintPose(float DeltaTime)
+{
+	const FWeaponSprintSettings* Settings = GetSprintSettings();
+	if (!Settings || !Settings->bEnableSprintPose || !PlayerCharacter)
+	{
+		ResetSprintPose();
+		return;
+	}
+
+	if (DeltaTime > 0.f && FMath::IsFinite(DeltaTime))
+	{
+		UpdateSprintAlpha(DeltaTime, *Settings);
+		UpdateSprintCycle(DeltaTime, *Settings);
+	}
+	ApplySprintToRightHand(*Settings);
+}
+
+void UPlayerCharacterAnimInstance::UpdateSprintAlpha(float DeltaTime, const FWeaponSprintSettings& Settings)
+{
+	const float HorizontalSpeed = FVector(Velocity.X, Velocity.Y, 0.f).Size();
+
+	// --- Locomotion: sprinting on the ground, with a short hold through a sprint jump.
+	bool bWantPose = bIsRunning && MovementState == EMovementState::EMS_Move && HorizontalSpeed >= Settings.SprintMinSpeed;
+	if (bWantPose)
+	{
+		SprintAirborneTimer = Settings.AirborneHoldTime;
+	}
+	else if (MovementState == EMovementState::EMS_Airborne && SprintAirborneTimer > 0.f)
+	{
+		SprintAirborneTimer = FMath::Max(0.f, SprintAirborneTimer - DeltaTime);
+		bWantPose = true;
+	}
+	else
+	{
+		SprintAirborneTimer = 0.f;
+	}
+
+	// --- Weapon busy (fire / reload / switch ...): release the pose, keep it released for FireRecoverDelay
+	// so it does not pop back in between semi-auto shots. Sprint speed itself is untouched (option A).
+	if (AWeapon* Weapon = GetAdsWeapon())
+	{
+		const EWeaponStateType State = Weapon->GetCurrentState();
+		if (State != EWeaponStateType::WeaponStateType_Idle && State != EWeaponStateType::WeaponStateType_None)
+		{
+			SprintFireBlockTimer = Settings.FireRecoverDelay;
+		}
+	}
+	if (SprintFireBlockTimer > 0.f)
+	{
+		SprintFireBlockTimer = FMath::Max(0.f, SprintFireBlockTimer - DeltaTime);
+		bWantPose = false;
+	}
+
+	// --- ADS always wins over the sprint pose.
+	if (bIsZoomIn || AdsAlpha > 0.f) { bWantPose = false; }
+
+	// --- Spring. Enter may overshoot (weight); exit is critically damped so firing never overshoots past the hip pose.
+	const float Target = bWantPose ? 1.f : 0.f;
+	const float HalfLifeValue = bWantPose ? Settings.EnterHalfLife : Settings.ExitHalfLife;
+	const float Ratio = bWantPose ? Settings.AlphaDampingRatio : FMath::Max(1.f, Settings.AlphaDampingRatio);
+	double OutPos = 0.0, OutVel = 0.0;
+	SpringDamper_f(SprintAlpha, SprintAlphaVelocity, Target, 0.f, OutPos, OutVel, Ratio, HalfLifeValue, DeltaTime);
+
+	SprintAlpha = static_cast<float>(OutPos);
+	SprintAlphaVelocity = static_cast<float>(OutVel);
+	if (SprintAlpha <= 0.f || (!bWantPose && SprintAlpha < 1e-3f && FMath::Abs(SprintAlphaVelocity) < 1e-2f))
+	{
+		SprintAlpha = 0.f;
+		SprintAlphaVelocity = 0.f;
+	}
+	SprintAlpha = FMath::Min(SprintAlpha, 1.25f);
+}
+
+void UPlayerCharacterAnimInstance::UpdateSprintCycle(float DeltaTime, const FWeaponSprintSettings& Settings)
+{
+	const bool bGrounded = MovementState == EMovementState::EMS_Move;
+	const float HorizontalSpeed = FVector(Velocity.X, Velocity.Y, 0.f).Size();
+
+	// The stride phase is owned by the camera component (distance-driven, updated once per frame), so the weapon cycle
+	// and the camera sprint bob share the exact same phase.
+	if (UPlayerCameraComponent* CameraMovement = PlayerCharacter->GetPlayerCameraComponent())
+	{
+		SprintPhase = CameraMovement->GetSprintStridePhase();
+	}
+	SprintGroundWeight = FMath::FInterpTo(SprintGroundWeight, bGrounded ? 1.f : 0.f, DeltaTime, 10.f);
+
+	const float RunSpeed = PlayerCharacter->GetPlayerMovementComponent()->GetRunSpeed();
+	const float SpeedWeight = RunSpeed > KINDA_SMALL_NUMBER ? FMath::Clamp(HorizontalSpeed / RunSpeed, 0.f, 1.f) : 1.f;
+	SprintCycleWeight = FMath::Clamp(SprintAlpha, 0.f, 1.f) * SpeedWeight * SprintGroundWeight;
+}
+
+void UPlayerCharacterAnimInstance::ApplySprintToRightHand(const FWeaponSprintSettings& Settings)
+{
+	if (FMath::IsNearlyZero(SprintAlpha, 1e-4f) && FMath::IsNearlyZero(SprintCycleWeight, 1e-4f)) { return; }
+
+	USkeletalMeshComponent* ArmMesh = PlayerCharacter->GetArmMesh();
+	UCameraComponent* Camera = PlayerCharacter->GetCameraComponent();
+	if (!IsValid(ArmMesh) || !IsValid(Camera)) { return; }
+
+	// Waveforms. Step = once per footstep (1 at each foot plant), Stride = once per two footsteps.
+	// The weapon trails the camera bob by HandPhaseLag (inertia).
+	const float HandPhase = FMath::Fmod(SprintPhase - FMath::Clamp(Settings.HandPhaseLag, 0.f, 0.25f) + 1.f, 1.f);
+	const float StepTime = FMath::Fmod(HandPhase * 2.f, 1.f);
+	const float Step = Settings.StepCurve ? Settings.StepCurve->GetFloatValue(StepTime) : FMath::Cos(UE_TWO_PI * StepTime);
+	const float Stride = Settings.StrideCurve ? Settings.StrideCurve->GetFloatValue(HandPhase) : FMath::Sin(UE_TWO_PI * HandPhase);
+
+	const float A = SprintAlpha;
+	const float W = SprintCycleWeight;
+
+	// Camera axes: X forward, Y right, Z up. On a foot plant the weapon dips, is pulled back and its muzzle drops.
+	const FVector OffsetLocation = Settings.PoseLocation * A + FVector(
+		-Settings.BobLocation.X * Step,
+		Settings.BobLocation.Y * Stride,
+		-Settings.BobLocation.Z * Step) * W;
+	const FRotator OffsetRotation(
+		Settings.PoseRotation.Pitch * A - Settings.BobRotation.Pitch * Step * W,
+		Settings.PoseRotation.Yaw * A + Settings.BobRotation.Yaw * Stride * W,
+		Settings.PoseRotation.Roll * A + Settings.BobRotation.Roll * Stride * W);
+
+	// Same pivot technique as ApplySwayToRightHand: rotate around the weapon's center with camera axes.
+	const FTransform RootTransform = ArmMesh->GetComponentTransform();
+	const FQuat CameraRotation = Camera->GetComponentTransform().GetRelativeTransform(RootTransform).GetRotation();
+	const FTransform FinalHand(ConvertedCurrentRecoil_Rot, ConvertedCurrentRecoil_Vec);
+	const FTransform Pivot(CameraRotation, FinalHand.TransformPosition(Settings.PivotOffset));
+	const FTransform Offset(OffsetRotation, OffsetLocation);
+	const FTransform SprintHand = FinalHand.GetRelativeTransform(Pivot) * Offset * Pivot;
+
+	ConvertedCurrentRecoil_Rot = SprintHand.Rotator();
+	ConvertedCurrentRecoil_Vec = SprintHand.GetLocation();
+}
+
+void UPlayerCharacterAnimInstance::ApplyCameraBobToRightHand()
+{
+	if (!PlayerCharacter) { return; }
+	const FWeaponSprintSettings* Settings = GetSprintSettings();
+	UPlayerCameraComponent* CameraMovement = PlayerCharacter->GetPlayerCameraComponent();
+	if (!Settings || !IsValid(CameraMovement)) { return; }
+
+	const float Follow = FMath::Clamp(Settings->CameraBobFollow, 0.f, 1.f);
+	if (Follow <= 0.f) { return; }
+
+	const FTransform& Bob = CameraMovement->GetSprintBobOffset();
+	if (Bob.GetLocation().IsNearlyZero(1e-4) && Bob.GetRotation().IsIdentity(1e-6)) { return; }
+
+	USkeletalMeshComponent* ArmMesh = PlayerCharacter->GetArmMesh();
+	UCameraComponent* Camera = PlayerCharacter->GetCameraComponent();
+	if (!IsValid(ArmMesh) || !IsValid(Camera)) { return; }
+
+	// The bob is a view-only additive offset in camera space. The arms are attached to the camera component, so
+	// without this they would appear to move against the view. Apply the same offset in camera space to the hand:
+	// at Follow = 1 the weapon (and the ADS sight) stays locked to the bobbing view.
+	const FTransform CameraInComponent = Camera->GetComponentTransform().GetRelativeTransform(ArmMesh->GetComponentTransform());
+	const FTransform ScaledBob(FQuat::Slerp(FQuat::Identity, Bob.GetRotation(), Follow), Bob.GetLocation() * Follow);
+	const FTransform FinalHand(ConvertedCurrentRecoil_Rot, ConvertedCurrentRecoil_Vec);
+	const FTransform BobbedHand = FinalHand.GetRelativeTransform(CameraInComponent) * ScaledBob * CameraInComponent;
+
+	ConvertedCurrentRecoil_Rot = BobbedHand.Rotator();
+	ConvertedCurrentRecoil_Vec = BobbedHand.GetLocation();
+}
+
+void UPlayerCharacterAnimInstance::ResetSprintPose()
+{
+	SprintAlpha = 0.f;
+	SprintAlphaVelocity = 0.f;
+	SprintCycleWeight = 0.f;
+	SprintAirborneTimer = 0.f;
+	SprintFireBlockTimer = 0.f;
+	SprintGroundWeight = 0.f;
 }
 #pragma endregion
 

@@ -15,6 +15,7 @@
 #include "WeaponName.h"
 #include "WeaponGripMode.h"
 #include "WeaponAdsSettings.h"
+#include "WeaponSprintSettings.h"
 
 #include "Items/QuickSlotType.h"
 #include "Items/Weapons/WeaponAttachmentSlot.h"
@@ -251,10 +252,16 @@ public:
 
 	const FWeaponAdsSettings& GetAdsSettings() const { return AdsSettings; }
 
+	const FWeaponSprintSettings& GetSprintSettings() const { return SprintSettings; }
+
 protected:
 	/** ADS tuning: input mode, sight alignment, FOV zoom, sway and ADS recoil kick. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|ADS")
 	FWeaponAdsSettings AdsSettings;
+
+	/** Procedural sprint pose of the right hand (low-ready pose + footstep cycle). See Docs/SprintWeaponPose_Design.md. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Sprint")
+	FWeaponSprintSettings SprintSettings;
 
 	/** Used when RightZoomAction is not assigned on the Blueprint. */
 	UPROPERTY(EditDefaultsOnly, Category = "Weapon|ADS")

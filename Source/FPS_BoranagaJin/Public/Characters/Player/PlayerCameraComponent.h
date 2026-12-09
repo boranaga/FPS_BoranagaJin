@@ -11,6 +11,7 @@ class APlayerController;
 class APlayerCameraManager;
 class UCameraComponent;
 class UCameraShakeBase;
+class UCurveFloat;
 class UPlayerMovementComponent;
 enum class EMovementState : uint8;
 
@@ -68,6 +69,18 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Camera|Lean")
 	float GetCurrentLeanAlpha() const { return CurrentLeanAlpha; }
+
+	// ----------------------------------------------------------------
+	// Sprint bob (see Docs/SprintWeaponPose_Design.md)
+	// Updated lazily once per frame, so the camera and the right hand sprint cycle in
+	// UPlayerCharacterAnimInstance read the exact same phase / offset whichever ticks first.
+	// ----------------------------------------------------------------
+	/** Stride phase in [0, 1) (incl. SprintStridePhaseOffset). 0 and 0.5 are the two foot plants. */
+	float GetSprintStridePhase();
+	/** Camera-local additive offset applied to the view this frame (already weighted). */
+	const FTransform& GetSprintBobOffset();
+	/** 0..1 blend of the sprint bob (before speed / ADS scaling). */
+	float GetSprintBobWeight();
 
 	// Called before CalcCamera and on discontinuities, respectively.
 	void RefreshLeanViewRotation();
@@ -132,6 +145,52 @@ protected:
 	FMovementCameraData FallCameraData;
 	UPROPERTY(EditDefaultsOnly, Category = "Camera Transition")
 	FMovementCameraData CrouchCameraData;
+
+	// =========================================================================
+	// Sprint Bob (procedural, synced with the weapon sprint cycle)
+	// =========================================================================
+
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Sprint Bob")
+	bool bEnableSprintBob = true;
+	/** True = RunCameraShake is not played while the sprint bob is enabled (avoids two unsynced bobs). */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Sprint Bob", meta = (EditCondition = "bEnableSprintBob"))
+	bool bSprintBobReplacesRunShake = true;
+	/** Distance (cm) of one full stride = two footsteps. Shared by the camera bob and the weapon sprint cycle. */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Sprint Bob", meta = (ClampMin = "10.0"))
+	float SprintStrideLength = 220.f;
+	/** Shifts where the foot plants fall in the cycle (fraction of a stride), e.g. to match footstep sounds. */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Sprint Bob", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float SprintStridePhaseOffset = 0.f;
+	/** Horizontal speed (cm/s) below which the bob fades out even if sprint is held. */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Sprint Bob", meta = (ClampMin = "0.0"))
+	float SprintBobMinSpeed = 300.f;
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Sprint Bob", meta = (ClampMin = "0.1"))
+	float SprintBobBlendInSpeed = 6.f;
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Sprint Bob", meta = (ClampMin = "0.1"))
+	float SprintBobBlendOutSpeed = 10.f;
+	/** Camera-local amplitude (cm). X = forward push (per step), Y = lateral sway (per stride), Z = vertical dip (per step). */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Sprint Bob")
+	FVector SprintBobLocation = FVector(0.3f, 0.8f, 1.0f);
+	/** Amplitude (deg). Pitch nod per step, Yaw / Roll per stride (roll toward the planted foot). */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Sprint Bob")
+	FRotator SprintBobRotation = FRotator(0.5f, 0.3f, 0.8f);
+	/** Bob scale while zoomed (ADS / flashlight zoom). */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Sprint Bob", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float SprintBobZoomScale = 0.25f;
+	/** Optional waveforms (time 0..1, value -1..1). Step = one footstep, Stride = two. Empty = cosine / sine. */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Sprint Bob")
+	TObjectPtr<UCurveFloat> SprintBobStepCurve;
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Sprint Bob")
+	TObjectPtr<UCurveFloat> SprintBobStrideCurve;
+
+	void UpdateSprintBob();
+	void ResetSprintBob();
+
+	uint64 SprintBobFrame = MAX_uint64;
+	float SprintStridePhase = 0.f;
+	float SprintBobWeight = 0.f;
+	float SprintBobZoomWeight = 0.f;
+	FTransform SprintBobOffset = FTransform::Identity;
 
 	// =========================================================================
 	// Loop Camera Shakes

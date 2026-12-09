@@ -8,6 +8,7 @@
 #include "Items/Weapons/WeaponStateType.h"
 #include "Items/Weapons/WeaponInterface.h"
 #include "Items/Weapons/ArmRecoilParams.h"
+#include "Items/Weapons/WeaponSprintSettings.h"
 #include "Data/PlayerAnimationData.h"
 #include "PlayerCharacterAnimInstance.generated.h"
 
@@ -486,6 +487,42 @@ private:
 	FVector2D AdsSmoothedLookRate = FVector2D::ZeroVector;
 	FRotator AdsLastControlRotation = FRotator::ZeroRotator;
 	bool bHasAdsLastControlRotation = false;
+#pragma endregion
+
+#pragma region Sprint
+protected:
+	/** 0 = hip pose, 1 = sprint pose (spring; may overshoot slightly). Applied before ADS, so ADS always wins. */
+	UPROPERTY(BlueprintReadOnly, Category = "Weapon|Sprint")
+	float SprintAlpha = 0.f;
+
+	/** Footstep cycle weight actually applied (SprintAlpha x speed x grounded). */
+	UPROPERTY(BlueprintReadOnly, Category = "Weapon|Sprint")
+	float SprintCycleWeight = 0.f;
+
+	/** Stride phase in [0, 1) from UPlayerCameraComponent (shared with the camera bob). 0 / 0.5 = the two foot plants. */
+	UPROPERTY(BlueprintReadOnly, Category = "Weapon|Sprint")
+	float SprintPhase = 0.f;
+
+	/** Used while the flashlight is held (it has no weapon settings). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Sprint")
+	FWeaponSprintSettings FlashlightSprintSettings;
+
+	/** Returns the settings of the held weapon / flashlight, or nullptr when nothing is held. */
+	const FWeaponSprintSettings* GetSprintSettings() const;
+	void UpdateSprintPose(float DeltaTime);
+	void UpdateSprintAlpha(float DeltaTime, const FWeaponSprintSettings& Settings);
+	void UpdateSprintCycle(float DeltaTime, const FWeaponSprintSettings& Settings);
+	/** Offsets ConvertedCurrentRecoil_Rot/Vec (the FABRIK effector) around the weapon pivot, in camera axes. */
+	void ApplySprintToRightHand(const FWeaponSprintSettings& Settings);
+	void ResetSprintPose();
+	/** After ADS: moves the hand with the camera sprint bob (FWeaponSprintSettings::CameraBobFollow). */
+	void ApplyCameraBobToRightHand();
+
+private:
+	float SprintAlphaVelocity = 0.f;
+	float SprintAirborneTimer = 0.f;
+	float SprintFireBlockTimer = 0.f;
+	float SprintGroundWeight = 0.f;
 #pragma endregion
 
 #pragma region MLS
