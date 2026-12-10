@@ -2,12 +2,37 @@
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Math/IntVector.h"
 #include "Materials/MaterialInterface.h"
 #include "Objects/SphericalScanDetector.h"
+#include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
 {
+	struct FScanPointCell
+	{
+		FVector PositionSum = FVector::ZeroVector;
+		int32 Count = 0;
+		bool bMovingTarget = false;
+
+		void AddPoint(const FVector& Position, bool bMoving)
+		{
+			// Use only moving hits for the centroid when both types occupy the cell.
+			if (bMoving && !bMovingTarget)
+			{
+				PositionSum = FVector::ZeroVector;
+				Count = 0;
+				bMovingTarget = true;
+			}
+			if (bMoving == bMovingTarget)
+			{
+				PositionSum += Position;
+				++Count;
+			}
+		}
+	};
+
 	void ConfigurePointInstances(UInstancedStaticMeshComponent& Instances)
 	{
 		Instances.SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -70,14 +95,14 @@ void AScanHologram::BeginPlay()
 {
 	Super::BeginPlay();
 	bProjectionReady = true;
-	BindDetector();
+	BindDetectors();
 	RefreshProjection();
 }
 
 void AScanHologram::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	bProjectionReady = false;
-	UnbindDetector();
+	UnbindDetectors();
 	ClearProjection();
 	Super::EndPlay(EndPlayReason);
 }
@@ -102,38 +127,96 @@ void AScanHologram::OnAfterLoad()
 
 void AScanHologram::SetDetector(ASphericalScanDetector* NewDetector)
 {
-	if (Detector == NewDetector)
+	SetDetectors({NewDetector});
+}
+
+void AScanHologram::SetDetectors(const TArray<ASphericalScanDetector*>& NewDetectors)
+{
+	UnbindDetectors();
+	Detector = nullptr;
+	Detectors.Reset(NewDetectors.Num());
+	for (ASphericalScanDetector* NewDetector : NewDetectors)
+	{
+		if (IsValid(NewDetector) && NewDetector->GetWorld() == GetWorld())
+		{
+			Detectors.AddUnique(NewDetector);
+		}
+	}
+	BindDetectors();
+	RefreshProjection();
+}
+
+void AScanHologram::BindDetectors()
+{
+	if (!bProjectionReady)
 	{
 		return;
 	}
 
-	UnbindDetector();
-	Detector = NewDetector;
-	BindDetector();
-	RefreshProjection();
-}
-
-void AScanHologram::BindDetector()
-{
-	if (bProjectionReady && IsValid(Detector) && Detector->GetWorld() == GetWorld())
+	const auto Bind = [this](ASphericalScanDetector* Source)
 	{
-		Detector->OnScanUpdated().AddUObject(this, &AScanHologram::RefreshProjection);
+		if (IsValid(Source) && Source->GetWorld() == GetWorld() && !BoundDetectors.Contains(Source))
+		{
+			if (BoundDetectors.IsEmpty())
+			{
+				ProjectionReferenceFrame = Source->GetScanOriginTransform();
+			}
+			BoundDetectors.Add(Source);
+			Source->OnScanUpdated().AddUObject(this, &AScanHologram::QueueProjectionRefresh);
+		}
+	};
+
+	for (ASphericalScanDetector* Source : Detectors)
+	{
+		Bind(Source);
+	}
+	if (Detectors.IsEmpty())
+	{
+		Bind(Detector.Get());
 	}
 }
 
-void AScanHologram::UnbindDetector()
+void AScanHologram::UnbindDetectors()
 {
-	if (IsValid(Detector))
+	for (const TWeakObjectPtr<ASphericalScanDetector>& Source : BoundDetectors)
 	{
-		Detector->OnScanUpdated().RemoveAll(this);
+		if (ASphericalScanDetector* LiveDetector = Source.Get())
+		{
+			LiveDetector->OnScanUpdated().RemoveAll(this);
+		}
+	}
+	BoundDetectors.Reset();
+	if (ProjectionRefreshTimer.IsValid())
+	{
+		GetWorldTimerManager().ClearTimer(ProjectionRefreshTimer);
+	}
+}
+
+void AScanHologram::QueueProjectionRefresh()
+{
+	if (BoundDetectors.Num() == 1)
+	{
+		RefreshProjection();
+		return;
+	}
+
+	if (bProjectionReady && !bDestroyed && !ProjectionRefreshTimer.IsValid())
+	{
+		// Several detectors can publish in the same frame.
+		ProjectionRefreshTimer = GetWorldTimerManager().SetTimerForNextTick(
+			this, &AScanHologram::RefreshProjection);
 	}
 }
 
 void AScanHologram::RefreshProjection()
 {
+	if (ProjectionRefreshTimer.IsValid())
+	{
+		GetWorldTimerManager().ClearTimer(ProjectionRefreshTimer);
+	}
+
 	UStaticMesh* PointMesh = PointInstances->GetStaticMesh();
-	if (!bProjectionReady || bDestroyed || !PointMesh || !IsValid(Detector)
-		|| Detector->GetWorld() != GetWorld() || Detector->GetScanPoints().IsEmpty())
+	if (!bProjectionReady || bDestroyed || !PointMesh || BoundDetectors.IsEmpty())
 	{
 		ClearProjection();
 		return;
@@ -151,10 +234,48 @@ void AScanHologram::RefreshProjection()
 
 	PointTransforms.Reset();
 	MovingPointTransforms.Reset();
-	for (const FSphericalScanPoint& Point : Detector->GetScanPoints())
+	const auto AppendPoint = [&](const FVector& Position, bool bMovingTarget)
 	{
-		TArray<FTransform>& Transforms = Point.bMovingTarget ? MovingPointTransforms : PointTransforms;
-		Transforms.Emplace(FQuat::Identity, Point.Offset * PositionScale - MeshCenterOffset, MeshScale);
+		TArray<FTransform>& Transforms = bMovingTarget ? MovingPointTransforms : PointTransforms;
+		Transforms.Emplace(FQuat::Identity, Position * PositionScale - MeshCenterOffset, MeshScale);
+	};
+
+	const bool bMultipleDetectors = BoundDetectors.Num() > 1;
+	const bool bMergePoints = bMultipleDetectors && PointMergeCellSize > UE_KINDA_SMALL_NUMBER;
+	const double CellsPerCentimeter = bMergePoints ? 1.0 / PointMergeCellSize : 0.0;
+	TMap<FInt64Vector, FScanPointCell> PointCells;
+	for (const TWeakObjectPtr<ASphericalScanDetector>& Source : BoundDetectors)
+	{
+		const ASphericalScanDetector* LiveDetector = Source.Get();
+		if (!LiveDetector)
+		{
+			continue;
+		}
+
+		const FTransform ScanToReference = bMultipleDetectors
+			? LiveDetector->GetScanFrame().GetRelativeTransform(ProjectionReferenceFrame)
+			: FTransform::Identity;
+		for (const FSphericalScanPoint& Point : LiveDetector->GetScanPoints())
+		{
+			const FVector Position = ScanToReference.TransformPositionNoScale(Point.Offset);
+			if (bMergePoints)
+			{
+				const FInt64Vector Cell(
+					FMath::RoundToInt64(Position.X * CellsPerCentimeter),
+					FMath::RoundToInt64(Position.Y * CellsPerCentimeter),
+					FMath::RoundToInt64(Position.Z * CellsPerCentimeter));
+				PointCells.FindOrAdd(Cell).AddPoint(Position, Point.bMovingTarget);
+			}
+			else
+			{
+				AppendPoint(Position, Point.bMovingTarget);
+			}
+		}
+	}
+	for (const TPair<FInt64Vector, FScanPointCell>& Entry : PointCells)
+	{
+		const FScanPointCell& Cell = Entry.Value;
+		AppendPoint(Cell.PositionSum / Cell.Count, Cell.bMovingTarget);
 	}
 
 	UpdatePointInstances(*PointInstances, PointTransforms);

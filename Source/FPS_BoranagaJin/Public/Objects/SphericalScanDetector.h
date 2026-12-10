@@ -5,6 +5,7 @@
 #include "SphericalScanDetector.generated.h"
 
 class UPrimitiveComponent;
+class USphericalScanSchedulerSubsystem;
 
 struct FSphericalScanPoint
 {
@@ -23,6 +24,9 @@ public:
 	ASphericalScanDetector();
 
 	const TArray<FSphericalScanPoint>& GetScanPoints() const { return ScanPoints; }
+	/** World location and rotation used to capture the current scan points. */
+	const FTransform& GetScanFrame() const { return ScanFrame; }
+	FTransform GetScanOriginTransform() const;
 
 	DECLARE_EVENT(ASphericalScanDetector, FOnScanUpdated);
 	FOnScanUpdated& OnScanUpdated() { return ScanUpdated; }
@@ -36,6 +40,8 @@ protected:
 	virtual void BreakObject(const FVector& HitLocation, const FVector& HitDirection) override;
 
 private:
+	friend class USphericalScanSchedulerSubsystem;
+
 	UPROPERTY(VisibleAnywhere, Category = "Scan")
 	TObjectPtr<USceneComponent> ScanOrigin;
 
@@ -45,6 +51,7 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Scan", meta = (ClampMin = "1.0", Units = "cm"))
 	float ScanRange = 2000.f;
 
+	/** Target interval. The scheduler can delay scans when other detectors are due. */
 	UPROPERTY(EditAnywhere, Category = "Scan", meta = (ClampMin = "0.05", Units = "s"))
 	float ScanInterval = 0.25f;
 
@@ -74,8 +81,8 @@ private:
 		bool bMoving;
 	};
 
-	FTimerHandle ScanTimerHandle;
 	FOnScanUpdated ScanUpdated;
+	FTransform ScanFrame = FTransform::Identity;
 	TArray<FVector> ScanDirections;
 	TArray<FSphericalScanPoint> ScanPoints;
 	TMap<TWeakObjectPtr<UPrimitiveComponent>, FComponentMotionSample> PreviousScanMotion;

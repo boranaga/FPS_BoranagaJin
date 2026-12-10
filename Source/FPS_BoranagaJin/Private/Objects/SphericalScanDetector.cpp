@@ -4,12 +4,18 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
-#include "TimerManager.h"
+#include "Objects/SphericalScanSchedulerSubsystem.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 ASphericalScanDetector::ASphericalScanDetector()
 {
 	ScanOrigin = CreateDefaultSubobject<USceneComponent>(TEXT("ScanOrigin"));
 	ScanOrigin->SetupAttachment(IntactMesh);
+}
+
+FTransform ASphericalScanDetector::GetScanOriginTransform() const
+{
+	return FTransform(ScanOrigin->GetComponentQuat(), ScanOrigin->GetComponentLocation());
 }
 
 void ASphericalScanDetector::BeginPlay()
@@ -65,27 +71,32 @@ void ASphericalScanDetector::BuildScanDirections()
 
 void ASphericalScanDetector::RefreshScanState()
 {
-	FTimerManager& Timers = GetWorldTimerManager();
-	Timers.ClearTimer(ScanTimerHandle);
-
+	UWorld* World = GetWorld();
+	USphericalScanSchedulerSubsystem* Scheduler = World
+		? World->GetSubsystem<USphericalScanSchedulerSubsystem>()
+		: nullptr;
 	if (!bScanReady || bDestroyed)
 	{
+		if (Scheduler)
+		{
+			Scheduler->UnregisterDetector(*this);
+		}
 		ClearScan();
 		return;
 	}
 
-	FTimerManagerTimerParameters TimerParameters;
-	TimerParameters.bLoop = true;
-	TimerParameters.bMaxOncePerFrame = true;
-	Timers.SetTimer(ScanTimerHandle, this, &ASphericalScanDetector::Scan,
-		FMath::Max(0.05f, ScanInterval), TimerParameters);
-	Scan();
+	if (Scheduler)
+	{
+		Scheduler->RegisterDetector(*this, FMath::Max(0.05f, ScanInterval));
+	}
 }
 
 void ASphericalScanDetector::Scan()
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(SphericalScanDetector_Scan);
+
 	UWorld* World = GetWorld();
-	if (!World)
+	if (!World || !bScanReady || bDestroyed)
 	{
 		return;
 	}
@@ -99,8 +110,9 @@ void ASphericalScanDetector::Scan()
 		}
 	}
 
-	const FVector Origin = ScanOrigin->GetComponentLocation();
-	const FQuat Rotation = ScanOrigin->GetComponentQuat();
+	ScanFrame = GetScanOriginTransform();
+	const FVector Origin = ScanFrame.GetLocation();
+	const FQuat Rotation = ScanFrame.GetRotation();
 	const float Range = FMath::Max(1.f, ScanRange);
 
 	// Treat blocking hits as touches for this query so it traverses the full ray.

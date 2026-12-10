@@ -7,7 +7,7 @@
 class ASphericalScanDetector;
 class UInstancedStaticMeshComponent;
 
-/** Displays a scaled point cloud from a placed spherical scan detector. */
+/** Displays a scaled point cloud from one or more placed spherical scan detectors. */
 UCLASS(Blueprintable)
 class FPS_BORANAGAJIN_API AScanHologram : public ADestructibleObject
 {
@@ -18,6 +18,10 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Hologram")
 	void SetDetector(ASphericalScanDetector* NewDetector);
+
+	/** Replace the entire mapping. The first valid detector defines the shared coordinates. */
+	UFUNCTION(BlueprintCallable, Category = "Hologram")
+	void SetDetectors(const TArray<ASphericalScanDetector*>& NewDetectors);
 
 	virtual void RestoreDestructibleObject() override;
 	virtual void OnAfterLoad() override;
@@ -36,10 +40,19 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Hologram")
 	TObjectPtr<UInstancedStaticMeshComponent> MovingPointInstances;
 
-	UPROPERTY(EditInstanceOnly, Category = "Hologram")
+	/** Legacy single-detector mapping, used when Detectors is empty. */
+	UPROPERTY(EditInstanceOnly, Category = "Hologram", meta = (DisplayName = "Detector (Legacy)"))
 	TObjectPtr<ASphericalScanDetector> Detector;
 
-	/** Multiplier applied to every scanned position relative to the scan origin. */
+	/** The first valid detector sets the shared origin and orientation when the mapping is bound. */
+	UPROPERTY(EditInstanceOnly, Category = "Hologram")
+	TArray<TObjectPtr<ASphericalScanDetector>> Detectors;
+
+	/** Merge points in the same grid cell when multiple detectors are mapped. Zero disables merging. */
+	UPROPERTY(EditAnywhere, Category = "Hologram", meta = (ClampMin = "0.0", Units = "cm"))
+	float PointMergeCellSize = 20.f;
+
+	/** Multiplier applied to every point in the shared scan coordinates. */
 	UPROPERTY(EditAnywhere, Category = "Hologram", meta = (ClampMin = "0.001", ClampMax = "1.0"))
 	float ProjectionScale = 0.05f;
 
@@ -47,11 +60,15 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Hologram", meta = (ClampMin = "0.1", Units = "cm"))
 	float PointDiameter = 1.5f;
 
-	void BindDetector();
-	void UnbindDetector();
+	void BindDetectors();
+	void UnbindDetectors();
+	void QueueProjectionRefresh();
 	void RefreshProjection();
 	void ClearProjection();
 
+	TArray<TWeakObjectPtr<ASphericalScanDetector>> BoundDetectors;
+	FTransform ProjectionReferenceFrame = FTransform::Identity;
+	FTimerHandle ProjectionRefreshTimer;
 	TArray<FTransform> PointTransforms;
 	TArray<FTransform> MovingPointTransforms;
 	bool bProjectionReady = false;
