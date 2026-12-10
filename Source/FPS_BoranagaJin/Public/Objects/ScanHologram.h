@@ -32,6 +32,10 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Hologram")
 	TObjectPtr<UInstancedStaticMeshComponent> PointInstances;
 
+	/** Uses the same projection origin and point mesh with its own material. */
+	UPROPERTY(VisibleAnywhere, Category = "Hologram")
+	TObjectPtr<UInstancedStaticMeshComponent> MovingPointInstances;
+
 	UPROPERTY(EditInstanceOnly, Category = "Hologram")
 	TObjectPtr<ASphericalScanDetector> Detector;
 
@@ -49,5 +53,6 @@ private:
 	void ClearProjection();
 
 	TArray<FTransform> PointTransforms;
+	TArray<FTransform> MovingPointTransforms;
 	bool bProjectionReady = false;
 };

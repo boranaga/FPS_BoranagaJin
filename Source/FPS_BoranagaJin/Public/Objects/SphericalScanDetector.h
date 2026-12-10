@@ -4,7 +4,16 @@
 #include "Objects/DestructibleObject.h"
 #include "SphericalScanDetector.generated.h"
 
-/** Samples the first blocking surface in directions distributed over a sphere. */
+class UPrimitiveComponent;
+
+struct FSphericalScanPoint
+{
+	/** Relative to ScanOrigin, in its local axes and in world centimeters. */
+	FVector Offset;
+	bool bMovingTarget;
+};
+
+/** Samples all reported collision hits along rays distributed over a sphere. */
 UCLASS(Blueprintable)
 class FPS_BORANAGAJIN_API ASphericalScanDetector : public ADestructibleObject
 {
@@ -13,8 +22,7 @@ class FPS_BORANAGAJIN_API ASphericalScanDetector : public ADestructibleObject
 public:
 	ASphericalScanDetector();
 
-	/** The offsets are in ScanOrigin's local axes, in world centimeters. */
-	const TArray<FVector>& GetHitOffsets() const { return HitOffsets; }
+	const TArray<FSphericalScanPoint>& GetScanPoints() const { return ScanPoints; }
 
 	DECLARE_EVENT(ASphericalScanDetector, FOnScanUpdated);
 	FOnScanUpdated& OnScanUpdated() { return ScanUpdated; }
@@ -40,8 +48,13 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Scan", meta = (ClampMin = "0.05", Units = "s"))
 	float ScanInterval = 0.25f;
 
+	/** Components that Block or Overlap this channel contribute points without stopping the ray. */
 	UPROPERTY(EditAnywhere, Category = "Scan")
 	TEnumAsByte<ECollisionChannel> ScanChannel = ECC_Visibility;
+
+	/** Include player and AI pawns whose collision components ignore Scan Channel. */
+	UPROPERTY(EditAnywhere, Category = "Scan")
+	bool bDetectPawnsIgnoringScanChannel = true;
 
 	UPROPERTY(EditAnywhere, Category = "Scan")
 	bool bTraceComplex = false;
@@ -53,10 +66,19 @@ private:
 	void RefreshScanState();
 	void Scan();
 	void ClearScan();
+	bool IsMovingTarget(const FHitResult& Hit);
+
+	struct FComponentMotionSample
+	{
+		FTransform Transform;
+		bool bMoving;
+	};
 
 	FTimerHandle ScanTimerHandle;
 	FOnScanUpdated ScanUpdated;
 	TArray<FVector> ScanDirections;
-	TArray<FVector> HitOffsets;
+	TArray<FSphericalScanPoint> ScanPoints;
+	TMap<TWeakObjectPtr<UPrimitiveComponent>, FComponentMotionSample> PreviousScanMotion;
+	TMap<TWeakObjectPtr<UPrimitiveComponent>, FComponentMotionSample> CurrentScanMotion;
 	bool bScanReady = false;
 };
