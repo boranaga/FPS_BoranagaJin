@@ -571,10 +571,25 @@ const FWeaponSprintSettings* UPlayerCharacterAnimInstance::GetSprintSettings() c
 	return nullptr;
 }
 
+const FWeaponGaitMotionSettings* UPlayerCharacterAnimInstance::GetGaitMotionSettings(bool bCrouch) const
+{
+	if (!PlayerCharacter) { return nullptr; }
+	UInventorySystemComponent* Inventory = PlayerCharacter->GetInventorySystemComponent();
+	if (!IsValid(Inventory)) { return nullptr; }
+	if (Inventory->IsUsingFlashLight())
+	{
+		if (!IsValid(Inventory->GetCurrFlashLightItem())) { return nullptr; }
+		return bCrouch ? &FlashlightCrouchMotion : &FlashlightWalkMotion;
+	}
+	if (AWeapon* Weapon = GetAdsWeapon()) { return bCrouch ? &Weapon->GetCrouchMotion() : &Weapon->GetWalkMotion(); }
+	return nullptr;
+}
+
 void UPlayerCharacterAnimInstance::UpdateSprintPose(float DeltaTime)
 {
+	// Locomotion motion of the right hand: sprint pose + sprint / walk / crouch footstep cycles.
 	const FWeaponSprintSettings* Settings = GetSprintSettings();
-	if (!Settings || !Settings->bEnableSprintPose || !PlayerCharacter)
+	if (!Settings || !PlayerCharacter)
 	{
 		ResetSprintPose();
 		return;
@@ -582,7 +597,15 @@ void UPlayerCharacterAnimInstance::UpdateSprintPose(float DeltaTime)
 
 	if (DeltaTime > 0.f && FMath::IsFinite(DeltaTime))
 	{
-		UpdateSprintAlpha(DeltaTime, *Settings);
+		if (Settings->bEnableSprintPose)
+		{
+			UpdateSprintAlpha(DeltaTime, *Settings);
+		}
+		else
+		{
+			SprintAlpha = 0.f;
+			SprintAlphaVelocity = 0.f;
+		}
 		UpdateSprintCycle(DeltaTime, *Settings);
 	}
 	ApplySprintToRightHand(*Settings);
@@ -649,46 +672,78 @@ void UPlayerCharacterAnimInstance::UpdateSprintCycle(float DeltaTime, const FWea
 	const bool bGrounded = MovementState == EMovementState::EMS_Move;
 	const float HorizontalSpeed = FVector(Velocity.X, Velocity.Y, 0.f).Size();
 
-	// The stride phase is owned by the camera component (distance-driven, updated once per frame), so the weapon cycle
-	// and the camera sprint bob share the exact same phase.
+	// The stride phase and the gait weights are owned by the camera component (distance-driven, updated once per
+	// frame), so the weapon cycles and the camera bob share the exact same phase and fade in/out together.
+	WalkMotionWeight = 0.f;
+	CrouchMotionWeight = 0.f;
 	if (UPlayerCameraComponent* CameraMovement = PlayerCharacter->GetPlayerCameraComponent())
 	{
-		SprintPhase = CameraMovement->GetSprintStridePhase();
+		SprintPhase = CameraMovement->GetStridePhase();
+		float CameraSprintWeight = 0.f;
+		CameraMovement->GetGaitMotionWeights(WalkMotionWeight, CrouchMotionWeight, CameraSprintWeight);
 	}
 	SprintGroundWeight = FMath::FInterpTo(SprintGroundWeight, bGrounded ? 1.f : 0.f, DeltaTime, 10.f);
 
 	const float RunSpeed = PlayerCharacter->GetPlayerMovementComponent()->GetRunSpeed();
 	const float SpeedWeight = RunSpeed > KINDA_SMALL_NUMBER ? FMath::Clamp(HorizontalSpeed / RunSpeed, 0.f, 1.f) : 1.f;
 	SprintCycleWeight = FMath::Clamp(SprintAlpha, 0.f, 1.f) * SpeedWeight * SprintGroundWeight;
+
+	// Weapon busy (fire / reload / switch): walk / crouch motion is scaled down by FiringMotionScale.
+	bool bBusy = false;
+	if (AWeapon* Weapon = GetAdsWeapon())
+	{
+		const EWeaponStateType State = Weapon->GetCurrentState();
+		bBusy = State != EWeaponStateType::WeaponStateType_Idle && State != EWeaponStateType::WeaponStateType_None;
+	}
+	LocomotionBusyAlpha = FMath::FInterpTo(LocomotionBusyAlpha, bBusy ? 1.f : 0.f, DeltaTime, 15.f);
 }
 
 void UPlayerCharacterAnimInstance::ApplySprintToRightHand(const FWeaponSprintSettings& Settings)
 {
-	if (FMath::IsNearlyZero(SprintAlpha, 1e-4f) && FMath::IsNearlyZero(SprintCycleWeight, 1e-4f)) { return; }
-
 	USkeletalMeshComponent* ArmMesh = PlayerCharacter->GetArmMesh();
 	UCameraComponent* Camera = PlayerCharacter->GetCameraComponent();
 	if (!IsValid(ArmMesh) || !IsValid(Camera)) { return; }
 
+	// Accumulate every gait's offset in camera axes (X forward, Y right, Z up), then apply once around the pivot.
+	FVector OffsetLocation = FVector::ZeroVector;
+	FRotator OffsetRotation = FRotator::ZeroRotator;
+
 	// Waveforms. Step = once per footstep (1 at each foot plant), Stride = once per two footsteps.
-	// The weapon trails the camera bob by HandPhaseLag (inertia).
-	const float HandPhase = FMath::Fmod(SprintPhase - FMath::Clamp(Settings.HandPhaseLag, 0.f, 0.25f) + 1.f, 1.f);
-	const float StepTime = FMath::Fmod(HandPhase * 2.f, 1.f);
-	const float Step = Settings.StepCurve ? Settings.StepCurve->GetFloatValue(StepTime) : FMath::Cos(UE_TWO_PI * StepTime);
-	const float Stride = Settings.StrideCurve ? Settings.StrideCurve->GetFloatValue(HandPhase) : FMath::Sin(UE_TWO_PI * HandPhase);
+	// The weapon trails the camera bob by HandPhaseLag (inertia). On a foot plant the weapon dips, is pulled back
+	// and its muzzle drops.
+	auto AddCycle = [this, &OffsetLocation, &OffsetRotation](const FVector& BobLocation, const FRotator& BobRotation,
+		const UCurveFloat* StepCurve, const UCurveFloat* StrideCurve, float HandPhaseLag, float Weight)
+	{
+		if (Weight <= 0.f) { return; }
+		const float HandPhase = FMath::Fmod(SprintPhase - FMath::Clamp(HandPhaseLag, 0.f, 0.25f) + 1.f, 1.f);
+		const float StepTime = FMath::Fmod(HandPhase * 2.f, 1.f);
+		const float Step = StepCurve ? StepCurve->GetFloatValue(StepTime) : FMath::Cos(UE_TWO_PI * StepTime);
+		const float Stride = StrideCurve ? StrideCurve->GetFloatValue(HandPhase) : FMath::Sin(UE_TWO_PI * HandPhase);
+		OffsetLocation += FVector(-BobLocation.X * Step, BobLocation.Y * Stride, -BobLocation.Z * Step) * Weight;
+		OffsetRotation += FRotator(-BobRotation.Pitch * Step, BobRotation.Yaw * Stride, BobRotation.Roll * Stride) * Weight;
+	};
 
-	const float A = SprintAlpha;
-	const float W = SprintCycleWeight;
+	// Sprint: low-ready pose (SprintAlpha) + cycle (SprintCycleWeight).
+	if (Settings.bEnableSprintPose)
+	{
+		OffsetLocation += Settings.PoseLocation * SprintAlpha;
+		OffsetRotation += Settings.PoseRotation * SprintAlpha;
+		AddCycle(Settings.BobLocation, Settings.BobRotation, Settings.StepCurve, Settings.StrideCurve, Settings.HandPhaseLag, SprintCycleWeight);
+	}
 
-	// Camera axes: X forward, Y right, Z up. On a foot plant the weapon dips, is pulled back and its muzzle drops.
-	const FVector OffsetLocation = Settings.PoseLocation * A + FVector(
-		-Settings.BobLocation.X * Step,
-		Settings.BobLocation.Y * Stride,
-		-Settings.BobLocation.Z * Step) * W;
-	const FRotator OffsetRotation(
-		Settings.PoseRotation.Pitch * A - Settings.BobRotation.Pitch * Step * W,
-		Settings.PoseRotation.Yaw * A + Settings.BobRotation.Yaw * Stride * W,
-		Settings.PoseRotation.Roll * A + Settings.BobRotation.Roll * Stride * W);
+	// Walk / crouch walk: weight = the camera's gait weight x speed ratio, reduced while the weapon is busy.
+	auto AddGait = [this, &OffsetLocation, &OffsetRotation, &AddCycle](const FWeaponGaitMotionSettings* Motion, float GaitWeight)
+	{
+		if (!Motion || !Motion->bEnable || GaitWeight <= 0.f) { return; }
+		const float Weight = GaitWeight * FMath::Lerp(1.f, FMath::Clamp(Motion->FiringMotionScale, 0.f, 1.f), LocomotionBusyAlpha);
+		OffsetLocation += Motion->PoseLocation * Weight;
+		OffsetRotation += Motion->PoseRotation * Weight;
+		AddCycle(Motion->BobLocation, Motion->BobRotation, Motion->StepCurve, Motion->StrideCurve, Motion->HandPhaseLag, Weight);
+	};
+	AddGait(GetGaitMotionSettings(false), WalkMotionWeight);
+	AddGait(GetGaitMotionSettings(true), CrouchMotionWeight);
+
+	if (OffsetLocation.IsNearlyZero(1e-4) && OffsetRotation.IsNearlyZero(1e-4f)) { return; }
 
 	// Same pivot technique as ApplySwayToRightHand: rotate around the weapon's center with camera axes.
 	const FTransform RootTransform = ArmMesh->GetComponentTransform();
@@ -696,10 +751,10 @@ void UPlayerCharacterAnimInstance::ApplySprintToRightHand(const FWeaponSprintSet
 	const FTransform FinalHand(ConvertedCurrentRecoil_Rot, ConvertedCurrentRecoil_Vec);
 	const FTransform Pivot(CameraRotation, FinalHand.TransformPosition(Settings.PivotOffset));
 	const FTransform Offset(OffsetRotation, OffsetLocation);
-	const FTransform SprintHand = FinalHand.GetRelativeTransform(Pivot) * Offset * Pivot;
+	const FTransform MovedHand = FinalHand.GetRelativeTransform(Pivot) * Offset * Pivot;
 
-	ConvertedCurrentRecoil_Rot = SprintHand.Rotator();
-	ConvertedCurrentRecoil_Vec = SprintHand.GetLocation();
+	ConvertedCurrentRecoil_Rot = MovedHand.Rotator();
+	ConvertedCurrentRecoil_Vec = MovedHand.GetLocation();
 }
 
 void UPlayerCharacterAnimInstance::ApplyCameraBobToRightHand()
@@ -712,7 +767,7 @@ void UPlayerCharacterAnimInstance::ApplyCameraBobToRightHand()
 	const float Follow = FMath::Clamp(Settings->CameraBobFollow, 0.f, 1.f);
 	if (Follow <= 0.f) { return; }
 
-	const FTransform& Bob = CameraMovement->GetSprintBobOffset();
+	const FTransform& Bob = CameraMovement->GetLocomotionBobOffset();
 	if (Bob.GetLocation().IsNearlyZero(1e-4) && Bob.GetRotation().IsIdentity(1e-6)) { return; }
 
 	USkeletalMeshComponent* ArmMesh = PlayerCharacter->GetArmMesh();
@@ -739,6 +794,9 @@ void UPlayerCharacterAnimInstance::ResetSprintPose()
 	SprintAirborneTimer = 0.f;
 	SprintFireBlockTimer = 0.f;
 	SprintGroundWeight = 0.f;
+	WalkMotionWeight = 0.f;
+	CrouchMotionWeight = 0.f;
+	LocomotionBusyAlpha = 0.f;
 }
 #pragma endregion
 

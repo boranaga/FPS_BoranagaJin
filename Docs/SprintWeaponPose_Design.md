@@ -285,3 +285,40 @@ UPlayerCameraComponent::UpdateSprintBob()     ← 프레임당 한 번만 실행
 1. `SprintStrideLength`를 발소리 간격에 맞춥니다 (상하 흔들림 1회 = 발소리 1회). 디딤 시점이 어긋나면 `SprintStridePhaseOffset`으로 맞춥니다.
 2. 카메라 진폭을 먼저 잡고, 그 다음 무기 `BobLocation/BobRotation`을 화면 기준으로 조정합니다.
 3. `HandPhaseLag` 0.02~0.08 사이에서 무기가 따라오는 느낌을 조정합니다.
+
+---
+
+## 8. 걷기 / 앉아 걷기 확장 (2026-12-10)
+
+스프린트와 같은 구조를 걷기와 앉아 걷기에도 적용했습니다. 세 걸음 방식이 **하나의 위상과 하나의 오프셋 경로**를 공유합니다.
+
+### 카메라 (`UPlayerCameraComponent`)
+
+- `UpdateSprintBob` → `UpdateLocomotionBob`. 걸음 방식은 지면 + 앉기 → Crouch, 지면 + 달리기 → Sprint, 그 외 지면 → Walk 순서로 판정합니다. 목표 걸음 방식의 가중치만 1로 올라가고 나머지는 내려가므로 전환 시 자연스럽게 교차 블렌드됩니다.
+- 걸음 방식별 가중치 = 블렌드 가중치 × (현재 속도 / 해당 걸음 방식 기준 속도). 기준 속도는 `WalkSpeed`, `CrouchSpeed`(새 getter `GetCrouchSpeed`), `RunSpeed`입니다.
+- 위상 진행에 쓰는 보폭은 현재 가중치로 블렌드한 값입니다. 걸음 박자는 부드럽게 바뀌고 위상 자체는 튀지 않습니다.
+- 설정: `Camera|Gait Bob` → `WalkBob`, `CrouchBob` (`FPlayerGaitBobSettings`, 신규 `PlayerGaitBobSettings.h`). 스프린트는 기존 `Camera|Sprint Bob` 값을 그대로 씁니다 (이미 조정한 값 유지).
+- `bGaitBobReplacesMoveShakes`(기본 true)이면 걷는 동안 `WalkCameraShake`, 앉아 걷는 동안 `CrouchMoveCameraShake`를 재생하지 않습니다. 정지 상태의 `IdleCameraShake`, `CrouchIdleCameraShake`는 그대로 재생됩니다.
+- `SprintStridePhaseOffset`(디딤 시점 보정)과 `SprintBobZoomScale`(줌 중 축소)은 모든 걸음 방식에 공통으로 적용됩니다.
+- **기본값 변경:** `SprintStrideLength` 220 → 600. 기존 값은 1000 cm/s에서 초당 약 9걸음이라 너무 빨랐습니다. BP에서 이미 값을 바꿨다면 그 값이 그대로 유지됩니다.
+
+| 걸음 방식 | 보폭 기본값 | 기준 속도 | 초당 걸음 수 |
+|---|---|---|---|
+| Walk | 480 | 600 | 약 2.5 |
+| Crouch | 360 | 400 | 약 2.2 |
+| Sprint | 600 | 1000 | 약 3.3 |
+
+### 무기 (`UPlayerCharacterAnimInstance`)
+
+- 무기 BP `Weapon|Locomotion` → `WalkMotion`, `CrouchMotion` (`FWeaponGaitMotionSettings`). 손전등은 ABP의 `FlashlightWalkMotion`, `FlashlightCrouchMotion`을 씁니다.
+- 가중치는 카메라와 **같은 값**을 그대로 받습니다 (`GetGaitMotionWeights`). 그래서 카메라와 무기가 같이 켜지고 같이 꺼집니다.
+- `ApplySprintToRightHand`가 스프린트 자세, 스프린트 사이클, 걷기 사이클, 앉아 걷기 사이클을 모두 더한 뒤 피벗(`SprintSettings.PivotOffset`) 기준으로 한 번만 적용합니다.
+- 사격, 재장전, 교체 중에는 걷기/앉아 걷기 모션을 `FiringMotionScale`(기본 0.4)로 줄입니다. 스프린트처럼 완전히 풀지는 않습니다.
+- 앉기 기본 자세는 기존 `RightHandSocketTransform_Crouch`가 담당하고, `PoseLocation/PoseRotation`은 그 위에 더해지는 값입니다 (기본 0).
+- 정조준 중에는 기존과 같습니다. 무기 자체 모션은 ADS 블렌드에 덮이고, 카메라 보브(줌 축소 적용)만 `CameraBobFollow`로 따라갑니다.
+
+### 튜닝 순서
+
+1. 각 걸음 방식의 `StrideLength`를 발소리 간격에 맞춥니다.
+2. 카메라 `WalkBob`/`CrouchBob` 진폭을 먼저 잡고, 무기 `WalkMotion`/`CrouchMotion` 진폭을 화면 기준으로 맞춥니다.
+3. 디버그용으로 ABP에서 `WalkMotionWeight`, `CrouchMotionWeight`, `SprintPhase`를 볼 수 있습니다.

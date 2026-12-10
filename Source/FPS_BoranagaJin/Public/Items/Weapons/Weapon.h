@@ -253,6 +253,8 @@ public:
 	const FWeaponAdsSettings& GetAdsSettings() const { return AdsSettings; }
 
 	const FWeaponSprintSettings& GetSprintSettings() const { return SprintSettings; }
+	const FWeaponGaitMotionSettings& GetWalkMotion() const { return WalkMotion; }
+	const FWeaponGaitMotionSettings& GetCrouchMotion() const { return CrouchMotion; }
 
 protected:
 	/** ADS tuning: input mode, sight alignment, FOV zoom, sway and ADS recoil kick. */
@@ -262,6 +264,14 @@ protected:
 	/** Procedural sprint pose of the right hand (low-ready pose + footstep cycle). See Docs/SprintWeaponPose_Design.md. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Sprint")
 	FWeaponSprintSettings SprintSettings;
+
+	/** Walk hand motion (footstep cycle synced with the camera walk bob). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Locomotion")
+	FWeaponGaitMotionSettings WalkMotion;
+
+	/** Crouch walk hand motion (footstep cycle synced with the camera crouch bob). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Locomotion")
+	FWeaponGaitMotionSettings CrouchMotion = FWeaponGaitMotionSettings::MakeCrouchDefault();
 
 	/** Used when RightZoomAction is not assigned on the Blueprint. */
 	UPROPERTY(EditDefaultsOnly, Category = "Weapon|ADS")

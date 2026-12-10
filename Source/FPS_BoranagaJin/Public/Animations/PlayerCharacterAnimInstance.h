@@ -507,6 +507,22 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Sprint")
 	FWeaponSprintSettings FlashlightSprintSettings;
 
+	/** Walk / crouch walk hand motion while the flashlight is held. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Locomotion")
+	FWeaponGaitMotionSettings FlashlightWalkMotion;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Locomotion")
+	FWeaponGaitMotionSettings FlashlightCrouchMotion = FWeaponGaitMotionSettings::MakeCrouchDefault();
+
+	/** Walk / crouch cycle weights from UPlayerCameraComponent (gait blend x speed ratio). */
+	UPROPERTY(BlueprintReadOnly, Category = "Weapon|Locomotion")
+	float WalkMotionWeight = 0.f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Weapon|Locomotion")
+	float CrouchMotionWeight = 0.f;
+
+	const FWeaponGaitMotionSettings* GetGaitMotionSettings(bool bCrouch) const;
+
 	/** Returns the settings of the held weapon / flashlight, or nullptr when nothing is held. */
 	const FWeaponSprintSettings* GetSprintSettings() const;
 	void UpdateSprintPose(float DeltaTime);
@@ -523,6 +539,7 @@ private:
 	float SprintAirborneTimer = 0.f;
 	float SprintFireBlockTimer = 0.f;
 	float SprintGroundWeight = 0.f;
+	float LocomotionBusyAlpha = 0.f;
 #pragma endregion
 
 #pragma region MLS

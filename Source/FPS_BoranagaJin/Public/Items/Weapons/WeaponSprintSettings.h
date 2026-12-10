@@ -28,7 +28,7 @@ struct FPS_BORANAGAJIN_API FWeaponSprintSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sprint|Pose")
 	bool bEnableSprintPose = true;
 
-	/** Rotation pivot in hand_r space (roughly the weapon's center of mass). Rotating around the wrist swings the muzzle too much. */
+	/** Rotation pivot in hand_r space (roughly the weapon's center of mass). Used by sprint, walk and crouch motion. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sprint|Pose", meta = (EditCondition = "bEnableSprintPose"))
 	FVector PivotOffset = FVector(15.f, 0.f, 5.f);
 
@@ -83,7 +83,7 @@ struct FPS_BORANAGAJIN_API FWeaponSprintSettings
 	float HandPhaseLag = 0.04f;
 
 	/**
-	 * How much the weapon follows the camera's sprint bob (the bob is a view-only offset, the arms are attached to the
+	 * How much the weapon follows the camera's locomotion bob (walk / crouch / sprint) (the bob is a view-only offset, the arms are attached to the
 	 * camera component and would otherwise appear to move against it). 1 = weapon locked to the bobbing view
 	 * (keeps the ADS sight centered), 0 = weapon ignores it.
 	 */
@@ -107,4 +107,57 @@ struct FPS_BORANAGAJIN_API FWeaponSprintSettings
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sprint|Cycle")
 	TObjectPtr<UCurveFloat> StrideCurve = nullptr;
+};
+
+/**
+ * Per-weapon procedural motion of the right hand while walking or crouch walking.
+ * Same pipeline as the sprint cycle: applied around FWeaponSprintSettings::PivotOffset in camera axes, phase shared with
+ * the camera gait bob (UPlayerCameraComponent), weight = the camera's gait weight x speed ratio.
+ * The crouch hand socket (RightHandSocketTransform_Crouch) is still the base pose; PoseLocation/Rotation add to it.
+ */
+USTRUCT(BlueprintType)
+struct FPS_BORANAGAJIN_API FWeaponGaitMotionSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gait")
+	bool bEnable = true;
+
+	/** Extra pose offset while moving in this gait (camera axes, cm / deg). Usually zero. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gait", meta = (EditCondition = "bEnable"))
+	FVector PoseLocation = FVector::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gait", meta = (EditCondition = "bEnable"))
+	FRotator PoseRotation = FRotator::ZeroRotator;
+
+	/** Fraction of a stride the weapon trails the camera bob (inertia). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gait", meta = (EditCondition = "bEnable", ClampMin = "0", ClampMax = "0.25"))
+	float HandPhaseLag = 0.04f;
+
+	/** Weapon's own bob on top of the camera bob (cm). X = forward push (per step), Y = lateral (per stride), Z = vertical (per step). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gait", meta = (EditCondition = "bEnable"))
+	FVector BobLocation = FVector(0.2f, 0.6f, 0.5f);
+
+	/** Weapon's own bob (deg). Pitch per step, Yaw / Roll per stride. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gait", meta = (EditCondition = "bEnable"))
+	FRotator BobRotation = FRotator(0.8f, 1.0f, 1.5f);
+
+	/** Motion scale while the weapon is busy (firing, reloading, switching). 1 = no change. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gait", meta = (EditCondition = "bEnable", ClampMin = "0", ClampMax = "1"))
+	float FiringMotionScale = 0.4f;
+
+	/** Optional waveforms (time 0..1, value -1..1). Empty = cosine (step) / sine (stride). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gait")
+	TObjectPtr<UCurveFloat> StepCurve = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gait")
+	TObjectPtr<UCurveFloat> StrideCurve = nullptr;
+
+	static FWeaponGaitMotionSettings MakeCrouchDefault()
+	{
+		FWeaponGaitMotionSettings S;
+		S.BobLocation = FVector(0.15f, 0.5f, 0.35f);
+		S.BobRotation = FRotator(0.6f, 0.8f, 1.2f);
+		return S;
+	}
 };

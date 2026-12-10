@@ -224,6 +224,8 @@ public:
 	float GetRunSpeed() const { return RunSpeed; }
 	UFUNCTION(BlueprintCallable)
 	float GetWalkSpeed() const { return WalkSpeed; }
+	UFUNCTION(BlueprintCallable)
+	float GetCrouchSpeed() const { return CrouchSpeed; }
 
 	UFUNCTION(BlueprintCallable)
 	EMovementState GetMovementState() const { return CurrentMovementState; }

@@ -298,8 +298,8 @@ void UPlayerCameraComponent::ApplyExternalCameraOffset()
 
 	// Sprint bob is applied on top of the external layer, in camera-local space (view only: aim and the
 	// camera component transform are untouched; the weapon follows it in UPlayerCharacterAnimInstance).
-	UpdateSprintBob();
-	const FTransform FinalOffset = SprintBobOffset * CameraOffset;
+	UpdateLocomotionBob();
+	const FTransform FinalOffset = LocomotionBobOffset * CameraOffset;
 
 	PlayerCamera->AddAdditiveOffset(FinalOffset, CurrentZoomFOVOffset);
 }
@@ -380,7 +380,7 @@ void UPlayerCameraComponent::TickMoveStateCamera(float DeltaTime)
 			}
 			else
 			{
-				ChangeCameraLoopShake(CrouchMoveCameraShake);
+				ChangeCameraLoopShake((bGaitBobReplacesMoveShakes && CrouchBob.bEnable) ? nullptr : CrouchMoveCameraShake);
 			}
 
 			InterpCameraData(CrouchCameraData, DeltaTime);
@@ -401,7 +401,7 @@ void UPlayerCameraComponent::TickMoveStateCamera(float DeltaTime)
 			}
 			else
 			{
-				ChangeCameraLoopShake(WalkCameraShake);
+				ChangeCameraLoopShake((bGaitBobReplacesMoveShakes && WalkBob.bEnable) ? nullptr : WalkCameraShake);
 
 				if (MovementComponent->GetMovementInputVector().Y < 0.f)
 				{
@@ -531,7 +531,7 @@ void UPlayerCameraComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	}
 	else
 	{
-		ResetSprintBob();
+		ResetLocomotionBob();
 		if (IsValid(PlayerCamera)) PlayerCamera->ClearAdditiveOffset();
 	}
 }
@@ -891,7 +891,7 @@ void UPlayerCameraComponent::ResetPresentationForDiscontinuity(APlayerCameraMana
 	MovementLoopShakeInstance.Reset();
 	CurrentLoopShake = nullptr;
 	bHasObservedMovementState = false;
-	ResetSprintBob();
+	ResetLocomotionBob();
 	ClearExternalCameraBlend();
 	if (IsValid(PlayerCamera) && IsValid(PlayerRef))
 	{
@@ -955,38 +955,66 @@ void UPlayerCameraComponent::TickMovementPresentation(float DeltaTime)
 	if (!Rotation.ContainsNaN()) PlayerController->SetControlRotation(Rotation);
 }
 
-#pragma region SprintBob
-float UPlayerCameraComponent::GetSprintStridePhase()
+#pragma region LocomotionBob
+float UPlayerCameraComponent::GetStridePhase()
 {
-	UpdateSprintBob();
+	UpdateLocomotionBob();
 	return FMath::Fmod(SprintStridePhase + FMath::Clamp(SprintStridePhaseOffset, 0.f, 1.f) + 1.f, 1.f);
 }
 
-const FTransform& UPlayerCameraComponent::GetSprintBobOffset()
+const FTransform& UPlayerCameraComponent::GetLocomotionBobOffset()
 {
-	UpdateSprintBob();
-	return SprintBobOffset;
+	UpdateLocomotionBob();
+	return LocomotionBobOffset;
 }
 
 float UPlayerCameraComponent::GetSprintBobWeight()
 {
-	UpdateSprintBob();
-	return SprintBobWeight;
+	UpdateLocomotionBob();
+	return GaitBobWeight[GaitIndex_Sprint];
 }
 
-void UPlayerCameraComponent::ResetSprintBob()
+void UPlayerCameraComponent::GetGaitMotionWeights(float& OutWalk, float& OutCrouch, float& OutSprint)
 {
-	SprintBobWeight = 0.f;
-	SprintBobZoomWeight = 0.f;
-	SprintBobOffset = FTransform::Identity;
-	// The stride phase is kept: resuming a sprint never jumps.
+	UpdateLocomotionBob();
+	OutWalk = GaitMotionWeight[GaitIndex_Walk];
+	OutCrouch = GaitMotionWeight[GaitIndex_Crouch];
+	OutSprint = GaitMotionWeight[GaitIndex_Sprint];
 }
 
-void UPlayerCameraComponent::UpdateSprintBob()
+FPlayerGaitBobSettings UPlayerCameraComponent::MakeSprintGaitBobSettings() const
+{
+	// Sprint keeps its original (already tuned) properties; wrap them in the common gait struct.
+	FPlayerGaitBobSettings Sprint;
+	Sprint.bEnable = bEnableSprintBob;
+	Sprint.StrideLength = SprintStrideLength;
+	Sprint.MinSpeed = SprintBobMinSpeed;
+	Sprint.BlendInSpeed = SprintBobBlendInSpeed;
+	Sprint.BlendOutSpeed = SprintBobBlendOutSpeed;
+	Sprint.BobLocation = SprintBobLocation;
+	Sprint.BobRotation = SprintBobRotation;
+	Sprint.StepCurve = SprintBobStepCurve;
+	Sprint.StrideCurve = SprintBobStrideCurve;
+	return Sprint;
+}
+
+void UPlayerCameraComponent::ResetLocomotionBob()
+{
+	for (int32 Index = 0; Index < GaitIndex_Num; ++Index)
+	{
+		GaitBobWeight[Index] = 0.f;
+		GaitMotionWeight[Index] = 0.f;
+	}
+	SprintBobZoomWeight = 0.f;
+	LocomotionBobOffset = FTransform::Identity;
+	// The stride phase is kept: resuming a walk / sprint never jumps.
+}
+
+void UPlayerCameraComponent::UpdateLocomotionBob()
 {
 	// Once per frame, whoever asks first (camera tick or the anim instance) advances it.
-	if (SprintBobFrame == GFrameCounter) { return; }
-	SprintBobFrame = GFrameCounter;
+	if (LocomotionBobFrame == GFrameCounter) { return; }
+	LocomotionBobFrame = GFrameCounter;
 
 	const UWorld* World = GetWorld();
 	const float DeltaTime = IsValid(World) ? World->GetDeltaSeconds() : 0.f;
@@ -995,7 +1023,7 @@ void UPlayerCameraComponent::UpdateSprintBob()
 	const EMovementState State = MovementComponent->GetMovementState();
 	if (State == EMovementState::EMS_Downed || State == EMovementState::EMS_Dead)
 	{
-		ResetSprintBob();
+		ResetLocomotionBob();
 		return;
 	}
 
@@ -1003,43 +1031,65 @@ void UPlayerCameraComponent::UpdateSprintBob()
 	const FVector Velocity = MovementComponent->GetActualVelocity();
 	const float HorizontalSpeed = static_cast<float>(FVector(Velocity.X, Velocity.Y, 0.f).Size());
 
-	// Distance-driven phase: slows down with the character, stays in step with the feet.
+	const FPlayerGaitBobSettings SprintSettings = MakeSprintGaitBobSettings();
+	const FPlayerGaitBobSettings* Gaits[GaitIndex_Num] = { &WalkBob, &CrouchBob, &SprintSettings };
+	const float ReferenceSpeeds[GaitIndex_Num] = {
+		MovementComponent->GetWalkSpeed(), MovementComponent->GetCrouchSpeed(), MovementComponent->GetRunSpeed() };
+
+	int32 ActiveGait = INDEX_NONE;
 	if (bGrounded)
 	{
-		SprintStridePhase = FMath::Fmod(SprintStridePhase + HorizontalSpeed * DeltaTime / FMath::Max(SprintStrideLength, 10.f), 1.f);
+		ActiveGait = MovementComponent->IsCrouching() ? GaitIndex_Crouch
+			: (MovementComponent->IsRunning() ? GaitIndex_Sprint : GaitIndex_Walk);
 	}
 
-	const bool bWantBob = bEnableSprintBob && bGrounded && MovementComponent->IsRunning() && HorizontalSpeed >= SprintBobMinSpeed;
-	SprintBobWeight = FMath::FInterpTo(SprintBobWeight, bWantBob ? 1.f : 0.f, DeltaTime, bWantBob ? SprintBobBlendInSpeed : SprintBobBlendOutSpeed);
-	if (!bWantBob && SprintBobWeight < 1e-3f) { SprintBobWeight = 0.f; }
+	// --- Gait weights. Exactly one gait is targeted, the others fade out, so transitions cross-blend.
+	float StrideWeightSum = 0.f;
+	float StrideLengthSum = 0.f;
+	for (int32 Index = 0; Index < GaitIndex_Num; ++Index)
+	{
+		const FPlayerGaitBobSettings& Gait = *Gaits[Index];
+		const bool bWant = Index == ActiveGait && Gait.bEnable && HorizontalSpeed >= Gait.MinSpeed;
+		GaitBobWeight[Index] = FMath::FInterpTo(GaitBobWeight[Index], bWant ? 1.f : 0.f, DeltaTime, bWant ? Gait.BlendInSpeed : Gait.BlendOutSpeed);
+		if (!bWant && GaitBobWeight[Index] < 1e-3f) { GaitBobWeight[Index] = 0.f; }
+
+		const float SpeedScale = ReferenceSpeeds[Index] > KINDA_SMALL_NUMBER ? FMath::Clamp(HorizontalSpeed / ReferenceSpeeds[Index], 0.f, 1.f) : 1.f;
+		GaitMotionWeight[Index] = GaitBobWeight[Index] * SpeedScale;
+
+		StrideWeightSum += GaitBobWeight[Index];
+		StrideLengthSum += GaitBobWeight[Index] * FMath::Max(Gait.StrideLength, 10.f);
+	}
+
+	// --- One shared, distance-driven phase. The stride length follows the blended gait, so the cadence changes
+	// smoothly between walk / crouch / sprint and the phase itself never jumps.
+	const FPlayerGaitBobSettings& StrideSource = *Gaits[ActiveGait != INDEX_NONE ? ActiveGait : GaitIndex_Walk];
+	const float StrideLength = StrideWeightSum > 1e-3f ? StrideLengthSum / StrideWeightSum : FMath::Max(StrideSource.StrideLength, 10.f);
+	if (bGrounded)
+	{
+		SprintStridePhase = FMath::Fmod(SprintStridePhase + HorizontalSpeed * DeltaTime / StrideLength, 1.f);
+	}
 
 	SprintBobZoomWeight = FMath::FInterpTo(SprintBobZoomWeight, CurrentResolvedZoomHandle.IsValid() ? 1.f : 0.f, DeltaTime, 10.f);
+	const float ZoomScale = FMath::Lerp(1.f, FMath::Clamp(SprintBobZoomScale, 0.f, 1.f), SprintBobZoomWeight);
 
-	float Scale = SprintBobWeight * FMath::Lerp(1.f, FMath::Clamp(SprintBobZoomScale, 0.f, 1.f), SprintBobZoomWeight);
-	const float RunSpeed = MovementComponent->GetRunSpeed();
-	if (RunSpeed > KINDA_SMALL_NUMBER) { Scale *= FMath::Clamp(HorizontalSpeed / RunSpeed, 0.f, 1.f); }
-	if (Scale <= 0.f)
-	{
-		SprintBobOffset = FTransform::Identity;
-		return;
-	}
-
-	// Step = 1 on each foot plant, Stride = +-1 between the left and the right plant.
+	// --- Waveforms. Step = 1 on each foot plant, Stride = +-1 between the left and the right plant.
+	// On a plant the view dips, is pushed back slightly and nods down; lateral sway / roll follow the planted foot.
 	const float Phase = FMath::Fmod(SprintStridePhase + FMath::Clamp(SprintStridePhaseOffset, 0.f, 1.f) + 1.f, 1.f);
 	const float StepTime = FMath::Fmod(Phase * 2.f, 1.f);
-	const float Step = SprintBobStepCurve ? SprintBobStepCurve->GetFloatValue(StepTime) : FMath::Cos(UE_TWO_PI * StepTime);
-	const float Stride = SprintBobStrideCurve ? SprintBobStrideCurve->GetFloatValue(Phase) : FMath::Sin(UE_TWO_PI * Phase);
+	FVector Location = FVector::ZeroVector;
+	FRotator Rotation = FRotator::ZeroRotator;
+	for (int32 Index = 0; Index < GaitIndex_Num; ++Index)
+	{
+		const float Weight = GaitMotionWeight[Index] * ZoomScale;
+		if (Weight <= 0.f) { continue; }
+		const FPlayerGaitBobSettings& Gait = *Gaits[Index];
+		const float Step = Gait.StepCurve ? Gait.StepCurve->GetFloatValue(StepTime) : FMath::Cos(UE_TWO_PI * StepTime);
+		const float Stride = Gait.StrideCurve ? Gait.StrideCurve->GetFloatValue(Phase) : FMath::Sin(UE_TWO_PI * Phase);
 
-	// On a plant the view dips, is pushed back slightly and nods down; lateral sway / roll follow the planted foot.
-	const FVector Location(
-		-SprintBobLocation.X * Step,
-		SprintBobLocation.Y * Stride,
-		-SprintBobLocation.Z * Step);
-	const FRotator Rotation(
-		-SprintBobRotation.Pitch * Step,
-		SprintBobRotation.Yaw * Stride,
-		SprintBobRotation.Roll * Stride);
+		Location += FVector(-Gait.BobLocation.X * Step, Gait.BobLocation.Y * Stride, -Gait.BobLocation.Z * Step) * Weight;
+		Rotation += FRotator(-Gait.BobRotation.Pitch * Step, Gait.BobRotation.Yaw * Stride, Gait.BobRotation.Roll * Stride) * Weight;
+	}
 
-	SprintBobOffset = FTransform((Rotation * Scale).Quaternion(), Location * Scale);
+	LocomotionBobOffset = FTransform(Rotation.Quaternion(), Location);
 }
 #pragma endregion

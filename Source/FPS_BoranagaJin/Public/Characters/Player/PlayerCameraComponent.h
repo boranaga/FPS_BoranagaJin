@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "PlayerCameraMovementData.h"
+#include "PlayerGaitBobSettings.h"
 #include "Components/ActorComponent.h"
 #include "Engine/EngineTypes.h"
 #include "PlayerCameraComponent.generated.h"
@@ -71,16 +72,20 @@ public:
 	float GetCurrentLeanAlpha() const { return CurrentLeanAlpha; }
 
 	// ----------------------------------------------------------------
-	// Sprint bob (see Docs/SprintWeaponPose_Design.md)
-	// Updated lazily once per frame, so the camera and the right hand sprint cycle in
+	// Locomotion bob: walk / crouch walk / sprint (see Docs/SprintWeaponPose_Design.md)
+	// Updated lazily once per frame, so the camera and the right hand cycle in
 	// UPlayerCharacterAnimInstance read the exact same phase / offset whichever ticks first.
 	// ----------------------------------------------------------------
-	/** Stride phase in [0, 1) (incl. SprintStridePhaseOffset). 0 and 0.5 are the two foot plants. */
-	float GetSprintStridePhase();
-	/** Camera-local additive offset applied to the view this frame (already weighted). */
-	const FTransform& GetSprintBobOffset();
-	/** 0..1 blend of the sprint bob (before speed / ADS scaling). */
+	/** Shared stride phase in [0, 1) (incl. SprintStridePhaseOffset). 0 and 0.5 are the two foot plants. */
+	float GetStridePhase();
+	float GetSprintStridePhase() { return GetStridePhase(); }
+	/** Camera-local additive offset applied to the view this frame (all gaits, already weighted). */
+	const FTransform& GetLocomotionBobOffset();
+	const FTransform& GetSprintBobOffset() { return GetLocomotionBobOffset(); }
+	/** 0..1 blend of the sprint bob (before speed / zoom scaling). */
 	float GetSprintBobWeight();
+	/** Per-gait weight x speed ratio (no zoom scaling). The weapon uses the same weights for its own cycle. */
+	void GetGaitMotionWeights(float& OutWalk, float& OutCrouch, float& OutSprint);
 
 	// Called before CalcCamera and on discontinuities, respectively.
 	void RefreshLeanViewRotation();
@@ -157,8 +162,8 @@ protected:
 	bool bSprintBobReplacesRunShake = true;
 	/** Distance (cm) of one full stride = two footsteps. Shared by the camera bob and the weapon sprint cycle. */
 	UPROPERTY(EditDefaultsOnly, Category = "Camera|Sprint Bob", meta = (ClampMin = "10.0"))
-	float SprintStrideLength = 220.f;
-	/** Shifts where the foot plants fall in the cycle (fraction of a stride), e.g. to match footstep sounds. */
+	float SprintStrideLength = 600.f;
+	/** Shifts where the foot plants fall in the cycle (fraction of a stride), e.g. to match footstep sounds. Shared by all gaits. */
 	UPROPERTY(EditDefaultsOnly, Category = "Camera|Sprint Bob", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float SprintStridePhaseOffset = 0.f;
 	/** Horizontal speed (cm/s) below which the bob fades out even if sprint is held. */
@@ -174,7 +179,7 @@ protected:
 	/** Amplitude (deg). Pitch nod per step, Yaw / Roll per stride (roll toward the planted foot). */
 	UPROPERTY(EditDefaultsOnly, Category = "Camera|Sprint Bob")
 	FRotator SprintBobRotation = FRotator(0.5f, 0.3f, 0.8f);
-	/** Bob scale while zoomed (ADS / flashlight zoom). */
+	/** Bob scale while zoomed (ADS / flashlight zoom). Applies to all gaits. */
 	UPROPERTY(EditDefaultsOnly, Category = "Camera|Sprint Bob", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float SprintBobZoomScale = 0.25f;
 	/** Optional waveforms (time 0..1, value -1..1). Step = one footstep, Stride = two. Empty = cosine / sine. */
@@ -183,14 +188,33 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Camera|Sprint Bob")
 	TObjectPtr<UCurveFloat> SprintBobStrideCurve;
 
-	void UpdateSprintBob();
-	void ResetSprintBob();
-
-	uint64 SprintBobFrame = MAX_uint64;
+	/** Shared stride phase of all gaits (raw, without SprintStridePhaseOffset). */
 	float SprintStridePhase = 0.f;
-	float SprintBobWeight = 0.f;
 	float SprintBobZoomWeight = 0.f;
-	FTransform SprintBobOffset = FTransform::Identity;
+
+	// =========================================================================
+	// Walk / Crouch Bob (same system as the sprint bob, shares its phase and zoom scale)
+	// =========================================================================
+
+	/** True = WalkCameraShake / CrouchMoveCameraShake are not played while the matching gait bob is enabled. */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Gait Bob")
+	bool bGaitBobReplacesMoveShakes = true;
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Gait Bob")
+	FPlayerGaitBobSettings WalkBob;
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Gait Bob")
+	FPlayerGaitBobSettings CrouchBob = FPlayerGaitBobSettings::MakeCrouchDefault();
+
+	enum EGaitIndex : int32 { GaitIndex_Walk = 0, GaitIndex_Crouch, GaitIndex_Sprint, GaitIndex_Num };
+
+	FPlayerGaitBobSettings MakeSprintGaitBobSettings() const;
+	void UpdateLocomotionBob();
+	void ResetLocomotionBob();
+
+	uint64 LocomotionBobFrame = MAX_uint64;
+	float GaitBobWeight[GaitIndex_Num] = { 0.f, 0.f, 0.f };
+	float GaitMotionWeight[GaitIndex_Num] = { 0.f, 0.f, 0.f };
+	FTransform LocomotionBobOffset = FTransform::Identity;
+
 
 	// =========================================================================
 	// Loop Camera Shakes
