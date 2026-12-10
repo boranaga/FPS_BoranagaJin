@@ -70,6 +70,12 @@ ACharacterPlayer::ACharacterPlayer()
 	ArmMesh->SetCanEverAffectNavigation(false);
 	HandsMesh->SetCanEverAffectNavigation(false);
 
+	// The arms are first-person view geometry like the equipped weapon (AWeapon marks its meshes FirstPerson on equip).
+	// As non-FirstPerson primitives they cast world shadows, and in the ADS pose they sit between the weapon-mounted
+	// spot light and the scene, fully shadowing it. FirstPerson primitives cast no world shadows (self-shadow is screen space).
+	ArmMesh->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
+	HandsMesh->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
+
 	MovementComponent = CreateDefaultSubobject<UPlayerMovementComponent>(TEXT("Movement Component"));
 	MovementComponent->UpdatedComponent = RootComponent;
 	MovementComponent->SetDefaultCapsuleValues(CapsuleComponent->GetUnscaledCapsuleRadius(), CapsuleComponent->GetUnscaledCapsuleHalfHeight());
