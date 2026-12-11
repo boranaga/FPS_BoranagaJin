@@ -322,8 +322,30 @@ bool UPlayerMovementComponent::TryStepUp(const FHitResult& BarrierHit, const FVe
 
 	const FVector Start = Capsule->GetComponentLocation();
 	const FQuat Rotation = Capsule->GetComponentQuat();
-	const FVector BasePoint = GroundInfo.Hit.ImpactPoint;
-	const FVector BaseNormal = GroundInfo.Hit.ImpactNormal;
+	// The ground sweep can report the barrier's own edge as the floor when the capsule's lower
+	// hemisphere touches it, which makes the measured step height ~0. Measure the step from the
+	// floor directly under the capsule axis instead. Only accept that floor when it is within
+	// snap range of the capsule bottom, so a genuine perch on a ledge keeps the sweep result.
+	FVector BasePoint = GroundInfo.Hit.ImpactPoint;
+	FVector BaseNormal = GroundInfo.Hit.ImpactNormal;
+	bool bBaseFromTrace = false;
+	{
+		const float HalfHeight = Capsule->GetScaledCapsuleHalfHeight();
+		const double BottomZ = Start.Z - HalfHeight;
+		FCollisionQueryParams BaseParams(SCENE_QUERY_STAT(PlayerStepBase), false, PawnOwner);
+		FCollisionResponseParams BaseResponses;
+		InitCollisionParams(BaseParams, BaseResponses);
+		BaseParams.AddIgnoredActor(PawnOwner);
+		FHitResult BaseHit;
+		const FVector TraceEnd = Start - FVector::UpVector * (HalfHeight + GroundSnapDistance + 1.f);
+		if (GetWorld()->LineTraceSingleByChannel(BaseHit, Start, TraceEnd, Capsule->GetCollisionObjectType(), BaseParams, BaseResponses) &&
+			!BaseHit.bStartPenetrating && IsWalkableFloorHit(BaseHit) && BottomZ - BaseHit.ImpactPoint.Z <= GroundSnapDistance)
+		{
+			BasePoint = BaseHit.ImpactPoint;
+			BaseNormal = BaseHit.ImpactNormal;
+			bBaseFromTrace = true;
+		}
+	}
 	const float Lift = MaxStepHeight + GroundContactTolerance + 0.5f;
 	FScopedMovementUpdate StepScope(Capsule, EScopedUpdate::DeferredUpdates);
 	FHitResult UpHit;
@@ -336,12 +358,21 @@ bool UPlayerMovementComponent::TryStepUp(const FHitResult& BarrierHit, const FVe
 		StepScope.RevertMove();
 		return false;
 	}
+	// A failed step clips velocity to zero, so the next frames' remaining delta is only
+	// Acceleration*dt^2 (1~2 cm): too short to carry the capsule axis past the barrier edge.
+	// Advance at least a fraction of the radius. The extended part may stop early on a hit,
+	// but the original delta must still be fully covered.
+	const double MinStepForward = Capsule->GetScaledCapsuleRadius() * 0.1;
+	const FVector StepForward = Forward.Size() < MinStepForward ? Forward.GetSafeNormal() * MinStepForward : Forward;
+	const FVector Lifted = Start + FVector::UpVector * Lift;
 	FHitResult ForwardHit;
-	MoveUpdatedComponent(Forward, Rotation, true, &ForwardHit);
-	if (ForwardHit.bBlockingHit || !Capsule->GetComponentLocation().Equals(Start + FVector::UpVector * Lift + Forward, 0.01))
+	MoveUpdatedComponent(StepForward, Rotation, true, &ForwardHit);
+	const double ForwardTravel = FVector::DotProduct(Capsule->GetComponentLocation() - Lifted, StepForward.GetSafeNormal());
+	if (ForwardHit.bStartPenetrating || !FMath::IsNearlyEqual(Capsule->GetComponentLocation().Z, Lifted.Z, 0.01) ||
+		ForwardTravel < Forward.Size() - 0.01)
 	{
-		UE_LOG(LogPlayerStepUp, Warning, TEXT("[StepUp] Revert #2 ForwardMove blocked: Forward=%.2f Time=%.3f StartPenetrating=%d HitActor=%s HitComp=%s ImpactNormal=%s"),
-			Forward.Size(), ForwardHit.Time, ForwardHit.bStartPenetrating ? 1 : 0,
+		UE_LOG(LogPlayerStepUp, Warning, TEXT("[StepUp] Revert #2 ForwardMove blocked: Forward=%.2f StepForward=%.2f Travel=%.2f Time=%.3f StartPenetrating=%d HitActor=%s HitComp=%s ImpactNormal=%s"),
+			Forward.Size(), StepForward.Size(), ForwardTravel, ForwardHit.Time, ForwardHit.bStartPenetrating ? 1 : 0,
 			*GetNameSafe(ForwardHit.GetActor()), *GetNameSafe(ForwardHit.GetComponent()), *ForwardHit.ImpactNormal.ToString());
 		StepScope.RevertMove();
 		return false;
@@ -367,8 +398,8 @@ bool UPlayerMovementComponent::TryStepUp(const FHitResult& BarrierHit, const FVe
 	// so a near-zero Height alone is not a rejection when the capsule actually rose.
 	if ((Height <= 0.1 && End.Z - Start.Z <= 0.1) || Height > MaxStepHeight + 0.1 || End.Z - Start.Z > MaxStepHeight + GroundContactTolerance)
 	{
-		UE_LOG(LogPlayerStepUp, Warning, TEXT("[StepUp] Revert #4 Height out of range: StepHeight=%.2f CapsuleRise=%.2f MaxStepHeight=%.2f GroundContactTolerance=%.2f HitActor=%s"),
-			Height, End.Z - Start.Z, MaxStepHeight, GroundContactTolerance, *GetNameSafe(DownHit.GetActor()));
+		UE_LOG(LogPlayerStepUp, Warning, TEXT("[StepUp] Revert #4 Height out of range: StepHeight=%.2f CapsuleRise=%.2f MaxStepHeight=%.2f GroundContactTolerance=%.2f BaseFromTrace=%d HitActor=%s"),
+			Height, End.Z - Start.Z, MaxStepHeight, GroundContactTolerance, bBaseFromTrace ? 1 : 0, *GetNameSafe(DownHit.GetActor()));
 		StepScope.RevertMove();
 		return false;
 	}
@@ -381,6 +412,8 @@ bool UPlayerMovementComponent::TryStepUp(const FHitResult& BarrierHit, const FVe
 		StepScope.RevertMove();
 		return false;
 	}
+	UE_LOG(LogPlayerStepUp, Log, TEXT("[StepUp] Committed: StepHeight=%.2f CapsuleRise=%.2f Forward=%.2f StepForward=%.2f BaseFromTrace=%d HitActor=%s"),
+		Height, End.Z - Start.Z, Forward.Size(), StepForward.Size(), bBaseFromTrace ? 1 : 0, *GetNameSafe(DownHit.GetActor()));
 	bIsStepping = true; // diagnostic: step committed this tick, never a persistent mode
 
 	GroundRuntime.bGroundCacheValid = false;
