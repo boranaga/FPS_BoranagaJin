@@ -7,6 +7,8 @@
 #include "Engine/ScopedMovementUpdate.h"
 #include "EngineGlobals.h"
 
+DEFINE_LOG_CATEGORY_STATIC(LogPlayerStepUp, Log, All);
+
 namespace
 {
 	// A second corner hit must not reintroduce velocity into the first wall.
@@ -328,6 +330,9 @@ bool UPlayerMovementComponent::TryStepUp(const FHitResult& BarrierHit, const FVe
 	MoveUpdatedComponent(FVector::UpVector * Lift, Rotation, true, &UpHit);
 	if (UpHit.bBlockingHit || !Capsule->GetComponentLocation().Equals(Start + FVector::UpVector * Lift, 0.01))
 	{
+		UE_LOG(LogPlayerStepUp, Warning, TEXT("[StepUp] Revert #1 UpMove blocked: Lift=%.2f Reached=%.2f StartPenetrating=%d HitActor=%s HitComp=%s ImpactPoint=%s"),
+			Lift, Capsule->GetComponentLocation().Z - Start.Z, UpHit.bStartPenetrating ? 1 : 0,
+			*GetNameSafe(UpHit.GetActor()), *GetNameSafe(UpHit.GetComponent()), *UpHit.ImpactPoint.ToString());
 		StepScope.RevertMove();
 		return false;
 	}
@@ -335,6 +340,9 @@ bool UPlayerMovementComponent::TryStepUp(const FHitResult& BarrierHit, const FVe
 	MoveUpdatedComponent(Forward, Rotation, true, &ForwardHit);
 	if (ForwardHit.bBlockingHit || !Capsule->GetComponentLocation().Equals(Start + FVector::UpVector * Lift + Forward, 0.01))
 	{
+		UE_LOG(LogPlayerStepUp, Warning, TEXT("[StepUp] Revert #2 ForwardMove blocked: Forward=%.2f Time=%.3f StartPenetrating=%d HitActor=%s HitComp=%s ImpactNormal=%s"),
+			Forward.Size(), ForwardHit.Time, ForwardHit.bStartPenetrating ? 1 : 0,
+			*GetNameSafe(ForwardHit.GetActor()), *GetNameSafe(ForwardHit.GetComponent()), *ForwardHit.ImpactNormal.ToString());
 		StepScope.RevertMove();
 		return false;
 	}
@@ -344,20 +352,32 @@ bool UPlayerMovementComponent::TryStepUp(const FHitResult& BarrierHit, const FVe
 	if (!IsWalkableFloorHit(DownHit) || !IsValid(DownHit.GetComponent()) ||
 		!DownHit.GetComponent()->CanCharacterStepUp(PawnOwner) || BaseNormal.Z <= KINDA_SMALL_NUMBER)
 	{
+		UE_LOG(LogPlayerStepUp, Warning, TEXT("[StepUp] Revert #3 DownHit not walkable: BlockingHit=%d Walkable=%d CanStepUp=%d Normal.Z=%.3f ImpactNormal.Z=%.3f MinWalkableZ=%.3f BaseNormal.Z=%.3f HitActor=%s HitComp=%s"),
+			DownHit.bBlockingHit ? 1 : 0, IsWalkableFloorHit(DownHit) ? 1 : 0,
+			(IsValid(DownHit.GetComponent()) && DownHit.GetComponent()->CanCharacterStepUp(PawnOwner)) ? 1 : 0,
+			DownHit.Normal.Z, DownHit.ImpactNormal.Z, MinWalkableFloorZ, BaseNormal.Z,
+			*GetNameSafe(DownHit.GetActor()), *GetNameSafe(DownHit.GetComponent()));
 		StepScope.RevertMove();
 		return false;
 	}
 	// Relative to the original floor plane, not the world's Z origin.
 	const FVector Offset = DownHit.ImpactPoint - BasePoint;
 	const double Height = FVector::DotProduct(Offset, BaseNormal) / BaseNormal.Z;
-	if (Height <= 0.1 || Height > MaxStepHeight + 0.1 || End.Z - Start.Z > MaxStepHeight + GroundContactTolerance)
+	// The base floor may already be the barrier's edge (the ground sweep can touch it first),
+	// so a near-zero Height alone is not a rejection when the capsule actually rose.
+	if ((Height <= 0.1 && End.Z - Start.Z <= 0.1) || Height > MaxStepHeight + 0.1 || End.Z - Start.Z > MaxStepHeight + GroundContactTolerance)
 	{
+		UE_LOG(LogPlayerStepUp, Warning, TEXT("[StepUp] Revert #4 Height out of range: StepHeight=%.2f CapsuleRise=%.2f MaxStepHeight=%.2f GroundContactTolerance=%.2f HitActor=%s"),
+			Height, End.Z - Start.Z, MaxStepHeight, GroundContactTolerance, *GetNameSafe(DownHit.GetActor()));
 		StepScope.RevertMove();
 		return false;
 	}
 	const FPlayerGroundInfo NewGround = QueryGround(End, GroundContactTolerance);
 	if (!NewGround.bWalkableFloor || NewGround.FloorDistance > GroundContactTolerance)
 	{
+		UE_LOG(LogPlayerStepUp, Warning, TEXT("[StepUp] Revert #5 New ground invalid: Walkable=%d FloorDistance=%.2f GroundContactTolerance=%.2f Normal.Z=%.3f ImpactNormal.Z=%.3f HitActor=%s"),
+			NewGround.bWalkableFloor ? 1 : 0, NewGround.FloorDistance, GroundContactTolerance,
+			NewGround.Hit.Normal.Z, NewGround.Hit.ImpactNormal.Z, *GetNameSafe(NewGround.Hit.GetActor()));
 		StepScope.RevertMove();
 		return false;
 	}
