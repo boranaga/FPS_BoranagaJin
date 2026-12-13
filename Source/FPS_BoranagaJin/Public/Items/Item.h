@@ -7,6 +7,7 @@
 #include "ItemName.h"
 #include "PoolableActorInterface.h"
 #include "Interface/SaveableActorInterface.h"
+#include "Items/Spawn/ItemRarity.h"
 #include "Item.generated.h"
 
 class ACharacterPlayer;
@@ -85,6 +86,23 @@ public:
 protected:
 	virtual void LoadItemData();
 	virtual bool AttachItemToPlayer(ACharacterPlayer* TargetCharacter);
+#pragma region RandomSpawn
+public:
+	TSubclassOf<AItemPickUp> GetItemPickUpClass() const { return ItemPickUpClass; }
+	EItemRarity GetRarity() const { return Rarity; }
+	float GetSpawnWeightOverride() const { return SpawnWeightOverride; }
+	bool CanRandomSpawn() const { return bCanRandomSpawn; }
+protected:
+	// Chance tier within the item's category. UItemSpawnConfig::RarityWeights maps it to a weight.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item|Spawn")
+	EItemRarity Rarity = EItemRarity::Common;
+	// Replaces the rarity weight when greater than zero.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item|Spawn", meta = (ClampMin = "0"))
+	float SpawnWeightOverride = 0.f;
+	// Disable for quest items. They can still be listed in UItemSpawnConfig::GuaranteedItems.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Item|Spawn")
+	bool bCanRandomSpawn = true;
+#pragma endregion
 #pragma region SaveableActorInterface
 #if WITH_EDITOR
 	virtual void PostEditImport() override;

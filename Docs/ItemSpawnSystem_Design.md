@@ -1,6 +1,6 @@
 # ItemPickUp 랜덤 생성 시스템 설계
 
-> 상태: 설계안 (구현 전). 작성일 2026-12-11.
+> 상태: 구현 완료 (2026-12-13). 작성일 2026-12-11. 사용법은 [ItemSpawnSystem_Usage.md](ItemSpawnSystem_Usage.md), 설계와 달라진 점은 13절을 참고한다.
 > 대상: UE 5.7 C++ / `FPS_BoranagaJin` 모듈
 
 ## 0. 요구사항 정리
@@ -16,6 +16,7 @@
 | R7 | 맵 전체의 박스 정보를 하나의 시스템이 수집·관리한다 | `UItemSpawnSubsystem` (`UWorldSubsystem`) |
 | R8 | 그 시스템이 카테고리별 비중(예: Weapon 30%, Throwable 40%, Headgear 5%)과 분포를 결정하고, 같은 카테고리가 한 곳에 몰리지 않게 분배한다 | 할당량 계산 + 공간 분산 최적화 |
 | R9 | 기존 SaveSystem, ObjectPoolingSystem과 연동된다 | 7장, 8장 |
+| R10 | 한 게임에 반드시 스폰되어야 하는 아이템의 종류와, 필수 아이템마다 생성 개수를 지정할 수 있다 | `UItemSpawnConfig::GuaranteedItems`, 7.0 (0단계: 필수 아이템 선배치) |
 
 ---
 
@@ -96,7 +97,7 @@
 | 타입 | 종류 | 파일 (제안) |
 | --- | --- | --- |
 | `EItemRarity` | UENUM | `Public/Items/Spawn/ItemRarity.h` |
-| `UItemSpawnConfig` + `FItemSpawnCategoryRule`, `FItemSpawnPoolEntry`, `FItemSpawnDispersionSettings` | UPrimaryDataAsset + USTRUCT | `Public/Items/Spawn/ItemSpawnConfig.h` |
+| `UItemSpawnConfig` + `FItemSpawnCategoryRule`, `FItemSpawnPoolEntry`, `FItemSpawnGuaranteedEntry`, `FItemSpawnDispersionSettings` | UPrimaryDataAsset + USTRUCT | `Public/Items/Spawn/ItemSpawnConfig.h` |
 | `AItemSpawnPoint` | AActor, ISaveableActorInterface | `Public/Items/Spawn/ItemSpawnPoint.h` |
 | `UItemSpawnSubsystem` | UWorldSubsystem | `Public/Items/Spawn/ItemSpawnSubsystem.h` |
 | (내부) `FItemSpawnPlanner` | 순수 C++ (UObject 아님) | `Private/Items/Spawn/ItemSpawnPlanner.h/.cpp` |
@@ -215,6 +216,31 @@ struct FItemSpawnPoolEntry
 };
 
 USTRUCT(BlueprintType)
+struct FItemSpawnGuaranteedEntry
+{
+    GENERATED_BODY()
+
+    /** 반드시 생성할 아이템. ItemPool에 없어도 되고, bCanRandomSpawn == false여도 된다 (키카드 등 퀘스트 아이템용). */
+    UPROPERTY(EditAnywhere) TSoftClassPtr<AItem> ItemClass;
+
+    /** 한 게임에 생성할 개수. MaxCount > MinCount이면 새 게임마다 [MinCount, MaxCount]에서 정한다. */
+    UPROPERTY(EditAnywhere, meta = (ClampMin = "1")) int32 MinCount = 1;
+    UPROPERTY(EditAnywhere, meta = (ClampMin = "0")) int32 MaxCount = 0;   // 0 또는 MinCount 이하 = 고정 개수
+
+    /** 필수 개수와 별도로, 일반 랜덤 생성에서 추가로 나올 수 있는지 여부 */
+    UPROPERTY(EditAnywhere) bool bAllowExtraRandomSpawns = true;
+
+    /** 선택: 이 태그를 가진 박스에만 배치한다 (예: "Area_B"). None이면 제한하지 않는다. */
+    UPROPERTY(EditAnywhere) FName RequiredPointTag = NAME_None;
+
+    /** 같은 필수 아이템끼리의 목표 간격(cm). 0이면 카테고리 간격 또는 DefaultSpacing을 사용한다. */
+    UPROPERTY(EditAnywhere, meta = (ClampMin = "0")) float PreferredSpacing = 0.f;
+
+    /** 선택: 스택 아이템의 수량 (0 = 픽업 BP 기본값) */
+    UPROPERTY(EditAnywhere) int32 Quantity = 0;
+};
+
+USTRUCT(BlueprintType)
 struct FItemSpawnDispersionSettings
 {
     GENERATED_BODY()
@@ -235,6 +261,10 @@ public:
 
     UPROPERTY(EditAnywhere, Category = "Items")
     TArray<FItemSpawnPoolEntry> ItemPool;
+
+    /** 한 게임에 반드시 생성되어야 하는 아이템과 개수 (4.5 참고) */
+    UPROPERTY(EditAnywhere, Category = "Guaranteed")
+    TArray<FItemSpawnGuaranteedEntry> GuaranteedItems;
 
     UPROPERTY(EditAnywhere, Category = "Rarity")
     TMap<EItemRarity, float> RarityWeights;
@@ -279,6 +309,19 @@ public:
 - `BaseClass`가 중복되면 오류
 - `ItemPool` 항목 중 `bCanRandomSpawn == false`, `ItemPickUpClass == nullptr`, 소속 카테고리 없음 → 경고
 - 카테고리에 후보 아이템이 0개면 경고 (그 카테고리로 할당된 박스는 생성 실패)
+- `GuaranteedItems`: 같은 `ItemClass` 중복 → 오류, `ItemPickUpClass == nullptr` → 오류, `MinCount`가 해당 아이템의 `ItemPool.MaxPerMap`보다 크면 오류
+- 박스 수가 필수 개수 합보다 적은지는 레벨을 알아야 판단할 수 있다. 따라서 DataAsset 검증이 아니라 `AItemSpawnPoint::CheckForErrors`(Map Check)와 런타임 로그에서 확인한다 (7.0 참고).
+
+### 4.5 필수 아이템 (GuaranteedItems)
+
+- 맵 Config마다 "이 게임에서 반드시 나와야 하는 아이템"과 그 개수를 지정한다.
+  - 예 1: 탈출용 `BP_KeyCard` 1개, `BP_Fuse` 3개 (`bCanRandomSpawn = false`인 퀘스트 아이템)
+  - 예 2: `BP_Pistol` 최소 2개, `BP_Bandage` 4~6개
+- 필수 아이템은 **희귀도 룰렛을 거치지 않고 먼저 박스를 차지한다**. 나머지 박스가 기존 방식(비율 → 분산 → 희귀도)으로 채워진다.
+- 필수 아이템이 카테고리에 속하면(`IsChildOf(BaseClass)`), 그 박스는 해당 카테고리의 개수로 집계된다. 따라서 "Weapon 30%" 같은 비율은 필수 아이템을 포함한 전체 기준으로 유지된다. 필수 개수가 목표치를 넘으면 필수가 우선한다.
+- 어느 카테고리에도 속하지 않는 필수 아이템(키카드 등)은 비율 계산에서 빠지고, 박스 하나를 소모할 뿐이다.
+- 개수를 범위로 지정하면 새 게임마다 `Rng`로 정한다. 정해진 개수는 저장하지 않는다. 로드할 때는 이미 생성된 박스 수로 다시 계산하기 때문이다 (7.0의 "이미 충족된 개수" 참고).
+- (선택) 난이도나 게임 모드별로 필수 목록을 바꾸고 싶다면 `UItemSpawnSubsystem::SetGuaranteedOverride(TArray<FItemSpawnGuaranteedEntry>)`를 `GenerateUnresolved()` 이전에 호출하는 API를 둔다. 기본값은 Config의 목록이다.
 
 ---
 
@@ -296,6 +339,14 @@ public:
      *  지정하면 IsChildOf(CategoryClass)인 아이템만 후보가 된다 (AGasMaskItem처럼 세부 클래스 지정도 가능). */
     UPROPERTY(EditInstanceOnly, Category = "Item Spawn", meta = (AllowAbstract = "true"))
     TSubclassOf<AItem> CategoryClass;
+
+    /** 필수 아이템의 RequiredPointTag와 매칭되는 태그 (선택). 예: "Area_B", "SafeRoom" */
+    UPROPERTY(EditInstanceOnly, Category = "Item Spawn")
+    TArray<FName> SpawnPointTags;
+
+    /** false이면 필수 아이템 배치 대상에서 제외한다 (예: 너무 위험한 위치) */
+    UPROPERTY(EditInstanceOnly, Category = "Item Spawn")
+    bool bAllowGuaranteedItems = true;
 
     /** 박스의 Transform 대신 사용할 Spawn 위치 오프셋 (선택) */
     UPROPERTY(EditAnywhere, Category = "Item Spawn")
@@ -331,6 +382,10 @@ protected:
     /** 생성된 아이템 클래스 (디버그 및 향후 리스폰용). */
     UPROPERTY(VisibleInstanceOnly, SaveGame, Category = "Item Spawn|State")
     TSoftClassPtr<AItem> ResolvedItemClass;
+
+    /** 필수 아이템으로 배치된 박스인지 여부 (디버그 표시 및 통계용) */
+    UPROPERTY(VisibleInstanceOnly, SaveGame, Category = "Item Spawn|State")
+    bool bResolvedAsGuaranteed = false;
 
 #if WITH_EDITORONLY_DATA
     UPROPERTY() TObjectPtr<UBillboardComponent> Sprite;
@@ -414,6 +469,8 @@ private:
 
 로드 후 일부 박스만 새로 생성하는 경우, 이미 해결된 박스의 카테고리(`ResolvedItemClass`로 역산)를 **고정 박스**로 취급한다. 그러면 비율과 분산 계산이 맵 전체 기준으로 유지된다. 새 게임에서는 고정 박스가 `CategoryClass`를 지정한 박스뿐이다.
 
+필수 아이템도 같은 방식으로 처리한다. 이미 해결된 박스 중 `ResolvedItemClass`가 필수 아이템인 박스 수를 "이미 충족된 개수"로 센다. 플레이어가 이미 주운 아이템도 박스는 해결 상태이므로 충족된 개수에 포함되고, 다시 생성되지 않는다.
+
 ---
 
 ## 7. 분포 알고리즘 (`FItemSpawnPlanner`)
@@ -422,9 +479,47 @@ private:
 
 - 박스 N개의 위치 `P[i]`, 각 박스의 고정 카테고리(`CategoryClass`를 지정했거나 이미 해결된 박스) 또는 미지정
 - 카테고리별 비중 `r_c`, Min/Max, 간격 σ_c
+- 필수 아이템 목록 (아이템, 개수, 태그 조건, 간격)
 - `FRandomStream Rng`
 
 출력: 각 박스의 카테고리 → 각 박스의 아이템 클래스(+수량)
+
+전체 순서: **0단계 필수 아이템 선배치 → 1단계 카테고리 할당량 → 2단계 공간 분산 → 3단계 희귀도 선택**
+
+### 7.0 0단계: 필수 아이템 선배치
+
+```
+for each 필수 항목 g (배치 가능한 박스가 적은 항목부터 처리: 태그 조건이 까다로운 것 우선):
+    Count_g   = (MaxCount > MinCount) ? Rng.RandRange(MinCount, MaxCount) : MinCount
+    Done_g    = 이미 해결된 박스 중 ResolvedItemClass == g 인 수        // 로드 시
+    Need_g    = max(0, Count_g - Done_g)
+    Eligible  = 미해결 박스 중
+                  bAllowGuaranteedItems
+                  && (CategoryClass == None || g.ItemClass->IsChildOf(CategoryClass))
+                  && (RequiredPointTag == None || SpawnPointTags.Contains(RequiredPointTag))
+                  && 아직 다른 필수 아이템이 차지하지 않음
+    Need_g개의 박스를 Eligible에서 고른다 (아래 "박스 선택")
+    고른 박스는 ItemClass = g 로 확정하고 이후 단계에서 '고정 박스'로 취급한다
+```
+
+**박스 선택 (분산 유지)**: 가중 farthest-point 방식이다.
+
+1. 첫 박스는 Eligible에서 Rng로 무작위로 고른다.
+2. 다음 박스부터는 각 후보에 `score = min(같은 필수 아이템까지의 거리, σ_g) + β · min(같은 카테고리 고정 박스까지의 거리, σ_c) + 작은 Rng 지터`를 계산해 가장 큰 박스를 고른다. 같은 필수 아이템끼리 멀어지는 것이 우선이고, 기존 카테고리 분산도 해치지 않게 한다.
+3. 후보 우선순위: `CategoryClass`가 해당 카테고리로 지정된 박스를 먼저 고려하고, 그다음 `CategoryClass == None`인 자유 박스를 고려한다. 디자이너가 "여기는 무기"라고 지정한 박스에 필수 무기가 들어가면, 자유 박스를 다른 카테고리 몫으로 남길 수 있다.
+
+**1~3단계와의 관계**
+
+- 필수 박스는 1단계의 `F_c`(고정 박스 수)에 더해진다. 자유 박스 수 `M`에서는 빠진다.
+- 2단계의 스왑 대상이 아니다. 에너지 계산에는 포함되므로 주변 자유 박스가 같은 카테고리를 피해 배치된다.
+- 3단계에서 `bAllowExtraRandomSpawns == false`인 필수 아이템은 후보에서 제외한다. `MaxPerMap`은 필수 개수를 포함해 센다.
+
+**박스가 부족할 때**
+
+- `Eligible`이 `Need_g`보다 적으면 가능한 만큼만 배치하고 `Error` 로그를 남긴다 (`필수 아이템 BP_Fuse: 3개 필요, 2개 배치`). PIE에서는 화면 메시지도 띄운다.
+- 처리 순서는 "배치 가능한 박스가 적은 항목부터"다. 조건이 까다로운 아이템이 다른 아이템에 자리를 빼앗기지 않게 하기 위해서다.
+- 에디터 Map Check(`AItemSpawnPoint::CheckForErrors` 또는 Subsystem의 에디터 유틸)에서 "필수 개수 합 > 박스 수"와 태그별 부족을 미리 경고한다.
+- 레벨에 박스가 없는 경우에도 필수 아이템이 꼭 필요하다면, 대안으로 별도 `FallbackSpawnPoints`를 지정할 수 있다. 다만 이번 설계에서는 범위 밖으로 둔다 (11장).
 
 ### 7.1 1단계: 카테고리 할당량 (정확한 비율 보장)
 
@@ -545,8 +640,8 @@ void UItemSpawnSubsystem::Execute(const FItemSpawnPlan& Plan)
 | 저장 대상 | 저장 경로 | 추가 코드 |
 | --- | --- | --- |
 | 랜덤 생성된 픽업 (위치, 활성 여부, 수량) | 기존 `RuntimeSpawnedWorldActorData` (또는 재사용 시 `WorldActorData`) | 없음 |
-| 박스의 생성 완료 여부 `bResolved`, `ResolvedItemClass` | 기존 `WorldActorData` (배치 액터 + InstanceID) | 없음 (`AItemSpawnPoint`가 ISaveableActorInterface 구현) |
-| 시드, 카테고리 통계 | 저장하지 않는다 (결과가 저장되므로 불필요) | — |
+| 박스의 생성 완료 여부 `bResolved`, `ResolvedItemClass`, `bResolvedAsGuaranteed` | 기존 `WorldActorData` (배치 액터 + InstanceID) | 없음 (`AItemSpawnPoint`가 ISaveableActorInterface 구현) |
+| 시드, 카테고리 통계, 필수 아이템의 랜덤 개수 | 저장하지 않는다 (결과가 저장되므로 불필요. 필수 개수는 해결된 박스 수로 다시 센다) | — |
 | 습득된 픽업 | 기존과 동일 (비활성 상태로 저장 → `OnAfterLoad`에서 풀 반환) | 없음 |
 
 - `SaveGameSubsystem.cpp`는 수정하지 않는다. 바뀌는 지점은 `ADefaultGameMode::TryApplyLoadedGame`에 한 줄을 추가하는 것뿐이다.
@@ -565,7 +660,7 @@ void UItemSpawnSubsystem::Execute(const FItemSpawnPlan& Plan)
 
 ---
 
-## 11. 결정이 필요한 항목 (구현 전에 확인)
+## 11. 결정이 필요한 항목 (모두 제안 기본값으로 구현함)
 
 | 항목 | 제안 기본값 | 대안 |
 | --- | --- | --- |
@@ -574,6 +669,8 @@ void UItemSpawnSubsystem::Execute(const FItemSpawnPlan& Plan)
 | 이미 생성된 박스의 리스폰 | 없음 (한 번 생성하면 끝) | 체크포인트나 일정 시간 후 리스폰 |
 | 로드 실패 시 | 새 게임처럼 생성 | 생성하지 않음 |
 | Config 연결 위치 | `FPlayableMapInfo` + GameInstance 기본값 | WorldSettings 서브클래스 / 맵에 배치하는 Director 액터 |
+| 필수 개수를 범위로 정했을 때 로드 후 미해결 박스가 생기는 경우 | 범위의 최솟값(`MinCount`)만 보장 (로드 시 새로 굴린 개수가 이전보다 클 수 있으므로) | 새 게임 때 정한 개수를 저장해 그대로 사용 |
+| 필수 아이템을 놓을 박스가 부족할 때 | 가능한 만큼 배치하고 오류 로그 | 다른 카테고리로 지정된 박스까지 덮어쓰기 / 폴백 위치에 강제 생성 |
 | 소모품 (Bandage, Battery, Flashlight) 카테고리 | `BaseClass = AItem` catch-all 카테고리 하나 | 클래스별 카테고리로 분리 |
 
 ---
@@ -587,9 +684,24 @@ void UItemSpawnSubsystem::Execute(const FItemSpawnPlan& Plan)
    - 분산 테스트: 격자 배치에서 같은 카테고리 최근접 거리 평균이 독립 랜덤보다 큰지
    - 희귀도 테스트: 10만 회 선택 시 빈도가 가중치 비율 ±1% 안에 드는지
    - 결정성 테스트: 같은 시드이면 같은 결과가 나오는지
+   - 필수 아이템 테스트: `{KeyCard 1, Fuse 3, Pistol 2~3}`이 항상 지정 개수만큼 나오는지, 태그 조건을 지키는지, 박스가 부족하면 오류를 내고 나머지를 배치하는지, 필수 무기가 Weapon 비율에 포함되는지
 4. **연동**: 풀 Spawn, `ADefaultGameMode::TryApplyLoadedGame` 호출 추가, 저장 → 로드 시나리오 검증
    - 새 게임 → 저장 → 로드: 픽업 위치와 종류가 같고 새로 생성되지 않는지
    - 일부 습득 → 저장 → 로드: 습득한 픽업이 다시 나타나지 않는지
    - 구 세이브(v5) 로드: 박스가 로드 직후 생성되는지
    - 세이브 이후 새 박스를 배치한 상태에서 로드: 새 박스만 생성되는지
+   - 필수 아이템을 주운 뒤 저장 → 로드: 필수 아이템이 다시 생성되지 않는지
 5. **디버그/툴**: 콘솔 변수 `ItemSpawn.Debug 1` (박스 위에 카테고리와 아이템 이름, 같은 카테고리 최근접 거리 표시), PIE 전용 `ItemSpawn.Reroll [Seed]`, 생성 결과 통계 로그 (카테고리별 개수, 희귀도별 개수, 시드)
+
+---
+
+## 13. 구현하면서 설계와 달라진 점
+
+본문의 코드는 설계 당시의 예시다. 실제 동작은 소스 코드와 아래 내용을 기준으로 한다.
+
+| 항목 | 설계 | 구현 | 이유 |
+| --- | --- | --- | --- |
+| 반발 커널 (7.2) | 가우시안 | 가우시안 × 역제곱 | 박스 간격이 목표 간격보다 촘촘하면 가우시안의 분산 효과가 작았다. 5m 격자 테스트에서 같은 카테고리 최근접 거리 평균이 독립 랜덤 635cm, 가우시안 698cm, 변경 후 852cm였다 |
+| 풀 Spawn (8) | `bShouldCreateNewActor = false` | `true` | 기존 드롭, 로드 경로와 같다. 회수된 픽업은 내구도와 파손 상태를 초기화하지 않으므로 재사용하면 파손된 픽업이 나올 수 있다 |
+| 퀘스트 아이템의 비율 (7.1) | AItem catch-all 카테고리에 포함 | 비율 계산에서 제외 | 키카드나 퓨즈가 소모품 몫을 차지하지 않게 한다 |
+| 픽업 검증 (4.4) | `ItemPickUpClass`가 비었는지 확인 | 픽업의 `ItemClass`가 다시 그 아이템을 가리키는지도 확인 | 다른 아이템의 픽업이 지정된 BP가 실제로 있었다 |

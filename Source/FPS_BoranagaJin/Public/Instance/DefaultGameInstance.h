@@ -10,6 +10,7 @@
 #include "DefaultGameInstance.generated.h"
 
 class USettingSaveGame;
+class UItemSpawnConfig;
 
 /**
  *
@@ -26,6 +27,7 @@ public:
 		return MainMenuLevel;
 	}
 	const TArray<FPlayableMapInfo>& GetPlayableMaps() const { return PlayableMaps; }
+	const TSoftObjectPtr<UItemSpawnConfig>& GetDefaultItemSpawnConfig() const { return DefaultItemSpawnConfig; }
 
 	const TSoftObjectPtr<UWorld>& GetFirstGameLevel() const
 	{
@@ -42,6 +44,10 @@ private:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Level")
 	TArray<FPlayableMapInfo> PlayableMaps;
+
+	// Used by maps that are not listed above or have no ItemSpawnConfig of their own.
+	UPROPERTY(EditDefaultsOnly, Category = "Item Spawn")
+	TSoftObjectPtr<UItemSpawnConfig> DefaultItemSpawnConfig;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Game Flow|Levels")
 	TSoftObjectPtr<UWorld> FirstGameLevel;

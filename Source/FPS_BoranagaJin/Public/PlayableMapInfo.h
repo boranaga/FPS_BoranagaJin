@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "PlayableMapInfo.generated.h"
 
+class UItemSpawnConfig;
+
 USTRUCT(BlueprintType)
 struct FPlayableMapInfo
 {
@@ -19,6 +21,10 @@ struct FPlayableMapInfo
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	FText Description;
+
+	/** Random item spawn policy for this map. Empty uses the game instance default. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	TSoftObjectPtr<UItemSpawnConfig> ItemSpawnConfig;
 
 	bool IsValid() const
 	{

@@ -5,6 +5,7 @@
 #include "ObjectPoolSubsystem.h"
 #include "GameFlowSubsystem.h"
 #include "SaveSystem/SaveGameSubsystem.h"
+#include "Items/Spawn/ItemSpawnSubsystem.h"
 
 #include "Engine/PlayerStartPIE.h"
 #include "Kismet/GameplayStatics.h"
@@ -124,6 +125,12 @@ void ADefaultGameMode::TryApplyLoadedGame()
 	if (SaveSubsystem && SaveSubsystem->HasPendingLoad())
 	{
 		SaveSubsystem->ApplyLoadedGame();
+	}
+
+	// Runs after saved spawn points are restored, so only points without an item are filled.
+	if (UItemSpawnSubsystem* ItemSpawn = GetWorld()->GetSubsystem<UItemSpawnSubsystem>())
+	{
+		ItemSpawn->GenerateUnresolved();
 	}
 }
 

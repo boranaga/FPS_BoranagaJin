@@ -32,7 +32,10 @@ public class FPS_BoranagaJin : ModuleRules
             "Chaos"
         });
 
-		PrivateDependencyModuleNames.AddRange(new string[] { });
+		PrivateDependencyModuleNames.AddRange(new string[] {
+			"AssetRegistry",  //Added for ItemSpawnConfig editor refresh
+			"EngineSettings"  //Added for ItemSpawnPoint map check
+		});
 
 		PublicIncludePaths.AddRange(new string[] {
 			"FPS_BoranagaJin",

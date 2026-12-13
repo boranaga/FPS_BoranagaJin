@@ -31,6 +31,8 @@ public:
 	void DestroyItemPickUp();
 	void SetItemPtr(TObjectPtr<AItem> NewItem);
 	void SetDroppedItemState(const FItemInstanceSaveData& State, int32 InAmmo = INDEX_NONE);
+	// Quantity chosen by the random spawn system. Weapons and magazines receive it as ammo.
+	void ApplySpawnQuantity(int32 Quantity);
 	TSubclassOf<AItem> GetItemClass() const;
 	FName GetItemID() const;
 	int32 GetItemNum() const { return ItemNum; }

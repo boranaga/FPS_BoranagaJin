@@ -161,6 +161,13 @@ void AItemPickUp::SetDroppedItemState(const FItemInstanceSaveData& State, int32 
     if (InAmmo != INDEX_NONE) NumAmmo = FMath::Max(0, InAmmo);
 }
 
+void AItemPickUp::ApplySpawnQuantity(int32 Quantity)
+{
+    if (Quantity <= 0) return;
+    if (bIsWeapon || bIsThrowableWeapon || bIsMagazine) NumAmmo = Quantity;
+    else if (bIsStackable) ItemNum = Quantity;
+}
+
 void AItemPickUp::OnAfterLoad()
 {
     Super::OnAfterLoad();
