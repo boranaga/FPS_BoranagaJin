@@ -148,6 +148,9 @@ void UPlayerCharacterAnimInstance::NativeUpdateAnimation(float DeltaTime)
 
 			LeftHandTransform = GetLeftHandTransform();
 			TargetLeftHandSocketTransform = GetTargetLeftHandTransfrom();
+
+			// <Bare Hand> independent of the weapon pipeline: writes only its own outputs for the bare hand ABP layer.
+			UpdateBareHandSwing(DeltaTime);
 		}
 
 		// DefalutCameraRelativeTransform = Character->GetCamera()->GetRelativeTransform();
@@ -797,6 +800,81 @@ void UPlayerCharacterAnimInstance::ResetSprintPose()
 	WalkMotionWeight = 0.f;
 	CrouchMotionWeight = 0.f;
 	LocomotionBusyAlpha = 0.f;
+}
+#pragma endregion
+
+#pragma region BareHand
+void UPlayerCharacterAnimInstance::UpdateBareHandSwing(float DeltaTime)
+{
+	if (!PlayerCharacter) { return; }
+	const UInventorySystemComponent* Inventory = PlayerCharacter->GetInventorySystemComponent();
+	const bool bWantBareHand = BareHandSettings.bEnable && IsValid(Inventory) && Inventory->IsBareHanded()
+		&& MovementState != EMovementState::EMS_Downed && MovementState != EMovementState::EMS_Dead;
+
+	if (bWantBareHand) { ReleaseHeldUnequipMontage(); }
+	UpdateBareHandAlpha(DeltaTime, bWantBareHand);
+	if (BareHandAlpha <= 0.f) { return; }
+
+	USkeletalMeshComponent* ArmMesh = PlayerCharacter->GetArmMesh();
+	UCameraComponent* Camera = PlayerCharacter->GetCameraComponent();
+	UPlayerCameraComponent* CameraMovement = PlayerCharacter->GetPlayerCameraComponent();
+	if (!IsValid(ArmMesh) || !IsValid(Camera) || !IsValid(CameraMovement)) { return; }
+
+	// Same phase and gait weights as the camera bob and the weapon motion. Standing, airborne, sliding, etc. have no
+	// gait weight, which leaves the rest pose.
+	const float Phase = CameraMovement->GetStridePhase();
+	float WalkWeight = 0.f, CrouchWeight = 0.f, SprintWeight = 0.f;
+	CameraMovement->GetGaitMotionWeights(WalkWeight, CrouchWeight, SprintWeight);
+	const FVector GaitWeights(WalkWeight, CrouchWeight, SprintWeight);
+	const FBareHandArmPose Left = BareHandSettings.EvaluateArm(-1.f, Phase, GaitWeights);
+	const FBareHandArmPose Right = BareHandSettings.EvaluateArm(1.f, Phase, GaitWeights);
+
+	// Camera axes -> (view-only bob, see ApplyCameraBobToRightHand) -> ArmMesh component space.
+	const float Follow = FMath::Clamp(BareHandSettings.CameraBobFollow, 0.f, 1.f);
+	const FTransform& Bob = CameraMovement->GetLocomotionBobOffset();
+	const FTransform ScaledBob(FQuat::Slerp(FQuat::Identity, Bob.GetRotation(), Follow), Bob.GetLocation() * Follow);
+	const FTransform CameraInComponent = Camera->GetComponentTransform().GetRelativeTransform(ArmMesh->GetComponentTransform());
+	const FTransform ToComponent = ScaledBob * CameraInComponent;
+
+	BareLeftHandLocation = ToComponent.TransformPosition(Left.Hand);
+	BareRightHandLocation = ToComponent.TransformPosition(Right.Hand);
+	BareLeftElbowTarget = ToComponent.TransformPosition(Left.ElbowTarget);
+	BareRightElbowTarget = ToComponent.TransformPosition(Right.ElbowTarget);
+	BareLeftWristRotation = Left.Wrist;
+	BareRightWristRotation = Right.Wrist;
+}
+
+void UPlayerCharacterAnimInstance::UpdateBareHandAlpha(float DeltaTime, bool bWantBareHand)
+{
+	if (DeltaTime <= 0.f || !FMath::IsFinite(DeltaTime)) { return; }
+
+	// Critically damped: the alpha drives ABP node alphas, so it must not overshoot.
+	const float Target = bWantBareHand ? 1.f : 0.f;
+	const float HalfLifeValue = FMath::Max(bWantBareHand ? BareHandSettings.EnterHalfLife : BareHandSettings.ExitHalfLife, 0.01f);
+	double OutPos = 0.0, OutVel = 0.0;
+	SpringDamper_f(BareHandAlpha, BareHandAlphaVelocity, Target, 0.f, OutPos, OutVel, 1.f, HalfLifeValue, DeltaTime);
+
+	BareHandAlpha = FMath::Clamp(static_cast<float>(OutPos), 0.f, 1.f);
+	BareHandAlphaVelocity = static_cast<float>(OutVel);
+	if (FMath::Abs(BareHandAlpha - Target) < 1e-3f && FMath::Abs(BareHandAlphaVelocity) < 1e-2f)
+	{
+		BareHandAlpha = Target;
+		BareHandAlphaVelocity = 0.f;
+	}
+}
+
+void UPlayerCharacterAnimInstance::ReleaseHeldUnequipMontage()
+{
+	static const FName SwitchingSlotName(TEXT("SwitchingSlot"));
+	for (FAnimMontageInstance* Instance : MontageInstances)
+	{
+		// Finished (no longer playing) but kept active by AItem::HoldMontageAtEnd. A montage still playing is left alone.
+		if (Instance && Instance->IsActive() && !Instance->IsPlaying() && !Instance->bEnableAutoBlendOut
+			&& Instance->Montage->IsValidSlot(SwitchingSlotName))
+		{
+			Instance->Stop(FAlphaBlend(0.2f));
+		}
+	}
 }
 #pragma endregion
 

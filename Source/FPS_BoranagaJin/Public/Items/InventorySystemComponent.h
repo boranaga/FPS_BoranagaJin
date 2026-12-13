@@ -352,6 +352,8 @@ public:
 	AWeapon* GetHeldWeapon() const;
 	// Item in the main hand. An off-hand flashlight is not included.
 	AItem* GetCurrentItem() const { return CurrItem; }
+	// True only when both hands are empty and nothing is about to be equipped. Owning a holstered weapon does not matter.
+	bool IsBareHanded() const { return !IsValid(NextItem) && GetHeldItems().IsEmpty(); }
 	// Backward compatible flattened index (primary 0..N-1, secondary N..).
 	int32 GetCurrentWeaponIndex() const;
 	int32 GetCurrentWeaponLocalIndex() const { return CurrWeaponIdx; }

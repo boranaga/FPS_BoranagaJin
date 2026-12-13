@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
 #include "Characters/Player/PlayerMovementComponent.h"
+#include "Characters/Player/BareHandSwingSettings.h"
 #include "Items/Weapons/WeaponStateType.h"
 #include "Items/Weapons/WeaponInterface.h"
 #include "Items/Weapons/ArmRecoilParams.h"
@@ -540,6 +541,45 @@ private:
 	float SprintFireBlockTimer = 0.f;
 	float SprintGroundWeight = 0.f;
 	float LocomotionBusyAlpha = 0.f;
+#pragma endregion
+
+#pragma region BareHand
+protected:
+	/** Arm swing while nothing is held. The output below drives the bare hand layer in ABP_PlayerCharacter. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Bare Hand")
+	FBareHandSwingSettings BareHandSettings;
+
+	/** 0 = weapon pose, 1 = bare hand layer. Never leaves [0, 1], so it can be used as a node alpha. */
+	UPROPERTY(BlueprintReadOnly, Category = "Bare Hand")
+	float BareHandAlpha = 0.f;
+
+	/** TwoBoneIK effectors and joint targets, ArmMesh component space. */
+	UPROPERTY(BlueprintReadOnly, Category = "Bare Hand")
+	FVector BareLeftHandLocation = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Bare Hand")
+	FVector BareRightHandLocation = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Bare Hand")
+	FVector BareLeftElbowTarget = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Bare Hand")
+	FVector BareRightElbowTarget = FVector::ZeroVector;
+
+	/** Additive wrist rotation, hand bone space. */
+	UPROPERTY(BlueprintReadOnly, Category = "Bare Hand")
+	FRotator BareLeftWristRotation = FRotator::ZeroRotator;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Bare Hand")
+	FRotator BareRightWristRotation = FRotator::ZeroRotator;
+
+	void UpdateBareHandSwing(float DeltaTime);
+	void UpdateBareHandAlpha(float DeltaTime, bool bWantBareHand);
+	/** Item unequip montages hold their last frame until the next equip. With nothing to equip they would hide the arms. */
+	void ReleaseHeldUnequipMontage();
+
+private:
+	float BareHandAlphaVelocity = 0.f;
 #pragma endregion
 
 #pragma region MLS

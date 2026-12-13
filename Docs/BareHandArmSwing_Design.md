@@ -1,8 +1,24 @@
-# 맨손 걷기/달리기 팔 흔들기: 절차적 구현 설계
+# 맨손 걷기/달리기 팔 흔들기: 절차적 구현
 
-> 상태: **설계만 완료. 코드와 에셋은 바꾸지 않았습니다.**
-> 작성일: 2026-12-13
-> 확인 방법: C++ 코드, `ABP_PlayerCharacter` 그래프(T3D로 내보내 노드와 연결 확인), `BP_PlayerCharacter` 컴포넌트 값, 애니메이션 본 좌표, UE 5.7 엔진 소스. PIE로 실행해 본 것은 아닙니다.
+> 상태: **C++ 구현 완료. ABP 연결 전이라 아직 화면에는 나오지 않습니다 (6절).**
+> 작성일: 2026-12-13 / 구현: 2026-12-13
+> 확인 방법: C++ 코드, `ABP_PlayerCharacter` 그래프(T3D로 내보내 노드와 연결 확인), `BP_PlayerCharacter` 컴포넌트 값, 애니메이션 본 좌표, UE 5.7 엔진 소스.
+
+## 구현 요약
+
+- `IsBareHanded()`로 빈손을 판정하고, `UpdateBareHandSwing()`이 매 프레임 양손과 팔꿈치 위치를 계산합니다.
+- 조정 값은 `ABP_PlayerCharacter` 클래스 디폴트의 `Bare Hand > Bare Hand Settings`에 있습니다.
+- 결정 사항은 권장안대로 적용했습니다 (9절).
+
+| 확인 | 결과 |
+|---|---|
+| 에디터 빌드 | 성공 |
+| 자동화 테스트 `FPS.BareHand.ArmPose` (좌우 교차와 대칭, 팔 길이 범위, 위상 이음매, 대기 자세) | 통과 |
+| 기존 `FPS.Inventory` 테스트 19개 | 모두 통과 |
+| ABP 클래스 디폴트에 새 설정이 초기값으로 들어감 | 확인 |
+| PIE에서 실제 화면, 몽타주 정리 동작 | **미확인** |
+
+**ABP 연결 전에도 달라지는 점:** 손전등을 버리거나 마지막 투척 무기를 쓴 뒤, 해제 동작의 끝 자세가 더는 유지되지 않습니다. 연결 전까지는 1.2절의 기존 빈손 자세로 돌아갑니다.
 
 ## 0. 결론: 가능합니다 (단, ABP 작업이 한 번 필요합니다)
 
@@ -12,9 +28,9 @@
 
 | 필요한 작업 | 담당 | 규모 |
 |---|---|---|
-| 맨손 판정, 양손 궤적 계산, 블렌딩 (C++) | 코드 | 새 헤더 1개, 기존 클래스 2개 수정 |
-| ABP 최종 출력 앞에 "맨손 레이어" 추가 | 에디터 | 노드 약 7개, 한 곳 |
-| 맨손 기본 포즈 1개 리타게팅 | 에디터 | 애니메이션 1개 |
+| 맨손 판정, 양손 궤적 계산, 블렌딩 (C++) | 코드 | **완료** |
+| ABP 최종 출력 앞에 "맨손 레이어" 추가 | 에디터 | 남음. 노드 약 7개, 한 곳 |
+| 맨손 기본 포즈 1개 리타게팅 | 에디터 | 남음. 애니메이션 1개 |
 
 ### 한계
 
@@ -88,16 +104,13 @@ Base Locomotion (AS_Idle_b / AM_Walk / AS_Player_Run3 / AS_Idle_a) → 캐시 "B
 
 ---
 
-## 4. C++ 설계
+## 4. C++ 구현
 
 ### 4.1 맨손 판정
 
 ```cpp
 // UInventorySystemComponent (public)
-bool IsBareHanded() const
-{
-	return !IsValid(NextItem) && GetHeldItems().IsEmpty();
-}
+bool IsBareHanded() const { return !IsValid(NextItem) && GetHeldItems().IsEmpty(); }
 ```
 
 - `GetHeldItems()`는 `CurrItem`과 왼손 손전등을 모두 확인합니다. 현재 private이므로 새 함수를 거칩니다.
@@ -155,7 +168,7 @@ BareHandAlpha = SpringDamper_f(..., Ratio 1.0, Target ? EnterHalfLife : ExitHalf
 
 임계 감쇠라서 넘침이 없습니다. ABP Alpha로 바로 쓰기 때문에 0~1을 벗어나면 안 됩니다.
 
-**유지된 해제 몽타주 정리:** 맨손이면서 아래 조건을 모두 만족하는 몽타주만 0.2초 블렌드로 끝냅니다.
+**유지된 해제 몽타주 정리 (`ReleaseHeldUnequipMontage`):** 맨손일 때 `SwitchingSlot`을 쓰면서 아래 조건을 모두 만족하는 몽타주만 0.2초 블렌드로 끝냅니다. 슬롯을 제한한 것은 다른 용도로 유지되는 몽타주를 건드리지 않기 위해서입니다.
 
 ```cpp
 Instance->IsActive() && !Instance->IsPlaying() && !Instance->bEnableAutoBlendOut
@@ -174,7 +187,7 @@ OutLocation = CameraInComponent.TransformPosition(ScaledBob.TransformPosition(Ha
 
 ### 4.7 손목 회전
 
-손의 절대 회전은 만들지 않습니다. TwoBoneIK의 `Maintain Effector Rel Rot`를 켜면 손이 아래팔 방향을 자동으로 따라갑니다. 코드는 추가로 꺾는 각도(`WristSwing`)만 출력합니다. 본 축을 추측해서 손이 뒤집히는 위험을 피하기 위한 선택입니다.
+손의 절대 회전은 만들지 않습니다. TwoBoneIK의 `Maintain Effector Rel Rot`를 켜면 손이 아래팔 방향을 자동으로 따라갑니다. 코드는 추가로 꺾는 각도(`WristSwing`)만 출력하며, 맨 앞에서 그대로, 맨 뒤에서 반대로 적용됩니다. 기본값은 0입니다. 본 축을 추측해서 손이 뒤집히는 위험을 피하기 위한 선택입니다.
 
 ### 4.8 ABP로 내보내는 값
 
@@ -201,17 +214,20 @@ UPROPERTY(BlueprintReadOnly, Category = "BareHand") FRotator BareRightWristRotat
 무기용 값은 읽거나 쓰지 않으므로 기존 동작에 영향이 없습니다.
 
 ```cpp
-void UpdateBareHandSwing(float DeltaTime);          // 전체 순서
-void UpdateBareHandAlpha(float DeltaTime);          // 4.5
-void ReleaseHeldMontages();                         // 4.5
-FBareHandPose EvaluateBareArm(float Side, float U) const;  // 4.3, 4.4
+void UpdateBareHandSwing(float DeltaTime);                        // 전체 순서, 좌표 변환 (4.6)
+void UpdateBareHandAlpha(float DeltaTime, bool bWantBareHand);    // 4.5
+void ReleaseHeldUnequipMontage();                                 // 4.5
+// 설정 구조체의 순수 계산 함수 (4.2 ~ 4.4). 테스트가 이 함수를 검사합니다.
+FBareHandArmPose FBareHandSwingSettings::EvaluateArm(float Side, float Phase, FVector Weights) const;
 ```
 
 ---
 
 ## 5. 설정 값
 
-### 5.1 구조체 (신규 `Public/Characters/Player/BareHandSwingSettings.h`)
+### 5.1 구조체 (`Public/Characters/Player/BareHandSwingSettings.h`)
+
+아래는 요약입니다. 실제 코드에는 모두 `UPROPERTY`와 설명이 붙어 있습니다.
 
 ```cpp
 USTRUCT(BlueprintType)
@@ -241,7 +257,7 @@ struct FBareHandSwingSettings
 };
 ```
 
-AnimInstance에 `EditAnywhere`로 두고 ABP 클래스 디폴트에서 조정합니다 (`FlashlightSprintSettings`와 같은 위치).
+AnimInstance의 `BareHandSettings`로 두었고 ABP 클래스 디폴트에서 조정합니다 (`FlashlightSprintSettings`와 같은 위치).
 
 `ShoulderAnchor`는 프로젝트에 있는 `MM_Idle`(UE5 마네킹)의 어깨 좌표에서 계산했습니다. 리타게팅한 포즈의 실제 어깨 위치로 다시 맞춰야 합니다.
 
@@ -269,7 +285,7 @@ BP 값(FOV 90, 16:9, 걷기 600 / 앉기 400 / 달리기 1000cm/s, 보폭 480 / 
 
 ---
 
-## 6. ABP 작업 순서
+## 6. 남은 작업: ABP 연결 순서
 
 ### 6.1 맨손 기본 포즈
 
@@ -297,24 +313,62 @@ AS_BareHand_Base(B)┘   ─ Modify Bone(hand_l) ─ Modify Bone(hand_r) ─ Com
 
 기존 노드와 상태 전환은 바꾸지 않습니다. `HandsMesh`는 `ArmMesh`의 포즈를 따르므로 따로 할 일이 없습니다.
 
+### 6.3 핀 연결 상세
+
+모든 변수는 `UPlayerCharacterAnimInstance`가 매 프레임 계산합니다. ABP에서 변수 이름으로 Get 노드를 꺼내 연결합니다. 변수가 검색되지 않으면 `Show Inherited Variables`를 켭니다.
+
+**TwoBoneIK**
+
+| 핀 | 왼팔 (IKBone `hand_l`) | 오른팔 (IKBone `hand_r`) | 의미 |
+|---|---|---|---|
+| Effector Location | `BareLeftHandLocation` | `BareRightHandLocation` | **손목(`hand_l` / `hand_r` 본)이 도달할 위치.** 이 값이 움직여 팔이 흔들립니다. |
+| Joint Target Location | `BareLeftElbowTarget` | `BareRightElbowTarget` | **팔꿈치가 향할 방향을 정하는 점.** 어깨에서 약 53cm 떨어져 있으며, 팔꿈치가 이 위치에 놓이는 것은 아닙니다. |
+| Alpha | `BareHandAlpha` | `BareHandAlpha` | 0 = 기존 무기 자세, 1 = 맨손 자세 |
+
+- 두 위치는 **ArmMesh 컴포넌트 공간**의 cm 값입니다. `Effector Location Space`와 `Joint Target Location Space`를 모두 `Component Space`로 둡니다 (기본값). World Space나 Bone Space로 바꾸면 손이 엉뚱한 곳으로 갑니다.
+- 이 설정에서는 디테일 패널의 `Effector Target`, `Joint Target` 본을 지정하지 않아도 됩니다.
+- TwoBoneIK에는 회전 핀이 없습니다. `Maintain Effector Rel Rot`를 켜면 손이 아래팔 방향을 따라갑니다.
+
+**Transform (Modify) Bone**
+
+| 핀 | 왼손 (`hand_l`) | 오른손 (`hand_r`) | 모드 | 의미 |
+|---|---|---|---|---|
+| Translation | 연결 안 함 (0, 0, 0) | 연결 안 함 (0, 0, 0) | **Ignore** | 손 위치는 TwoBoneIK가 이미 정했습니다. 여기서 옮기면 손목이 팔에서 떨어집니다. |
+| Rotation | `BareLeftWristRotation` | `BareRightWristRotation` | **Add to Existing**, Space = **Bone Space** | 손목을 추가로 꺾는 각도(도). 절대 회전이 아닙니다. |
+| Scale | 연결 안 함 (1, 1, 1) | 연결 안 함 (1, 1, 1) | **Ignore** | 손 크기는 바꾸지 않습니다. |
+| Alpha | `BareHandAlpha` | `BareHandAlpha` | | TwoBoneIK와 같습니다. |
+
+- 모드는 노드를 선택하고 디테일 패널에서 정합니다. 기본값은 세 항목 모두 `Ignore`라서 **Rotation만 바꾸면 됩니다.** Rotation Space의 기본값은 `Component Space`이므로 `Bone Space`로 바꿔야 합니다.
+- `Replace Existing`을 쓰면 안 됩니다. 손 회전이 (0, 0, 0)으로 덮여 손이 꺾입니다.
+- 손목 회전 값은 `Bare Hand Settings`의 걸음걸이별 `WristSwing`에서 나오며 **기본값이 0**입니다. 따라서 처음에는 이 노드가 있어도 화면이 달라지지 않고, 생략했다가 손목 움직임이 필요할 때 추가해도 됩니다.
+
+**자주 나는 문제**
+
+| 증상 | 확인할 것 |
+|---|---|
+| 아무 변화가 없음 | Two Way Blend와 TwoBoneIK의 Alpha에 `BareHandAlpha`가 연결됐는지. 빈손일 때 1이 되는지 |
+| 손이 멀리 날아가거나 바닥으로 감 | 두 Location Space가 `Component Space`인지 |
+| 팔꿈치가 반대로 꺾임 | Joint Target Location 연결 여부, 왼쪽과 오른쪽 변수가 바뀌지 않았는지 |
+| 손이 아래팔과 따로 꺾임 | `Maintain Effector Rel Rot`가 켜져 있는지, Modify Bone이 `Add to Existing`인지 |
+
 ---
 
 ## 7. 변경 파일
 
-| 파일 | 변경 | 인코딩 주의 |
-|---|---|---|
-| `Public/Characters/Player/BareHandSwingSettings.h` | 신규 | UTF-8 |
-| `Public/Items/InventorySystemComponent.h` | `IsBareHanded()` 추가 | 편집 전 확인 |
-| `Public/Animations/PlayerCharacterAnimInstance.h` | 설정, 출력 변수, 함수 선언 | UTF-8 BOM, CRLF |
-| `Private/Animations/PlayerCharacterAnimInstance.cpp` | `#pragma region BareHand`, 호출 한 줄 | **CP949**, 바이트 단위 편집 |
-| `ABP_PlayerCharacter` | 6.2절 | 에디터 |
-| `AS_BareHand_Base` | 신규 | 에디터 |
+| 파일 | 변경 |
+|---|---|
+| `Public/Characters/Player/BareHandSwingSettings.h` | 신규. 설정 구조체 |
+| `Private/Characters/Player/BareHandSwingSettings.cpp` | 신규. 한쪽 팔 자세 계산 |
+| `Private/Characters/Player/BareHandSwingTests.cpp` | 신규. 자동화 테스트 |
+| `Public/Items/InventorySystemComponent.h` | `IsBareHanded()` |
+| `Public/Animations/PlayerCharacterAnimInstance.h`, `.cpp` | `#pragma region BareHand`, `NativeUpdateAnimation` 끝에서 호출 (`.cpp`의 CP949 인코딩 유지) |
+| `ABP_PlayerCharacter`, `AS_BareHand_Base` | **남음.** 에디터 작업 (6절) |
 
 ---
 
-## 8. 구현과 확인 순서
+## 8. 확인 순서
 
-1. C++ 구현 후 빌드. ABP에 연결하기 전에는 화면 변화가 없어야 합니다 (유지된 몽타주 정리는 예외).
+1. (완료) C++ 구현, 빌드, 자동화 테스트.
 2. 기본 포즈와 맨손 레이어를 연결하고 **서 있는 자세**부터 확인합니다.
 3. 어깨 위치(`ShoulderAnchor`) → 팔꿈치(`ElbowOut`) → 달리기 → 걷기 → 앉아 걷기 순으로 조정합니다.
 4. 아래 항목을 PIE에서 확인합니다.
@@ -340,10 +394,10 @@ AS_BareHand_Base(B)┘   ─ Modify Bone(hand_l) ─ Modify Bone(hand_r) ─ Com
 
 ---
 
-## 9. 결정이 필요한 항목
+## 9. 결정 사항 (2026-12-13, 권장안 적용)
 
-| | 질문 | 권장 |
+| | 항목 | 결정 |
 |---|---|---|
-| D1 | 걸을 때 손을 화면에 보이게 할까요? | **보이게.** 실제보다 높게 흔드는 대신 동작이 화면에 드러납니다. 사실적인 높이로 하면 걷기에서는 거의 보이지 않습니다. |
-| D2 | 맨손으로 서 있을 때 손을 내릴까요? | **내림.** 지금의 총 자세가 남는 문제도 함께 해결됩니다. |
-| D3 | 총을 집어넣어 맨손이 되는 키를 추가할까요? | **별도 작업으로 분리.** 없으면 총을 얻은 뒤 맨손을 볼 일이 거의 없습니다. 인벤토리 전환 규칙을 바꿔야 합니다. |
+| D1 | 걸을 때 손 노출 | 화면 아래 끝에 보이도록 실제보다 높게 흔듭니다. `Walk.FrontAngle`로 조정합니다. |
+| D2 | 맨손으로 서 있을 때 | 손을 내립니다 (`RestAngle`, `RestReach`). |
+| D3 | 총을 집어넣는 키 | 이번 작업에 넣지 않고 별도 작업으로 분리했습니다. 없는 동안은 총을 얻은 뒤 맨손이 되는 경우가 드뭅니다. |

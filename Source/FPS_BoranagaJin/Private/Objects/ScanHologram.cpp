@@ -430,8 +430,6 @@ void AScanHologram::RefreshPlayerTracking()
 
 void AScanHologram::UpdatePlayerPoint()
 {
-
-	UE_LOG(LogTemp, Error, TEXT("void AScanHologram::UpdatePlayerPoint()"));
 	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
 	if (IsValid(Player))
 	{
