@@ -4,6 +4,7 @@
 #include "Engine/StaticMesh.h"
 #include "Math/IntVector.h"
 #include "Materials/MaterialInterface.h"
+#include "Objects/Room.h"
 #include "Objects/SphericalScanDetector.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
@@ -88,6 +89,7 @@ AScanHologram::AScanHologram()
 	if (RedPointMaterial.Succeeded())
 	{
 		MovingPointInstances->SetMaterial(0, RedPointMaterial.Object);
+		EmergencyPointMaterial = RedPointMaterial.Object;
 	}
 }
 
@@ -234,16 +236,22 @@ void AScanHologram::RefreshProjection()
 
 	PointTransforms.Reset();
 	MovingPointTransforms.Reset();
-	const auto AppendPoint = [&](const FVector& Position, bool bMovingTarget)
+	for (auto& Entry : RoomProjections)
 	{
-		TArray<FTransform>& Transforms = bMovingTarget ? MovingPointTransforms : PointTransforms;
+		Entry.Value.Transforms.Reset();
+	}
+	const auto AppendPoint = [&](const FVector& Position, bool bMovingTarget, const TWeakObjectPtr<ARoom>& Room)
+	{
+		TArray<FTransform>& Transforms = Room.IsValid()
+			? RoomProjections.FindOrAdd(Room).Transforms
+			: (bMovingTarget ? MovingPointTransforms : PointTransforms);
 		Transforms.Emplace(FQuat::Identity, Position * PositionScale - MeshCenterOffset, MeshScale);
 	};
 
 	const bool bMultipleDetectors = BoundDetectors.Num() > 1;
 	const bool bMergePoints = bMultipleDetectors && PointMergeCellSize > UE_KINDA_SMALL_NUMBER;
 	const double CellsPerCentimeter = bMergePoints ? 1.0 / PointMergeCellSize : 0.0;
-	TMap<FInt64Vector, FScanPointCell> PointCells;
+	TMap<TWeakObjectPtr<ARoom>, TMap<FInt64Vector, FScanPointCell>> PointCellsByRoom;
 	for (const TWeakObjectPtr<ASphericalScanDetector>& Source : BoundDetectors)
 	{
 		const ASphericalScanDetector* LiveDetector = Source.Get();
@@ -257,6 +265,9 @@ void AScanHologram::RefreshProjection()
 			: FTransform::Identity;
 		for (const FSphericalScanPoint& Point : LiveDetector->GetScanPoints())
 		{
+			const ARoom* HitRoom = Point.Room.Get();
+			const TWeakObjectPtr<ARoom> Room = HitRoom && HitRoom->HasActorBegunPlay()
+				? Point.Room : TWeakObjectPtr<ARoom>();
 			const FVector Position = ScanToReference.TransformPositionNoScale(Point.Offset);
 			if (bMergePoints)
 			{
@@ -264,22 +275,97 @@ void AScanHologram::RefreshProjection()
 					FMath::RoundToInt64(Position.X * CellsPerCentimeter),
 					FMath::RoundToInt64(Position.Y * CellsPerCentimeter),
 					FMath::RoundToInt64(Position.Z * CellsPerCentimeter));
-				PointCells.FindOrAdd(Cell).AddPoint(Position, Point.bMovingTarget);
+				PointCellsByRoom.FindOrAdd(Room).FindOrAdd(Cell).AddPoint(Position, Point.bMovingTarget);
 			}
 			else
 			{
-				AppendPoint(Position, Point.bMovingTarget);
+				AppendPoint(Position, Point.bMovingTarget, Room);
 			}
 		}
 	}
-	for (const TPair<FInt64Vector, FScanPointCell>& Entry : PointCells)
+	for (const auto& RoomCells : PointCellsByRoom)
 	{
-		const FScanPointCell& Cell = Entry.Value;
-		AppendPoint(Cell.PositionSum / Cell.Count, Cell.bMovingTarget);
+		for (const auto& Entry : RoomCells.Value)
+		{
+			const FScanPointCell& Cell = Entry.Value;
+			AppendPoint(Cell.PositionSum / Cell.Count, Cell.bMovingTarget, RoomCells.Key);
+		}
 	}
 
 	UpdatePointInstances(*PointInstances, PointTransforms);
 	UpdatePointInstances(*MovingPointInstances, MovingPointTransforms);
+	UpdateRoomProjections(PointMesh);
+}
+
+void AScanHologram::UpdateRoomProjections(UStaticMesh* PointMesh)
+{
+	for (auto It = RoomProjections.CreateIterator(); It; ++It)
+	{
+		ARoom* Room = It.Key().Get();
+		FRoomProjection& Projection = It.Value();
+		if (!Room || Projection.Transforms.IsEmpty())
+		{
+			ReleaseRoomProjection(Room, Projection);
+			It.RemoveCurrent();
+			continue;
+		}
+
+		UInstancedStaticMeshComponent* Instances = Projection.Instances.Get();
+		if (!Instances)
+		{
+			Instances = NewObject<UInstancedStaticMeshComponent>(this);
+			Instances->SetupAttachment(PointInstances);
+			ConfigurePointInstances(*Instances);
+			Instances->SetStaticMesh(PointMesh);
+			Instances->RegisterComponent();
+			Projection.Instances = Instances;
+			Room->OnEmergencyPhaseChanged().AddUObject(this, &AScanHologram::UpdateRoomMaterial);
+			Room->OnEndPlay.AddUniqueDynamic(this, &AScanHologram::HandleRoomEndPlay);
+		}
+		else if (Instances->GetStaticMesh() != PointMesh)
+		{
+			Instances->SetStaticMesh(PointMesh);
+		}
+		UpdateRoomMaterial(Room);
+		UpdatePointInstances(*Instances, Projection.Transforms);
+	}
+}
+
+void AScanHologram::UpdateRoomMaterial(ARoom* Room)
+{
+	const FRoomProjection* Projection = RoomProjections.Find(Room);
+	UInstancedStaticMeshComponent* Instances = Projection ? Projection->Instances.Get() : nullptr;
+	if (Instances)
+	{
+		UMaterialInterface* Material = PointInstances->GetMaterial(0);
+		if (Room->IsInEmergency())
+		{
+			Material = EmergencyPointMaterial
+				? EmergencyPointMaterial.Get() : MovingPointInstances->GetMaterial(0);
+		}
+		if (Instances->GetMaterial(0) != Material)
+		{
+			Instances->SetMaterial(0, Material);
+		}
+	}
+}
+
+void AScanHologram::HandleRoomEndPlay(AActor* Actor, EEndPlayReason::Type Reason)
+{
+	QueueProjectionRefresh();
+}
+
+void AScanHologram::ReleaseRoomProjection(ARoom* Room, const FRoomProjection& Projection)
+{
+	if (Room)
+	{
+		Room->OnEmergencyPhaseChanged().RemoveAll(this);
+		Room->OnEndPlay.RemoveDynamic(this, &AScanHologram::HandleRoomEndPlay);
+	}
+	if (UInstancedStaticMeshComponent* Instances = Projection.Instances.Get())
+	{
+		Instances->DestroyComponent();
+	}
 }
 
 void AScanHologram::ClearProjection()
@@ -288,4 +374,9 @@ void AScanHologram::ClearProjection()
 	MovingPointTransforms.Reset();
 	UpdatePointInstances(*PointInstances, PointTransforms);
 	UpdatePointInstances(*MovingPointInstances, MovingPointTransforms);
+	for (const auto& Entry : RoomProjections)
+	{
+		ReleaseRoomProjection(Entry.Key.Get(), Entry.Value);
+	}
+	RoomProjections.Reset();
 }

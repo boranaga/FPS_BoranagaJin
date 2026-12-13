@@ -16,6 +16,13 @@
 
 ARoom::ARoom()
 {
+    RoomObjectBounds = CreateDefaultSubobject<UBoxComponent>(TEXT("RoomObjectBounds"));
+    RoomObjectBounds->SetupAttachment(RoomBounds);
+    RoomObjectBounds->InitBoxExtent(FVector(300.0, 300.0, 200.0));
+    RoomObjectBounds->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    RoomObjectBounds->SetGenerateOverlapEvents(false);
+    RoomObjectBounds->SetCanEverAffectNavigation(false);
+
     RoomFog = CreateDefaultSubobject<UNiagaraComponent>(TEXT("RoomFog"));
     RoomFog->SetupAttachment(RoomBounds);
     RoomFog->SetAbsolute(false,false,true);
@@ -84,6 +91,15 @@ void ARoom::OnAfterLoad()
     Concentration = FMath::Clamp(Concentration, 0.f, 1.f);
     VentilationRate = FMath::Max(0.f, VentilationRate);
     UpdateVisuals();
+    EmergencyPhaseChanged.Broadcast(this);
+}
+
+bool ARoom::ContainsObjectPoint(const FVector& WorldPoint) const
+{
+    const FVector Local = RoomObjectBounds->GetComponentTransform().InverseTransformPosition(WorldPoint);
+    const FVector Extent = RoomObjectBounds->GetUnscaledBoxExtent();
+    return FMath::Abs(Local.X) <= Extent.X && FMath::Abs(Local.Y) <= Extent.Y
+        && FMath::Abs(Local.Z) <= Extent.Z;
 }
 void ARoom::SetVentilationRate(float NewRate) { if (HasAuthority() && FMath::IsFinite(NewRate)) VentilationRate = FMath::Max(0.f, NewRate); }
 void ARoom::PurgeGas() { if (HasAuthority()) { Concentration=0.f; PendingGas=0.f; ExposureSeconds.Reset(); UpdateVisuals(); } }
@@ -159,7 +175,15 @@ void ARoom::SetManualNeighbors(const TArray<ARoom*>& Neighbors)
 void ARoom::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    if (HasAuthority() && bEnableEmergencyResponse) UpdateEmergency(DeltaSeconds);
+    if (HasAuthority() && bEnableEmergencyResponse)
+    {
+        const ERoomEmergencyPhase PreviousPhase = EmergencyPhase;
+        UpdateEmergency(DeltaSeconds);
+        if (PreviousPhase != EmergencyPhase)
+        {
+            EmergencyPhaseChanged.Broadcast(this);
+        }
+    }
 }
 
 void ARoom::SetSirenRequests(bool bEnabled)

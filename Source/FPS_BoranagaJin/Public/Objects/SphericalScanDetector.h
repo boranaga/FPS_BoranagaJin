@@ -5,6 +5,7 @@
 #include "SphericalScanDetector.generated.h"
 
 class UPrimitiveComponent;
+class ARoom;
 class USphericalScanSchedulerSubsystem;
 
 struct FSphericalScanPoint
@@ -12,6 +13,7 @@ struct FSphericalScanPoint
 	/** Relative to ScanOrigin, in its local axes and in world centimeters. */
 	FVector Offset;
 	bool bMovingTarget;
+	TWeakObjectPtr<ARoom> Room;
 };
 
 /** Samples all reported collision hits along rays distributed over a sphere. */
@@ -23,7 +25,10 @@ class FPS_BORANAGAJIN_API ASphericalScanDetector : public ADestructibleObject
 public:
 	ASphericalScanDetector();
 
-	const TArray<FSphericalScanPoint>& GetScanPoints() const { return ScanPoints; }
+	TConstArrayView<FSphericalScanPoint> GetScanPoints() const
+	{
+		return bScanReady && !bDestroyed ? MakeArrayView(ScanPoints) : TConstArrayView<FSphericalScanPoint>();
+	}
 	/** World location and rotation used to capture the current scan points. */
 	const FTransform& GetScanFrame() const { return ScanFrame; }
 	FTransform GetScanOriginTransform() const;
@@ -51,7 +56,11 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Scan", meta = (ClampMin = "1.0", Units = "cm"))
 	float ScanRange = 2000.f;
 
-	/** Target interval. The scheduler can delay scans when other detectors are due. */
+	/** Repeat scheduled scans. By default the first result is cached for this play session. */
+	UPROPERTY(EditAnywhere, Category = "Scan")
+	bool bContinuousScan = false;
+
+	/** Distributes initial scans and sets the target interval for continuous scans. */
 	UPROPERTY(EditAnywhere, Category = "Scan", meta = (ClampMin = "0.05", Units = "s"))
 	float ScanInterval = 0.25f;
 
@@ -88,4 +97,5 @@ private:
 	TMap<TWeakObjectPtr<UPrimitiveComponent>, FComponentMotionSample> PreviousScanMotion;
 	TMap<TWeakObjectPtr<UPrimitiveComponent>, FComponentMotionSample> CurrentScanMotion;
 	bool bScanReady = false;
+	bool bHasScanned = false;
 };

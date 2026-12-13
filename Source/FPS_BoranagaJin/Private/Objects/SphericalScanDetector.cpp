@@ -1,9 +1,12 @@
 #include "Objects/SphericalScanDetector.h"
 
 #include "CollisionQueryParams.h"
+#include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "EngineUtils.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
+#include "Objects/Room.h"
 #include "Objects/SphericalScanSchedulerSubsystem.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
@@ -85,6 +88,12 @@ void ASphericalScanDetector::RefreshScanState()
 		return;
 	}
 
+	if (bHasScanned && !bContinuousScan)
+	{
+		ScanUpdated.Broadcast();
+		return;
+	}
+
 	if (Scheduler)
 	{
 		Scheduler->RegisterDetector(*this, FMath::Max(0.05f, ScanInterval));
@@ -114,6 +123,24 @@ void ASphericalScanDetector::Scan()
 	const FVector Origin = ScanFrame.GetLocation();
 	const FQuat Rotation = ScanFrame.GetRotation();
 	const float Range = FMath::Max(1.f, ScanRange);
+	const double RangeSquared = FMath::Square(static_cast<double>(Range));
+	TArray<ARoom*> NearbyRooms;
+	for (TActorIterator<ARoom> It(World); It; ++It)
+	{
+		const UBoxComponent* Bounds = It->GetRoomObjectBounds();
+		if (It->HasActorBegunPlay() && Bounds->Bounds.GetBox().ComputeSquaredDistanceToPoint(Origin) <= RangeSquared)
+		{
+			NearbyRooms.Add(*It);
+		}
+	}
+	NearbyRooms.Sort([](const ARoom& A, const ARoom& B)
+	{
+		const FVector ExtentA = A.GetRoomObjectBounds()->GetScaledBoxExtent();
+		const FVector ExtentB = B.GetRoomObjectBounds()->GetScaledBoxExtent();
+		const double VolumeA = ExtentA.X * ExtentA.Y * ExtentA.Z;
+		const double VolumeB = ExtentB.X * ExtentB.Y * ExtentB.Z;
+		return VolumeA == VolumeB ? A.GetPathName() < B.GetPathName() : VolumeA < VolumeB;
+	});
 
 	// Treat blocking hits as touches for this query so it traverses the full ray.
 	// Components that ignore the scan channel remain excluded.
@@ -124,11 +151,16 @@ void ASphericalScanDetector::Scan()
 	TArray<FHitResult> RayHits;
 	ScanPoints.Reset();
 	CurrentScanMotion.Reset();
-	const auto RecordHit = [this, &Origin, &Rotation](const FHitResult& Hit)
+	const auto RecordHit = [this, &Origin, &Rotation, &NearbyRooms](const FHitResult& Hit)
 	{
 		if (!Hit.bStartPenetrating)
 		{
-			ScanPoints.Add({Rotation.UnrotateVector(Hit.ImpactPoint - Origin), IsMovingTarget(Hit)});
+			ARoom* const* MatchingRoom = NearbyRooms.FindByPredicate([&Hit](const ARoom* Room)
+			{
+				return Room->ContainsObjectPoint(Hit.ImpactPoint);
+			});
+			ScanPoints.Add({Rotation.UnrotateVector(Hit.ImpactPoint - Origin), IsMovingTarget(Hit),
+				MatchingRoom ? *MatchingRoom : nullptr});
 		}
 	};
 
@@ -158,6 +190,7 @@ void ASphericalScanDetector::Scan()
 	}
 
 	Swap(PreviousScanMotion, CurrentScanMotion);
+	bHasScanned = true;
 	ScanUpdated.Broadcast();
 }
 
@@ -192,7 +225,12 @@ bool ASphericalScanDetector::IsMovingTarget(const FHitResult& Hit)
 
 void ASphericalScanDetector::ClearScan()
 {
-	ScanPoints.Reset();
+	// A destroyed one-shot detector hides its snapshot until restored.
+	if (!bScanReady || bContinuousScan)
+	{
+		ScanPoints.Reset();
+		bHasScanned = false;
+	}
 	PreviousScanMotion.Reset();
 	CurrentScanMotion.Reset();
 	ScanUpdated.Broadcast();

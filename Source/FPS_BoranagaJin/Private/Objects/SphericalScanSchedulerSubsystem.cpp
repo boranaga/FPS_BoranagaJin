@@ -89,7 +89,14 @@ void USphericalScanSchedulerSubsystem::Tick(float DeltaTime)
 	{
 		ASphericalScanDetector* Detector = Next->Detector.Get();
 		// Advance before broadcasting. Scan callbacks can change the registry.
-		Next->NextScanTime = Now + Next->Interval;
+		if (Detector->bContinuousScan)
+		{
+			Next->NextScanTime = Now + Next->Interval;
+		}
+		else
+		{
+			Schedules.RemoveAt(Next - Schedules.GetData());
+		}
 		LastScanFrame = GFrameCounter;
 		Detector->Scan();
 	}

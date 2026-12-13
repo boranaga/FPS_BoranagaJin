@@ -8,6 +8,7 @@ class ADestructibleDoor;
 class AGasPipe;
 class ASiren;
 class UGasSystemSubsystem;
+class UBoxComponent;
 class UNiagaraComponent;
 class UNiagaraSystem;
 class UPostProcessComponent;
@@ -38,6 +39,17 @@ public:
     UFUNCTION(BlueprintPure, Category="Room|Emergency")
     ERoomEmergencyPhase GetEmergencyPhase() const { return EmergencyPhase; }
 
+    UFUNCTION(BlueprintPure, Category="Room|Emergency")
+    bool IsInEmergency() const { return EmergencyPhase != ERoomEmergencyPhase::Idle; }
+
+    DECLARE_EVENT_OneParam(ARoom, FOnEmergencyPhaseChanged, ARoom*);
+    FOnEmergencyPhaseChanged& OnEmergencyPhaseChanged() { return EmergencyPhaseChanged; }
+
+    UFUNCTION(BlueprintPure, Category="Room|Objects")
+    bool ContainsObjectPoint(const FVector& WorldPoint) const;
+
+    const UBoxComponent* GetRoomObjectBounds() const { return RoomObjectBounds; }
+
     UFUNCTION(BlueprintCallable, Category="Room|Propagation")
     void SetManualNeighbors(const TArray<ARoom*>& Neighbors);
     UFUNCTION(BlueprintPure, Category="Gas|Room")
@@ -53,6 +65,9 @@ public:
 protected:
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    /** Independent region for map structures and hologram hits. */
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Room|Objects")
+    TObjectPtr<UBoxComponent> RoomObjectBounds;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Gas|Components")
     TObjectPtr<UNiagaraComponent> RoomFog;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Gas|Components")
@@ -115,6 +130,7 @@ private:
     friend class UGasSystemSubsystem;
     UPROPERTY(SaveGame)
     ERoomEmergencyPhase EmergencyPhase = ERoomEmergencyPhase::Idle;
+    FOnEmergencyPhaseChanged EmergencyPhaseChanged;
     UPROPERTY(SaveGame)
     float EmergencyCountdownRemaining = 0.f;
     TArray<TWeakObjectPtr<ADestructibleDoor>> RegisteredDoors;

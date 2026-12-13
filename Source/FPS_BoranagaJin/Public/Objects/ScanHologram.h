@@ -5,7 +5,10 @@
 #include "ScanHologram.generated.h"
 
 class ASphericalScanDetector;
+class ARoom;
 class UInstancedStaticMeshComponent;
+class UMaterialInterface;
+class UStaticMesh;
 
 /** Displays a scaled point cloud from one or more placed spherical scan detectors. */
 UCLASS(Blueprintable)
@@ -60,13 +63,30 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Hologram", meta = (ClampMin = "0.1", Units = "cm"))
 	float PointDiameter = 1.5f;
 
+	/** Material for every point belonging to a room whose emergency phase is active. */
+	UPROPERTY(EditAnywhere, Category = "Hologram|Room")
+	TObjectPtr<UMaterialInterface> EmergencyPointMaterial;
+
+	struct FRoomProjection
+	{
+		TWeakObjectPtr<UInstancedStaticMeshComponent> Instances;
+		TArray<FTransform> Transforms;
+	};
+
 	void BindDetectors();
 	void UnbindDetectors();
 	void QueueProjectionRefresh();
 	void RefreshProjection();
 	void ClearProjection();
+	void UpdateRoomProjections(UStaticMesh* PointMesh);
+	void UpdateRoomMaterial(ARoom* Room);
+	void ReleaseRoomProjection(ARoom* Room, const FRoomProjection& Projection);
+
+	UFUNCTION()
+	void HandleRoomEndPlay(AActor* Actor, EEndPlayReason::Type Reason);
 
 	TArray<TWeakObjectPtr<ASphericalScanDetector>> BoundDetectors;
+	TMap<TWeakObjectPtr<ARoom>, FRoomProjection> RoomProjections;
 	FTransform ProjectionReferenceFrame = FTransform::Identity;
 	FTimerHandle ProjectionRefreshTimer;
 	TArray<FTransform> PointTransforms;
