@@ -95,6 +95,11 @@ void UPlayerMovementComponent::TickComponent(float DeltaTime, enum ELevelTick Ti
 	}
 
 	if (!FMath::IsFinite(DeltaTime) || DeltaTime <= SMALL_NUMBER || ShouldSkipUpdate(DeltaTime)) return;
+	if (IsScriptedMovementActive())
+	{
+		TickScriptedMovement(DeltaTime);
+		return;
+	}
 	bIsStepping = false;
 	RefreshGroundInfo(true);
 	ConsumeRuntimeReset();
@@ -590,6 +595,7 @@ void UPlayerMovementComponent::ConsumeRuntimeReset()
 void UPlayerMovementComponent::ResetMovementRuntime()
 {
 	if (ResetRuntime.bResettingMovement) return;
+	ScriptedRuntime = {};
 	ResetRuntime.bRuntimeResetRequested = true;
 	++ResetRuntime.MovementResetRevision;
 	// Invalidate the sweep immediately, including a teleport from a hit callback.
@@ -638,6 +644,11 @@ void UPlayerMovementComponent::SetWallCameraTarget(const FVector& WallRunDirecti
 }
 
 bool UPlayerMovementComponent::IsGameplayActionBlocked() const
+{
+	return IsScriptedMovementActive() || IsIncapacitated();
+}
+
+bool UPlayerMovementComponent::IsIncapacitated() const
 {
 	return ResetRuntime.bDeadRequested || DamageRuntime.bDownedDamage || ActionState != EPlayerActionState::Normal || (IsValid(CharacterPlayer) && CharacterPlayer->IsDead());
 }

@@ -1,0 +1,218 @@
+﻿#include "Objects/DestructibleCabinet.h"
+
+#include "Characters/Player/CharacterPlayer.h"
+#include "Characters/Player/PlayerMovementComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/Engine.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/WorldSettings.h"
+#include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+namespace DestructibleCabinetTests
+{
+	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
+
+	// 게임 코드가 정상 흐름에서도 Error 로그를 남기므로 로그 대신 검사 결과로만 판정한다.
+	class FTestBase : public FAutomationTestBase
+	{
+	public:
+		using FAutomationTestBase::FAutomationTestBase;
+		virtual bool SuppressLogErrors() override { return true; }
+	};
+
+	// 원점에 +X를 바라보는 캐비넷(내부 120x120)과 실제 Blueprint 캐릭터가 있는 임시 월드
+	struct FScope
+	{
+		UWorld* World = nullptr;
+		ACharacterPlayer* Player = nullptr;
+		APlayerController* Controller = nullptr;
+		ADestructibleCabinet* Cabinet = nullptr;
+
+		explicit FScope(const FVector& PlayerLocation = FVector(220.f, 30.f, 95.f), bool bSolidBody = false)
+		{
+			World = UWorld::CreateWorld(EWorldType::Game, false);
+			GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+			World->InitializeActorsForPlay(FURL());
+			World->BeginPlay();
+			World->GetWorldSettings()->NotifyBeginPlay();
+
+			SpawnBox(FVector(0, 0, -10), FVector(2000, 2000, 20));
+			SpawnBox(FVector(-125, 0, 110), FVector(10, 140, 220));
+			SpawnBox(FVector(-62, 65, 110), FVector(115, 10, 220));
+			SpawnBox(FVector(-62, -65, 110), FVector(115, 10, 220));
+
+			Cabinet = World->SpawnActorDeferred<ADestructibleCabinet>(ADestructibleCabinet::StaticClass(), FTransform::Identity);
+			Find<USceneComponent>(TEXT("DoorPivot"))->SetRelativeLocation(FVector(0, -60, 0));
+			SetCube(Find<UStaticMeshComponent>(TEXT("IntactMesh")), FVector(0, 60, 110), FVector(5, 118, 215));
+			if (bSolidBody) SetCube(Find<UStaticMeshComponent>(TEXT("CabinetMesh")), FVector(-60, 0, 110), FVector(100, 100, 200));
+			Cabinet->FinishSpawning(FTransform::Identity);
+
+			FActorSpawnParameters Params;
+			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			Player = World->SpawnActor<ACharacterPlayer>(LoadClass<ACharacterPlayer>(nullptr,
+				TEXT("/Game/BORANAGA/Character/BP_PlayerCharacter.BP_PlayerCharacter_C")), FTransform(PlayerLocation), Params);
+			Controller = World->SpawnActor<APlayerController>();
+			if (Player) Controller->Possess(Player);
+			Controller->SetControlRotation(FRotator(-10, 180, 0));
+			Tick(0.5f);
+		}
+
+		~FScope()
+		{
+			GEngine->DestroyWorldContext(World);
+			World->DestroyWorld(false);
+		}
+
+		template <typename T>
+		T* Find(const TCHAR* Name) const { return CastChecked<T>(Cabinet->GetDefaultSubobjectByName(Name)); }
+
+		static void SetCube(UStaticMeshComponent* Mesh, const FVector& Center, const FVector& Size)
+		{
+			Mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+			Mesh->SetRelativeLocation(Center);
+			Mesh->SetRelativeScale3D(Size / 100.f);
+		}
+
+		void SpawnBox(const FVector& Center, const FVector& Size) const
+		{
+			const FTransform Transform(FRotator::ZeroRotator, Center);
+			AStaticMeshActor* Box = World->SpawnActorDeferred<AStaticMeshActor>(AStaticMeshActor::StaticClass(), Transform);
+			Box->SetMobility(EComponentMobility::Movable);
+			Box->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+			Box->FinishSpawning(Transform);
+			Box->SetActorScale3D(Size / 100.f);
+		}
+
+		void Tick(float Seconds) const
+		{
+			for (float Time = 0.f; Time < Seconds; Time += 0.02f)
+			{
+				++GFrameCounter;
+				World->Tick(LEVELTICK_All, 0.02f);
+			}
+		}
+
+		void Interact() const { IInteractableInterface::Execute_Interact(Cabinet, Player); }
+		bool CanInteract() const { return IInteractableInterface::Execute_CanInteract(Cabinet, Player); }
+		bool IsBusy() const { return Cabinet->GetCurrentSequence() != ECabinetSequence::None; }
+		double YawError(double Yaw) const { return FMath::Abs(FMath::FindDeltaAngleDegrees(Controller->GetControlRotation().Yaw, Yaw)); }
+
+		bool WaitUntilDone() const
+		{
+			for (int32 Count = 0; Count < 100 && IsBusy(); ++Count) Tick(0.1f);
+			return !IsBusy();
+		}
+	};
+}
+
+#define CABINET_TEST(ClassName, Name) IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(ClassName, DestructibleCabinetTests::FTestBase, "FPS.Cabinet." Name, DestructibleCabinetTests::Flags)
+
+CABINET_TEST(FCabinetEnterExitTest, "EnterMoveExit")
+bool FCabinetEnterExitTest::RunTest(const FString& Parameters)
+{
+	DestructibleCabinetTests::FScope Scope;
+	if (!TestNotNull(TEXT("Player"), Scope.Player)) return false;
+	UPlayerMovementComponent* Movement = Scope.Player->GetPlayerMovementComponent();
+	if (!TestTrue(TEXT("Can enter"), Scope.CanInteract())) return false;
+	Scope.Interact();
+	if (!TestTrue(TEXT("Entering"), Scope.Cabinet->GetCurrentSequence() == ECabinetSequence::Entering)) return false;
+	TestTrue(TEXT("Look locked"), Scope.Controller->IsLookInputIgnored());
+	TestTrue(TEXT("Items locked"), Movement->IsGameplayActionBlocked());
+	TestFalse(TEXT("No re-entry"), Scope.CanInteract());
+	Scope.Tick(0.3f);
+	TestTrue(TEXT("Door opening"), Scope.Cabinet->IsDoorOpen());
+
+	if (!TestTrue(TEXT("Enter finished"), Scope.WaitUntilDone())) return false;
+	TestTrue(TEXT("Inside"), Scope.Cabinet->IsActorInside(Scope.Player));
+	TestTrue(TEXT("Faces the door"), Scope.YawError(0.0) < 1.0);
+	TestTrue(TEXT("Door closed"), !Scope.Cabinet->IsDoorOpen() && !Scope.Cabinet->IsDoorMoving());
+	TestFalse(TEXT("Look released"), Scope.Controller->IsLookInputIgnored());
+	TestFalse(TEXT("Items released"), Movement->IsGameplayActionBlocked());
+
+	// 안에서 자유 이동: 뒤로는 움직이고, 앞으로는 닫힌 문에 막힌다.
+	Scope.Tick(0.2f);
+	const double Before = Scope.Player->GetActorLocation().X;
+	for (int32 Index = 0; Index < 20; ++Index) { Movement->AddInputVector(FVector::BackwardVector); Scope.Tick(0.02f); }
+	TestTrue(TEXT("Moves inside"), Scope.Player->GetActorLocation().X < Before - 5.0);
+	for (int32 Index = 0; Index < 60; ++Index) { Movement->AddInputVector(FVector::ForwardVector); Scope.Tick(0.02f); }
+	TestTrue(TEXT("Closed door blocks"), Scope.Cabinet->IsActorInside(Scope.Player));
+	TestTrue(TEXT("Stays on the floor"), Movement->IsGrounded());
+
+	Scope.Controller->SetControlRotation(FRotator(0, 180, 0));
+	TestFalse(TEXT("No exit while facing the back"), Scope.CanInteract());
+	Scope.Controller->SetControlRotation(FRotator(0, 20, 0));
+	if (!TestTrue(TEXT("Can exit"), Scope.CanInteract())) return false;
+	Scope.Interact();
+	if (!TestTrue(TEXT("Exiting"), Scope.Cabinet->GetCurrentSequence() == ECabinetSequence::Exiting)) return false;
+	if (!TestTrue(TEXT("Exit finished"), Scope.WaitUntilDone())) return false;
+	TestFalse(TEXT("Outside"), Scope.Cabinet->IsActorInside(Scope.Player));
+	TestTrue(TEXT("At OutsidePoint"), FMath::IsNearlyEqual(Scope.Player->GetActorLocation().X, 120.0, 2.0));
+	TestTrue(TEXT("Backed out"), Scope.YawError(180.0) < 1.0);
+	TestFalse(TEXT("Door closed again"), Scope.Cabinet->IsDoorOpen());
+	TestTrue(TEXT("Can enter again"), Scope.CanInteract());
+	return true;
+}
+
+CABINET_TEST(FCabinetRefuseTest, "RefusesInvalidEntry")
+bool FCabinetRefuseTest::RunTest(const FString& Parameters)
+{
+	{
+		DestructibleCabinetTests::FScope Scope(FVector(-200.f, 0.f, 95.f));
+		TestFalse(TEXT("From behind"), Scope.CanInteract());
+	}
+	{
+		DestructibleCabinetTests::FScope Scope(FVector(220.f, 0.f, 95.f), true);
+		Scope.Interact();
+		TestFalse(TEXT("Solid body"), Scope.IsBusy());
+	}
+	{
+		DestructibleCabinetTests::FScope Scope(FVector(300.f, 0.f, 95.f));
+		Scope.SpawnBox(FVector(200, 0, 100), FVector(20, 200, 200));
+		Scope.Interact();
+		TestFalse(TEXT("Blocked path"), Scope.IsBusy());
+	}
+	return true;
+}
+
+CABINET_TEST(FCabinetInterruptTest, "Interruptions")
+bool FCabinetInterruptTest::RunTest(const FString& Parameters)
+{
+	{
+		DestructibleCabinetTests::FScope Scope;
+		Scope.Interact();
+		Scope.Tick(0.3f);
+		FDamageParams Damage;
+		Damage.DamageAmount = 10000.f;
+		Scope.Cabinet->ReceiveDamage(Damage);
+		TestTrue(TEXT("Door broken"), Scope.Cabinet->IsDead());
+		TestTrue(TEXT("Finishes without a door"), Scope.IsBusy() && Scope.WaitUntilDone());
+		TestTrue(TEXT("Inside"), Scope.Cabinet->IsActorInside(Scope.Player));
+		TestFalse(TEXT("Look released"), Scope.Controller->IsLookInputIgnored());
+	}
+	{
+		DestructibleCabinetTests::FScope Scope;
+		Scope.Interact();
+		Scope.Tick(0.3f);
+		Scope.Player->TeleportTo(FVector(500, 500, 95), FRotator::ZeroRotator);
+		Scope.Tick(0.1f);
+		TestFalse(TEXT("Teleport cancels"), Scope.IsBusy());
+		TestTrue(TEXT("Stays at destination"), FVector::Dist2D(Scope.Player->GetActorLocation(), FVector(500, 500, 0)) < 5.0);
+		TestFalse(TEXT("Look released"), Scope.Controller->IsLookInputIgnored());
+	}
+	{
+		DestructibleCabinetTests::FScope Scope;
+		Scope.Interact();
+		Scope.Tick(0.3f);
+		Scope.Cabinet->Destroy();
+		TestFalse(TEXT("Destroy releases look"), Scope.Controller->IsLookInputIgnored());
+		TestFalse(TEXT("Destroy releases movement"), Scope.Player->GetPlayerMovementComponent()->IsGameplayActionBlocked());
+	}
+	return true;
+}
+
+#endif

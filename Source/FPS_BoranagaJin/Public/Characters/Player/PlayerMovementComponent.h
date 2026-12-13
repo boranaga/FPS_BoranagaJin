@@ -241,6 +241,15 @@ public:
 	static bool IsEnvironmentalDamage(EGameDamageType Type);
 	bool CanReceiveDamage(const FDamageParams& DamageInfo) const;
 	bool IsGameplayActionBlocked() const;
+	// Dead, downed, or about to be. Unlike IsGameplayActionBlocked, excludes scripted movement.
+	bool IsIncapacitated() const;
+
+	// Scripted movement: Driver moves the pawn itself (e.g. a cabinet entry) while locomotion is suspended.
+	// Item, weapon and lean input are blocked meanwhile. Any movement reset (teleport, load, unpossess) revokes it.
+	bool BeginScriptedMovement(AActor* Driver);
+	void EndScriptedMovement(const AActor* Driver);
+	bool IsScriptedMovementActive() const { return ScriptedRuntime.Driver.IsValid(); }
+	bool IsScriptedMovementDriver(const AActor* Driver) const { return Driver && ScriptedRuntime.Driver.Get() == Driver; }
 	FPlayerMovementCameraPresentation GetCameraPresentation() const;
 
 	// All quantities are world-space velocity changes (cm/s), not Newtons.
@@ -421,6 +430,15 @@ private:
 		uint32 MovementResetRevision = 0;
 	};
 	FPlayerResetRuntime ResetRuntime;
+
+	struct FPlayerScriptedRuntime
+	{
+		TWeakObjectPtr<AActor> Driver;
+		FVector LastLocation = FVector::ZeroVector;
+	};
+	FPlayerScriptedRuntime ScriptedRuntime;
+	void TickScriptedMovement(float DeltaTime);
+	void ClearScriptedMovementState();
 
 
 protected:

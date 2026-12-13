@@ -4,6 +4,7 @@
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "Characters/StaminaComponent.h"
 #include "Objects/Atmosphere/DecompressionSubsystem.h"
 
 void UPlayerMovementComponent::NotifyDamageData(const FDamageParams& DamageInfo)
@@ -98,7 +99,7 @@ bool UPlayerMovementComponent::CanReceiveDamage(const FDamageParams& DamageInfo)
 
 bool UPlayerMovementComponent::CanQueueExternalMovement() const
 {
-	return !ResetRuntime.bRuntimeResetRequested && !ResetRuntime.bDeadRequested && ActionState != EPlayerActionState::Dead &&
+	return !IsScriptedMovementActive() && !ResetRuntime.bRuntimeResetRequested && !ResetRuntime.bDeadRequested && ActionState != EPlayerActionState::Dead &&
 		IsValid(CharacterPlayer) && !CharacterPlayer->IsDead();
 }
 
@@ -118,6 +119,56 @@ bool UPlayerMovementComponent::QueueLaunchVelocity(FVector LaunchVelocity, bool 
 	if (bOverrideXY) { ExternalRuntime.PendingLaunchVelocity.X = LaunchVelocity.X; ExternalRuntime.PendingLaunchVelocity.Y = LaunchVelocity.Y; ExternalRuntime.bPendingLaunchXY = true; }
 	if (bOverrideZ) { ExternalRuntime.PendingLaunchVelocity.Z = LaunchVelocity.Z; ExternalRuntime.bPendingLaunchZ = true; }
 	return true;
+}
+
+bool UPlayerMovementComponent::BeginScriptedMovement(AActor* Driver)
+{
+	if (!IsValid(Driver) || IsScriptedMovementActive() || bInsideSimulation || ResetRuntime.bRuntimeResetRequested ||
+		IsIncapacitated() || !IsValid(UpdatedComponent) ||
+		CurrentMovementState != EMovementState::EMS_Move || !IsGrounded()) return false;
+	ClearScriptedMovementState();
+	ScriptedRuntime.Driver = Driver;
+	ScriptedRuntime.LastLocation = UpdatedComponent->GetComponentLocation();
+	return true;
+}
+
+void UPlayerMovementComponent::EndScriptedMovement(const AActor* Driver)
+{
+	if (!IsScriptedMovementDriver(Driver)) return;
+	ScriptedRuntime = {};
+	ClearScriptedMovementState();
+}
+
+void UPlayerMovementComponent::ClearScriptedMovementState()
+{
+	Velocity = FVector::ZeroVector;
+	ResetDecompressionVelocity();
+	// Keep persistent acceleration sources: their owners will not register them again.
+	TMap<FName, FVector> Sources = MoveTemp(ExternalRuntime.ExternalAccelerationSources);
+	ExternalRuntime = {};
+	ExternalRuntime.ExternalAccelerationSources = MoveTemp(Sources);
+	SetIsDashing(false);
+	bIsRunning = false;
+	ClearMovementInput();
+	ResetLeanInput();
+	ClearJumpBuffer();
+	// Jump and dash presses made meanwhile must not fire afterwards. Held keys, including crouch, stay held.
+	InputRuntime.bJumpPressPending = InputRuntime.bShiftPressPending = false;
+	Input.bJumpPressed = bJumpPressed;
+	Input.bShiftPressed = bShiftPressed;
+	ResetMovementObservation();
+}
+
+void UPlayerMovementComponent::TickScriptedMovement(float DeltaTime)
+{
+	ConsumeInputVector();
+	// The driver owns the location; only publish the observed velocity for footsteps and camera bob.
+	const FVector Location = UpdatedComponent->GetComponentLocation();
+	ActualVelocity = (Location - ScriptedRuntime.LastLocation) / DeltaTime;
+	ScriptedRuntime.LastLocation = Location;
+	UpdatedComponent->ComponentVelocity = ActualVelocity;
+	RefreshGroundInfo(true);
+	if (IsValid(StaminaComponent)) StaminaComponent->SetMovementActivity(false, false);
 }
 
 void UPlayerMovementComponent::ClearExternalMovementRequests()

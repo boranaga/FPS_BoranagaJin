@@ -1,0 +1,130 @@
+﻿#pragma once
+
+#include "CoreMinimal.h"
+#include "Objects/DestructibleDoor.h"
+#include "DestructibleCabinet.generated.h"
+
+class AController;
+class ACharacterPlayer;
+class UArrowComponent;
+
+UENUM(BlueprintType)
+enum class ECabinetSequence : uint8
+{
+	None,
+	Entering,
+	Exiting
+};
+
+/**
+ * 플레이어가 안으로 들어갈 수 있는 캐비넷.
+ *
+ * 상호작용 한 번으로 이어지는 동작:
+ *   들어가기: 문 열기 -> 안으로 이동 -> 문 쪽으로 회전 -> 문 닫기
+ *   나오기  : 문 열기 -> 안쪽으로 회전 -> 뒷걸음으로 나오기 -> 문 닫기 (들어가기의 역순)
+ * 동작이 끝나면 캐비넷 안에서도 이동과 시점 회전이 자유롭다.
+ *
+ * 배치 기준: 액터 원점은 문턱 중앙의 바닥, +X는 캐비넷 바깥(정면)이다.
+ * 문은 부모의 DoorPivot/IntactMesh를, 몸체는 CabinetMesh를 사용한다.
+ * CabinetMesh의 콜리전은 속이 비어 있어야 플레이어가 안에 들어갈 수 있다.
+ */
+UCLASS()
+class FPS_BORANAGAJIN_API ADestructibleCabinet : public ADestructibleDoor
+{
+	GENERATED_BODY()
+public:
+	ADestructibleCabinet();
+
+	virtual void Tick(float DeltaTime) override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void OnAfterLoad() override;
+
+	/** 방의 비상 잠금은 무시한다. 잠기면 안에 있는 플레이어가 갇힌다. */
+	virtual void SetDoorOpen(bool bOpen) override;
+
+	virtual void Interact_Implementation(AActor* Interactor) override;
+	virtual bool CanInteract_Implementation(AActor* Interactor) const override;
+	virtual FText GetInteractionText_Implementation(AActor* Interactor) const override;
+
+	UFUNCTION(BlueprintPure, Category = "Cabinet")
+	ECabinetSequence GetCurrentSequence() const { return Sequence; }
+
+	/** 액터 중심이 InteriorVolume 안에 있는지 검사한다. 문의 상태와는 무관하다. */
+	UFUNCTION(BlueprintPure, Category = "Cabinet")
+	bool IsActorInside(const AActor* Actor) const;
+
+protected:
+	virtual void BreakObject(const FVector& HitLocation, const FVector& HitDirection) override;
+
+	/** 캐비넷 몸체. 문이 부서져도 남는다. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cabinet|Component")
+	TObjectPtr<UStaticMeshComponent> CabinetMesh;
+
+	/** 캐비넷 내부 공간. 안/밖 판정에만 쓰며 충돌하지 않는다. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cabinet|Component")
+	TObjectPtr<UBoxComponent> InteriorVolume;
+
+	/** 들어간 뒤 서는 위치(발 기준). 화살표 방향은 쓰지 않는다. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cabinet|Component")
+	TObjectPtr<UArrowComponent> InsidePoint;
+
+	/** 들어가기 직전과 나온 뒤 서는 위치(발 기준). 문이 열리는 반경보다 멀리 둔다. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cabinet|Component")
+	TObjectPtr<UArrowComponent> OutsidePoint;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cabinet", meta = (ClampMin = "1.0", Units = "cm/s"))
+	float SequenceMoveSpeed = 180.f;
+
+	/** 초당 회전 각도 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cabinet", meta = (ClampMin = "1.0"))
+	float SequenceTurnSpeed = 240.f;
+
+	/** true: 안쪽으로 돌아 뒷걸음으로 나온다(들어가기의 정확한 역순). false: 문을 본 채 앞으로 걸어 나온다. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cabinet")
+	bool bBackOutOnExit = true;
+
+	/** 안에서는 시선이 문 방향에서 이 각도 이내일 때만 나갈 수 있다. 나머지 방향은 아이템 줍기에 양보한다. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cabinet", meta = (ClampMin = "0.0", ClampMax = "180.0", Units = "deg"))
+	float ExitViewHalfAngle = 60.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cabinet")
+	FText EnterInteractionText = NSLOCTEXT("Cabinet", "Enter", "들어가기");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cabinet")
+	FText ExitInteractionText = NSLOCTEXT("Cabinet", "Exit", "나오기");
+
+private:
+	enum class EStep : uint8 { OpenDoor, Move, Turn, CloseDoor };
+
+	bool StartSequence(ACharacterPlayer* Player, ECabinetSequence NewSequence);
+	/** 조작을 플레이어에게 돌려준다. 정상 종료와 중단에 공통으로 쓴다. */
+	void StopSequence();
+	bool IsSequenceValid() const;
+	void StartStep(EStep NewStep);
+	void AdvanceStep();
+	/** 현재 단계의 이동과 회전을 적용하고, 둘 다 끝났으면 true를 반환한다. */
+	bool UpdatePlayerPose(float DeltaTime);
+	/** 문이 원하는 상태로 완전히 멈췄거나 부서졌으면 true. 아니면 문을 움직인다. */
+	bool DriveDoor(bool bOpen);
+
+	/** 안쪽에서 바깥쪽을 향하는 수평 방향 */
+	FVector GetOutwardDirection() const;
+	/** 지점 아래의 바닥에 플레이어를 세웠을 때의 캡슐 중심 */
+	FVector GetStandingLocation(ACharacterPlayer* Player, const USceneComponent* Point) const;
+	bool CanStandAt(ACharacterPlayer* Player, const FVector& Location) const;
+	/** 캐비넷 자신을 제외한 장애물이 경로를 막는지 검사한다. */
+	bool IsPathClear(ACharacterPlayer* Player, const FVector& Start, const FVector& End) const;
+
+	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Cabinet")
+	ECabinetSequence Sequence = ECabinetSequence::None;
+
+	EStep Step = EStep::OpenDoor;
+	TWeakObjectPtr<ACharacterPlayer> SequencePlayer;
+	TWeakObjectPtr<AController> SequenceController;
+
+	float StepElapsed = 0.f;
+	FVector MoveStart = FVector::ZeroVector;
+	FVector MoveTarget = FVector::ZeroVector;
+	FRotator TurnStart = FRotator::ZeroRotator;
+	FRotator TurnTarget = FRotator::ZeroRotator;
+};
