@@ -124,7 +124,13 @@ void ADefaultGameMode::TryApplyLoadedGame()
 
 	if (SaveSubsystem && SaveSubsystem->HasPendingLoad())
 	{
-		SaveSubsystem->ApplyLoadedGame();
+		if (!SaveSubsystem->ApplyLoadedGame())
+		{
+			// 일부만 복원된 상태로 플레이하거나 새 아이템을 생성하지 않고 메인 메뉴로 돌아간다.
+			UGameFlowSubsystem* GameFlow = GetGameInstance()->GetSubsystem<UGameFlowSubsystem>();
+			if (GameFlow && GameFlow->ReturnToMainMenu()) return;
+			UE_LOG(LogTemp, Error, TEXT("Loaded game could not be applied and the main menu could not be opened."));
+		}
 	}
 
 	// Runs after saved spawn points are restored, so only points without an item are filled.

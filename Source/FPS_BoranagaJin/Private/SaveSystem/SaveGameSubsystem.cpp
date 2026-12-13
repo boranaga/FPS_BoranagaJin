@@ -99,6 +99,8 @@ namespace
 
 	bool ShouldSkipWorldItem(AActor* Actor, const TSet<AItem*>& InventoryItems, const TSet<FGuid>& LegacyLinkedIDs)
 	{
+		// 이미 주운 런타임 픽업은 다시 만들 필요가 없다. 레벨에 배치된 픽업은 저장해야 로드 후 다시 나타나지 않는다.
+		if (const AItemPickUp* Pickup = Cast<AItemPickUp>(Actor)) return Pickup->IsRuntimeSpawned() && !Pickup->IsActiveInPool();
 		AItem* Item = Cast<AItem>(Actor);
 		if (const AWeaponAttachmentItem* Attachment = Cast<AWeaponAttachmentItem>(Item))
 			if (Attachment->GetMountedWeapon()) return true;
@@ -179,6 +181,18 @@ namespace
 			Matches(EInventoryName::Headgear, Save.PlayerData.HeadgearInventorySlots) &&
 			ValidateHeadgearSaveData(Save) &&
 			(!Inventory->IsHeadgearSlotOccupied() || Inventory->IsHeadgearActuallyEquipped());
+	}
+
+	// 월드와 플레이어를 바꾸기 전에 모든 카테고리를 검사한다. 헤드기어의 세부 형식은 ValidateHeadgearSaveData가 검사한다.
+	bool CanRestorePlayerInventory(ACharacterPlayer* Player, const FPlayerSaveData& Data)
+	{
+		const UInventorySystemComponent* Inventory = IsValid(Player) ? Player->GetInventorySystemComponent() : nullptr;
+		return IsValid(Inventory) &&
+			Inventory->CanRestoreInventory(Data.ItemInventorySlots, EInventoryName::Item) &&
+			Inventory->CanRestoreInventory(Data.PrimaryWeaponInventorySlots, EInventoryName::PrimaryWeapon) &&
+			Inventory->CanRestoreInventory(Data.SecondaryWeaponInventorySlots, EInventoryName::SecondaryWeapon) &&
+			Inventory->CanRestoreInventory(Data.ThrowableWeaponInventorySlots, EInventoryName::ThrowableWeapon) &&
+			Inventory->CanRestoreInventory(Data.HeadgearInventorySlots, EInventoryName::Headgear);
 	}
 
 	void CollectRuntimeInventoryItems(ACharacterPlayer* Player, TSet<AItem*>& OutItems)
@@ -502,7 +516,7 @@ bool USaveGameSubsystem::ApplyLoadedGame()
 	}
 
 	UWorld* World = GetWorld();
-	if (!IsValid(World)) { return false; }
+	if (!IsValid(World)) { bPendingApplyLoadedGame = false; return false; }
 
 	const FName CurrentLevelName = GetCurrentLevelName();
 	if (CurrentLevelName != LoadedSaveGame->SavedLevelName)
@@ -517,6 +531,13 @@ bool USaveGameSubsystem::ApplyLoadedGame()
 			*CurrentLevelName.ToString(),
 			*LoadedSaveGame->SavedLevelName.ToString()
 		);
+		bPendingApplyLoadedGame = false;
+		return false;
+	}
+	if (!CanRestorePlayerInventory(FindPlayerCharacter(), LoadedSaveGame->PlayerData))
+	{
+		UE_LOG(LogSaveGameSubsystem, Error, TEXT("ApplyLoadedGame failed: Saved inventory cannot be restored. Nothing was changed."));
+		bPendingApplyLoadedGame = false;
 		return false;
 	}
 

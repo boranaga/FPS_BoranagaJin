@@ -14,6 +14,13 @@
 #include "Serialization/MemoryWriter.h"
 #include "Serialization/MemoryReader.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
+#include "Components/CapsuleComponent.h"
+#if WITH_EDITOR
+#include "Misc/DataValidation.h"
+#endif
 
 
 // Sets default values
@@ -87,6 +94,12 @@ void AItem::Unequip(ACharacterPlayer* TargetCharacter)
 	UE_LOG(LogTemp, Error, TEXT("void AItem::Unequip(ACharacterPlayer* TargetCharacter)"));
 }
 
+void AItem::HoldMontageAtEnd(UAnimInstance* AnimInstance, const UAnimMontage* Montage)
+{
+	if (!IsValid(AnimInstance) || !IsValid(Montage)) return;
+	if (FAnimMontageInstance* Instance = AnimInstance->GetActiveInstanceForMontage(Montage)) Instance->bEnableAutoBlendOut = false;
+}
+
 void AItem::LoadItemData()
 {
 	if (ItemDataTable.IsNull() || ItemID.IsNone()) return;
@@ -127,6 +140,14 @@ void AItem::PostDuplicate(EDuplicateMode::Type DuplicateMode)
 	{
 		InstanceID = FGuid::NewGuid();
 	}
+}
+
+EDataValidationResult AItem::IsDataValid(FDataValidationContext& Context) const
+{
+	const EDataValidationResult Result = Super::IsDataValid(Context);
+	if (!ItemID.IsNone() && ItemName != EItemName::ItemName_None) return Result;
+	Context.AddError(NSLOCTEXT("Item", "MissingIdentity", "ItemID 또는 ItemName이 비어 있어 줍거나 저장할 수 없습니다."));
+	return EDataValidationResult::Invalid;
 }
 #endif
 
@@ -178,8 +199,7 @@ bool AItem::CreateDroppedItemPickUp()
 
 	FItemInstanceSaveData Snapshot;
 	if (!WriteItemSaveData(Snapshot)) return false;
-	const FVector Location = Character->GetActorLocation() + Character->GetActorForwardVector() * 100.f;
-	AItemPickUp* Pickup = OwningPool->SpawnFromPool(PickupClass, Location, Character->GetActorRotation(), true);
+	AItemPickUp* Pickup = OwningPool->SpawnFromPool(PickupClass, FindDropLocation(), Character->GetActorRotation(), true);
 	if (!IsValid(Pickup)) return false;
 
 	// The pickup owns a snapshot, never a live inventory actor or a stale pooled pointer.
@@ -187,6 +207,35 @@ bool AItem::CreateDroppedItemPickUp()
 	Pickup->SetDroppedItemState(Snapshot, ThrowableAmmo);
 	if (const AWeapon* Weapon = Cast<AWeapon>(this)) Pickup->SetDroppedWeaponAmmo(Weapon->GetTotalAmmo(), Weapon->GetLeftAmmoInCurrentMag());
 	return true;
+}
+
+FVector AItem::FindDropLocation() const
+{
+	constexpr float DropDistance = 100.f;
+	constexpr float SweepRadius = 15.f;
+	constexpr float GroundTraceDepth = 500.f;
+
+	// 플레이어가 지나갈 수 없는 곳에는 놓지 않도록 플레이어와 같은 채널로 검사한다.
+	const FVector Origin = Character->GetActorLocation();
+	const ECollisionChannel Channel = Character->GetCapsuleComponent()->GetCollisionObjectType();
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(ItemDropLocation), false, this);
+	Params.AddIgnoredActor(Character);
+	UWorld* World = GetWorld();
+	// 다른 픽업의 감지 영역이 검사를 막지 않게 한다.
+	for (TActorIterator<AItemPickUp> It(World); It; ++It) Params.AddIgnoredActor(*It);
+
+	FVector Location = Origin + Character->GetActorForwardVector() * DropDistance;
+	FHitResult Hit;
+	if (World->SweepSingleByChannel(Hit, Origin, Location, FQuat::Identity, Channel, FCollisionShape::MakeSphere(SweepRadius), Params))
+		Location = Hit.bStartPenetrating ? Origin : Hit.Location;
+
+	// 앞쪽에 바닥이 없으면 발밑에 놓고, 발밑에도 없으면(무중력, 공중) 높이를 유지한다.
+	const FVector Down(0.f, 0.f, -GroundTraceDepth);
+	for (const FVector& Start : { Location, Origin })
+	{
+		if (World->LineTraceSingleByChannel(Hit, Start, Start + Down, Channel, Params) && !Hit.bStartPenetrating) return Hit.ImpactPoint;
+	}
+	return Location;
 }
 
 void AItem::DeactivateItem()

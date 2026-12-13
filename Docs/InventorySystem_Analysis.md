@@ -1,7 +1,7 @@
 # 인벤토리 시스템 분석
 
 - 작성일: 2026-12-13
-- 최근 갱신: 2026-12-13 (C-1~C-3, C-5~C-13 수정, C-4 보류)
+- 최근 갱신: 2026-12-13 (C-1~C-3, C-5~C-13, P-1~P-14 수정, C-4 보류)
 - 분석 기준 커밋: `8e6de94` (브랜치 `Boranaga`)
 - 범위: `UInventorySystemComponent`와 아이템, 줍기, 랜덤 스폰, 오브젝트 풀, 퀵슬롯, UI, 세이브 연동 C++ 코드
 
@@ -32,6 +32,20 @@
 | C-11 불필요한 액터 생성 | 수정 | 자동화 테스트 |
 | C-12 스폰 총기 수량 | 수정 (랜덤 스폰 총만 적용) | 자동화 테스트 |
 | C-13 줍기 실패 안내, 탄약 회수 | 수정 (표시 방식 선택 가능) | 회수와 기본 위젯은 자동화 테스트, 실제 화면 표시는 PIE 확인 필요 |
+| P-1 `ItemID` 없는 아이템 | 수정 | 자동화 테스트, 에셋 데이터 검사 |
+| P-2 풀이 계속 커짐 | 수정 (런타임 아이템은 제거) | 자동화 테스트 |
+| P-3 비활성 픽업 저장 | 수정 | 빌드만, 저장과 로드는 PIE 확인 필요 |
+| P-4 해제 콜백 경쟁 | 수정 | 빌드와 기존 교체 테스트, 동시 해제는 PIE 확인 필요 |
+| P-5 교체 중 다음 아이템을 버림 | 수정 (원래 무기를 다시 듦) | 자동화 테스트 |
+| P-6 투척 중 교체와 줍기 | 수정 (투척이 끝날 때까지 막음) | 교체와 버리기는 자동화 테스트, 줍기는 PIE 확인 필요 |
+| P-7 들고 있지 않은 "현재 무기" | 수정 | 자동화 테스트 |
+| P-8 Null 역참조 | 수정 | 빌드만 |
+| P-9 입력 바인딩 수명 | 수정 | 자동화 테스트 |
+| P-10 벽 속에 버려짐 | 수정 | 자동화 테스트 |
+| P-11 로드 중간 실패 | 수정 (실패하면 메인 메뉴로) | 사전 검사는 자동화 테스트, 메뉴 이동은 PIE 확인 필요 |
+| P-12 픽업 설정 불일치 | 수정 (아이템 설정을 따름) | 자동화 테스트, 에셋 데이터 검사 |
+| P-13 이름으로 같은 무기 판단 | 수정 | 빌드만 |
+| P-14 기타 4건 | 수정 (남은 투척 무기는 등록만) | 3건은 자동화 테스트, 해제 타이머는 빌드만 |
 
 ### 최초 분석의 우선순위
 
@@ -198,6 +212,9 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 - **조건**: Blueprint에서 `ItemID`를 비워 둔 아이템을 줍는다.
 - **결과**: 줍기는 성공하지만 `WriteItemSaveData`가 실패해 저장 전체가 취소된다. 같은 이유로 버릴 수도 없다.
 - **수정안**: `TryStorePickup`에서 모든 종류의 `ItemID`를 검사하고, 에디터 데이터 검증(`IsDataValid`)에 추가한다.
+- **수정 결과**
+  - `TryStorePickup`이 `ItemID`가 없는 픽업을 거부하고 클래스 이름을 로그로 남긴다. 탄창은 저장되는 아이템이 아니므로 제외한다.
+  - `AItem`과 `AItemPickUp`에 `IsDataValid`를 추가해, 에디터에서 저장하거나 데이터 검사를 실행할 때 잘못된 설정을 오류로 표시한다.
 
 ### P-2. 풀이 재사용되지 않고 계속 커진다 — 중간
 
@@ -205,12 +222,17 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 - **조건**: 줍기와 버리기를 오래 반복한다.
 - **결과**: 아이템과 픽업은 모두 `bShouldCreateNewActor=true`로 만들어, 같은 `InstanceID`일 때만 재사용된다. 반환된 액터는 세션이 끝날 때까지 남고, `FindActorByInstanceIDFromPool`은 선형 탐색이라 점점 느려진다.
 - **주의**: 픽업을 재사용하지 않는 것은 내구도와 파괴 상태가 초기화되지 않기 때문이다. 상태 초기화를 먼저 구현해야 이 값을 바꿀 수 있다.
+- **수정 결과**
+  - 런타임에 만든 아이템과 픽업은 풀에 반환될 때 비활성화한 뒤 제거한다 (`IPoolableActorInterface::ShouldDestroyOnReturn`). 상태는 픽업의 스냅샷으로 옮기므로 잃는 값은 없다.
+  - 재사용을 늘리는 대신 제거를 택한 것은 위의 **주의**에 적은 상태 초기화 문제를 피하기 위해서다. 레벨에 배치된 픽업은 저장에 필요하므로 풀에 남는다.
+  - 투척 무기는 제거될 때 UI 서브시스템에 등록한 위젯도 해제한다.
 
 ### P-3. 비활성 픽업까지 세이브에 쌓인다 — 중간
 
 - **위치**: `SaveGameSubsystem.cpp:100-108, 1066-1117`
 - **원인**: `ShouldSkipWorldItem`은 `AItem`만 거른다. 이미 주운 런타임 생성 픽업도 저장되고, 로드할 때 다시 생성된 뒤 비활성화된다.
 - **수정안**: 런타임 생성이면서 비활성인 픽업은 저장하지 않는다. **레벨에 배치된 픽업은 계속 저장해야 한다.** 빼면 이미 주운 아이템이 다시 나타난다.
+- **수정 결과**: 런타임 생성이면서 비활성인 픽업은 저장하지 않는다. 레벨에 배치된 픽업은 그대로 저장한다. 이전 세이브에 이미 들어 있는 비활성 픽업은 로드 직후 제거되므로, 다음 저장부터 사라진다.
 
 ### P-4. 손전등과 무기 교체가 겹치면 두 콜백이 경쟁한다 — 중간
 
@@ -219,6 +241,9 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 - **결과**: 손전등과 권총의 해제 콜백이 모두 `SwitchToNextItem`을 부른다. 손전등이 먼저 끝나면 권총이 내려가기 전에 다음 무기가 장착될 수 있다.
 - **수정안**: 콜백에 해제가 끝난 아이템을 넘기고, `CurrItem`과 같을 때만 다음으로 진행한다.
 - **부분 수정**: C-10을 고치면서 손전등 쪽 콜백은 손전등이 `CurrItem`이거나 `CurrItem`이 없을 때만 다음으로 진행하도록 바꿨다. 총기와 투척 무기 콜백에는 아직 같은 검사가 없다.
+- **수정 결과**
+  - 세 종류의 해제 콜백이 모두 `HandleItemUnequipped(this)`를 부른다. 해제된 아이템이 손에 든 아이템(`CurrItem`)일 때만 다음 아이템으로 진행한다.
+  - 손전등 사용 여부(`bIsUsingFlashLightItem`)도 실제로 장착하는 아이템에 맞춰 갱신한다. 이전에는 숫자 키로 손전등에서 총으로 바꾸면 값이 남아 조준이 막힐 수 있었다.
 
 ### P-5. 교체 중 다음 아이템이 사라지면 이전 아이템을 다시 들 수 없다 — 중간
 
@@ -226,18 +251,25 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 - **조건**: 교체하는 동안 `NextItem`을 버린다. 드롭 제한은 현재 무기의 종류와 같은 카테고리에만 적용되므로, 총에서 투척 무기로 바꾸는 중에는 투척 무기를 버릴 수 있다.
 - **결과**: `SwitchToNextItem`이 바로 반환되고 `CurrItem`은 이미 해제된 아이템을 가리킨다. 그 아이템을 선택하면 "이미 들고 있음"으로 처리된다.
 - **수정안**: 해제가 끝나면 `NextItem`이 없어도 `CurrItem`을 비운다.
+- **수정 결과**: 교체 중에 다음 아이템이 사라지면 원래 들던 아이템을 다시 장착하고 퀵슬롯 선택도 되돌린다 (선택 A).
 
 ### P-6. 투척 무기와 손전등에는 교체 중 보호가 없다 — 중간
 
 - **위치**: ISC:1957-1965, `InteractionComponent.cpp:125-133`
 - **내용**: 교체와 줍기의 상태 검사가 총기(`CurrWeapon`)만 본다. 투척 동작 중이나 손전등 장착 중에도 교체가 시작된다.
 - **수정안**: `AItem`에 `CanBeUnequipped()`와 `IsBusy()`를 두고 모든 종류를 같은 방법으로 검사한다.
+- **수정 결과**
+  - `AItem`에 `IsBusy()`와 `CanBeUnequipped()`를 추가하고 총기와 투척 무기가 재정의한다. 교체, 버리기, 줍기가 모두 이 함수를 쓴다.
+  - 투척 동작(충전 포함)이 끝날 때까지 교체를 막는다 (선택 A). 투척 무기의 조준과 재장전 중에는 전처럼 교체할 수 있다. 투척 중이거나 교체 중에 주우려 하면 사용 중 안내가 나온다.
 
 ### P-7. 들고 있지 않은 무기가 "현재 무기"로 남는다 — 중간
 
 - **위치**: ISC:1383-1396, 1288-1298, 1527-1568
 - **내용**: 투척 무기나 손전등을 들어도 `CurrWeapon`은 그대로다. 이동 배율 함수는 `CurrItem == CurrWeapon`을 확인하지만 `IsWeaponModifyingCamFov`, `TryTakeControl`, `HasWeapon`은 확인하지 않는다.
 - **수정안**: "마지막으로 든 무기"와 "지금 든 무기"를 다른 이름으로 나누고, 외부에는 후자만 공개한다.
+- **수정 결과**
+  - 지금 손에 든 총만 반환하는 `GetHeldWeapon()`을 추가하고, 카메라 FOV, 무기 상태, 이동 배율, 조작권(`TryTakeControl`, `ReleaseControl`), `HasWeapon`이 이 함수를 쓰게 했다. 재장전과 탄피 배출 애님 노티파이는 손에 든 아이템에만 전달한다.
+  - `GetCurrentWeapon()`은 이름을 바꾸지 않고 "마지막으로 든 총"이라는 주석을 달았다. 팔 자세와 손전등 해제 후 원래 총으로 돌아가는 기능이 이 값을 쓴다.
 
 ### P-8. Null 역참조로 크래시가 날 수 있다 — 중간
 
@@ -251,36 +283,56 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 
 `Weapon.cpp:2104`는 공유 에셋인 몽타주의 블렌드 값도 직접 바꾼다. 같은 몽타주를 쓰는 다른 무기에도 영향이 간다.
 
+- **수정 결과**
+  - 표의 모든 위치에 검사를 추가했다. 같은 화면 크기 코드를 쓰던 `Weapon.cpp`와 `WeaponTargeting.cpp`, null 검사가 없던 투척 무기 전환 함수 두 개, 투척물의 총구 이펙트도 함께 고쳤다.
+  - 해제 몽타주는 공유 에셋 대신 재생 중인 인스턴스에만 "끝나도 자세 유지"를 적용한다 (`AItem::HoldMontageAtEnd`).
+
 ### P-9. 입력 바인딩이 캐릭터 수명과 맞지 않는다 — 중간
 
 - **위치**: ISC:69-150
 - **조건**: 레벨을 다시 열지 않고 캐릭터를 새로 만들거나 다시 빙의한다. 지금은 `OpenLevel`로 로드하므로 드러나지 않는다.
 - **결과**: `BeginPlay`에서 `GetPlayerController(0)`에 `[this]` 람다를 바인딩하고 해제하지 않는다. 컨트롤러가 살아남으면 파괴된 컴포넌트를 호출할 수 있다.
 - **수정안**: 빙의 시점에 바인딩하고, 핸들을 보관해 `EndPlay`와 빙의 해제에서 제거한다.
+- **수정 결과**
+  - `BindPlayerInput`이 빙의 시점과 `BeginPlay` 중 나중에 실행되는 쪽에서 한 번만 바인딩한다. 핸들을 보관해 빙의 해제와 `EndPlay`에서 제거하고, 입력 매핑 컨텍스트도 제거한다.
+  - 들고 있는 아이템의 입력도 함께 해제되고 다시 빙의하면 복원된다. 빙의가 해제될 때 진행 중이던 발사와 조준은 멈춘다.
 
 ### P-10. 버린 아이템이 벽 속에 생길 수 있다 — 중간
 
 - **위치**: `Item.cpp:180-181`
 - **내용**: 캐릭터 앞 100 유닛에 충돌 검사 없이 생성한다. 벽 앞에서 버리면 회수하지 못할 수 있고, 퀘스트 아이템이면 진행이 막힌다.
 - **수정안**: 전방 스윕으로 거리를 줄이고 바닥으로 라인 트레이스한다. `AItemSpawnPoint::GetSpawnTransform`의 바닥 맞춤 코드를 참고할 수 있다.
+- **수정 결과**
+  - 캐릭터 앞으로 구체 스윕을 해서 벽 앞에서 멈춘 뒤 바닥에 놓는다 (`AItem::FindDropLocation`). 앞쪽에 바닥이 없으면 발밑을 확인하고, 거기에도 없으면(무중력, 공중) 높이를 유지한다.
+  - 플레이어와 같은 충돌 채널을 쓰므로 플레이어가 지나갈 수 없는 곳 너머에는 놓이지 않는다. 다른 픽업은 감지 영역이 검사를 막기 때문에 제외한다.
 
 ### P-11. 로드가 중간에 실패하면 일부만 복원된다 — 중간
 
 - **위치**: `CharacterPlayer.cpp:434-469`, `Private/GameModes/DefaultGameMode.cpp:121-135`
 - **내용**: 플레이어 위치와 앞선 카테고리를 적용한 뒤 한 카테고리가 실패하면 그대로 반환하므로 체력과 출혈은 복원되지 않는다. 게임 모드는 로드 결과를 확인하지 않고 랜덤 스폰을 이어서 실행한다.
 - **수정안**: 모든 카테고리를 먼저 검증하고 한 번에 적용한다. 실패하면 메인 메뉴로 돌아가는 등 명확하게 처리한다.
+- **수정 결과**
+  - `CanRestoreInventory`로 다섯 카테고리를 모두 검사한 뒤에만 월드와 플레이어를 바꾼다. 검사에는 아이템 클래스, 카테고리, 수량이 포함된다.
+  - 로드에 실패하면 게임 모드가 랜덤 스폰을 실행하지 않고 메인 메뉴로 돌아간다 (선택 A). 실패한 모든 경로에서 대기 중인 로드 상태를 지운다.
+  - 사전 검사를 통과한 뒤 액터 생성 자체가 실패하는 경우는 되돌리지 않지만, 이때도 메인 메뉴로 돌아가므로 일부만 복원된 상태로 플레이하지는 않는다.
 
 ### P-12. 데이터 설정이 어긋나면 주울 수 없는 픽업이 생긴다 — 중간
 
 - **위치**: ISC:637-662, `ItemPickUp.cpp:164-169`
 - **내용**: 무기 여부와 스택 여부를 픽업과 아이템에 각각 설정한다. 픽업만 스택 가능이고 아이템은 아닌데 수량이 2 이상이거나, 수량이 99를 넘으면 계속 줍기에 실패한다.
 - **수정안**: 픽업의 플래그를 없애고 아이템 클래스의 CDO에서 읽는다. 당장은 맵 검사에 경고를 추가한다.
+- **수정 결과**
+  - 픽업의 `bIsWeapon`, `bIsThrowableWeapon`, `bIsStackable`을 없애고 `ItemClass`에서 읽는다 (선택 A). 칩과 키카드는 이제 한 슬롯에 쌓인다.
+  - 탄창은 `ItemClass`가 총을 가리키므로 `bIsMagazine`만 남겼다. 수량 초과, 이름 불일치, 빠진 `ItemClass`는 `IsDataValid`가 오류로 표시한다.
 
 ### P-13. 이름이 같은 무기를 같은 무기로 취급한다 — 낮음
 
 - **위치**: ISC:444-468, 837-847
 - **내용**: 소유 여부를 `EItemName`만으로 판단한다. 다른 클래스가 같은 이름을 쓰면 새 무기 대신 탄약만 보충된다. 이전 작업에서 `BP_Weapon_Flaregun`의 데이터가 RocketLauncher를 가리키는 것을 확인했다.
 - **수정안**: `ItemID`나 클래스로 비교한다.
+- **수정 결과**
+  - 소유한 총과 투척 무기를 `ItemID`로 비교한다. `ItemID`가 없을 때만 이름을 쓴다.
+  - `BP_Weapon_Flaregun`은 `ItemID`도 RocketLauncher이고 `BP_PickUp_Flaregun`의 `ItemClass`도 로켓 런처라서, 에셋 데이터를 고치기 전에는 여전히 같은 무기로 취급된다 (6장).
 
 ### P-14. 기타 — 낮음
 
@@ -288,6 +340,13 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 - 스택 최대치가 세이브에 저장되어, 나중에 값을 조정해도 기존 세이브에는 적용되지 않는다 (ISC:239).
 - `Weapon.cpp:2101`과 `ThrowableWeapon.cpp:541`의 해제 타이머는 `[this]`를 직접 잡는다. 같은 파일의 장착 타이머는 약한 참조를 쓴다.
 - 인벤토리 안의 총과 투척 무기도 활성 액터로 취급되어 계속 Tick한다.
+
+**수정 결과**
+
+- 버린 뒤 퀵슬롯이 비면 가지고 있는 다른 투척 무기나 손전등을 등록한다. 자동으로 들지는 않는다 (선택 A).
+- 로드할 때 저장된 스택 최대치 대신 현재 값을 쓴다. 최대치가 줄었더라도 이미 가지고 있던 수량은 유지한다.
+- 해제 타이머와 카메라 설정 타이머(`CamSettingTimer`)가 약한 참조를 쓴다.
+- 보관 중인 총과 투척 무기는 Tick을 끈다. 내릴 때 남은 반동은 바로 초기화한다. 타게팅 무기(`AWeaponTargeting`)는 스킬 시간과 UI를 갱신하므로 제외했다.
 
 ## 4. 개선할 수 있는 부분
 
@@ -307,7 +366,7 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 
 ### 4.2 코드 구조
 
-- **컴포넌트 분리**: `InventorySystemComponent.cpp`는 약 2,500줄이고 보관, 퀵슬롯, 장착, 헤드기어, 손전등, 조준, 입력 차단을 모두 맡는다. 보관(`Inventory`), 장착과 퀵슬롯(`Equipment`), 조준과 손 위치로 나누는 것을 권한다. P-4, P-5, P-6은 장착 상태 머신을 한곳에 두면 함께 해결된다.
+- **컴포넌트 분리**: `InventorySystemComponent.cpp`는 약 2,500줄이고 보관, 퀵슬롯, 장착, 헤드기어, 손전등, 조준, 입력 차단을 모두 맡는다. 보관(`Inventory`), 장착과 퀵슬롯(`Equipment`), 조준과 손 위치로 나누는 것을 권한다. P-4~P-6은 콜백과 상태 검사를 한곳으로 모아 해결했으므로, 분리할 때 `HandleItemUnequipped`와 `IsBusy`/`CanBeUnequipped`를 함께 옮기면 된다.
 - **델리게이트 위치**: 인벤토리 델리게이트가 `ACharacterPlayer`에 있어 캐릭터가 전달 통로가 된다. 컴포넌트로 옮기면 의존이 단순해진다.
 - **문자열 이름 제거**: UI는 `"ItemInventory"` 같은 `FName`을, 내부는 `EInventoryName`을 쓴다. enum으로 통일하면 오타를 컴파일 단계에서 막을 수 있다.
 - **내부 배열 보호**: `GetInventory()`가 수정 가능한 포인터를 반환한다. 외부에는 const 버전만 공개한다.
@@ -317,11 +376,11 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 ### 4.3 로그와 사용하지 않는 코드
 
 - 정상 흐름에서 `Error` 로그가 나와 실제 오류를 찾기 어렵다. ISC:1140, 1183, 1483, 1934, 2123, 2130, 2139, 2155와 `QuickSlotWidget.cpp:293`, `Item.cpp:86`, `ThrowableWeapon.cpp:481, 553, 560`이 해당한다. `LogInventory` 카테고리를 만들고 `Verbose`로 낮춘다.
-- C++에서 쓰이지 않는 코드: `OwnedWeapons`, `OnWeaponPickedUp`, `OnSkillWeaponEquipped`, `SwitchToNextThrowableWeapon`, `SwitchToPreviousThrowableWeapon`, 빈 함수인 `SwitchToIndexThrowableWeapon`, 항상 기본값을 반환하는 `GetWeaponAimSocketRelativeTransform`. Blueprint에서 쓰는지 확인한 뒤 지운다. 특히 투척 무기 전환 함수 두 개는 null 검사가 없다.
+- C++에서 쓰이지 않는 코드: `OwnedWeapons`, `OnWeaponPickedUp`, `OnSkillWeaponEquipped`, `SwitchToNextThrowableWeapon`, `SwitchToPreviousThrowableWeapon`, 빈 함수인 `SwitchToIndexThrowableWeapon`, 항상 기본값을 반환하는 `GetWeaponAimSocketRelativeTransform`. Blueprint에서 쓰는지 확인한 뒤 지운다.
 
 ### 4.4 자동화 테스트
 
-`Private/Items/InventorySystemTests.cpp`에 `FPS.Inventory` 테스트 9개를 추가했다. 임시 게임 월드에 실제 플레이어와 픽업 Blueprint를 생성해 확인한다.
+`Private/Items/InventorySystemTests.cpp`에 `FPS.Inventory` 테스트 19개를 추가했다. 임시 게임 월드에 실제 플레이어와 픽업 Blueprint를 생성해 확인한다.
 
 | 테스트 | 확인 내용 |
 |---|---|
@@ -334,21 +393,30 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 | `SpawnQuantityBecomesReserveAmmo` | C-12 |
 | `DroppedGunAmmoRecovery` | C-13 탄약 회수 |
 | `PickupNoticeWidget` | C-13 기본 안내 위젯의 생성과 자동 숨김 |
+| `PickupWithoutItemIDIsRejected` | P-1 |
+| `RuntimeItemsDoNotAccumulate` | P-2, 레벨에 배치된 픽업이 남는지 포함 |
+| `DroppingNextItemReequipsOriginal` | P-5 |
+| `ThrowBlocksSwitching` | P-6 교체와 버리기, P-7 무기 상태 |
+| `RepossessKeepsSingleBinding` | P-9, 들고 있는 무기의 입력 포함 |
+| `DropStaysInFrontOfWall` | P-10 벽과 바닥 |
+| `InvalidSaveIsRefusedBeforeRestore` | P-11 사전 검사, P-14 스택 최대치 |
+| `StackingFollowsItemSetting` | P-12 |
+| `RemainingThrowableIsRegistered` | P-14 퀵슬롯 등록 |
+| `StoredWeaponsDoNotTick` | P-14 Tick |
 
 에디터의 Session Frontend > Automation에서 `FPS.Inventory`를 선택해 실행한다. 다음 후보는 `FInventorySlot`의 추가, 스택 한도, 제거다.
 
 ## 5. 권장 수정 순서
 
-남은 항목 기준이다. C-4는 보류 중이다.
+P 항목까지 수정한 뒤 남은 작업이다.
 
 | 단계 | 내용 | 항목 |
 |---|---|---|
-| 1 | 변경 범위가 작고 효과가 바로 보이는 수정 | P-1, P-8 |
+| 1 | 6장의 PIE 확인과 Flaregun 데이터 수정 | P-13 |
 | 2 | 배터리 사용 연결 | C-4 (보류) |
-| 3 | 장착 전환 상태 정리 | P-4, P-5, P-6, P-7 |
-| 4 | 세이브 안정성 | P-3, P-11 |
-| 5 | 줍기 처리 개선 | P-10, P-12, 부분 획득 |
-| 6 | 풀 재사용과 컴포넌트 분리 | P-2, P-9, 4.2 |
+| 3 | 부분 획득과 스택 합치기 | 4.1 |
+| 4 | 로그 정리와 사용하지 않는 코드 제거 | 4.3 |
+| 5 | 컴포넌트 분리 | 4.2 |
 
 ## 6. 에디터에서 확인할 항목
 
@@ -358,8 +426,13 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 - [ ] 무기 슬롯이 가득 찬 상태 등에서 줍기 실패 안내가 보이고 한글이 깨지지 않는지 (C-13)
 - [ ] `상호작용 위젯` 방식을 쓰려면 위젯에 `NoticeText` TextBlock을 추가한 뒤 표시되는지 (C-13)
 - [ ] 배터리 Blueprint나 위젯에서 `UseBatteryOnFlashlight`를 호출하는지 (C-4)
-- [ ] 모든 아이템 Blueprint에 `ItemID`가 있는지 (P-1)
-- [ ] 모든 총기에 `AM_Unequip_Character`가 지정되어 있는지 (P-8)
-- [ ] 픽업과 아이템의 무기 및 스택 플래그가 일치하는지 (P-12)
-- [ ] `BP_Weapon_Flaregun`의 데이터 행과 `ItemName` (P-13)
+- [x] 모든 아이템 Blueprint에 `ItemID`가 있는지 (P-1). 2026-12-13에 확인했고 빠진 것이 없다
+- [x] 모든 총기에 `AM_Unequip_Character`가 지정되어 있는지 (P-8). 모두 `AM_Weapon_UnEquip`을 쓴다
+- [x] 픽업과 아이템의 무기 및 스택 플래그가 일치하는지 (P-12). 픽업의 플래그를 없애 더 이상 맞출 필요가 없다
+- [ ] 무기를 내리고 드는 자세가 전과 같은지 (P-8). 몽타주 자세를 유지하는 방식이 바뀌었다
+- [ ] 권총과 왼손 손전등을 든 채 다른 무기로 바꿨을 때 권총이 내려간 뒤 다음 무기가 나오는지 (P-4)
+- [ ] 수류탄을 던지는 동안 교체되지 않고, 줍기를 시도하면 안내가 나오는지 (P-6)
+- [ ] 벽 앞, 계단, 문 앞, 무중력 구역에서 버린 아이템의 위치 (P-10)
+- [ ] 아이템을 줍고 버린 뒤 저장하고 로드했을 때, 주운 픽업은 없고 버린 아이템은 남는지 (P-2, P-3)
+- [ ] `BP_Weapon_Flaregun`의 `ItemID`, `ItemName`과 `BP_PickUp_Flaregun`의 `ItemClass`를 고치기 (P-13). 지금은 모두 RocketLauncher를 가리킨다
 - [ ] 패키징 빌드에서 런타임에 생성한 `AItem`의 `InstanceID`가 서로 다른지. 생성자에서 만드는 값이며, 재사용과 저장이 이 값에 의존한다

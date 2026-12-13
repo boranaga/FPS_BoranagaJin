@@ -120,17 +120,11 @@ bool UInteractionComponent::TryPickUpItem(AItemPickUp* Pickup)
     UInventorySystemComponent* Inventory = OwnerCharacter->GetInventorySystemComponent();
     if (!IsValid(Inventory)) { return false; }
 
-    // Preserve the original restriction: do not pick up items while a weapon
-    // is in a firing/reloading/otherwise busy state.
-    if (AWeapon* CurrentWeapon = Inventory->GetCurrentWeapon())
+    // Do not pick up items while the held item is firing, reloading, throwing or switching.
+    if (const AItem* HeldItem = Inventory->GetCurrentItem(); IsValid(HeldItem) && HeldItem->IsBusy())
     {
-        const EWeaponStateType State = CurrentWeapon->GetCurrentState();
-        if (State != EWeaponStateType::WeaponStateType_Unequipped &&
-            State != EWeaponStateType::WeaponStateType_Idle)
-        {
-            ShowPickupNotice(EPickupResult::WeaponBusy);
-            return false;
-        }
+        ShowPickupNotice(EPickupResult::WeaponBusy);
+        return false;
     }
 
     // Inventory mutates its slots and publishes inventory delegates only.

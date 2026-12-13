@@ -176,7 +176,10 @@ void UObjectPoolSubsystem::ReturnToPool(AActor* Actor)
 	ReturningActors.Add(Actor);
 	DeactivateActor(Actor);
 	ReturningActors.Remove(Actor);
-	if (IsValid(Actor) && !bIsDeinitializing) AddToAvailablePool(ActorPools.FindOrAdd(PoolClass), Actor);
+	if (!IsValid(Actor) || bIsDeinitializing) return;
+	const IPoolableActorInterface* Poolable = Cast<IPoolableActorInterface>(Actor);
+	if (Poolable && Poolable->ShouldDestroyOnReturn()) Actor->Destroy();
+	else AddToAvailablePool(ActorPools.FindOrAdd(PoolClass), Actor);
 }
 
 bool UObjectPoolSubsystem::IsActorInAvailablePool(AActor* Actor) const

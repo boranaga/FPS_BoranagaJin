@@ -23,6 +23,9 @@ public:
 	AItemPickUp();
 protected:
 	virtual void BeginPlay() override;
+#if WITH_EDITOR
+	virtual EDataValidationResult IsDataValid(class FDataValidationContext& Context) const override;
+#endif
 public:
 	UFUNCTION()
 	AItem* SpawnItem(ACharacterPlayer* Character);
@@ -53,6 +56,7 @@ public:
 	virtual void OnActivateFromPool() override;
 	virtual void OnDeactivateToPool() override;
 	virtual bool IsActiveInPool() const override;
+	virtual bool ShouldDestroyOnReturn() const override { return IsRuntimeSpawned(); }
 	void DeactivateItemPickUp_Pool();
 private:
 	UPROPERTY()
@@ -76,14 +80,9 @@ protected:
 	UPROPERTY(SaveGame)
 	FGuid ItemInstanceID;
 protected:
-	UPROPERTY(EditAnywhere)
-	bool bIsWeapon = false;
-	UPROPERTY(EditAnywhere)
-	bool bIsThrowableWeapon = false;
+	// 무기 여부와 스택 여부는 ItemClass에서 읽는다. 탄창만 ItemClass가 총을 가리키므로 따로 지정한다.
 	UPROPERTY(EditAnywhere)
 	bool bIsMagazine = false;
-	UPROPERTY(EditAnywhere)
-	bool bIsStackable = true;
 	UPROPERTY(EditAnywhere, SaveGame)
 	int32 NumAmmo = 10;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "Item", meta = (ClampMin = "1"))
@@ -102,9 +101,9 @@ protected:
 	FVector PoolLocation = FVector(0.f, 0.f, 0.f);
 public:
 	EItemName GetItemName() const { return DroppedItemState.IsValid() ? DroppedItemState.ItemName : ItemName; }
-	bool IsWeapon() const { return bIsWeapon; }
-	bool IsThrowableWeapon() const { return bIsThrowableWeapon; }
+	bool IsWeapon() const; // Firearms only.
+	bool IsThrowableWeapon() const;
 	bool IsMagazine() const { return bIsMagazine; }
-	bool IsStackable() const { return bIsStackable; }
+	bool IsStackable() const;
 	int32 GetAmmo() const { return NumAmmo; }
 };

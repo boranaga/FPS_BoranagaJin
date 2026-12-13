@@ -30,6 +30,6 @@ void UAN_ReloadingEnd::Notify(USkeletalMeshComponent* MeshComp, UAnimSequenceBas
 	UInventorySystemComponent* WeaponSystem = Player->GetInventorySystemComponent();
 	if (!WeaponSystem) return;
 
-	AActor* CurrentWeapon = WeaponSystem->GetCurrentWeapon();
-	TryCallReloadingEnd(CurrentWeapon);
+	// 손에 들고 있지 않은 마지막 무기에는 전달하지 않는다.
+	TryCallReloadingEnd(WeaponSystem->GetCurrentItem());
 }

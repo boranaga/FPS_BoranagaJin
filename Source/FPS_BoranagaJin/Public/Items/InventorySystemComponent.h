@@ -77,16 +77,27 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 #pragma region PlayerReference
+public:
+	// 빙의와 빙의 해제 시점에 ACharacterPlayer가 호출한다. 이미 연결된 컨트롤러면 아무것도 하지 않는다.
+	void BindPlayerInput(APlayerController* NewController);
+	void HandleUnpossessed();
 private:
-	void InitializePlayerReference();
+	void UnbindPlayerInput();
+	// Main hand item, plus the off-hand flashlight.
+	TArray<AItem*> GetHeldItems() const;
+	TWeakObjectPtr<class UEnhancedInputComponent> BoundInputComponent;
+	TArray<uint32> InputBindingHandles;
 #pragma endregion
 #pragma region SaveAndLoad
 public:
 	bool WriteInventorySaveData(TArray<FInventorySlotSaveData>& OutSaveData, EInventoryName inventoryname) const;
 	bool RestoreInventoryFromSaveData(const TArray<FInventorySlotSaveData>& SaveData, EInventoryName inventoryname);
+	// Checks the saved data without changing anything, so a load can be refused before it starts.
+	bool CanRestoreInventory(const TArray<FInventorySlotSaveData>& SaveData, EInventoryName InventoryName) const;
 	//TODO: EquipdedFlashLight�� ���� ó��
 	void RestoreEquippedQuickSlot(int32 QuickSlotIndex);
 	// OutSelectedIndex is the quick slot of the held item, or of the pending item during a switch.
@@ -97,6 +108,7 @@ public:
 	bool WasInventoryRestoreSuccessful() const { return bInventoryRestoreSucceeded; }
 private:
 	friend class AWeapon;
+	bool ResolveInventorySaveData(const TArray<FInventorySlotSaveData>& SaveData, EInventoryName InventoryName, TArray<FItemInstanceSaveData>& OutItems) const;
 	AItem* CreateRuntimeItemFromSaveData(const FItemInstanceSaveData& SaveData);
 	void ClearInventoryForRestore(TArray<FInventorySlot>& TargetInventory);
 	void ReleaseItemReferences(AItem* Item, bool bUnequip);
@@ -107,7 +119,7 @@ private:
 	void NotifyWeaponInventoriesChanged();
 	TArray<FInventorySlot>* GetWeaponInventoryForType(EQuickSlotType SlotType);
 	const TArray<FInventorySlot>* GetWeaponInventoryForType(EQuickSlotType SlotType) const;
-	bool FindOwnedWeapon(EItemName ItemName, AWeapon*& OutWeapon, EInventoryName& OutInventory, int32& OutIndex) const;
+	bool FindOwnedWeapon(const AItemPickUp& Pickup, AWeapon*& OutWeapon, EInventoryName& OutInventory, int32& OutIndex) const;
 
 	//bool ResolveLegacyWeaponIndex(int32 LegacyIndex, EInventoryName& OutInventory, int32& OutLocalIndex) const;
 
@@ -198,6 +210,7 @@ protected:
 	bool SwapSlots(TArray<FInventorySlot>& TargetInventory, int32 FromIndex, int32 ToIndex);
 	bool IsValidSlotIndex(TArray<FInventorySlot>& TargetInventory, int32 SlotIndex) const;
 	int32 FindItemSlot(const TArray<FInventorySlot>& TargetInventory, EItemName ItemName) const;
+	int32 FindMatchingSlot(const TArray<FInventorySlot>& TargetInventory, const AItemPickUp& Pickup) const;
 	int32 FindEmptySlot(const TArray<FInventorySlot>& TargetInventory) const;
 	int32 GetOccupiedSlotCount(const TArray<FInventorySlot>& TargetInventory) const;
 	const TArray<FInventorySlot>& GetInventorySlots() const;
@@ -333,7 +346,10 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Weapon")
 	int32 CurrItemIdx = 0;
 public:
+	// 마지막으로 든 총. 투척 무기나 손전등을 든 동안에도 유지되며 팔 자세와 원래 총으로 돌아가는 데 쓴다.
 	AWeapon* GetCurrentWeapon() { return CurrWeapon; }
+	// 지금 손에 든 총. 총을 들고 있지 않으면 nullptr. 게임플레이 판단에는 이 함수를 쓴다.
+	AWeapon* GetHeldWeapon() const;
 	// Item in the main hand. An off-hand flashlight is not included.
 	AItem* GetCurrentItem() const { return CurrItem; }
 	// Backward compatible flattened index (primary 0..N-1, secondary N..).
@@ -349,7 +365,13 @@ public:
 	float GetReloadMovementSpeedMultiplier() const;
 	float GetFiringMovementSpeedMultiplier() const;
 
+	// Called by an item when its unequip finishes.
+	void HandleItemUnequipped(AItem* Item);
+private:
 	void SwitchToNextItem();
+	// 퀵슬롯에 있던 투척 무기나 손전등을 버린 뒤 가지고 있는 다른 것을 등록한다.
+	void RegisterRemainingItem(EInventoryName InventoryName);
+public:
 #pragma endregion
 #pragma region ThrowableWeaponInventory
 protected:

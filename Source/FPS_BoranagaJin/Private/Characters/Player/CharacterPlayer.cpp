@@ -308,7 +308,7 @@ bool ACharacterPlayer::HasWeapon() const
 {
 	if (InventorySystem)
 	{
-		return InventorySystem->GetCurrentWeapon() != nullptr;
+		return InventorySystem->GetHeldWeapon() != nullptr;
 	}
 	return false;
 }
@@ -589,6 +589,7 @@ void ACharacterPlayer::PossessedBy(AController* NewController)
 
 			//UE_LOG(LogTemp, Error, TEXT("Player input mapping!"));
 		}
+		if (IsValid(InventorySystem)) InventorySystem->BindPlayerInput(PlayerController);
 	}
 }
 
@@ -596,6 +597,7 @@ void ACharacterPlayer::UnPossessed()
 {
 	if (IsValid(CameraMovementComponent)) CameraMovementComponent->ResetLeanPresentation();
 	if (IsValid(MovementComponent)) MovementComponent->ResetMovementRuntime();
+	if (IsValid(InventorySystem)) InventorySystem->HandleUnpossessed(); // Needs the controller, so call it before Super.
 	Super::UnPossessed();
 }
 

@@ -41,10 +41,15 @@ public:
 	virtual void InitItemPost(ACharacterPlayer* NewCharacter, AItemPickUp* PickUpActor = nullptr) override;
 	void InitCam(ACharacterPlayer* TargetCharacter);
 	void InitUI();
+	void ReleaseUI();
 	void LoadData();
 	void LoadDataPost();
 	virtual void OnItemStateRestored() override;
+	virtual void OnActivateFromPool() override;
 	virtual void OnDeactivateToPool() override;
+	virtual bool IsBusy() const override;
+	virtual bool CanBeUnequipped() const override;
+	virtual bool IsEquipFinished() const override;
 
 	// Equipment
 	UFUNCTION(BlueprintCallable, Category = "Weapon")
@@ -71,8 +76,8 @@ public:
 	void StopAim();
 
 	// Input
-	virtual void SetInputActionBinding();
-	void ResetInputActionBinding();
+	virtual void SetInputActionBinding() override;
+	virtual void ResetInputActionBinding() override;
 	virtual void OnGameplayItemInputBlockChanged(bool bBlocked) override;
 
 	// Ammo and reload

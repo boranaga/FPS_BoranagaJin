@@ -708,7 +708,7 @@ void AThrowableWeaponProjectile::SpawnTrailEffect(bool bShouldAttachedToWeapon)
 		FTransform TrailEndTransform = ProjectileMesh->GetSocketTransform(FName(TEXT("TrailEnd")), ERelativeTransformSpace::RTS_Component);
 		FVector TrailLocationOffset = (TrailEndTransform.GetLocation() - TrailStartTransform.GetLocation()).GetSafeNormal() * TrailOffsetDist;
 
-		if (bShouldAttachedToWeapon) //TODO: ��� ����
+		if (bShouldAttachedToWeapon && IsValid(ThrowableWeapon)) //TODO: ��� ����
 		{
 			TrailEffectComponent = UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), TrailEffect,
 				ThrowableWeapon->GetMuzzlePointTransform().GetLocation(),

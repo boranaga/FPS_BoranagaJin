@@ -54,6 +54,7 @@ void AThrowableWeapon::BeginPlay()
 	Super::BeginPlay();
 
 	SetState(EThrowableWeaponStateType::Idle);
+	SetActorTickEnabled(false);
 
 	if (MuzzlePoint)
 	{
@@ -84,6 +85,7 @@ void AThrowableWeapon::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		TrajectoryIndicator->Destroy();
 		TrajectoryIndicator = nullptr;
 	}
+	if (EndPlayReason == EEndPlayReason::Destroyed) ReleaseUI();
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -176,6 +178,19 @@ void AThrowableWeapon::InitUI()
 	}
 	if (IsValid(AmmoCounterWidget) && !AmmoCounterWidget->IsInViewport())
 		UISubsystem->RegisterUIWidget(AmmoCounterWidget);
+}
+
+void AThrowableWeapon::ReleaseUI()
+{
+	// UI 서브시스템이 위젯을 보관하므로, 무기가 제거될 때 함께 해제하지 않으면 계속 쌓인다.
+	for (UBaseUIWidget* Widget : { static_cast<UBaseUIWidget*>(AimUIWidget), static_cast<UBaseUIWidget*>(AmmoCounterWidget) })
+	{
+		const ULocalPlayer* LocalPlayer = IsValid(Widget) ? Widget->GetOwningLocalPlayer() : nullptr;
+		if (UPlayerUISubsystem* UISubsystem = LocalPlayer ? LocalPlayer->GetSubsystem<UPlayerUISubsystem>() : nullptr)
+			UISubsystem->UnregisterUIWidget(Widget);
+	}
+	AimUIWidget = nullptr;
+	AmmoCounterWidget = nullptr;
 }
 
 void AThrowableWeapon::LoadData()
@@ -411,6 +426,30 @@ void AThrowableWeapon::LoadDataPost()
 	DownwardPitchOffset = WeaponData->DownwardPitchOffset;
 }
 
+void AThrowableWeapon::OnActivateFromPool()
+{
+	Super::OnActivateFromPool();
+	// 풀은 꺼낸 액터의 Tick을 켠다. 손에 들기 전에는 필요하지 않다.
+	SetActorTickEnabled(false);
+}
+
+bool AThrowableWeapon::IsBusy() const
+{
+	return CurrentState != EThrowableWeaponStateType::Idle && CurrentState != EThrowableWeaponStateType::Unequiped;
+}
+
+bool AThrowableWeapon::CanBeUnequipped() const
+{
+	// 던지는 동작이 시작되면 끝날 때까지 교체하지 않는다.
+	return CurrentState != EThrowableWeaponStateType::Firing && CurrentState != EThrowableWeaponStateType::Charging;
+}
+
+bool AThrowableWeapon::IsEquipFinished() const
+{
+	return CurrentState != EThrowableWeaponStateType::None && CurrentState != EThrowableWeaponStateType::Switching &&
+		CurrentState != EThrowableWeaponStateType::Unequiped;
+}
+
 void AThrowableWeapon::OnDeactivateToPool()
 {
 	CancelPendingThrow(); // Always clear pending release/sequence state before pool reuse.
@@ -491,6 +530,7 @@ void AThrowableWeapon::Equip(ACharacterPlayer* TargetCharacter)
 		GetWorld()->GetTimerManager().ClearTimer(BurstShotTimer);
 	}
 
+	SetActorTickEnabled(true);
 	SetState(EThrowableWeaponStateType::Switching);
 
 	AttachItemToPlayer(TargetCharacter);
@@ -538,14 +578,12 @@ void AThrowableWeapon::Unequip(ACharacterPlayer* TargetCharacter)
 
 	SetState(EThrowableWeaponStateType::Switching);
 
-	GetWorld()->GetTimerManager().SetTimer(SwitchingTimer, [this, TargetCharacter]() {OnUnequipEnded(TargetCharacter); }, WeaponSwitchingRate, false);
+	GetWorld()->GetTimerManager().SetTimer(SwitchingTimer, FTimerDelegate::CreateWeakLambda(this, [this, TargetCharacter]()
+		{
+			OnUnequipEnded(TargetCharacter);
+		}), WeaponSwitchingRate, false);
 	StartAnimation(AM_Unequip_Character, WeaponSwitchingRate);
-
-	if (AM_Unequip_Character)
-	{
-		AM_Unequip_Character->BlendOut.SetBlendTime(1000.f);
-		AM_Unequip_Character->bEnableAutoBlendOut = false;
-	}
+	HoldMontageAtEnd(CharacterAnimInstance, AM_Unequip_Character);
 }
 
 void AThrowableWeapon::OnEquipEnded(ACharacterPlayer* TargetCharacter)
@@ -567,9 +605,10 @@ void AThrowableWeapon::OnUnequipEnded(ACharacterPlayer* TargetCharacter)
 	ResetInputActionBinding();
 	DetachWeaponFromPlayer();
 	SetState(EThrowableWeaponStateType::Unequiped);
+	SetActorTickEnabled(false);
 	if (UInventorySystemComponent* InventorySystem = TargetCharacter->GetInventorySystemComponent())
 	{
-		InventorySystem->SwitchToNextItem();
+		InventorySystem->HandleItemUnequipped(this);
 	}
 }
 

@@ -810,6 +810,7 @@ void AWeapon::BeginPlay()
 
 	//CurrentState = UnequippedState;
 	CurrentState = EWeaponStateType::WeaponStateType_Unequipped;
+	SetActorTickEnabled(ShouldTickWhileStored());
 
 	if (MuzzlePoint)
 	{
@@ -1285,6 +1286,13 @@ void AWeapon::RefreshAmmoUI()
 	}
 }
 
+void AWeapon::OnActivateFromPool()
+{
+	Super::OnActivateFromPool();
+	// 풀은 꺼낸 액터의 Tick을 켠다. 손에 들기 전에는 필요하지 않다.
+	SetActorTickEnabled(ShouldTickWhileStored());
+}
+
 void AWeapon::OnDeactivateToPool()
 {
 	ReleaseAttachments();
@@ -1312,12 +1320,7 @@ void AWeapon::OnDeactivateToPool()
 	bIsZoomIn = false;
 	bAimInputHeld = false;
 	bIsUsingPlayerCamFov = false;
-	bIsRecoiling = false;
-	bIsSpreading = false;
-	TotalTargetRecoilValuePitch = TotalTargetRecoilValueYaw = 0.f;
-	CulmulatedRecoilValuePitch = CulmulatedRecoilValueYaw = 0.f;
-	RecoveredRecoilValuePitch = RecoveredRecoilValueYaw = 0.f;
-	TotalTargetSpreadValue = CurrentSpreadVaule = SpreadRecoverTimer = 0.f;
+	ResetRecoilAndSpread();
 	CharacterAnimInstance = nullptr;
 	CharacterController = nullptr;
 	Character = nullptr;
@@ -2040,10 +2043,12 @@ FVector AWeapon::CalculateScreenCenterWorldPositionAndDirection(FVector& OutWorl
 	}
 
 	// ȭ�� ũ�� ��������
-	FVector2D ViewportSize = GEngine->GameViewport->Viewport->GetSizeXY();
+	int32 ViewportX = 0, ViewportY = 0;
+	CharacterController->GetViewportSize(ViewportX, ViewportY);
+	if (ViewportX <= 0 || ViewportY <= 0) return FVector::ZeroVector;
 
 	// ȭ�� �߾� ��ǥ ���
-	FVector2D ScreenCenter(ViewportSize.X / 2.0f, ViewportSize.Y / 2.0f);
+	FVector2D ScreenCenter(ViewportX / 2.0f, ViewportY / 2.0f);
 
 	// ȭ�� �߽��� ���� ��ġ�� ���� ��������
 	FVector WorldPosition, WorldDirection;
@@ -2098,11 +2103,12 @@ void AWeapon::Unequip(ACharacterPlayer* TargetCharacter)
 
 	SetState(EWeaponStateType::WeaponStateType_Switching);
 
-	GetWorld()->GetTimerManager().SetTimer(SwitchingTimer, [this, TargetCharacter]() {OnUnequipEnded(TargetCharacter); }, WeaponSwitchingRate, false);
+	GetWorld()->GetTimerManager().SetTimer(SwitchingTimer, FTimerDelegate::CreateWeakLambda(this, [this, TargetCharacter]()
+		{
+			OnUnequipEnded(TargetCharacter);
+		}), WeaponSwitchingRate, false);
 	StartAnimation(AM_Unequip_Character, nullptr, WeaponSwitchingRate, WeaponSwitchingRate);
-
-	AM_Unequip_Character->BlendOut.SetBlendTime(1000.f);
-	AM_Unequip_Character->bEnableAutoBlendOut = false;
+	HoldMontageAtEnd(CharacterAnimInstance, AM_Unequip_Character);
 }
 
 void AWeapon::Equip(ACharacterPlayer* TargetCharacter)
@@ -2122,6 +2128,7 @@ void AWeapon::Equip(ACharacterPlayer* TargetCharacter)
 		GetWorld()->GetTimerManager().ClearTimer(FullAutoShotTimer);
 	}
 
+	SetActorTickEnabled(true);
 	SetState(EWeaponStateType::WeaponStateType_Switching);
 
 	AttachItemToPlayer(TargetCharacter);
@@ -2144,6 +2151,41 @@ void AWeapon::UnequipWeapon_Legacy(ACharacterPlayer* TargetCharacter)
 	ResetInputActionBinding();
 	DetachWeaponFromPlayer();
 	SetState(EWeaponStateType::WeaponStateType_Unequipped);
+	HandleStored();
+}
+
+void AWeapon::HandleStored()
+{
+	// Tick이 멈추면 남은 반동 회복이 다음 장착 때 이어지므로 여기서 끝낸다.
+	ResetRecoilAndSpread();
+	SetActorTickEnabled(ShouldTickWhileStored());
+}
+
+void AWeapon::ResetRecoilAndSpread()
+{
+	bIsRecoiling = false;
+	bIsSpreading = false;
+	TotalTargetRecoilValuePitch = TotalTargetRecoilValueYaw = 0.f;
+	CulmulatedRecoilValuePitch = CulmulatedRecoilValueYaw = 0.f;
+	RecoveredRecoilValuePitch = RecoveredRecoilValueYaw = 0.f;
+	TotalTargetSpreadValue = CurrentSpreadVaule = SpreadRecoverTimer = 0.f;
+}
+
+bool AWeapon::IsBusy() const
+{
+	return CurrentState != EWeaponStateType::WeaponStateType_Idle && CurrentState != EWeaponStateType::WeaponStateType_Unequipped;
+}
+
+bool AWeapon::CanBeUnequipped() const
+{
+	// Switching here means that the weapon is still being equipped. Unequip replaces that timer.
+	return CurrentState == EWeaponStateType::WeaponStateType_Idle || CurrentState == EWeaponStateType::WeaponStateType_Switching;
+}
+
+bool AWeapon::IsEquipFinished() const
+{
+	return CurrentState != EWeaponStateType::WeaponStateType_None && CurrentState != EWeaponStateType::WeaponStateType_Switching &&
+		CurrentState != EWeaponStateType::WeaponStateType_Unequipped;
 }
 
 void AWeapon::OnUnequipEnded(ACharacterPlayer* TargetCharacter)
@@ -2154,9 +2196,10 @@ void AWeapon::OnUnequipEnded(ACharacterPlayer* TargetCharacter)
 	ResetInputActionBinding();
 	DetachWeaponFromPlayer();
 	SetState(EWeaponStateType::WeaponStateType_Unequipped);
+	HandleStored();
 	if (UInventorySystemComponent* InventorySystem = TargetCharacter->GetInventorySystemComponent())
 	{
-		InventorySystem->SwitchToNextItem();
+		InventorySystem->HandleItemUnequipped(this);
 	}
 }
 
@@ -4340,7 +4383,7 @@ void AWeapon::UpdateCameraSetting(float DeltaTime, FWeaponCamConfig* CamSetting)
 			else
 			{
 				float DeltaSecond = GetWorld()->GetDeltaSeconds();
-				GetWorld()->GetTimerManager().SetTimer(CamSettingTimer, [this, DeltaSecond, CamSetting]() {UpdateCameraSetting(DeltaSecond, CamSetting); }, DeltaSecond, false);
+				GetWorld()->GetTimerManager().SetTimer(CamSettingTimer, FTimerDelegate::CreateWeakLambda(this, [this, DeltaSecond, CamSetting]() {UpdateCameraSetting(DeltaSecond, CamSetting); }), DeltaSecond, false);
 			}
 		}
 	}

@@ -13,6 +13,8 @@
 class ACharacterPlayer;
 class AItemPickUp;
 class UDataTable;
+class UAnimInstance;
+class UAnimMontage;
 
 struct FItemInstanceSaveData;
 
@@ -41,7 +43,17 @@ public:
 
 	virtual void Equip(ACharacterPlayer* TargetCharacter);
 	virtual void Unequip(ACharacterPlayer* TargetCharacter);
+
+	// 발사, 투척, 재장전, 교체 등이 진행 중인 상태. 이 동안에는 버리거나 다른 아이템을 주울 수 없다.
+	virtual bool IsBusy() const { return false; }
+	// 다른 아이템으로 교체를 시작할 수 있는 상태. 장착하는 도중의 교체는 허용한다.
+	virtual bool CanBeUnequipped() const { return true; }
+	virtual bool IsEquipFinished() const { return false; }
+	virtual void SetInputActionBinding() {}
+	virtual void ResetInputActionBinding() {}
 protected:
+	// 해제 몽타주가 끝나도 마지막 자세를 유지한다. 공유 에셋이 아닌 재생 중인 인스턴스에만 적용한다.
+	static void HoldMontageAtEnd(UAnimInstance* AnimInstance, const UAnimMontage* Montage);
 	UPROPERTY(EditAnywhere, Category = Weapon)
 	TSoftObjectPtr<UDataTable> ItemDataTable;
 	UPROPERTY() UDataTable* LoadedItemTable = nullptr;
@@ -109,6 +121,7 @@ protected:
 #if WITH_EDITOR
 	virtual void PostEditImport() override;
 	virtual void PostDuplicate(EDuplicateMode::Type DuplicateMode) override;
+	virtual EDataValidationResult IsDataValid(class FDataValidationContext& Context) const override;
 #endif
 public:
 	virtual FGuid GetInstanceID() const override
@@ -137,11 +150,14 @@ public:
 	virtual void OnActivateFromPool() override;
 	virtual void OnDeactivateToPool() override;
 	virtual bool IsActiveInPool() const override;
+	// 런타임에 만든 아이템은 주울 때마다 새로 생성되므로 남겨 두지 않는다. 레벨에 배치된 아이템만 풀에 남는다.
+	virtual bool ShouldDestroyOnReturn() const override { return bRuntimeSpawned; }
 	void DeactivateItemAndGetItemPickUp(); // Legacy wrapper.
 	// Create the world pickup first; the inventory clears references before returning this actor.
 	bool CreateDroppedItemPickUp();
 	void DeactivateItem();
 private:
+	FVector FindDropLocation() const;
 	UPROPERTY()
 	TObjectPtr<UObjectPoolSubsystem> OwningPool;
 	bool bIsActiveInPool = false;

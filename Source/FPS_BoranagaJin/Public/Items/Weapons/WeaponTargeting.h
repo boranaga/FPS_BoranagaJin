@@ -31,6 +31,8 @@ public:
 	virtual void LoadWeaponData_Upgrade() override;
 
 	virtual void SetInputActionBinding() override;
+	// 다른 무기를 든 상태에서도 타게팅 스킬의 시간과 UI를 갱신한다.
+	virtual bool ShouldTickWhileStored() const override { return true; }
 
 	///UFUNCTION(BlueprintCallable, Category = "Weapon")
 	virtual bool AttachItemToPlayer(ACharacterPlayer* TargetCharacter) override;

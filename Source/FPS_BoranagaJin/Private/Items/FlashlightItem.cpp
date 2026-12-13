@@ -153,12 +153,7 @@ void AFlashlightItem::Unequip(ACharacterPlayer* TargetCharacter)
 
 
 	StartAnimation(AM_Unequip_Character, nullptr, SwitchingRate);
-
-	if (IsValid(AM_Unequip_Character))
-	{
-		AM_Unequip_Character->BlendOut.SetBlendTime(1000.f);
-		AM_Unequip_Character->bEnableAutoBlendOut = false;
-	}
+	HoldMontageAtEnd(CharacterAnimInstance, AM_Unequip_Character);
 }
 
 void AFlashlightItem::OnEquipEnded(ACharacterPlayer* UsingCharacter)
@@ -182,10 +177,7 @@ void AFlashlightItem::OnUnequipEnded()
 	if (!IsValid(Character)) { return; }
 	if (UInventorySystemComponent* WeaponSystem = Character->GetInventorySystemComponent())
 	{
-		// 왼손 손전등이었다면 손에 든 무기의 해제 콜백이 다음 아이템으로 전환한다.
-		const AItem* HeldItem = WeaponSystem->GetCurrentItem();
-		if (IsValid(HeldItem) && HeldItem != this) { return; }
-		WeaponSystem->SwitchToNextItem();
+		WeaponSystem->HandleItemUnequipped(this);
 	}
 }
 

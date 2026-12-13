@@ -8,8 +8,13 @@
 #include "ObjectPoolSubsystem.h"
 #include "Characters/Player/CharacterPlayer.h"
 #include "Items/InventorySystemComponent.h"
+#include "Items/InventorySlot.h"
 #include "Items/Weapons/Weapon.h"
+#include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
 #include "Engine/World.h"
+#if WITH_EDITOR
+#include "Misc/DataValidation.h"
+#endif
 
 AItemPickUp::AItemPickUp()
 {
@@ -45,6 +50,54 @@ void AItemPickUp::BeginPlay()
     {
         const bool bRegistered = PoolSubsystem->RegisterActor(this, true);
     }
+}
+
+#if WITH_EDITOR
+EDataValidationResult AItemPickUp::IsDataValid(FDataValidationContext& Context) const
+{
+    const EDataValidationResult Result = Super::IsDataValid(Context);
+    const AItem* Defaults = ItemClass ? ItemClass.GetDefaultObject() : nullptr;
+    if (!IsValid(Defaults))
+    {
+        Context.AddError(NSLOCTEXT("ItemPickUp", "MissingItemClass", "ItemClass가 비어 있어 주울 수 없습니다."));
+        return EDataValidationResult::Invalid;
+    }
+    if (Defaults->GetItemName() != ItemName)
+    {
+        Context.AddError(NSLOCTEXT("ItemPickUp", "NameMismatch", "픽업의 ItemName이 ItemClass의 ItemName과 다릅니다."));
+        return EDataValidationResult::Invalid;
+    }
+    if (bIsMagazine && !ItemClass->IsChildOf(AWeapon::StaticClass()))
+    {
+        Context.AddError(NSLOCTEXT("ItemPickUp", "MagazineClass", "탄창의 ItemClass는 탄약을 사용할 총이어야 합니다."));
+        return EDataValidationResult::Invalid;
+    }
+    const int32 Limit = IsStackable() ? FInventorySlot().MaxStackCount : 1;
+    if (!bIsMagazine && ItemNum > Limit)
+    {
+        Context.AddError(FText::Format(NSLOCTEXT("ItemPickUp", "TooMany", "ItemNum이 한 슬롯의 최대치 {0}개를 넘어 주울 수 없습니다."), Limit));
+        return EDataValidationResult::Invalid;
+    }
+    return Result;
+}
+#endif
+
+bool AItemPickUp::IsWeapon() const
+{
+    const TSubclassOf<AItem> Class = GetItemClass();
+    return !bIsMagazine && Class && Class->IsChildOf(AWeapon::StaticClass());
+}
+
+bool AItemPickUp::IsThrowableWeapon() const
+{
+    const TSubclassOf<AItem> Class = GetItemClass();
+    return !bIsMagazine && Class && Class->IsChildOf(AThrowableWeapon::StaticClass());
+}
+
+bool AItemPickUp::IsStackable() const
+{
+    const TSubclassOf<AItem> Class = GetItemClass();
+    return !bIsMagazine && Class && FInventorySlot::CanRepresentStack(Class.GetDefaultObject());
 }
 
 AItem* AItemPickUp::SpawnItem(ACharacterPlayer* Character)
@@ -173,12 +226,12 @@ void AItemPickUp::SetDroppedItemState(const FItemInstanceSaveData& State, int32 
 void AItemPickUp::ApplySpawnQuantity(int32 Quantity)
 {
     if (Quantity <= 0) return;
-    if (bIsWeapon || bIsThrowableWeapon || bIsMagazine)
+    if (IsWeapon() || IsThrowableWeapon() || bIsMagazine)
     {
         NumAmmo = Quantity;
         bHasSpawnQuantity = true;
     }
-    else if (bIsStackable) ItemNum = Quantity;
+    else if (IsStackable()) ItemNum = Quantity;
 }
 
 void AItemPickUp::SetDroppedWeaponAmmo(int32 ReserveAmmo, int32 MagazineAmmo)

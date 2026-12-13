@@ -33,6 +33,7 @@ public:
 
 	virtual void Equip(ACharacterPlayer* TargetCharacter) override;
 	virtual void Unequip(ACharacterPlayer* TargetCharacter) override;
+	virtual bool IsEquipFinished() const override { return bIsEquipped; }
 protected:
 	void OnEquipEnded(ACharacterPlayer* UsingCharacter);
 	void OnUnequipEnded();
@@ -42,8 +43,8 @@ protected:
 
 #pragma region Input
 protected:
-	void SetInputActionBinding();
-	void ResetInputActionBinding();
+	virtual void SetInputActionBinding() override;
+	virtual void ResetInputActionBinding() override;
 	void HandleLeftMouseInput();
 	void HandleRightMouseInput();
 

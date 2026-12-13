@@ -30,6 +30,6 @@ void UAN_EjectProjectileShell::Notify(USkeletalMeshComponent* MeshComp, UAnimSeq
 	UInventorySystemComponent* WeaponSystem = Player->GetInventorySystemComponent();
 	if (!WeaponSystem) return;
 
-	AActor* CurrentWeapon = WeaponSystem->GetCurrentWeapon();
-	TryCallEjectProjectileShell(CurrentWeapon);
+	// 손에 들고 있지 않은 마지막 무기에는 전달하지 않는다.
+	TryCallEjectProjectileShell(WeaponSystem->GetCurrentItem());
 }

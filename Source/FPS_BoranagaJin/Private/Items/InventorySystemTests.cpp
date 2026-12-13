@@ -1,12 +1,17 @@
 ﻿#include "Characters/Player/CharacterPlayer.h"
 #include "Engine/Engine.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
+#include "EnhancedInputComponent.h"
 #include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/WorldSettings.h"
 #include "Items/FlashlightItem.h"
 #include "Items/InventorySystemComponent.h"
 #include "Items/ItemPickUp.h"
 #include "Items/Weapons/Weapon.h"
+#include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
 #include "Misc/AutomationTest.h"
 #include "ObjectPoolSubsystem.h"
 #include "SaveSystem/SaveDataTypes.h"
@@ -25,6 +30,9 @@ namespace InventorySystemTests
 	const TCHAR* Rifle = TEXT("/Game/BORANAGA/Weapons/PickUp/BP_PickUp_Rifle.BP_PickUp_Rifle_C");
 	const TCHAR* Shotgun = TEXT("/Game/BORANAGA/Weapons/PickUp/BP_PickUp_ShotGun.BP_PickUp_ShotGun_C");
 	const TCHAR* RocketLauncher = TEXT("/Game/BORANAGA/Weapons/PickUp/BP_PickUp_RocketLauncher.BP_PickUp_RocketLauncher_C");
+	const TCHAR* Grenade = TEXT("/Game/BORANAGA/Weapons/PickUp/BP_PickUp_Grenade.BP_PickUp_Grenade_C");
+	const TCHAR* SmokeGrenade = TEXT("/Game/BORANAGA/Weapons/PickUp/BP_PickUp_SmokeGrenade.BP_PickUp_SmokeGrenade_C");
+	const TCHAR* Chip = TEXT("/Game/BORANAGA/Items/ItemPickUp/BP_PickUp_Chip.BP_PickUp_Chip_C");
 
 	// 게임 코드가 정상 흐름에서도 Error 로그를 남기므로 로그 대신 검사 결과로만 판정한다.
 	class FTestBase : public FAutomationTestBase
@@ -85,6 +93,26 @@ namespace InventorySystemTests
 				++GFrameCounter;
 				World->Tick(LEVELTICK_All, 0.05f);
 			}
+		}
+
+		void Drop(const TCHAR* InventoryName, int32 Index) const
+		{
+			Character->OnInventorySlotDropRequestedDelegate.Broadcast(InventoryName, Index);
+		}
+
+		AItemPickUp* FindDroppedPickUp() const
+		{
+			for (TActorIterator<AItemPickUp> It(World); It; ++It)
+				if (It->IsActiveInPool() && It->HasDroppedItemState()) return *It;
+			return nullptr;
+		}
+
+		void SpawnBox(const FVector& Center, const FVector& Size) const
+		{
+			AStaticMeshActor* Box = World->SpawnActorDeferred<AStaticMeshActor>(AStaticMeshActor::StaticClass(), FTransform(FRotator::ZeroRotator, Center, Size / 100.f));
+			Box->SetMobility(EComponentMobility::Movable); // Static components refuse a mesh change at runtime.
+			Box->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+			Box->FinishSpawning(FTransform(FRotator::ZeroRotator, Center, Size / 100.f));
 		}
 
 		AFlashlightItem* GetFlashlight() const { return Inventory->GetCurrFlashLightItem(); }
@@ -347,6 +375,253 @@ bool FInventoryPickupNoticeTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Visible"), Widget->GetVisibility() == ESlateVisibility::HitTestInvisible);
 	Scope.Tick(1.5f);
 	TestTrue(TEXT("Hidden after the duration"), Widget->GetVisibility() == ESlateVisibility::Collapsed);
+	return true;
+}
+
+INVENTORY_TEST(FInventoryMissingIDTest, "PickupWithoutItemIDIsRejected")
+bool FInventoryMissingIDTest::RunTest(const FString& Parameters)
+{
+	InventorySystemTests::FScope Scope;
+	if (!TestNotNull(TEXT("Inventory"), Scope.Inventory)) return false;
+	AItemPickUp* PickUp = Scope.SpawnPickUp(InventorySystemTests::Rifle);
+	if (!TestNotNull(TEXT("Pickup"), PickUp)) return false;
+
+	// ItemID를 지정하지 않은 아이템을 흉내 낸 뒤 원래 값으로 되돌린다.
+	AItem* Defaults = PickUp->GetItemClass().GetDefaultObject();
+	const FNameProperty* Property = FindFProperty<FNameProperty>(AItem::StaticClass(), TEXT("ItemID"));
+	if (!TestNotNull(TEXT("ItemID property"), Property)) return false;
+	const FName Original = Property->GetPropertyValue_InContainer(Defaults);
+	Property->SetPropertyValue_InContainer(Defaults, NAME_None);
+	const EPickupResult Result = Scope.Inventory->TryStorePickup(PickUp);
+	Property->SetPropertyValue_InContainer(Defaults, Original);
+
+	TestTrue(TEXT("Rejected"), Result == EPickupResult::Failed);
+	TestEqual(TEXT("No weapon actor"), Scope.CountWeapons(), 0);
+	TestTrue(TEXT("Accepted with an ID"), Scope.Inventory->TryStorePickup(PickUp) == EPickupResult::Stored);
+	return true;
+}
+
+INVENTORY_TEST(FInventoryDropNextItemTest, "DroppingNextItemReequipsOriginal")
+bool FInventoryDropNextItemTest::RunTest(const FString& Parameters)
+{
+	InventorySystemTests::FScope Scope;
+	UInventorySystemComponent* Inventory = Scope.Inventory;
+	if (!TestNotNull(TEXT("Inventory"), Inventory)) return false;
+	TestTrue(TEXT("Rifle"), Scope.PickUp(InventorySystemTests::Rifle));
+	TestTrue(TEXT("Grenade"), Scope.PickUp(InventorySystemTests::Grenade));
+	Scope.Tick(3.f);
+	Inventory->SelectQuickSlot(0);
+	Scope.Tick(5.f);
+	const AWeapon* Rifle = Inventory->GetHeldWeapon();
+	if (!TestNotNull(TEXT("Rifle held"), Rifle)) return false;
+
+	TestTrue(TEXT("Switching to the grenade"), Inventory->SelectQuickSlot(3));
+	Scope.Tick(0.2f);
+	Scope.Drop(TEXT("ThrowableWeaponInventory"), 0);
+	TestNull(TEXT("Grenade dropped"), Inventory->GetQuickSlotInventory()[3].GetItem());
+	Scope.Tick(5.f);
+	TestTrue(TEXT("Rifle held again"), Inventory->GetHeldWeapon() == Rifle);
+	TestEqual(TEXT("Rifle slot selected"), Inventory->GetCurrentQuickSlotIndex(), 0);
+	TestTrue(TEXT("Rifle ready"), Inventory->GetCurrWeaponStateType() == EWeaponStateType::WeaponStateType_Idle);
+	return true;
+}
+
+INVENTORY_TEST(FInventoryThrowBlockTest, "ThrowBlocksSwitching")
+bool FInventoryThrowBlockTest::RunTest(const FString& Parameters)
+{
+	InventorySystemTests::FScope Scope;
+	UInventorySystemComponent* Inventory = Scope.Inventory;
+	if (!TestNotNull(TEXT("Inventory"), Inventory)) return false;
+	TestTrue(TEXT("Rifle"), Scope.PickUp(InventorySystemTests::Rifle));
+	TestTrue(TEXT("Grenade"), Scope.PickUp(InventorySystemTests::Grenade));
+	Scope.Tick(3.f);
+	Inventory->SelectQuickSlot(3);
+	Scope.Tick(5.f);
+	AThrowableWeapon* Grenade = Cast<AThrowableWeapon>(Inventory->GetCurrentItem());
+	if (!TestNotNull(TEXT("Grenade held"), Grenade)) return false;
+	TestNull(TEXT("No held gun"), Inventory->GetHeldWeapon());
+	TestTrue(TEXT("The last gun is not reported as held"), Inventory->GetCurrWeaponStateType() == EWeaponStateType::WeaponStateType_None);
+
+	Grenade->SetState(EThrowableWeaponStateType::Firing);
+	TestTrue(TEXT("Busy"), Grenade->IsBusy());
+	TestFalse(TEXT("Switch refused"), Inventory->SelectQuickSlot(0));
+	Scope.Drop(TEXT("ThrowableWeaponInventory"), 0);
+	TestTrue(TEXT("Not dropped"), Inventory->OwnsInventoryItem(Grenade));
+
+	Grenade->SetState(EThrowableWeaponStateType::Idle);
+	TestTrue(TEXT("Switch accepted"), Inventory->SelectQuickSlot(0));
+	Scope.Tick(5.f);
+	TestNotNull(TEXT("Gun held"), Inventory->GetHeldWeapon());
+	return true;
+}
+
+INVENTORY_TEST(FInventoryRuntimeCleanupTest, "RuntimeItemsDoNotAccumulate")
+bool FInventoryRuntimeCleanupTest::RunTest(const FString& Parameters)
+{
+	InventorySystemTests::FScope Scope;
+	if (!TestNotNull(TEXT("Inventory"), Scope.Inventory)) return false;
+	AItemPickUp* PickUp = Scope.SpawnPickUp(InventorySystemTests::Rifle);
+	for (int32 Count = 0; Count < 3; ++Count)
+	{
+		if (!TestTrue(TEXT("Picked up"), PickUp && Scope.Inventory->TryStorePickup(PickUp) == EPickupResult::Stored)) return false;
+		PickUp->DeactivateItemPickUp();
+		TestFalse(TEXT("Taken pickup removed"), IsValid(PickUp));
+		Scope.Tick(3.f);
+		TestEqual(TEXT("One weapon"), Scope.CountWeapons(), 1);
+		Scope.Drop(TEXT("PrimaryWeaponInventory"), 0);
+		TestEqual(TEXT("Dropped weapon removed"), Scope.CountWeapons(), 0);
+		PickUp = Scope.FindDroppedPickUp();
+	}
+
+	// 레벨에 배치된 픽업은 저장해야 하므로 남아 있어야 한다.
+	AItemPickUp* Placed = Scope.SpawnPickUp(InventorySystemTests::Pistol);
+	Placed->SetRuntimeSpawned(false);
+	Placed->DeactivateItemPickUp();
+	TestTrue(TEXT("Placed pickup stays in the pool"), IsValid(Placed) && !Placed->IsActiveInPool());
+	return true;
+}
+
+INVENTORY_TEST(FInventoryStackSettingTest, "StackingFollowsItemSetting")
+bool FInventoryStackSettingTest::RunTest(const FString& Parameters)
+{
+	InventorySystemTests::FScope Scope;
+	if (!TestNotNull(TEXT("Inventory"), Scope.Inventory)) return false;
+	TestTrue(TEXT("First chip"), Scope.PickUp(InventorySystemTests::Chip));
+	TestTrue(TEXT("Second chip"), Scope.PickUp(InventorySystemTests::Chip));
+	const TArray<FInventorySlot>& Slots = *Scope.Inventory->GetInventoryConst(EInventoryName::Item);
+	TestEqual(TEXT("Stacked"), Slots[0].GetStackItemNum(), 2);
+	TestTrue(TEXT("One slot"), Slots[1].IsEmpty());
+	return true;
+}
+
+INVENTORY_TEST(FInventoryDropLocationTest, "DropStaysInFrontOfWall")
+bool FInventoryDropLocationTest::RunTest(const FString& Parameters)
+{
+	InventorySystemTests::FScope Scope;
+	if (!TestNotNull(TEXT("Inventory"), Scope.Inventory)) return false;
+	TestTrue(TEXT("Rifle"), Scope.PickUp(InventorySystemTests::Rifle));
+	Scope.Tick(3.f);
+
+	// 60cm 앞에 얇은 벽, 200cm 아래에 바닥
+	const FVector Origin = Scope.Character->GetActorLocation();
+	const FVector Forward = Scope.Character->GetActorForwardVector();
+	Scope.SpawnBox(Origin + Forward * 65.f, FVector(10.f, 1000.f, 1000.f));
+	Scope.SpawnBox(Origin - FVector(0.f, 0.f, 205.f), FVector(1000.f, 1000.f, 10.f));
+	Scope.Drop(TEXT("PrimaryWeaponInventory"), 0);
+	const AItemPickUp* Dropped = Scope.FindDroppedPickUp();
+	if (!TestNotNull(TEXT("Dropped"), Dropped)) return false;
+	const FVector Offset = Dropped->GetActorLocation() - Origin;
+	TestTrue(TEXT("In front of the wall"), FVector::DotProduct(Offset, Forward) < 60.f);
+	TestEqual(TEXT("On the floor"), Offset.Z, -200., 1.);
+	return true;
+}
+
+INVENTORY_TEST(FInventoryRemainingThrowableTest, "RemainingThrowableIsRegistered")
+bool FInventoryRemainingThrowableTest::RunTest(const FString& Parameters)
+{
+	InventorySystemTests::FScope Scope;
+	UInventorySystemComponent* Inventory = Scope.Inventory;
+	if (!TestNotNull(TEXT("Inventory"), Inventory)) return false;
+	TestTrue(TEXT("Rifle"), Scope.PickUp(InventorySystemTests::Rifle));
+	Scope.Tick(3.f);
+	TestTrue(TEXT("Grenade"), Scope.PickUp(InventorySystemTests::Grenade));
+	TestTrue(TEXT("Smoke grenade"), Scope.PickUp(InventorySystemTests::SmokeGrenade));
+	Scope.Tick(5.f);
+	const AItem* Held = Inventory->GetCurrentItem();
+
+	const TArray<FInventorySlot>& Slots = *Inventory->GetInventoryConst(EInventoryName::ThrowableWeapon);
+	const AItem* Registered = Inventory->GetQuickSlotInventory()[3].GetItem();
+	const int32 RegisteredIndex = Slots.IndexOfByPredicate([Registered](const FInventorySlot& Slot) { return Slot.GetItem() == Registered; });
+	if (!TestTrue(TEXT("One is registered"), Registered && RegisteredIndex != INDEX_NONE)) return false;
+	Scope.Drop(TEXT("ThrowableWeaponInventory"), RegisteredIndex);
+
+	const AItem* Remaining = Inventory->GetQuickSlotInventory()[3].GetItem();
+	TestTrue(TEXT("The other one is registered"), Remaining && Remaining != Registered && Inventory->OwnsInventoryItem(Remaining));
+	TestTrue(TEXT("Held item is unchanged"), Held == Registered || Inventory->GetCurrentItem() == Held);
+	return true;
+}
+
+INVENTORY_TEST(FInventoryRestoreCheckTest, "InvalidSaveIsRefusedBeforeRestore")
+bool FInventoryRestoreCheckTest::RunTest(const FString& Parameters)
+{
+	InventorySystemTests::FScope Scope;
+	UInventorySystemComponent* Inventory = Scope.Inventory;
+	if (!TestNotNull(TEXT("Inventory"), Inventory)) return false;
+	TestTrue(TEXT("Rifle"), Scope.PickUp(InventorySystemTests::Rifle));
+	TestTrue(TEXT("Chip"), Scope.PickUp(InventorySystemTests::Chip));
+	Scope.Tick(3.f);
+	FPlayerSaveData Data;
+	Scope.Character->WritePlayerSaveData(Data);
+
+	TestTrue(TEXT("Valid items"), Inventory->CanRestoreInventory(Data.ItemInventorySlots, EInventoryName::Item));
+	TestTrue(TEXT("Valid guns"), Inventory->CanRestoreInventory(Data.PrimaryWeaponInventorySlots, EInventoryName::PrimaryWeapon));
+	TestFalse(TEXT("Primary gun in the secondary inventory"), Inventory->CanRestoreInventory(Data.PrimaryWeaponInventorySlots, EInventoryName::SecondaryWeapon));
+	TestFalse(TEXT("Gun in the item inventory"), Inventory->CanRestoreInventory(Data.PrimaryWeaponInventorySlots, EInventoryName::Item));
+
+	const AItem* Rifle = Inventory->GetCurrentItem();
+	TestFalse(TEXT("Restore refused"), Inventory->RestoreInventoryFromSaveData(Data.ItemInventorySlots, EInventoryName::PrimaryWeapon));
+	TestTrue(TEXT("Current inventory kept"), Rifle && Inventory->OwnsInventoryItem(Rifle));
+
+	// 예전 최대치로 저장된 슬롯도 현재 최대치를 쓴다.
+	Data.ItemInventorySlots[0].MaxStackCount = 1;
+	ACharacterPlayer* Loaded = Scope.SpawnPlayer();
+	Loaded->LoadPlayerSaveData(Data);
+	const TArray<FInventorySlot>& Slots = *Loaded->GetInventorySystemComponent()->GetInventoryConst(EInventoryName::Item);
+	TestEqual(TEXT("Current stack limit"), Slots[0].MaxStackCount, FInventorySlot().MaxStackCount);
+	return true;
+}
+
+INVENTORY_TEST(FInventoryStoredTickTest, "StoredWeaponsDoNotTick")
+bool FInventoryStoredTickTest::RunTest(const FString& Parameters)
+{
+	InventorySystemTests::FScope Scope;
+	UInventorySystemComponent* Inventory = Scope.Inventory;
+	if (!TestNotNull(TEXT("Inventory"), Inventory)) return false;
+	TestTrue(TEXT("Rifle"), Scope.PickUp(InventorySystemTests::Rifle));
+	TestTrue(TEXT("Shotgun"), Scope.PickUp(InventorySystemTests::Shotgun));
+	Scope.Tick(3.f);
+	for (const int32 Held : { 0, 1, 0 })
+	{
+		Inventory->SelectQuickSlot(Held);
+		Scope.Tick(5.f);
+		const AItem* HeldItem = Inventory->GetQuickSlotInventory()[Held].GetItem();
+		const AItem* StoredItem = Inventory->GetQuickSlotInventory()[1 - Held].GetItem();
+		if (!TestTrue(TEXT("Both owned"), HeldItem && StoredItem)) return false;
+		TestTrue(TEXT("Held weapon ticks"), HeldItem->IsActorTickEnabled());
+		TestFalse(TEXT("Stored weapon does not tick"), StoredItem->IsActorTickEnabled());
+	}
+	return true;
+}
+
+INVENTORY_TEST(FInventoryInputBindingTest, "RepossessKeepsSingleBinding")
+bool FInventoryInputBindingTest::RunTest(const FString& Parameters)
+{
+	InventorySystemTests::FScope Scope;
+	if (!TestNotNull(TEXT("Inventory"), Scope.Inventory)) return false;
+	APlayerController* Controller = Scope.World->SpawnActor<APlayerController>();
+	UEnhancedInputComponent* Input = NewObject<UEnhancedInputComponent>(Controller);
+	Controller->InputComponent = Input;
+
+	Controller->Possess(Scope.Character);
+	const int32 Bound = Input->GetActionEventBindings().Num();
+	TestTrue(TEXT("Bound after a late possession"), Bound > 0);
+	Scope.Inventory->BindPlayerInput(Controller);
+	TestEqual(TEXT("Binding twice changes nothing"), Input->GetActionEventBindings().Num(), Bound);
+
+	Controller->UnPossess();
+	TestEqual(TEXT("Removed"), Input->GetActionEventBindings().Num(), 0);
+	Controller->Possess(Scope.Character);
+	TestEqual(TEXT("Bound once again"), Input->GetActionEventBindings().Num(), Bound);
+
+	// 들고 있는 무기의 입력도 함께 해제되고 다시 연결된다.
+	TestTrue(TEXT("Rifle"), Scope.PickUp(InventorySystemTests::Rifle));
+	Scope.Tick(5.f);
+	const int32 WithWeapon = Input->GetActionEventBindings().Num();
+	TestTrue(TEXT("Weapon input bound"), WithWeapon > Bound);
+	Controller->UnPossess();
+	TestEqual(TEXT("Weapon input removed"), Input->GetActionEventBindings().Num(), 0);
+	Controller->Possess(Scope.Character);
+	TestEqual(TEXT("Weapon input restored"), Input->GetActionEventBindings().Num(), WithWeapon);
 	return true;
 }
 

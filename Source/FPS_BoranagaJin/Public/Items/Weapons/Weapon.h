@@ -299,6 +299,7 @@ protected:
 	// 나중에 Restore 이후에 InitItem에서 DT Load 먼저 진행한 이후에 LoadItemSaveData 진행해야 하나?
 public:
 	virtual void OnItemStateRestored() override;
+	virtual void OnActivateFromPool() override;
 	virtual void OnDeactivateToPool() override;
 
 	// Firearms are unique inventory objects; ammunition never changes ItemNum.
@@ -563,8 +564,18 @@ public:
 	void OnUnequipEnded(ACharacterPlayer* TargetCharacter);
 	void OnEquipEnded(ACharacterPlayer* TargetCharacter);
 
-	virtual void SetInputActionBinding();
-	void ResetInputActionBinding();
+	virtual void SetInputActionBinding() override;
+	virtual void ResetInputActionBinding() override;
+
+	virtual bool IsBusy() const override;
+	virtual bool CanBeUnequipped() const override;
+	virtual bool IsEquipFinished() const override;
+protected:
+	// 인벤토리에 보관 중일 때도 Tick이 필요한 무기는 true를 반환한다.
+	virtual bool ShouldTickWhileStored() const { return false; }
+private:
+	void HandleStored();
+	void ResetRecoilAndSpread();
 #pragma endregion
 
 #pragma region Reload

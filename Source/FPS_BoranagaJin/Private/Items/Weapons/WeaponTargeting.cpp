@@ -666,7 +666,10 @@ TTuple<FVector2D, bool> AWeaponTargeting::GetScreenPositionOfWorldLocation(const
 }
 bool AWeaponTargeting::IsInViewport(FVector2D ActorScreenPosition, float ScreenRatio_Width, float ScreenRatio_Height) const
 {
-	FVector2D ViewportSize = GEngine->GameViewport->Viewport->GetSizeXY();
+	if (!IsValid(CharacterController)) return false;
+	int32 ViewportX = 0, ViewportY = 0;
+	CharacterController->GetViewportSize(ViewportX, ViewportY);
+	const FVector2D ViewportSize(ViewportX, ViewportY);
 
 	bool bIsInWidth = true;
 	bool bIsInHeight = true;
