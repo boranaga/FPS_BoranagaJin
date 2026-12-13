@@ -4,6 +4,7 @@
 #include "Items/Item.h"
 #include "Items/InventorySystemComponent.h"
 #include "Items/ItemPickUp.h"
+#include "Items/Weapons/Weapon.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
 #include "Data/ItemData.h"
 #include "Characters/Player/CharacterPlayer.h"
@@ -184,6 +185,7 @@ bool AItem::CreateDroppedItemPickUp()
 	// The pickup owns a snapshot, never a live inventory actor or a stale pooled pointer.
 	const int32 ThrowableAmmo = IsA(AThrowableWeapon::StaticClass()) ? GetItemNum() : INDEX_NONE;
 	Pickup->SetDroppedItemState(Snapshot, ThrowableAmmo);
+	if (const AWeapon* Weapon = Cast<AWeapon>(this)) Pickup->SetDroppedWeaponAmmo(Weapon->GetTotalAmmo(), Weapon->GetLeftAmmoInCurrentMag());
 	return true;
 }
 

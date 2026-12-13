@@ -120,7 +120,6 @@ void AFPSPlayerController::ReleasePlayerUISubsystem(const ACharacterPlayer* Expe
 	if (InitializedUICharacter.Get() == ExpectedCharacter)
 	{
 		InitializedUICharacter.Reset();
-		bIsInventoryOpened = false;
 	}
 }
 
@@ -166,10 +165,6 @@ void AFPSPlayerController::InitPlayerUISubsystem()
 	ACharacterPlayer* ControlledCharacter = Cast<ACharacterPlayer>(GetPawn());
 	if (!IsValid(ControlledCharacter)) { return; }
 
-	if (InitializedUICharacter.Get() != ControlledCharacter)
-	{
-		bIsInventoryOpened = false;
-	}
 	InitializedUICharacter = ControlledCharacter;
 	PlayerUISubsystem->SetControlledCharacter(ControlledCharacter);
 
@@ -177,6 +172,7 @@ void AFPSPlayerController::InitPlayerUISubsystem()
 	PlayerUISubsystem->InitStaminaUI(StaminaWidgetClass);
 
 	PlayerUISubsystem->InitInteractionWidget(InteractionWidgetClass);
+	PlayerUISubsystem->ConfigurePickupNotice(PickupNoticeStyle, PickupNoticeWidgetClass, PickupNoticeDuration);
 	PlayerUISubsystem->InitInventoryUI(PlayerDisplayWidgetClass);
 
 	PlayerUISubsystem->InitThrowableWeaponInventoryUI(ThrowableWeaponInventoryWidgetClass);
@@ -203,7 +199,6 @@ void AFPSPlayerController::OpenInventory()
 	UPlayerUISubsystem* PlayerUISubsystem = LocalPlayer->GetSubsystem<UPlayerUISubsystem>();
 	if (!IsValid(PlayerUISubsystem)) { return; }
 
-	bIsInventoryOpened = true;
 	PlayerUISubsystem->OpenInventory();
 }
 
@@ -214,13 +209,16 @@ void AFPSPlayerController::CloseInventory()
 	UPlayerUISubsystem* PlayerUISubsystem = LocalPlayer->GetSubsystem<UPlayerUISubsystem>();
 	if (!IsValid(PlayerUISubsystem)) { return; }
 
-	bIsInventoryOpened = false;
 	PlayerUISubsystem->CloseInventory();
 }
 
 void AFPSPlayerController::OnTabToggled()
 {
-	bIsInventoryOpened ? CloseInventory() : OpenInventory();
+	// 다른 UI가 인벤토리를 닫을 수 있으므로 실제 위젯 상태를 기준으로 전환한다.
+	const ULocalPlayer* LocalPlayer = GetLocalPlayer();
+	const UPlayerUISubsystem* PlayerUISubsystem = IsValid(LocalPlayer) ? LocalPlayer->GetSubsystem<UPlayerUISubsystem>() : nullptr;
+	if (!IsValid(PlayerUISubsystem)) { return; }
+	PlayerUISubsystem->IsInventoryOpen() ? CloseInventory() : OpenInventory();
 }
 
 void AFPSPlayerController::OpenThrowableWeaponInventory()

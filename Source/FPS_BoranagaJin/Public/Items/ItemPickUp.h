@@ -33,6 +33,10 @@ public:
 	void SetDroppedItemState(const FItemInstanceSaveData& State, int32 InAmmo = INDEX_NONE);
 	// Quantity chosen by the random spawn system. Weapons and magazines receive it as ammo.
 	void ApplySpawnQuantity(int32 Quantity);
+	// Ammo of a dropped firearm, kept outside DroppedItemState so it can be taken without the gun.
+	void SetDroppedWeaponAmmo(int32 ReserveAmmo, int32 MagazineAmmo);
+	int32 GetRecoverableAmmo() const;
+	void TakeRecoverableAmmo(int32 Amount);
 	TSubclassOf<AItem> GetItemClass() const;
 	FName GetItemID() const;
 	int32 GetItemNum() const { return ItemNum; }
@@ -86,6 +90,14 @@ protected:
 	int32 ItemNum = 1;
 	UPROPERTY(SaveGame)
 	FItemInstanceSaveData DroppedItemState;
+	// True when the spawn system chose NumAmmo, so a newly acquired firearm uses it as reserve ammo.
+	UPROPERTY(SaveGame)
+	bool bHasSpawnQuantity = false;
+	// INDEX_NONE: not a dropped firearm, or dropped before these values existed.
+	UPROPERTY(SaveGame)
+	int32 DroppedReserveAmmo = INDEX_NONE;
+	UPROPERTY(SaveGame)
+	int32 DroppedMagazineAmmo = INDEX_NONE;
 	UPROPERTY(EditAnywhere)
 	FVector PoolLocation = FVector(0.f, 0.f, 0.f);
 public:

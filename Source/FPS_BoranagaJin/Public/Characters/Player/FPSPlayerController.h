@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
+#include "UI/PickupNoticeWidget.h"
 #include "FPSPlayerController.generated.h"
 
 class UPauseMenuWidget;
@@ -46,7 +47,6 @@ private:
 	void CloseThrowableWeaponInventory();
 
 private:
-	bool bIsInventoryOpened = false;
 	TWeakObjectPtr<ACharacterPlayer> InitializedUICharacter;
 
 private:
@@ -69,6 +69,16 @@ private:
 	TSubclassOf<UStaminaWidget> StaminaWidgetClass;
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TSubclassOf<UInteractionWidget> InteractionWidgetClass;
+
+	// 줍기에 실패한 이유를 표시할 위치
+	UPROPERTY(EditDefaultsOnly, Category = "UI|Pickup Notice")
+	EPickupNoticeStyle PickupNoticeStyle = EPickupNoticeStyle::Screen;
+	// 비워 두면 C++ 기본 위젯을 사용한다.
+	UPROPERTY(EditDefaultsOnly, Category = "UI|Pickup Notice")
+	TSubclassOf<UPickupNoticeWidget> PickupNoticeWidgetClass;
+	UPROPERTY(EditDefaultsOnly, Category = "UI|Pickup Notice", meta = (ClampMin = "0.1", Units = "s"))
+	float PickupNoticeDuration = 2.f;
+
 	UPROPERTY(EditDefaultsOnly, Category = "UI") //MEMO: Inventory
 		TSubclassOf<UPlayerDisplayWidget> PlayerDisplayWidgetClass;
 	UPROPERTY(EditDefaultsOnly, Category = "UI")

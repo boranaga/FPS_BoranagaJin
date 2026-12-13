@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "SaveSystem/InventorySaveData.h"
+#include "SaveSystem/QuickSlotSaveData.h"
 #include "SaveDataTypes.generated.h"
 
 /** Runtime state only. DataTable and Blueprint configuration remain authoritative. */
@@ -64,8 +65,15 @@ public:
     UPROPERTY(SaveGame)
     TArray<FInventorySlotSaveData> HeadgearInventorySlots;
 
+    // Selected quick slot. When bHasQuickSlotData is false (older saves) this is a flattened weapon index.
     UPROPERTY(SaveGame)
     int32 EquippedQuickSlotIndex = INDEX_NONE;
+
+    UPROPERTY(SaveGame)
+    bool bHasQuickSlotData = false;
+
+    UPROPERTY(SaveGame)
+    TArray<FQuickSlotSaveData> QuickSlots;
 
     //UPROPERTY(SaveGame, BlueprintReadOnly)
     //FName EquippedWeaponID = NAME_None; //TODO: ����?
@@ -81,6 +89,8 @@ public:
         ThrowableWeaponInventorySlots.Reset();
         HeadgearInventorySlots.Reset();
         EquippedQuickSlotIndex = INDEX_NONE;
+        bHasQuickSlotData = false;
+        QuickSlots.Reset();
         //EquippedWeaponID = NAME_None;
     }
 };

@@ -9,6 +9,7 @@ class APlayerController;
 class UPlayerUISubsystem;
 class AItemPickUp;
 class UInteractionPointComponent;
+enum class EPickupResult : uint8;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
     FOnInteractionTargetChanged,
@@ -65,6 +66,7 @@ protected:
     AItemPickUp* SearchItems() const;
     bool IsPickupAvailable(AItemPickUp* Pickup) const;
     bool TryPickUpItem(AItemPickUp* Pickup);
+    void ShowPickupNotice(EPickupResult Result) const;
     bool IsPointWithinPickupViewport(const FVector& WorldLocation) const;
     bool FindBestInteractionPoint(AActor* Target, FVector& OutLocation);
     bool IsPointVisibleFromCamera(const FVector& WorldLocation, AActor* Target) const;

@@ -128,12 +128,19 @@ bool UInteractionComponent::TryPickUpItem(AItemPickUp* Pickup)
         if (State != EWeaponStateType::WeaponStateType_Unequipped &&
             State != EWeaponStateType::WeaponStateType_Idle)
         {
+            ShowPickupNotice(EPickupResult::WeaponBusy);
             return false;
         }
     }
 
     // Inventory mutates its slots and publishes inventory delegates only.
-    if (!Inventory->TryStorePickup(Pickup)) { return false; }
+    const EPickupResult Result = Inventory->TryStorePickup(Pickup);
+    if (Result != EPickupResult::Stored)
+    {
+        ShowPickupNotice(Result);
+        // Recovering ammo leaves the dropped gun in the world.
+        return Result == EPickupResult::AmmoRecovered;
+    }
 
     // The interaction layer consumes the world pickup only after inventory
     // storage succeeds (including magazines and duplicate-weapon ammo).
@@ -141,6 +148,47 @@ bool UInteractionComponent::TryPickUpItem(AItemPickUp* Pickup)
     Pickup->DeactivateItemPickUp();
     UpdateInteractionTarget();
     return true;
+}
+
+void UInteractionComponent::ShowPickupNotice(EPickupResult Result) const
+{
+    UPlayerUISubsystem* UI = ResolvePlayerUISubsystem();
+    if (!IsValid(UI)) { return; }
+
+    FText Message;
+    switch (Result)
+    {
+    case EPickupResult::Stored:
+        return;
+    case EPickupResult::AmmoRecovered:
+        Message = NSLOCTEXT("Pickup", "AmmoRecovered", "버려진 총에서 탄약을 회수했습니다.");
+        break;
+    case EPickupResult::WeaponBusy:
+        Message = NSLOCTEXT("Pickup", "WeaponBusy", "무기를 사용하거나 교체하는 중에는 주울 수 없습니다.");
+        break;
+    case EPickupResult::InventoryFull:
+        Message = NSLOCTEXT("Pickup", "InventoryFull", "인벤토리가 가득 찼습니다.");
+        break;
+    case EPickupResult::WeaponSlotsFull:
+        Message = NSLOCTEXT("Pickup", "WeaponSlotsFull", "무기 슬롯이 가득 찼습니다.");
+        break;
+    case EPickupResult::ThrowableSlotsFull:
+        Message = NSLOCTEXT("Pickup", "ThrowableSlotsFull", "투척 무기 슬롯이 가득 찼습니다.");
+        break;
+    case EPickupResult::AmmoFull:
+        Message = NSLOCTEXT("Pickup", "AmmoFull", "탄약을 더 가질 수 없습니다.");
+        break;
+    case EPickupResult::NoMatchingWeapon:
+        Message = NSLOCTEXT("Pickup", "NoMatchingWeapon", "이 탄약을 사용하는 무기가 없습니다.");
+        break;
+    case EPickupResult::AlreadyOwnedWeapon:
+        Message = NSLOCTEXT("Pickup", "AlreadyOwnedWeapon", "이미 가지고 있는 무기이고, 회수할 탄약이 없습니다.");
+        break;
+    default:
+        Message = NSLOCTEXT("Pickup", "Failed", "지금은 주울 수 없습니다.");
+        break;
+    }
+    UI->ShowPickupNotice(Message);
 }
 
 void UInteractionComponent::HandleEscapeInput()

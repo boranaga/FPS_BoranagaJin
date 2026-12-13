@@ -8,6 +8,7 @@
 #include "ObjectPoolSubsystem.h"
 #include "Characters/Player/CharacterPlayer.h"
 #include "Items/InventorySystemComponent.h"
+#include "Items/Weapons/Weapon.h"
 #include "Engine/World.h"
 
 AItemPickUp::AItemPickUp()
@@ -98,6 +99,14 @@ AItem* AItemPickUp::SpawnItem(ACharacterPlayer* Character)
         }
     }
     NewItem->SetItemNum(DroppedItemState.IsValid() ? FMath::Max(1, DroppedItemState.ItemNum) : FMath::Max(1, ItemNum));
+    if (AWeapon* Weapon = Cast<AWeapon>(NewItem))
+    {
+        if (DroppedItemState.IsValid())
+        {
+            if (DroppedReserveAmmo != INDEX_NONE) Weapon->SetAmmo(DroppedReserveAmmo, DroppedMagazineAmmo);
+        }
+        else if (bHasSpawnQuantity) Weapon->SetAmmo(NumAmmo, Weapon->GetLeftAmmoInCurrentMag());
+    }
     // UInteractionComponent returns the pickup to the pool only after commit.
     return NewItem;
 }
@@ -164,8 +173,31 @@ void AItemPickUp::SetDroppedItemState(const FItemInstanceSaveData& State, int32 
 void AItemPickUp::ApplySpawnQuantity(int32 Quantity)
 {
     if (Quantity <= 0) return;
-    if (bIsWeapon || bIsThrowableWeapon || bIsMagazine) NumAmmo = Quantity;
+    if (bIsWeapon || bIsThrowableWeapon || bIsMagazine)
+    {
+        NumAmmo = Quantity;
+        bHasSpawnQuantity = true;
+    }
     else if (bIsStackable) ItemNum = Quantity;
+}
+
+void AItemPickUp::SetDroppedWeaponAmmo(int32 ReserveAmmo, int32 MagazineAmmo)
+{
+    DroppedReserveAmmo = FMath::Max(0, ReserveAmmo);
+    DroppedMagazineAmmo = FMath::Max(0, MagazineAmmo);
+}
+
+int32 AItemPickUp::GetRecoverableAmmo() const
+{
+    return FMath::Max(0, DroppedReserveAmmo) + FMath::Max(0, DroppedMagazineAmmo);
+}
+
+void AItemPickUp::TakeRecoverableAmmo(int32 Amount)
+{
+    Amount = FMath::Clamp(Amount, 0, GetRecoverableAmmo());
+    const int32 FromReserve = FMath::Min(Amount, FMath::Max(0, DroppedReserveAmmo));
+    DroppedReserveAmmo -= FromReserve;
+    DroppedMagazineAmmo -= Amount - FromReserve;
 }
 
 void AItemPickUp::OnAfterLoad()
@@ -202,6 +234,9 @@ void AItemPickUp::OnDeactivateToPool()
     bIsActiveInPool = false;
     ClearItemLink();
     DroppedItemState.Reset();
+    bHasSpawnQuantity = false;
+    DroppedReserveAmmo = INDEX_NONE;
+    DroppedMagazineAmmo = INDEX_NONE;
     const AItemPickUp* Defaults = GetClass()->GetDefaultObject<AItemPickUp>();
     ItemNum = Defaults ? FMath::Max(1, Defaults->ItemNum) : 1;
     NumAmmo = Defaults ? Defaults->NumAmmo : 10;

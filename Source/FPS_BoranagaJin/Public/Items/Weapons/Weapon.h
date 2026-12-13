@@ -630,10 +630,13 @@ protected:
 	bool HasAmmoInCurrentMag(int32 AmmoCost);
 public:
 	bool AddAmmo(int32 NumAmmo);
+	// 최대치까지만 더하고 실제로 더한 수를 반환한다.
+	int32 AddAmmoUpToMax(int32 NumAmmo);
+	void SetAmmo(int32 ReserveAmmo, int32 MagazineAmmo);
 	void AutoReload();
 	virtual void ReloadingEnd() override;
 
-	int32 GetLeftAmmoInCurrentMag() { return LeftAmmoInCurrMag; }
+	int32 GetLeftAmmoInCurrentMag() const { return LeftAmmoInCurrMag; }
 	int32 GetMaxAmmoPerMag() { return MaxAmmoPerMag; }
 #pragma endregion
 

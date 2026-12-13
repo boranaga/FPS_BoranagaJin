@@ -14,6 +14,7 @@
 #include "Items/InventorySlot.h"
 #include "UI/ThrowableWeaponInventoryWidget.h"
 #include "UI/InteractionWidget.h"
+#include "UI/PickupNoticeWidget.h"
 #include "UI/QuickSlotWidget.h"
 #include "UI/ExitDoorWidget.h"
 #include "Objects/ExitDoor.h"
@@ -635,6 +636,7 @@ void UPlayerUISubsystem::ReleaseWidgetsOfType(EUIType UIType)
 void UPlayerUISubsystem::ReleaseCharacterWidgets(bool bIncludeVitals)
 {
     ReleaseWidgetsOfType(EUIType::Interaction);
+    ReleasePickupNotice();
     ReleaseWidgetsOfType(EUIType::Inventory);
     ReleaseWidgetsOfType(EUIType::ThrowableWeaponInventory);
     ReleaseWidgetsOfType(EUIType::QuickSlot);
@@ -1406,6 +1408,12 @@ void UPlayerUISubsystem::CloseInventory()
     }
 }
 
+bool UPlayerUISubsystem::IsInventoryOpen() const
+{
+    const UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory));
+    return IsValid(Display) && Display->IsInventoryOpen();
+}
+
 void UPlayerUISubsystem::RequestDropInventorySlot(FName InventoryName, int32 SlotIndex)
 {
     const UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory));
@@ -1536,6 +1544,43 @@ void UPlayerUISubsystem::PlayPopUpInteractionWidgetAnim()
     UE_LOG(LogTemp, Error, TEXT("void UPlayerUISubsystem::PlayPopUpInteractionWidgetAnim()"));
 }
 
+
+void UPlayerUISubsystem::ConfigurePickupNotice(EPickupNoticeStyle Style, TSubclassOf<UPickupNoticeWidget> WidgetClass, float Duration)
+{
+    ReleasePickupNotice();
+    PickupNoticeStyle = Style;
+    PickupNoticeWidgetClass = WidgetClass;
+    PickupNoticeDuration = Duration;
+}
+
+void UPlayerUISubsystem::ReleasePickupNotice()
+{
+    if (IsValid(PickupNoticeWidget)) { PickupNoticeWidget->RemoveFromParent(); }
+    PickupNoticeWidget = nullptr;
+}
+
+void UPlayerUISubsystem::ShowPickupNotice(const FText& Message)
+{
+    if (Message.IsEmpty()) { return; }
+    if (PickupNoticeStyle == EPickupNoticeStyle::InteractionWidget)
+    {
+        UInteractionWidget* InteractionWidget = Cast<UInteractionWidget>(GetUIWidget(EUIType::Interaction));
+        if (IsValid(InteractionWidget) && InteractionWidget->ShowNotice(Message, PickupNoticeDuration)) { return; }
+        UE_LOG(LogTemp, Warning, TEXT("Interaction widget has no NoticeText TextBlock. The screen notice is used instead."));
+    }
+
+    if (!IsValid(PickupNoticeWidget))
+    {
+        APlayerController* PlayerController = GetCustomPlayerController();
+        if (!IsValid(PlayerController)) { return; }
+        const TSubclassOf<UPickupNoticeWidget> WidgetClass = PickupNoticeWidgetClass
+            ? PickupNoticeWidgetClass : TSubclassOf<UPickupNoticeWidget>(UPickupNoticeWidget::StaticClass());
+        PickupNoticeWidget = CreateWidget<UPickupNoticeWidget>(PlayerController, WidgetClass);
+        if (!IsValid(PickupNoticeWidget)) { return; }
+        PickupNoticeWidget->AddToPlayerScreen(GetUIZOrder(EUIType::Interaction));
+    }
+    PickupNoticeWidget->ShowNotice(Message, PickupNoticeDuration);
+}
 
 void UPlayerUISubsystem::UpdateInteractionUI(bool bFlag, FVector NewLocation)
 {

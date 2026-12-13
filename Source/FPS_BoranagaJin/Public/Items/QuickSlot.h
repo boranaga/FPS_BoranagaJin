@@ -29,9 +29,6 @@ public:
     UPROPERTY(Transient)
     TWeakObjectPtr<AItem> Item;
 
-    UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-    int32 Count = 0;
-
     void Clear()
     {
         SourceSlotIndex = INDEX_NONE;

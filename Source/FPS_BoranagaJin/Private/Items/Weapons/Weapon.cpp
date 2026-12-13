@@ -2711,6 +2711,21 @@ bool AWeapon::AddAmmo(int32 NumAmmo)
 	return true;
 }
 
+int32 AWeapon::AddAmmoUpToMax(int32 NumAmmo)
+{
+	const int32 Added = FMath::Clamp(NumAmmo, 0, FMath::Max(0, MaxTotalAmmo - TotalAmmo));
+	TotalAmmo += Added;
+	RefreshAmmoUI();
+	return Added;
+}
+
+void AWeapon::SetAmmo(int32 ReserveAmmo, int32 MagazineAmmo)
+{
+	TotalAmmo = FMath::Clamp(ReserveAmmo, 0, FMath::Max(0, MaxTotalAmmo));
+	LeftAmmoInCurrMag = FMath::Clamp(MagazineAmmo, 0, FMath::Max(0, MaxAmmoPerMag));
+	RefreshAmmoUI();
+}
+
 void AWeapon::AutoReload()
 {
 	if (IsGameplayItemInputBlocked()) return;

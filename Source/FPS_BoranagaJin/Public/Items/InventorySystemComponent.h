@@ -6,6 +6,7 @@
 #include "InventoryName.h"
 #include "Items/InventorySlot.h"
 #include "Items/QuickSlot.h"
+#include "Items/PickupResult.h"
 #include "Items/Weapons/WeaponName.h"
 #include "Items/Weapons/WeaponAttachmentSlot.h"
 #include "Items/Weapons/WeaponStateType.h"
@@ -38,6 +39,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnHeadgearSlotChanged, const FInventorySlot
 struct FInputActionValue;
 struct FInventorySlot;
 struct FInventorySlotSaveData;
+struct FQuickSlotSaveData;
 
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
 class FPS_BORANAGAJIN_API UInventorySystemComponent : public UActorComponent, public IWeaponInterface
@@ -87,6 +89,10 @@ public:
 	bool RestoreInventoryFromSaveData(const TArray<FInventorySlotSaveData>& SaveData, EInventoryName inventoryname);
 	//TODO: EquipdedFlashLight�� ���� ó��
 	void RestoreEquippedQuickSlot(int32 QuickSlotIndex);
+	// OutSelectedIndex is the quick slot of the held item, or of the pending item during a switch.
+	void WriteQuickSlotSaveData(TArray<FQuickSlotSaveData>& OutQuickSlots, int32& OutSelectedIndex) const;
+	// Replaces the automatic registration. Call after every inventory has been restored.
+	void RestoreQuickSlots(const TArray<FQuickSlotSaveData>& SavedQuickSlots);
 	void ResetInventoryRestoreStatus() { bInventoryRestoreSucceeded = true; }
 	bool WasInventoryRestoreSuccessful() const { return bInventoryRestoreSucceeded; }
 private:
@@ -184,9 +190,9 @@ public:
 protected:
 	void InitInventory();
 	bool AddItem(TArray<FInventorySlot>& TargetInventory, AItem* NewItem, bool bIsStackable = true, int32 AddCount = 1);
-	bool AddItemFromPickUp(AItemPickUp* NewItemPickUp, int32 AddCount = 1);
-	bool AddWeaponFromPickUp(AItemPickUp* NewItemPickUp, int32 AddCount = 1);
-	bool AddThrowableWeaponFromPickUp(AItemPickUp* NewItemPickUp, int32 AddCount = 1);
+	EPickupResult AddItemFromPickUp(AItemPickUp* NewItemPickUp, int32 AddCount = 1);
+	EPickupResult AddWeaponFromPickUp(AItemPickUp* NewItemPickUp, int32 AddCount = 1);
+	EPickupResult AddThrowableWeaponFromPickUp(AItemPickUp* NewItemPickUp, int32 AddCount = 1);
 	bool RemoveItem(TArray<FInventorySlot>& TargetInventory, EItemName ItemName, int32 RemoveCount = 1);
 	bool RemoveItemAtSlot(TArray<FInventorySlot>& TargetInventory, int32 SlotIndex, int32 RemoveCount = 1, bool bNotifyQuickSlot = true);
 	bool SwapSlots(TArray<FInventorySlot>& TargetInventory, int32 FromIndex, int32 ToIndex);
@@ -253,7 +259,7 @@ private:
 	bool bAutoEquipHeadgearOnPickup = true;
 
 	bool bEquipmentTransactionInProgress = false;
-	bool AddHeadgearFromPickUp(AItemPickUp* Pickup, int32 AddCount);
+	EPickupResult AddHeadgearFromPickUp(AItemPickUp* Pickup, int32 AddCount);
 	bool TryAttachHeadgear(AHeadgearItem* Item);
 	void NotifyHeadgearInventoryChanged();
 	void RestorePreviousHeadgear(AHeadgearItem* Previous);
@@ -266,10 +272,10 @@ public:
 	 * Does NOT search the world, handle input, show UI, or deactivate the pickup actor.
 	 * UInteractionComponent finalizes a successful world pickup.
 	 */
-	bool TryStorePickup(AItemPickUp* Pickup);
+	EPickupResult TryStorePickup(AItemPickUp* Pickup);
 
 	/** Commits ammunition to an owned weapon without deactivating the world pickup. */
-	bool TryStoreMagazineAmmo(AItemPickUp* MagazinePickup);
+	EPickupResult TryStoreMagazineAmmo(AItemPickUp* MagazinePickup);
 #pragma endregion
 
 #pragma region WeaponOwnership
@@ -328,6 +334,8 @@ protected:
 	int32 CurrItemIdx = 0;
 public:
 	AWeapon* GetCurrentWeapon() { return CurrWeapon; }
+	// Item in the main hand. An off-hand flashlight is not included.
+	AItem* GetCurrentItem() const { return CurrItem; }
 	// Backward compatible flattened index (primary 0..N-1, secondary N..).
 	int32 GetCurrentWeaponIndex() const;
 	int32 GetCurrentWeaponLocalIndex() const { return CurrWeaponIdx; }
@@ -449,6 +457,8 @@ protected:
 
 	bool IsQuickSlotCompatible(int32 QuickSlotIndex, EInventoryName SourceInventory, AItem* Item) const;
 	bool IsQuickSlotSelectable(int32 QuickSlotIndex) const;
+	// Selecting this slot toggles the off-hand flashlight instead of changing the held item.
+	bool IsOffHandToggleSlot(int32 QuickSlotIndex) const;
 
 	bool RequestQuickSlotEquip(AItem* Item);
 

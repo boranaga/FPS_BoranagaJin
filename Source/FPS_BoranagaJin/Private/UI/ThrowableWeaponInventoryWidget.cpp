@@ -77,12 +77,16 @@ void UThrowableWeaponInventoryWidget::UpdateInventorySlots(const TArray<FInvento
 {
 	for (int32 i = 0; i < Inventory.Num(); i++)
 	{
-		if (!Inventory[i].IsEmpty())
+		if (!InventorySlotWidgets.IsValidIndex(i) || !InventorySlotWidgets[i]) { continue; }
+
+		// 빈 슬롯도 갱신해야 버린 무기의 아이콘이 남지 않는다.
+		if (Inventory[i].IsEmpty())
 		{
-			if (InventorySlotWidgets.IsValidIndex(i) && InventorySlotWidgets[i])
-			{
-				InventorySlotWidgets[i]->SetItemSlotData(Inventory[i].ItemID, Inventory[i].Count());
-			}
+			InventorySlotWidgets[i]->SetItemSlotData(NAME_None, 0);
+		}
+		else
+		{
+			InventorySlotWidgets[i]->SetItemSlotData(Inventory[i].ItemID, Inventory[i].Count());
 		}
 	}
 }

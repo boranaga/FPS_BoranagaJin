@@ -10,6 +10,7 @@
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
 #include "Items/FlashlightItem.h"
 #include "Items/HeadgearItem.h"
+#include "SaveSystem/QuickSlotSaveData.h"
 #include "Misc/EnumRange.h"
 #include "Templates/UnrealTemplate.h"
 #include "Characters/Player/CharacterPlayer.h"
@@ -379,8 +380,11 @@ void UInventorySystemComponent::ReleaseItemReferences(AItem* Item, bool bUnequip
 	}
 	else if (CurrFlashLightItem.Get() == Item)
 	{
-		if (bUnequip && CurrFlashLightItem->IsEquipped() && IsValid(PlayerOwner)) CurrFlashLightItem->Unequip(PlayerOwner);
+		if (bUnequip && (CurrFlashLightItem->IsEquipped() || CurrFlashLightItem->IsEquipping()) && IsValid(PlayerOwner))
+			CurrFlashLightItem->Unequip(PlayerOwner);
 		if (CurrFlashLightItem.Get() == Item) { CurrFlashLightItem = nullptr; bIsUsingFlashLightItem = false; }
+		// 풀로 돌아가면 해제 타이머가 취소되므로 예약된 전환을 여기서 이어 간다.
+		if (bUnequip && bWasCurrent) SwitchToNextItem();
 	}
 	else if (bUnequip && bWasCurrent && IsValid(PlayerOwner)) Item->Unequip(PlayerOwner);
 	if (CurrThrowableWeapon == Item)
@@ -415,6 +419,47 @@ void UInventorySystemComponent::RestoreEquippedQuickSlot(int32 QuickSlotIndex)
 	{
 		SelectQuickSlot(QuickSlotIndex);
 	}
+}
+
+void UInventorySystemComponent::WriteQuickSlotSaveData(TArray<FQuickSlotSaveData>& OutQuickSlots, int32& OutSelectedIndex) const
+{
+	OutQuickSlots.Reset();
+	for (int32 Index = 0; Index < QuickSlotInventory.Num(); ++Index)
+	{
+		const FQuickSlot& Slot = QuickSlotInventory[Index];
+		int32 SourceIndex = INDEX_NONE;
+		if (!IsItemInSourceInventory(Slot.SourceInventory, Slot.GetItem(), SourceIndex)) continue;
+
+		FQuickSlotSaveData& Saved = OutQuickSlots.AddDefaulted_GetRef();
+		Saved.QuickSlotIndex = Index;
+		Saved.SourceInventory = Slot.SourceInventory;
+		Saved.SourceSlotIndex = SourceIndex;
+	}
+
+	const AItem* HeldItem = IsValid(NextItem) ? NextItem : CurrItem;
+	if (!IsItemInQuickSlots(HeldItem, OutSelectedIndex)) OutSelectedIndex = CurrentQuickSlotIndex;
+}
+
+void UInventorySystemComponent::RestoreQuickSlots(const TArray<FQuickSlotSaveData>& SavedQuickSlots)
+{
+	if (!bInventoryRestoreSucceeded || !IsValid(PlayerOwner)) return;
+
+	for (FQuickSlot& Slot : QuickSlotInventory) { Slot.Clear(); }
+	CurrentQuickSlotIndex = INDEX_NONE;
+
+	for (const FQuickSlotSaveData& Saved : SavedQuickSlots)
+	{
+		if (!RegisterQuickSlot(Saved.QuickSlotIndex, Saved.SourceInventory, Saved.SourceSlotIndex))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Saved quick slot %d could not be restored."), Saved.QuickSlotIndex);
+			continue;
+		}
+		if (AFlashlightItem* Light = Cast<AFlashlightItem>(QuickSlotInventory[Saved.QuickSlotIndex].GetItem()))
+		{
+			CurrFlashLightItem = Light;
+		}
+	}
+	PlayerOwner->OnQuickSlotUpdatedDelegate.Broadcast(QuickSlotInventory, CurrentQuickSlotIndex);
 }
 
 // -------- Split firearm inventory helpers --------
@@ -628,12 +673,12 @@ bool UInventorySystemComponent::AddItem(TArray<FInventorySlot>& TargetInventory,
 	return false;
 }
 
-bool UInventorySystemComponent::AddItemFromPickUp(AItemPickUp* Pickup, int32 AddCount)
+EPickupResult UInventorySystemComponent::AddItemFromPickUp(AItemPickUp* Pickup, int32 AddCount)
 {
-	if (!IsValid(Pickup) || !IsValid(PlayerOwner) || Pickup->GetItemName() == EItemName::ItemName_None || AddCount <= 0) return false;
+	if (!IsValid(Pickup) || !IsValid(PlayerOwner) || Pickup->GetItemName() == EItemName::ItemName_None || AddCount <= 0) return EPickupResult::Failed;
 	const TSubclassOf<AItem> ItemClass = Pickup->GetItemClass();
 	const AItem* Defaults = ItemClass ? ItemClass.GetDefaultObject() : nullptr;
-	if (!IsValid(Defaults) || Defaults->IsA(AWeapon::StaticClass()) || Defaults->IsA(AThrowableWeapon::StaticClass())) return false;
+	if (!IsValid(Defaults) || Defaults->IsA(AWeapon::StaticClass()) || Defaults->IsA(AThrowableWeapon::StaticClass())) return EPickupResult::Failed;
 	const bool bStackable = Pickup->IsStackable() && FInventorySlot::CanRepresentStack(Defaults);
 	if (bStackable)
 	{
@@ -643,13 +688,13 @@ bool UInventorySystemComponent::AddItemFromPickUp(AItemPickUp* Pickup, int32 Add
 			if (Slot.CanStack(Pickup->GetItemName(), AddCount) && Slot.Item->GetClass() == ItemClass.Get() &&
 				Slot.ItemID == Pickup->GetItemID())
 			{
-				if (!Slot.AddStack(AddCount)) return false;
+				if (!Slot.AddStack(AddCount)) return EPickupResult::Failed;
 				Pickup->ClearItemLink();
-				return true;
+				return EPickupResult::Stored;
 			}
 		}
 	}
-	else if (AddCount != 1) return false;
+	else if (AddCount != 1) return EPickupResult::Failed;
 
 	int32 FreeIndex = INDEX_NONE;
 	for (int32 Index = 0; Index < ItemInventory.Num(); ++Index)
@@ -659,13 +704,13 @@ bool UInventorySystemComponent::AddItemFromPickUp(AItemPickUp* Pickup, int32 Add
 			FreeIndex = Index; break;
 		}
 	}
-	if (FreeIndex == INDEX_NONE) return false;
+	if (FreeIndex == INDEX_NONE) return EPickupResult::InventoryFull;
 	AItem* NewItem = Pickup->SpawnItem(PlayerOwner);
-	if (!IsValid(NewItem)) return false;
+	if (!IsValid(NewItem)) return EPickupResult::Failed;
 	if (NewItem->GetItemName() != Pickup->GetItemName() || !ItemInventory[FreeIndex].AddItem(NewItem, AddCount))
 	{
 		NewItem->DeactivateItem();
-		return false;
+		return EPickupResult::Failed;
 	}
 	if (AFlashlightItem* Light = Cast<AFlashlightItem>(NewItem))
 	{
@@ -677,15 +722,15 @@ bool UInventorySystemComponent::AddItemFromPickUp(AItemPickUp* Pickup, int32 Add
 				SelectQuickSlot(QuickIndex);
 		}
 	}
-	return true;
+	return EPickupResult::Stored;
 }
 
-bool UInventorySystemComponent::AddWeaponFromPickUp(AItemPickUp* NewItemPickUp, int32 AddCount)
+EPickupResult UInventorySystemComponent::AddWeaponFromPickUp(AItemPickUp* NewItemPickUp, int32 AddCount)
 {
 	if (!IsValid(NewItemPickUp) || !IsValid(PlayerOwner) ||
 		NewItemPickUp->GetItemName() == EItemName::ItemName_None || AddCount != 1)
 	{
-		return false;
+		return EPickupResult::Failed;
 	}
 
 	// Duplicate weapon pickups replenish ammo in either category; they do not
@@ -695,38 +740,43 @@ bool UInventorySystemComponent::AddWeaponFromPickUp(AItemPickUp* NewItemPickUp, 
 	int32 ExistingIndex = INDEX_NONE;
 	if (FindOwnedWeapon(NewItemPickUp->GetItemName(), ExistingWeapon, ExistingInventory, ExistingIndex))
 	{
-		// A dropped gun has serialized state; the pickup's default ammo is not its saved ammo.
-		// Do not destroy that gun by treating it as a fresh magazine pickup.
-		if (NewItemPickUp->HasDroppedItemState()) return false;
-		return ExistingWeapon->AddAmmo(NewItemPickUp->GetAmmo());
+		// A dropped gun stays in the world; only the ammo that fits is moved to the owned gun.
+		if (NewItemPickUp->HasDroppedItemState())
+		{
+			const int32 Available = NewItemPickUp->GetRecoverableAmmo();
+			if (Available <= 0) return EPickupResult::AlreadyOwnedWeapon;
+			const int32 Added = ExistingWeapon->AddAmmoUpToMax(Available);
+			if (Added <= 0) return EPickupResult::AmmoFull;
+			NewItemPickUp->TakeRecoverableAmmo(Added);
+			return EPickupResult::AmmoRecovered;
+		}
+		return ExistingWeapon->AddAmmo(NewItemPickUp->GetAmmo()) ? EPickupResult::Stored : EPickupResult::AmmoFull;
 	}
 
-	// Classification comes from the actual spawned weapon (the source project
-	// already uses AWeapon::GetQuickSlotType()).
-	AItem* SpawnedItem = NewItemPickUp->SpawnItem(PlayerOwner);
-	AWeapon* NewWeapon = Cast<AWeapon>(SpawnedItem);
-	if (!IsValid(NewWeapon)) { if (IsValid(SpawnedItem)) SpawnedItem->DeactivateItem(); return false; }
+	// Classify from the class defaults so that a full inventory is rejected before
+	// spawning an actor. QuickSlotType is only configured in Blueprint defaults.
+	const TSubclassOf<AItem> WeaponClass = NewItemPickUp->GetItemClass();
+	const AWeapon* WeaponDefaults = WeaponClass ? Cast<AWeapon>(WeaponClass.GetDefaultObject()) : nullptr;
+	if (!IsValid(WeaponDefaults)) { return EPickupResult::Failed; }
 
-	const EQuickSlotType WeaponType = NewWeapon->GetQuickSlotType();
+	const EQuickSlotType WeaponType = WeaponDefaults->GetQuickSlotType();
 	TArray<FInventorySlot>* Target = GetWeaponInventoryForType(WeaponType);
 	if (!Target)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("Pickup rejected: weapon has neither Primary nor Secondary QuickSlotType"));
-		NewWeapon->DeactivateItem();
-		return false;
+		return EPickupResult::Failed;
 	}
 
 	const int32 FreeIndex = FindEmptySlot(*Target);
-	if (FreeIndex == INDEX_NONE)
-	{
-		NewWeapon->DeactivateItem();
-		return false;
-	}
+	if (FreeIndex == INDEX_NONE) { return EPickupResult::WeaponSlotsFull; }
 
-	if (!(*Target)[FreeIndex].AddItem(NewWeapon, 1))
+	AItem* SpawnedItem = NewItemPickUp->SpawnItem(PlayerOwner);
+	AWeapon* NewWeapon = Cast<AWeapon>(SpawnedItem);
+	if (!IsValid(NewWeapon) || NewWeapon->GetQuickSlotType() != WeaponType ||
+		!(*Target)[FreeIndex].AddItem(NewWeapon, 1))
 	{
-		NewWeapon->DeactivateItem();
-		return false;
+		if (IsValid(SpawnedItem)) SpawnedItem->DeactivateItem();
+		return EPickupResult::Failed;
 	}
 
 	const EInventoryName SourceName = (WeaponType == EQuickSlotType::PrimaryWeapon)
@@ -741,28 +791,28 @@ bool UInventorySystemComponent::AddWeaponFromPickUp(AItemPickUp* NewItemPickUp, 
 	}
 
 	// The pickup inventory transaction publishes the updated inventory snapshots.
-	return true;
+	return EPickupResult::Stored;
 }
 
 
-bool UInventorySystemComponent::AddThrowableWeaponFromPickUp(AItemPickUp* Pickup, int32 AddCount)
+EPickupResult UInventorySystemComponent::AddThrowableWeaponFromPickUp(AItemPickUp* Pickup, int32 AddCount)
 {
-	if (!IsValid(Pickup) || !IsValid(PlayerOwner) || Pickup->GetItemName() == EItemName::ItemName_None || AddCount != 1) return false;
+	if (!IsValid(Pickup) || !IsValid(PlayerOwner) || Pickup->GetItemName() == EItemName::ItemName_None || AddCount != 1) return EPickupResult::Failed;
 	const int32 ExistingIndex = FindItemSlot(ThrowableWeaponInventory, Pickup->GetItemName());
 	if (ThrowableWeaponInventory.IsValidIndex(ExistingIndex))
 	{
 		FInventorySlot& Slot = ThrowableWeaponInventory[ExistingIndex];
 		AThrowableWeapon* Launcher = Cast<AThrowableWeapon>(Slot.GetItem());
-		if (!IsValid(Launcher) || Launcher->GetClass() != Pickup->GetItemClass().Get()) return false;
+		if (!IsValid(Launcher) || Launcher->GetClass() != Pickup->GetItemClass().Get()) return EPickupResult::Failed;
 		// The launcher is a single item; throwable projectiles are its ammunition.
 		// Never add a second stack count on top of AddAmmo.
-		if (!Launcher->AddAmmoFromPickup(Pickup->GetAmmo())) return false;
+		if (!Launcher->AddAmmoFromPickup(Pickup->GetAmmo())) return EPickupResult::AmmoFull;
 		Slot.SynchronizeItemNum();
 		Pickup->ClearItemLink();
-		return true;
+		return EPickupResult::Stored;
 	}
 	const int32 FreeIndex = FindEmptySlot(ThrowableWeaponInventory);
-	if (FreeIndex == INDEX_NONE) return false;
+	if (FreeIndex == INDEX_NONE) return EPickupResult::ThrowableSlotsFull;
 	AItem* SpawnedItem = Pickup->SpawnItem(PlayerOwner);
 	AThrowableWeapon* Launcher = Cast<AThrowableWeapon>(SpawnedItem);
 	if (!IsValid(Launcher) ||
@@ -770,12 +820,12 @@ bool UInventorySystemComponent::AddThrowableWeaponFromPickUp(AItemPickUp* Pickup
 		!ThrowableWeaponInventory[FreeIndex].AddItem(Launcher, 1))
 	{
 		if (IsValid(SpawnedItem)) SpawnedItem->DeactivateItem();
-		return false;
+		return EPickupResult::Failed;
 	}
 	const int32 QuickIndex = FindEmptyQuickSlot(EQuickSlotType::ThrowableWeapon);
 	if (QuickIndex != INDEX_NONE && RegisterQuickSlot(QuickIndex, EInventoryName::ThrowableWeapon, FreeIndex) && !IsValid(CurrItem))
 		SelectQuickSlot(QuickIndex);
-	return true;
+	return EPickupResult::Stored;
 }
 
 bool UInventorySystemComponent::RemoveItem(TArray<FInventorySlot>& TargetInventory, EItemName ItemName, int32 RemoveCount)
@@ -1185,6 +1235,9 @@ void UInventorySystemComponent::UseItemInventorySlot(FName InventoryName, int32 
 		return;
 	}
 
+	// 손전등처럼 계속 보유하는 아이템은 사용해도 수량이 줄지 않는다.
+	if (!ItemToUse->IsConsumable()) { return; }
+
 	// 사용에 성공한 경우 한 개 제거
 	if (!RemoveItemAtSlot(ItemInventory, SlotIndex, 1))
 	{
@@ -1200,15 +1253,15 @@ void UInventorySystemComponent::UseItemInventorySlot(FName InventoryName, int32 
 	// PlayerOwner->OnItemToolWidgetCloseRequestedDelegate.Broadcast();
 }
 
-bool UInventorySystemComponent::TryStorePickup(AItemPickUp* Pickup)
+EPickupResult UInventorySystemComponent::TryStorePickup(AItemPickUp* Pickup)
 {
-	if (bEquipmentTransactionInProgress) return false;
+	if (bEquipmentTransactionInProgress) return EPickupResult::Failed;
 	// Only inventory mutations belong here. Detection/input/world actor lifetime
 	// are handled by UInteractionComponent.
 	if (!IsValid(Pickup) || !IsValid(PlayerOwner) || Pickup->IsDead() ||
 		Pickup->GetItemName() == EItemName::ItemName_None)
 	{
-		return false;
+		return EPickupResult::Failed;
 	}
 
 	// Runtime class, not the pickup's editable weapon flags, identifies headgear subclasses.
@@ -1220,10 +1273,11 @@ bool UInventorySystemComponent::TryStorePickup(AItemPickUp* Pickup)
 
 	if (PickupClass && PickupClass->IsChildOf(AWeaponAttachmentItem::StaticClass()))
 	{
-		if (Pickup->GetItemID().IsNone()) return false;
-		if (!AddItemFromPickUp(Pickup, Pickup->GetItemNum())) return false;
+		if (Pickup->GetItemID().IsNone()) return EPickupResult::Failed;
+		const EPickupResult Result = AddItemFromPickUp(Pickup, Pickup->GetItemNum());
+		if (Result != EPickupResult::Stored) return Result;
 		NotifyItemInventoryChanged();
-		return true;
+		return EPickupResult::Stored;
 	}
 
 	if (Pickup->IsMagazine())
@@ -1231,36 +1285,40 @@ bool UInventorySystemComponent::TryStorePickup(AItemPickUp* Pickup)
 		return TryStoreMagazineAmmo(Pickup);
 	}
 
+	EPickupResult Result = EPickupResult::Failed;
 	if (Pickup->IsWeapon() && !Pickup->IsThrowableWeapon())
 	{
-		if (!AddWeaponFromPickUp(Pickup, Pickup->GetItemNum())) { return false; }
+		Result = AddWeaponFromPickUp(Pickup, Pickup->GetItemNum());
+		if (Result != EPickupResult::Stored && Result != EPickupResult::AmmoRecovered) { return Result; }
 		SynchronizeQuickSlots();
 		NotifyWeaponInventoriesChanged();
 	}
 	else if (Pickup->IsThrowableWeapon())
 	{
-		if (!AddThrowableWeaponFromPickUp(Pickup, Pickup->GetItemNum())) { return false; }
+		Result = AddThrowableWeaponFromPickUp(Pickup, Pickup->GetItemNum());
+		if (Result != EPickupResult::Stored) { return Result; }
 		SynchronizeQuickSlots();
 		PlayerOwner->OnThrowableWeaponInventoryUpdatedDelegate.Broadcast(ThrowableWeaponInventory);
 	}
 	else
 	{
-		if (!AddItemFromPickUp(Pickup, Pickup->GetItemNum())) { return false; }
+		Result = AddItemFromPickUp(Pickup, Pickup->GetItemNum());
+		if (Result != EPickupResult::Stored) { return Result; }
 		SynchronizeQuickSlots();
 		PlayerOwner->OnInventoryUpdatedDelegate.Broadcast(ItemInventory);
 	}
 
 	PlayerOwner->OnQuickSlotUpdatedDelegate.Broadcast(QuickSlotInventory, CurrentQuickSlotIndex);
-	return true;
+	return Result;
 }
 
-bool UInventorySystemComponent::TryStoreMagazineAmmo(AItemPickUp* MagazinePickup)
+EPickupResult UInventorySystemComponent::TryStoreMagazineAmmo(AItemPickUp* MagazinePickup)
 {
-	if (bEquipmentTransactionInProgress) return false;
+	if (bEquipmentTransactionInProgress) return EPickupResult::Failed;
 	if (!IsValid(MagazinePickup) || MagazinePickup->IsDead() ||
 		!MagazinePickup->IsMagazine())
 	{
-		return false;
+		return EPickupResult::Failed;
 	}
 
 	AWeapon* Weapon = nullptr;
@@ -1268,16 +1326,16 @@ bool UInventorySystemComponent::TryStoreMagazineAmmo(AItemPickUp* MagazinePickup
 	int32 FoundIndex = INDEX_NONE;
 	if (!FindOwnedWeapon(MagazinePickup->GetItemName(), Weapon, FoundInventory, FoundIndex))
 	{
-		return false;
+		return EPickupResult::NoMatchingWeapon;
 	}
 
 	if (!IsValid(Weapon) || !Weapon->AddAmmo(MagazinePickup->GetAmmo()))
 	{
-		return false;
+		return EPickupResult::AmmoFull;
 	}
 
 	NotifyWeaponInventoriesChanged();
-	return true;
+	return EPickupResult::Stored;
 }
 
 void UInventorySystemComponent::ZoomIn(bool bZoomIn)
@@ -1713,7 +1771,7 @@ bool UInventorySystemComponent::TryEnableOffHandFlashlight()
 	// The off-hand attachment is enforced after its regular equip completes.
 	bOffHandFlashlightActive = true;
 	bIsUsingFlashLightItem = true;
-	if (!CurrFlashLightItem->IsEquipped())
+	if (!CurrFlashLightItem->IsEquipped() && !CurrFlashLightItem->IsEquipping())
 	{
 		CurrFlashLightItem->Equip(PlayerOwner);
 	}
@@ -1731,7 +1789,8 @@ void UInventorySystemComponent::DisableOffHandFlashlight()
 	bOffHandFlashlightActive = false;
 	bIsUsingFlashLightItem = false;
 
-	if (IsValid(CurrFlashLightItem) && CurrFlashLightItem->IsEquipped())
+	// 장착이 끝나기 전에 취소해도 Unequip을 호출해야 남은 장착 타이머가 대체된다.
+	if (IsValid(CurrFlashLightItem) && (CurrFlashLightItem->IsEquipped() || CurrFlashLightItem->IsEquipping()))
 	{
 		CurrFlashLightItem->Unequip(PlayerOwner);
 	}
@@ -1943,10 +2002,29 @@ bool UInventorySystemComponent::IsQuickSlotSelectable(int32 QuickSlotIndex) cons
 	return IsItemInSourceInventory(Slot.SourceInventory, Slot.GetItem(), SourceIndex);
 }
 
+bool UInventorySystemComponent::IsOffHandToggleSlot(int32 QuickSlotIndex) const
+{
+	return QuickSlotInventory.IsValidIndex(QuickSlotIndex)
+		&& IsQuickSlotSelectable(QuickSlotIndex)
+		&& QuickSlotInventory[QuickSlotIndex].GetItem() == CurrFlashLightItem
+		&& IsValid(CurrWeapon)
+		&& CurrItem == CurrWeapon
+		&& !IsValid(NextItem) // The weapon is being put away, so the light becomes the next main-hand item.
+		&& !CurrWeapon->IsTwoHandedWeapon();
+}
+
 //TODO: 기존 Equip 요청 함수와 비교
 bool UInventorySystemComponent::RequestQuickSlotEquip(AItem* Item)
 {
 	if (!IsValid(Item) || !IsValid(PlayerOwner)) { return false; }
+
+	// 들고 있던 아이템을 내리는 중이면 마지막 요청으로 다음 아이템만 바꾼다.
+	// 해제가 끝나면 SwitchToNextItem이 이 아이템을 장착한다. 원래 들던 아이템도 다시 선택할 수 있다.
+	if (IsValid(CurrItem) && IsValid(NextItem))
+	{
+		NextItem = Item;
+		return true;
+	}
 
 	if (CurrItem == Item)
 	{
@@ -1954,11 +2032,12 @@ bool UInventorySystemComponent::RequestQuickSlotEquip(AItem* Item)
 	}
 
 	// Prevent changing weapon during an incompatible state.
+	// Switching here means that the weapon is still being equipped. Unequip replaces that timer.
 	if (IsValid(CurrWeapon) && CurrItem == CurrWeapon)
 	{
 		const EWeaponStateType State = GetCurrWeaponStateType();
 
-		if (State != EWeaponStateType::WeaponStateType_Idle)
+		if (State != EWeaponStateType::WeaponStateType_Idle && State != EWeaponStateType::WeaponStateType_Switching)
 		{
 			return false;
 		}
@@ -2105,12 +2184,7 @@ bool UInventorySystemComponent::ClearQuickSlot(int32 QuickSlotIndex)
 
 bool UInventorySystemComponent::SelectQuickSlot(int32 QuickSlotIndex)
 {
-	if (QuickSlotInventory.IsValidIndex(QuickSlotIndex)
-		&& IsQuickSlotSelectable(QuickSlotIndex)
-		&& QuickSlotInventory[QuickSlotIndex].GetItem() == CurrFlashLightItem
-		&& IsValid(CurrWeapon)
-		&& CurrItem == CurrWeapon
-		&& !CurrWeapon->IsTwoHandedWeapon())
+	if (IsOffHandToggleSlot(QuickSlotIndex))
 	{
 		// Keep the selected weapon slot highlighted.  This is an off-hand toggle.
 		const bool bWasActive = bOffHandFlashlightActive;
@@ -2180,6 +2254,8 @@ void UInventorySystemComponent::SelectNextQuickSlot()
 		{
 			continue;
 		}
+		// 왼손 손전등 토글은 선택 번호를 바꾸지 않으므로 휠에서는 건너뛴다.
+		if (IsOffHandToggleSlot(NextIndex)) { continue; }
 
 		if (SelectQuickSlot(NextIndex))
 		{
@@ -2202,6 +2278,7 @@ void UInventorySystemComponent::SelectPreviousQuickSlot()
 		{
 			continue;
 		}
+		if (IsOffHandToggleSlot(PreviousIndex)) { continue; }
 
 		if (SelectQuickSlot(PreviousIndex))
 		{
@@ -2330,24 +2407,24 @@ void UInventorySystemComponent::NotifyHeadgearInventoryChanged()
 	OnHeadgearInventoryChanged.Broadcast(GetEquippedHeadgear());
 }
 
-bool UInventorySystemComponent::AddHeadgearFromPickUp(AItemPickUp* Pickup, int32 AddCount)
+EPickupResult UInventorySystemComponent::AddHeadgearFromPickUp(AItemPickUp* Pickup, int32 AddCount)
 {
 	if (bEquipmentTransactionInProgress || !IsValid(PlayerOwner) || !IsValid(Pickup) ||
-		AddCount != 1 || HeadgearInventory.Num() != HeadgearSlotCount) return false;
+		AddCount != 1 || HeadgearInventory.Num() != HeadgearSlotCount) return EPickupResult::Failed;
 	TGuardValue<bool> Guard(bEquipmentTransactionInProgress, true);
 
 	const bool bTryAutoEquip = bAutoEquipHeadgearOnPickup && !IsHeadgearSlotOccupied();
 	const int32 FreeIndex = FindEmptySlot(ItemInventory);
-	if (!bTryAutoEquip && FreeIndex == INDEX_NONE) return false;
+	if (!bTryAutoEquip && FreeIndex == INDEX_NONE) return EPickupResult::InventoryFull;
 
 	AItem* Spawned = Pickup->SpawnItem(PlayerOwner);
 	AHeadgearItem* Incoming = Cast<AHeadgearItem>(Spawned);
 	// Do not release an actor already owned by an inventory, even on failure.
-	if (OwnsInventoryItem(Spawned)) return false;
+	if (OwnsInventoryItem(Spawned)) return EPickupResult::Failed;
 	if (!IsValid(Incoming) || Incoming->GetItemName() != Pickup->GetItemName() || Incoming->GetItemID().IsNone() || Incoming->IsStackable())
 	{
 		if (IsValid(Spawned)) Spawned->DeactivateItem();
-		return false;
+		return EPickupResult::Failed;
 	}
 
 	if (bTryAutoEquip)
@@ -2358,7 +2435,7 @@ bool UInventorySystemComponent::AddHeadgearFromPickUp(AItemPickUp* Pickup, int32
 		{
 			HeadgearInventory[0] = MoveTemp(StagedSlot);
 			NotifyHeadgearInventoryChanged();
-			return true;
+			return EPickupResult::Stored;
 		}
 		// A missing socket/component must not cause the pickup to disappear.
 	}
@@ -2367,10 +2444,10 @@ bool UInventorySystemComponent::AddHeadgearFromPickUp(AItemPickUp* Pickup, int32
 		ItemInventory[FreeIndex].AddItem(Incoming, 1))
 	{
 		NotifyItemInventoryChanged();
-		return true;
+		return EPickupResult::Stored;
 	}
 	if (IsValid(Incoming)) Incoming->DeactivateItem();
-	return false;
+	return EPickupResult::Failed;
 }
 
 bool UInventorySystemComponent::TryEquipHeadgearFromItemInventory(int32 ItemSlotIndex)

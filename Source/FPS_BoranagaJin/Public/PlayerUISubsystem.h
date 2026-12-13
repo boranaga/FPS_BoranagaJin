@@ -21,6 +21,8 @@ class UPlayerDisplayWidget; //Inventory Widget
 class UThrowableWeaponInventoryWidget;
 class UQuickSlotWidget;
 class UInteractionWidget;
+class UPickupNoticeWidget;
+enum class EPickupNoticeStyle : uint8;
 class UExitDoorWidget;
 class AExitDoor;
 class APlayerController;
@@ -207,6 +209,7 @@ public:
 public:
     void OpenInventory();
     void CloseInventory();
+    bool IsInventoryOpen() const;
     void RequestSwapInventorySlots(FName InventoryName, int32 FromIndex, int32 ToIndex);
     void RequestDropInventorySlot(FName InventoryName, int32 SlotIndex);
     void RequestUseInventorySlot(FName InventoryName, int32 SlotIndex);
@@ -221,6 +224,8 @@ public:
     // <Interaction>
 public:
     void PlayPopUpInteractionWidgetAnim();
+    void ConfigurePickupNotice(EPickupNoticeStyle Style, TSubclassOf<UPickupNoticeWidget> WidgetClass, float Duration);
+    void ShowPickupNotice(const FText& Message);
     void UpdateInteractionUI(bool bFlag = false, FVector NewLocation = FVector::ZeroVector);
 
 
@@ -250,6 +255,15 @@ private:
 
     UPROPERTY()
     TObjectPtr<ACharacterPlayer> CharacterPlayer;
+
+    void ReleasePickupNotice();
+
+    UPROPERTY()
+    TObjectPtr<UPickupNoticeWidget> PickupNoticeWidget;
+    UPROPERTY()
+    TSubclassOf<UPickupNoticeWidget> PickupNoticeWidgetClass;
+    EPickupNoticeStyle PickupNoticeStyle{};
+    float PickupNoticeDuration = 2.f;
 };
 
 

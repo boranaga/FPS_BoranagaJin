@@ -26,6 +26,10 @@ public:
 	 * 현재 구현에서는 UseItem 호출 시 전원을 토글한다.
 	 */
 	virtual bool UseItem(ACharacterPlayer* UsingCharacter) override;
+	virtual bool IsConsumable() const override { return false; }
+
+	virtual void OnDeactivateToPool() override;
+	virtual void OnItemStateRestored() override;
 
 	virtual void Equip(ACharacterPlayer* TargetCharacter) override;
 	virtual void Unequip(ACharacterPlayer* TargetCharacter) override;
@@ -78,6 +82,8 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Flashlight")
 	bool IsEquipped() const { return bIsEquipped; }
+	/** 장착 애니메이션이 진행 중이고 아직 완료되지 않은 상태. */
+	bool IsEquipping() const { return bIsEquipping; }
 
 private:
 	void SetLightEnabled(bool bEnabled);
@@ -154,7 +160,7 @@ protected:
 protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Flashlight|Battery", meta = (ClampMin = "0.0"))
 	float MaxBatteryCharge = 100.0f;
-	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Flashlight|Battery", meta = (ClampMin = "0.0"))
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, SaveGame, Category = "Flashlight|Battery", meta = (ClampMin = "0.0"))
 	float CurrentBatteryCharge = 100.0f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Flashlight|Battery", meta = (ClampMin = "0.0"))
 	float BatteryDrainAmount = 1.0f;
@@ -185,7 +191,7 @@ protected:
 protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Flashlight|Damage", meta = (ClampMin = "0.0"))
 	float MaxDurability = 100.0f;
-	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Flashlight|Damage", meta = (ClampMin = "0.0"))
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, SaveGame, Category = "Flashlight|Damage", meta = (ClampMin = "0.0"))
 	float CurrentDurability = 100.0f;
 	/**
 	 * 고장 상태에서 깜빡임 상태를 다시 계산하는 최소 간격.
@@ -201,7 +207,7 @@ protected:
 	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Flashlight|Damage", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float FlickerOnProbability = 0.65f;
-	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Flashlight|Damage")
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, SaveGame, Category = "Flashlight|Damage")
 	bool bIsBroken = false;
 private:
 	void ScheduleNextFlicker();
@@ -223,6 +229,9 @@ private:
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Flashlight")
 	bool bIsEquipped = false;
+
+	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Flashlight")
+	bool bIsEquipping = false;
 
 #pragma region Animation
 protected:

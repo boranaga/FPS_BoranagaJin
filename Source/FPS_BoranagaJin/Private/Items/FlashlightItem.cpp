@@ -113,6 +113,7 @@ bool AFlashlightItem::UseItem(ACharacterPlayer* UsingCharacter)
 void AFlashlightItem::Equip(ACharacterPlayer* TargetCharacter)
 {
 	AttachItemToPlayer(TargetCharacter);
+	bIsEquipping = true;
 	TWeakObjectPtr WeakThis = this;
 	GetWorld()->GetTimerManager().SetTimer(SwitchingTimer, FTimerDelegate::CreateWeakLambda(this, [WeakThis, TargetCharacter]()
 		{
@@ -129,6 +130,8 @@ void AFlashlightItem::Equip(ACharacterPlayer* TargetCharacter)
 void AFlashlightItem::Unequip(ACharacterPlayer* TargetCharacter)
 {
 	// Unequip 시작과 동시에 손전등 전용 입력 및 Zoom을 해제한다.
+	// 장착 중에 호출되면 아래의 SetTimer가 남아 있는 장착 타이머를 대체한다.
+	bIsEquipping = false;
 	bIsEquipped = false;
 	UnregisterLightForEnemyAI();
 	ResetInputActionBinding();
@@ -163,6 +166,7 @@ void AFlashlightItem::OnEquipEnded(ACharacterPlayer* UsingCharacter)
 	if (!IsValid(UsingCharacter)) { return; }
 
 	Character = UsingCharacter;
+	bIsEquipping = false;
 	bIsEquipped = true;
 	RegisterLightForEnemyAI();
 
@@ -175,10 +179,42 @@ void AFlashlightItem::OnUnequipEnded()
 {
 	DetachFromPlayer();
 
-	if (UInventorySystemComponent* WeaponSystem = Cast<ACharacterPlayer>(Character)->GetInventorySystemComponent())
+	if (!IsValid(Character)) { return; }
+	if (UInventorySystemComponent* WeaponSystem = Character->GetInventorySystemComponent())
 	{
+		// 왼손 손전등이었다면 손에 든 무기의 해제 콜백이 다음 아이템으로 전환한다.
+		const AItem* HeldItem = WeaponSystem->GetCurrentItem();
+		if (IsValid(HeldItem) && HeldItem != this) { return; }
 		WeaponSystem->SwitchToNextItem();
 	}
+}
+
+void AFlashlightItem::OnDeactivateToPool()
+{
+	// 버리거나 로드로 교체될 때 타이머, 입력, 줌, 조명이 남지 않도록 모두 정리한다.
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(SwitchingTimer);
+	}
+	bIsEquipping = false;
+	bIsEquipped = false;
+	ResetInputActionBinding();
+	StopZoom();
+	TurnOffFlashlight();
+	UnregisterLightForEnemyAI();
+	DetachFromPlayer();
+
+	Super::OnDeactivateToPool();
+}
+
+void AFlashlightItem::OnItemStateRestored()
+{
+	Super::OnItemStateRestored();
+
+	CurrentBatteryCharge = FMath::Clamp(CurrentBatteryCharge, 0.0f, MaxBatteryCharge);
+	CurrentDurability = FMath::Clamp(CurrentDurability, 0.0f, MaxDurability);
+	// 전원 상태는 저장하지 않는다. 복원된 손전등은 항상 꺼진 상태로 시작한다.
+	TurnOffFlashlight();
 }
 
 bool AFlashlightItem::AttachItemToPlayer(ACharacterPlayer* TargetCharacter)

@@ -258,7 +258,8 @@ void UQuickSlotWidget::UpdateQuickSlots(const TArray<FQuickSlot>& QuickSlots, in
             const FQuickSlot& QuickSlot = QuickSlots[Index];
 
             Item = QuickSlot.GetItem();
-            ItemCount = QuickSlot.Count;
+            // 투척 무기는 남은 탄 수, 일반 아이템은 스택 수량을 반환한다.
+            ItemCount = IsValid(Item) ? Item->GetItemNum() : 0;
         }
 
         const bool bHasItem = IsValid(Item);

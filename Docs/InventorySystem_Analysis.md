@@ -1,11 +1,13 @@
 # 인벤토리 시스템 분석
 
 - 작성일: 2026-12-13
-- 기준 커밋: `8e6de94` (브랜치 `Boranaga`)
+- 최근 갱신: 2026-12-13 (C-1~C-3, C-5~C-13 수정, C-4 보류)
+- 분석 기준 커밋: `8e6de94` (브랜치 `Boranaga`)
 - 범위: `UInventorySystemComponent`와 아이템, 줍기, 랜덤 스폰, 오브젝트 풀, 퀵슬롯, UI, 세이브 연동 C++ 코드
 
 > **확인 방법과 한계**
-> 이 문서는 C++ 코드를 읽어서 작성했다. 빌드, 자동화 테스트, PIE 실행은 하지 않았다.
+> 최초 분석은 C++ 코드를 읽어서 작성했다. 이후 수정한 내용은 에디터 빌드와 자동화 테스트로 확인했고, PIE 실행은 하지 않았다.
+> 각 항목의 위치, 원인, 수정안은 수정 전(`8e6de94`) 기준이다. 줄 번호도 그 커밋을 따른다. 실제로 바뀐 내용은 항목 끝의 **수정 결과**에 적었다.
 > 2장은 코드 흐름만으로 결과가 정해지는 문제이고, 3장은 특정 조건, 타이밍, 데이터에 따라 생길 수 있는 문제다.
 > Blueprint, DataTable, 위젯 에셋은 바이너리라서 내용을 확인하지 못했다. 에디터에서 확인할 항목은 6장에 모았다.
 
@@ -13,7 +15,25 @@
 
 ## 1. 요약
 
-### 먼저 고칠 것
+### 수정 현황
+
+| 항목 | 상태 | 확인 방법 |
+|---|---|---|
+| C-1 손전등 사용 시 사라짐 | 수정 | 자동화 테스트 |
+| C-2 장착 상태 저장과 로드 | 수정 | 자동화 테스트 |
+| C-3 교체 중 재입력 | 수정 (마지막 입력 적용) | 자동화 테스트 |
+| C-4 배터리 사용 | **보류** | - |
+| C-5 손전등 상태 저장 | 수정 | 자동화 테스트 |
+| C-6 휠이 손전등에 걸림 | 수정 | 자동화 테스트 (다음 방향) |
+| C-7 Tab 두 번 입력 | 수정 | 빌드만, PIE 확인 필요 |
+| C-8 투척 무기 아이콘 잔상 | 수정 | 빌드만, PIE 확인 필요 |
+| C-9 투척 무기 수량 표시 | 수정 | 빌드만, PIE 확인 필요 |
+| C-10 손전등 장착 취소 | 수정 | 자동화 테스트 |
+| C-11 불필요한 액터 생성 | 수정 | 자동화 테스트 |
+| C-12 스폰 총기 수량 | 수정 (랜덤 스폰 총만 적용) | 자동화 테스트 |
+| C-13 줍기 실패 안내, 탄약 회수 | 수정 (표시 방식 선택 가능) | 회수와 기본 위젯은 자동화 테스트, 실제 화면 표시는 PIE 확인 필요 |
+
+### 최초 분석의 우선순위
 
 | 순서 | 문제 | 심각도 |
 |---|---|---|
@@ -58,6 +78,7 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 - **원인**: `AFlashlightItem::UseItem`은 전원을 토글하고 `true`를 반환한다. `UseItemInventorySlot`은 `true`를 "소모 성공"으로 보고 한 개를 제거한다.
 - **재현**: 손전등을 장착하고, 인벤토리를 열어 손전등 슬롯에서 사용을 누른다.
 - **수정안**: 반환값을 `Failed / Used / Consumed`로 나누거나 `AItem`에 `IsConsumable()`을 추가해, 소모품일 때만 `RemoveItemAtSlot`을 호출한다.
+- **수정 결과**: `AItem::IsConsumable()`을 추가하고 손전등은 `false`를 반환한다. 사용 후 소모품일 때만 수량을 줄인다.
 
 ### C-2. 로드하면 장착 상태가 틀어진다 — 높음
 
@@ -70,6 +91,8 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
   - `MaxPrimaryWeaponSlotsCount`를 2보다 크게 하면 보조무기 인덱스도 어긋난다.
 - **재현**: 주무기 두 개를 줍고, 첫 번째를 버리고, 두 번째를 든 채 저장한 뒤 로드한다.
 - **수정안**: 선언만 되어 있는 `FQuickSlotSaveData`(`Public/SaveSystem/QuickSlotSaveData.h`)로 퀵슬롯별 원본 인벤토리와 슬롯 번호, 그리고 `CurrentQuickSlotIndex`를 저장한다. 세이브 버전을 올리고 구버전은 지금 방식으로 읽는다.
+- **수정 결과**: 퀵슬롯마다 원본 인벤토리와 슬롯 번호를 `FPlayerSaveData::QuickSlots`에 저장하고, `EquippedQuickSlotIndex`에는 실제 퀵슬롯 번호를 저장한다 (`WriteQuickSlotSaveData`, `RestoreQuickSlots`). 투척 무기나 손전등을 든 상태도 복원된다.
+  - 필드만 추가했으므로 세이브 버전은 5 그대로다. 이전 세이브는 `bHasQuickSlotData`가 `false`라서 기존 방식으로 읽는다.
 
 ### C-3. 빠르게 다시 누르면 퀵슬롯 표시와 실제 무기가 어긋난다 — 높음
 
@@ -78,6 +101,10 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 - **결과**: UI는 A를 표시하지만 손에는 B가 있다. A를 또 눌러도 "이미 선택된 번호"로 처리되어 바뀌지 않고, 다른 슬롯을 거쳐야 풀린다.
 - **재현**: 1번 무기를 든 상태에서 2번을 누르고, 교체 시간(기본 1초) 안에 1번을 누른다.
 - **수정안**: 교체 중에는 입력을 거부하거나 마지막 요청으로 `NextItem`을 바꾼다. 선택 번호는 요청 시점이 아니라 `SwitchToNextItem`에서 확정한다.
+- **수정 결과**: 교체 중에는 마지막으로 누른 무기를 든다 (`RequestQuickSlotEquip`).
+  - 무기를 내리는 중이면 `NextItem`만 새 요청으로 바꾼다. 원래 들던 무기를 다시 눌러도 된다.
+  - 새 무기를 드는 중이면 그 무기를 바로 내리고 요청한 무기로 바꾼다. 이전에는 이 시점의 입력이 무시되었다.
+  - 무기를 내리는 중에 손전등 슬롯을 누르면 왼손 토글이 아니라 다음에 들 아이템으로 처리한다.
 
 ### C-4. 배터리를 손전등에 사용할 수 없다 — 높음
 
@@ -85,6 +112,7 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 - **원인**: `ABatteryItem::UseItem`은 항상 `false`를 반환하고, `UseBatteryOnFlashlight`를 호출하는 C++ 코드가 없다. 코드 주석에도 인벤토리가 연결해야 한다고 적혀 있다. Blueprint에서 호출하는지는 확인하지 못했다.
 - **함께 고칠 점**: `bWasConsumed`는 스택 전체를 나타내는 액터 하나에 붙어 있다. 그대로 연결하면 배터리 한 개를 쓴 뒤 남은 배터리도 모두 방전된 것으로 처리된다.
 - **수정안**: 인벤토리가 보유 손전등을 찾아 `ReplaceBatteryByCharge`를 호출하고, 성공하면 수량만 하나 줄인다. `bWasConsumed`는 제거한다.
+- **상태**: 보류. 이번 작업에서 수정하지 않았다.
 
 ### C-5. 손전등 배터리, 내구도, 고장 상태가 저장되지 않는다 — 중간
 
@@ -92,6 +120,7 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 - **원인**: `CurrentBatteryCharge`, `CurrentDurability`, `bIsBroken`에 `SaveGame` 지정자가 없다. 아이템 상태는 `SaveGame` 프로퍼티만 직렬화된다.
 - **결과**: 저장하고 로드하면 배터리가 가득 차고 고장도 사라진다. 버린 손전등을 같은 세션에서 다시 주우면 같은 액터를 재사용하는 동안에는 값이 유지되므로, 로드한 경우와 동작이 다르다.
 - **수정안**: 세 값에 `SaveGame`을 붙이고, `OnItemStateRestored`에서 범위를 보정하고 전원과 깜빡임 상태를 초기화한다.
+- **수정 결과**: 세 값에 `SaveGame`을 붙였다. 복원할 때 범위를 보정하고 전원은 끈 상태로 시작한다.
 
 ### C-6. 권총을 든 채 휠을 굴리면 손전등 슬롯에 걸린다 — 중간
 
@@ -99,6 +128,7 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 - **원인**: 한손 무기를 들고 손전등 슬롯을 선택하면 슬롯을 바꾸지 않고 왼손 손전등만 토글한 뒤 성공을 반환한다. 휠 순회는 성공으로 보고 멈추지만 `CurrentQuickSlotIndex`는 그대로다.
 - **결과**: 투척 무기 없이 권총과 손전등이 있으면, 다음 방향으로 굴릴 때마다 손전등을 들고 내리기만 반복하고 주무기로 넘어가지 못한다. 반대 방향은 정상이다.
 - **수정안**: 휠 순회에서는 왼손 토글이 되는 슬롯을 건너뛰고, 토글은 숫자 키와 손전등 키에만 남긴다.
+- **수정 결과**: 휠 순회는 왼손 토글이 되는 슬롯을 건너뛴다 (`IsOffHandToggleSlot`). 숫자 키와 손전등 키의 토글은 그대로다.
 
 ### C-7. 인벤토리가 다른 UI 때문에 닫히면 Tab을 두 번 눌러야 한다 — 중간
 
@@ -106,18 +136,21 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 - **원인**: 열림 여부를 컨트롤러의 `bIsInventoryOpened`와 위젯이 따로 관리한다. 투척 무기 패널, 일시정지, 게임 오버 UI가 인벤토리를 닫아도 컨트롤러 값은 `true`로 남는다. 일시정지 중이라 열기가 거부되어도 `true`가 된다.
 - **재현**: Tab으로 인벤토리를 열고, V로 투척 무기 패널을 열었다가 닫은 뒤, Tab을 누른다. 첫 입력은 반응이 없다.
 - **수정안**: `bIsInventoryOpened`를 없애고 `UPlayerDisplayWidget::IsInventoryOpen()`을 기준으로 토글한다.
+- **수정 결과**: `bIsInventoryOpened`를 제거했다. Tab은 `UPlayerUISubsystem::IsInventoryOpen()`으로 실제 위젯 상태를 확인한다.
 
 ### C-8. 버린 투척 무기의 아이콘이 패널에 남는다 — 중간
 
 - **위치**: `Private/UI/ThrowableWeaponInventoryWidget.cpp:76-88`
 - **원인**: 비어 있지 않은 슬롯만 갱신하고 빈 슬롯은 지우지 않는다.
 - **수정안**: 빈 슬롯도 `SetItemSlotData(NAME_None, 0)`처럼 비운 상태로 갱신한다.
+- **수정 결과**: 빈 슬롯도 비운 상태로 갱신한다.
 
 ### C-9. 퀵슬롯에 투척 무기 수량이 표시되지 않는다 — 낮음
 
 - **위치**: `Private/UI/QuickSlotWidget.cpp:261`, `Public/Items/QuickSlot.h:33`, ISC:2073
 - **원인**: 위젯은 `FQuickSlot::Count`를 읽지만 이 값을 쓰는 코드가 없어 항상 0이다. 항목 위젯은 수량이 1보다 클 때만 숫자를 표시한다.
 - **수정안**: `Count`를 제거하고 위젯에서 `Item->GetItemNum()`을 읽는다.
+- **수정 결과**: `FQuickSlot::Count`를 제거하고 위젯이 `Item->GetItemNum()`을 읽는다.
 
 ### C-10. 장착 중인 손전등을 취소하면 늦게 장착된다 — 중간
 
@@ -126,12 +159,14 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 - **결과**: 왼손 손전등 상태는 꺼졌는데 손전등은 장착되고 마우스 입력까지 연결된다.
 - **같은 원인**: `AFlashlightItem`에는 `OnDeactivateToPool` 재정의가 없다. 장착 도중 버리면 풀에 돌아간 손전등이 입력에 연결된다.
 - **수정안**: `AFlashlightItem`에 "장착 중" 상태를 두고, `Unequip`과 `OnDeactivateToPool`에서 타이머, 입력, 조명, 줌을 모두 정리한다.
+- **수정 결과**: 손전등에 `IsEquipping()` 상태를 추가했다. 장착 중에 취소하거나 버리면 타이머, 입력, 줌, 조명을 정리한다.
 
 ### C-11. 무기 슬롯이 가득 차도 줍기를 시도할 때마다 액터를 만든다 — 중간
 
 - **위치**: ISC:704-724
 - **원인**: 무기 종류를 알아내려고 `SpawnItem`을 먼저 호출한 다음 빈 슬롯을 찾는다. 슬롯이 없으면 풀로 돌려보내는데, 다음 시도에서도 새 액터를 만든다(P-2). 무기 초기화는 탄피와 발사체 풀도 준비하므로 비용이 크다.
 - **수정안**: 아이템 클래스의 CDO에서 `GetQuickSlotType()`을 읽어 빈 슬롯을 확인한 뒤 생성한다. C++에는 이 값을 런타임에 바꾸는 코드가 없다.
+- **수정 결과**: 아이템 클래스의 CDO에서 무기 종류를 읽고, 빈 슬롯이 있을 때만 액터를 만든다.
 
 ### C-12. 처음 줍는 총기에는 픽업의 탄약 수가 적용되지 않는다 — 중간
 
@@ -139,12 +174,21 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 - **원인**: `NumAmmo`는 같은 총을 이미 가졌을 때의 탄약 보충과 탄창에만 쓰인다. 투척 무기는 새로 주울 때도 적용한다(ISC:769).
 - **결과**: 랜덤 스폰 설정에서 총기 수량을 지정해도, 처음 줍는 총은 무기 기본 탄약으로 시작한다.
 - **수정안**: 버린 무기가 아니면 `NumAmmo`를 예비 탄약으로 적용한다. 의도한 동작이라면 스폰 설정 문서에 적는다.
+- **수정 결과**: 랜덤 스폰 설정이 수량을 정한 총만 그 값을 예비 탄약으로 사용한다 (최대 예비 탄약까지). 탄창은 무기 기본값이다.
+  - `AItemPickUp::bHasSpawnQuantity`로 구분하며 세이브에도 저장된다. 레벨에 직접 배치한 총은 이전과 같다.
 
 ### C-13. 줍기 실패 이유를 알 수 없다 — 낮음
 
 - **위치**: ISC:700, 1203-1255, `Private/Characters/InteractionComponent.cpp:116-144`
 - **원인**: 슬롯 부족, 무기 사용 중, 탄약 초과가 모두 `false` 하나로 처리된다. 이미 가진 종류의 **버려진 총**은 아예 주울 수 없는데 이 경우도 안내가 없다.
 - **수정안**: `EPickupResult`를 반환하고 상호작용 UI에 이유를 표시한다. 버려진 같은 총에서는 탄약만 회수하는 방법도 있다.
+- **수정 결과**: `TryStorePickup`이 `EPickupResult`(`Public/Items/PickupResult.h`)를 반환하고, 상호작용 컴포넌트가 이유를 화면에 표시한다.
+  - **버려진 같은 총**: 예비 탄약과 탄창 탄약을 최대 예비 탄약까지만 회수하고, 총과 남은 탄약은 바닥에 남는다. 회수한 탄약은 총에서 빠지므로 중복되지 않는다.
+  - 이번 수정 이전의 세이브에 있는 버려진 총은 회수할 탄약 정보가 없어 "회수할 탄약이 없습니다"로 안내한다. 같은 종류의 총이 없을 때 줍는 동작은 이전과 같다.
+  - **표시 방식 선택**: 플레이어 컨트롤러 Blueprint의 `UI > Pickup Notice > Pickup Notice Style`
+    - `화면 아래 안내` (기본값): C++ 위젯 `UPickupNoticeWidget`을 사용하며 에디터 작업이 필요 없다. 모양을 바꾸려면 `NoticeText`라는 TextBlock이 있는 자식 위젯을 만들어 `Pickup Notice Widget Class`에 지정한다.
+    - `상호작용 위젯`: 상호작용 위젯 Blueprint에 이름이 `NoticeText`인 TextBlock을 추가해야 한다. 없으면 로그로 경고하고 화면 아래 안내로 표시한다.
+  - 표시 시간은 `Pickup Notice Duration`(기본 2초)이다.
 
 ## 3. 발생 가능한 문제점
 
@@ -174,6 +218,7 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 - **조건**: 권총과 왼손 손전등을 든 상태에서 다른 무기로 바꾼다.
 - **결과**: 손전등과 권총의 해제 콜백이 모두 `SwitchToNextItem`을 부른다. 손전등이 먼저 끝나면 권총이 내려가기 전에 다음 무기가 장착될 수 있다.
 - **수정안**: 콜백에 해제가 끝난 아이템을 넘기고, `CurrItem`과 같을 때만 다음으로 진행한다.
+- **부분 수정**: C-10을 고치면서 손전등 쪽 콜백은 손전등이 `CurrItem`이거나 `CurrItem`이 없을 때만 다음으로 진행하도록 바꿨다. 총기와 투척 무기 콜백에는 아직 같은 검사가 없다.
 
 ### P-5. 교체 중 다음 아이템이 사라지면 이전 아이템을 다시 들 수 없다 — 중간
 
@@ -202,7 +247,7 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 | ISC:49-54 | 소유자가 `ACharacterPlayer`가 아닐 때 |
 | ISC:1315 | `GEngine->GameViewport`가 없을 때 |
 | ISC:1332 | `PlayerOwner` 또는 팔 메시가 없을 때. 매 프레임 실행된다 |
-| `FlashlightItem.cpp:178` | 해제 콜백 시점에 `Character`가 없을 때 |
+| `FlashlightItem.cpp:178` | 해제 콜백 시점에 `Character`가 없을 때 (C-10과 함께 수정됨) |
 
 `Weapon.cpp:2104`는 공유 에셋인 몽타주의 블렌드 값도 직접 바꾼다. 같은 몽타주를 쓰는 다른 무기에도 영향이 간다.
 
@@ -258,11 +303,11 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 | 아이템별 최대 스택 | 슬롯에 99로 고정되어 있다 | `FItemData`에 `MaxStackCount`를 추가한다 |
 | 퀵슬롯 배치 변경 | `SwapQuickSlots`가 비어 있다 | 구현하거나 함수를 제거한다 |
 
-부분 획득을 넣으려면 `TryStorePickup`이 남은 수량을 반환해야 한다. 지금은 성공하면 픽업 전체가 사라진다.
+부분 획득을 넣으려면 `TryStorePickup`이 남은 수량을 반환해야 한다. 지금은 `Stored`이면 픽업 전체가 사라진다. 버려진 같은 총의 탄약 회수(C-13)만 부분 획득을 지원한다.
 
 ### 4.2 코드 구조
 
-- **컴포넌트 분리**: `InventorySystemComponent.cpp`는 약 2,500줄이고 보관, 퀵슬롯, 장착, 헤드기어, 손전등, 조준, 입력 차단을 모두 맡는다. 보관(`Inventory`), 장착과 퀵슬롯(`Equipment`), 조준과 손 위치로 나누는 것을 권한다. C-3, P-4, P-5, P-6은 장착 상태 머신을 한곳에 두면 함께 해결된다.
+- **컴포넌트 분리**: `InventorySystemComponent.cpp`는 약 2,500줄이고 보관, 퀵슬롯, 장착, 헤드기어, 손전등, 조준, 입력 차단을 모두 맡는다. 보관(`Inventory`), 장착과 퀵슬롯(`Equipment`), 조준과 손 위치로 나누는 것을 권한다. P-4, P-5, P-6은 장착 상태 머신을 한곳에 두면 함께 해결된다.
 - **델리게이트 위치**: 인벤토리 델리게이트가 `ACharacterPlayer`에 있어 캐릭터가 전달 통로가 된다. 컴포넌트로 옮기면 의존이 단순해진다.
 - **문자열 이름 제거**: UI는 `"ItemInventory"` 같은 `FName`을, 내부는 `EInventoryName`을 쓴다. enum으로 통일하면 오타를 컴파일 단계에서 막을 수 있다.
 - **내부 배열 보호**: `GetInventory()`가 수정 가능한 포인터를 반환한다. 외부에는 const 버전만 공개한다.
@@ -276,30 +321,42 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 
 ### 4.4 자동화 테스트
 
-아이템 스폰에는 `FPS.ItemSpawn` 테스트가 있지만 인벤토리 전용 테스트는 찾지 못했다. 먼저 만들 만한 것은 다음과 같다.
+`Private/Items/InventorySystemTests.cpp`에 `FPS.Inventory` 테스트 9개를 추가했다. 임시 게임 월드에 실제 플레이어와 픽업 Blueprint를 생성해 확인한다.
 
-1. `FInventorySlot`의 추가, 스택 한도, 제거
-2. 주무기가 슬롯 1에만 있을 때 저장과 로드 (C-2)
-3. 손전등 사용 후에도 남아 있는지 (C-1)
-4. 교체 중 재입력 후 선택 번호와 `CurrItem`의 일치 (C-3)
-5. 슬롯이 가득 찼을 때 액터 수가 늘지 않는지 (C-11)
+| 테스트 | 확인 내용 |
+|---|---|
+| `FlashlightUseKeepsItem` | C-1 |
+| `QuickSlotSurvivesSave` | C-2, 이전 세이브 읽기 포함 |
+| `LastSwitchInputWins` | C-3 |
+| `FlashlightStateSurvivesSave` | C-5 |
+| `OffHandFlashlight` | C-6, C-10 |
+| `FullWeaponSlotsSpawnNothing` | C-11 |
+| `SpawnQuantityBecomesReserveAmmo` | C-12 |
+| `DroppedGunAmmoRecovery` | C-13 탄약 회수 |
+| `PickupNoticeWidget` | C-13 기본 안내 위젯의 생성과 자동 숨김 |
+
+에디터의 Session Frontend > Automation에서 `FPS.Inventory`를 선택해 실행한다. 다음 후보는 `FInventorySlot`의 추가, 스택 한도, 제거다.
 
 ## 5. 권장 수정 순서
 
+남은 항목 기준이다. C-4는 보류 중이다.
+
 | 단계 | 내용 | 항목 |
 |---|---|---|
-| 1 | 변경 범위가 작고 효과가 바로 보이는 수정 | C-1, C-6, C-7, C-8, C-9, P-1, P-8 |
-| 2 | 손전등과 배터리 정리 | C-4, C-5, C-10 |
-| 3 | 장착 전환 상태 정리 | C-3, P-4, P-5, P-6, P-7 |
-| 4 | 세이브 형식 변경 (버전을 한 번만 올리도록 묶는다) | C-2, P-3, P-11 |
-| 5 | 줍기 처리 개선 | C-11, C-12, C-13, P-10, P-12, 부분 획득 |
+| 1 | 변경 범위가 작고 효과가 바로 보이는 수정 | P-1, P-8 |
+| 2 | 배터리 사용 연결 | C-4 (보류) |
+| 3 | 장착 전환 상태 정리 | P-4, P-5, P-6, P-7 |
+| 4 | 세이브 안정성 | P-3, P-11 |
+| 5 | 줍기 처리 개선 | P-10, P-12, 부분 획득 |
 | 6 | 풀 재사용과 컴포넌트 분리 | P-2, P-9, 4.2 |
-
-C-5도 세이브 내용이 바뀌지만, 필드가 없는 구버전 세이브에서는 기본값이 쓰이므로 먼저 적용할 수 있다.
 
 ## 6. 에디터에서 확인할 항목
 
 - [ ] C-1, C-2, C-3, C-6, C-7을 위의 재현 순서대로 PIE에서 확인
+- [ ] 투척 무기를 버린 뒤 패널에서 아이콘이 사라지는지 (C-8)
+- [ ] 투척 무기를 두 개 이상 가졌을 때 퀵슬롯에 수량이 표시되는지 (C-9)
+- [ ] 무기 슬롯이 가득 찬 상태 등에서 줍기 실패 안내가 보이고 한글이 깨지지 않는지 (C-13)
+- [ ] `상호작용 위젯` 방식을 쓰려면 위젯에 `NoticeText` TextBlock을 추가한 뒤 표시되는지 (C-13)
 - [ ] 배터리 Blueprint나 위젯에서 `UseBatteryOnFlashlight`를 호출하는지 (C-4)
 - [ ] 모든 아이템 Blueprint에 `ItemID`가 있는지 (P-1)
 - [ ] 모든 총기에 `AM_Unequip_Character`가 지정되어 있는지 (P-8)

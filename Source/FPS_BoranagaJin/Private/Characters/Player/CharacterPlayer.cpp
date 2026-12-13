@@ -425,7 +425,8 @@ void ACharacterPlayer::WritePlayerSaveData(FPlayerSaveData& OutSaveData) const
 			OutSaveData.HeadgearInventorySlots.Reset();
 			UE_LOG(LogTemp, Error, TEXT("Failed to capture Headgear inventory."));
 		}
-		OutSaveData.EquippedQuickSlotIndex = InventorySystem->GetCurrentWeaponIndex();
+		InventorySystem->WriteQuickSlotSaveData(OutSaveData.QuickSlots, OutSaveData.EquippedQuickSlotIndex);
+		OutSaveData.bHasQuickSlotData = true;
 
 		//OutSaveData.EquippedWeaponID = InventorySystem->GetCurrentWeaponID();
 	}
@@ -455,6 +456,8 @@ void ACharacterPlayer::LoadPlayerSaveData(const FPlayerSaveData& SaveData)
 			return; // RestoreInventoryFromSaveData sets the shared failure status.
 		}
 
+		// Older saves keep the automatic quick slot registration done by the inventory restore.
+		if (SaveData.bHasQuickSlotData) InventorySystem->RestoreQuickSlots(SaveData.QuickSlots);
 		InventorySystem->RestoreEquippedQuickSlot(SaveData.EquippedQuickSlotIndex);
 		if (!InventorySystem->WasInventoryRestoreSuccessful()) return;
 	}

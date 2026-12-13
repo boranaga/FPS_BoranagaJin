@@ -30,6 +30,8 @@ public:
 	virtual void InitItem(ACharacterPlayer* NewCharacter, AItemPickUp* PickUpActor = nullptr);
 	virtual void InitItemPost(ACharacterPlayer* NewCharacter, AItemPickUp* PickUpActor = nullptr);
 	virtual bool UseItem(ACharacterPlayer* UsingCharacter);
+	// 사용에 성공했을 때 인벤토리에서 한 개를 소모하는 아이템인지 여부
+	virtual bool IsConsumable() const { return true; }
 
 	// Shared input gate for player-driven item actions. Do not use for passive effects
 	// or explicit inventory UI transactions (e.g. consuming a battery).
