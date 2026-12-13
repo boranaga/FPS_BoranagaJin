@@ -33,6 +33,7 @@ public:
 	}
 	/** World location and rotation used to capture the current scan points. */
 	const FTransform& GetScanFrame() const { return ScanFrame; }
+	bool HasScanSnapshot() const { return bHasScanned; }
 	FTransform GetScanOriginTransform() const;
 
 	DECLARE_EVENT(ASphericalScanDetector, FOnScanUpdated);

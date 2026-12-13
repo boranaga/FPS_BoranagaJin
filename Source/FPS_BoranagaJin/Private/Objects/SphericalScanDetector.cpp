@@ -1,5 +1,6 @@
 #include "Objects/SphericalScanDetector.h"
 
+#include "Characters/Player/CharacterPlayer.h"
 #include "CollisionQueryParams.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -218,15 +219,24 @@ void ASphericalScanDetector::Scan()
 	CurrentScanMotion.Reset();
 	const auto RecordHit = [this, &Origin, &Rotation, &NearbyRooms](const FHitResult& Hit)
 	{
-		if (!Hit.bStartPenetrating)
+		if (Hit.bStartPenetrating)
 		{
-			ARoom* const* MatchingRoom = NearbyRooms.FindByPredicate([&Hit](const ARoom* Room)
-			{
-				return Room->ContainsObjectPoint(Hit.ImpactPoint);
-			});
-			ScanPoints.Add({Rotation.UnrotateVector(Hit.ImpactPoint - Origin), IsMovingTarget(Hit),
-				MatchingRoom ? *MatchingRoom : nullptr});
+			return;
 		}
+
+		// Holograms project player positions live instead of baking them into the cloud.
+		const APawn* Pawn = Cast<APawn>(Hit.GetActor());
+		if (Pawn && (Pawn->IsA<ACharacterPlayer>() || Pawn->IsPlayerControlled()))
+		{
+			return;
+		}
+
+		ARoom* const* MatchingRoom = NearbyRooms.FindByPredicate([&Hit](const ARoom* Room)
+		{
+			return Room->ContainsObjectPoint(Hit.ImpactPoint);
+		});
+		ScanPoints.Add({Rotation.UnrotateVector(Hit.ImpactPoint - Origin), IsMovingTarget(Hit),
+			MatchingRoom ? *MatchingRoom : nullptr});
 	};
 
 	for (const FScanRay& Ray : ScanRays)

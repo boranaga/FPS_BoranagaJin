@@ -9,6 +9,7 @@ class ARoom;
 class UInstancedStaticMeshComponent;
 class UMaterialInterface;
 class UStaticMesh;
+class UStaticMeshComponent;
 
 /** Displays a scaled point cloud from one or more placed spherical scan detectors. */
 UCLASS(Blueprintable)
@@ -31,6 +32,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void BreakObject(const FVector& HitLocation, const FVector& HitDirection) override;
 
@@ -42,6 +44,12 @@ private:
 	/** Uses the same projection origin and point mesh with its own material. */
 	UPROPERTY(VisibleAnywhere, Category = "Hologram")
 	TObjectPtr<UInstancedStaticMeshComponent> MovingPointInstances;
+
+	UPROPERTY(VisibleAnywhere, Category = "Hologram|Player")
+	TObjectPtr<UStaticMeshComponent> PlayerPoint;
+
+	UPROPERTY(EditAnywhere, Category = "Hologram|Player", meta = (ClampMin = "0.1", Units = "cm"))
+	float PlayerPointDiameter = 4.f;
 
 	/** Legacy single-detector mapping, used when Detectors is empty. */
 	UPROPERTY(EditInstanceOnly, Category = "Hologram", meta = (DisplayName = "Detector (Legacy)"))
@@ -78,6 +86,8 @@ private:
 	void QueueProjectionRefresh();
 	void RefreshProjection();
 	void ClearProjection();
+	void RefreshPlayerTracking();
+	void UpdatePlayerPoint();
 	void UpdateRoomProjections(UStaticMesh* PointMesh);
 	void UpdateRoomMaterial(ARoom* Room);
 	void ReleaseRoomProjection(ARoom* Room, const FRoomProjection& Projection);
@@ -88,6 +98,7 @@ private:
 	TArray<TWeakObjectPtr<ASphericalScanDetector>> BoundDetectors;
 	TMap<TWeakObjectPtr<ARoom>, FRoomProjection> RoomProjections;
 	FTransform ProjectionReferenceFrame = FTransform::Identity;
+	FVector PlayerPointMeshCenter = FVector::ZeroVector;
 	FTimerHandle ProjectionRefreshTimer;
 	TArray<FTransform> PointTransforms;
 	TArray<FTransform> MovingPointTransforms;

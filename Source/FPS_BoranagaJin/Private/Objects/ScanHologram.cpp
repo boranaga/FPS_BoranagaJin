@@ -1,9 +1,13 @@
 #include "Objects/ScanHologram.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
 #include "Math/IntVector.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Objects/Room.h"
 #include "Objects/SphericalScanDetector.h"
 #include "TimerManager.h"
@@ -34,12 +38,12 @@ namespace
 		}
 	};
 
-	void ConfigurePointInstances(UInstancedStaticMeshComponent& Instances)
+	void ConfigurePointMesh(UStaticMeshComponent& Component)
 	{
-		Instances.SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Instances.SetGenerateOverlapEvents(false);
-		Instances.SetCanEverAffectNavigation(false);
-		Instances.SetCastShadow(false);
+		Component.SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Component.SetGenerateOverlapEvents(false);
+		Component.SetCanEverAffectNavigation(false);
+		Component.SetCastShadow(false);
 	}
 
 	void UpdatePointInstances(UInstancedStaticMeshComponent& Instances, const TArray<FTransform>& Transforms)
@@ -61,20 +65,30 @@ namespace
 
 AScanHologram::AScanHologram()
 {
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
+	PrimaryActorTick.TickGroup = TG_PostUpdateWork;
+
 	PointInstances = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("PointInstances"));
 	PointInstances->SetupAttachment(IntactMesh);
 	PointInstances->SetAbsolute(false, false, true);
-	ConfigurePointInstances(*PointInstances);
+	ConfigurePointMesh(*PointInstances);
 
 	MovingPointInstances = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("MovingPointInstances"));
 	MovingPointInstances->SetupAttachment(PointInstances);
-	ConfigurePointInstances(*MovingPointInstances);
+	ConfigurePointMesh(*MovingPointInstances);
+
+	PlayerPoint = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PlayerPoint"));
+	PlayerPoint->SetupAttachment(PointInstances);
+	PlayerPoint->SetVisibility(false);
+	ConfigurePointMesh(*PlayerPoint);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	if (Sphere.Succeeded())
 	{
 		PointInstances->SetStaticMesh(Sphere.Object);
 		MovingPointInstances->SetStaticMesh(Sphere.Object);
+		PlayerPoint->SetStaticMesh(Sphere.Object);
 	}
 
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BluePointMaterial(
@@ -82,6 +96,7 @@ AScanHologram::AScanHologram()
 	if (BluePointMaterial.Succeeded())
 	{
 		PointInstances->SetMaterial(0, BluePointMaterial.Object);
+		PlayerPoint->SetMaterial(0, BluePointMaterial.Object);
 	}
 
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> RedPointMaterial(
@@ -96,15 +111,34 @@ AScanHologram::AScanHologram()
 void AScanHologram::BeginPlay()
 {
 	Super::BeginPlay();
+	if (UMaterialInstanceDynamic* PlayerMaterial = PlayerPoint->CreateDynamicMaterialInstance(0))
+	{
+		PlayerMaterial->SetVectorParameterValue(TEXT("LaserColor"), FLinearColor::Green);
+	}
+	if (const UStaticMesh* PlayerMesh = PlayerPoint->GetStaticMesh())
+	{
+		const FBoxSphereBounds Bounds = PlayerMesh->GetBounds();
+		const double Diameter = 2.0 * Bounds.BoxExtent.GetMax();
+		const FVector Scale(FMath::Max(0.1f, PlayerPointDiameter) / FMath::Max(Diameter, 0.01));
+		PlayerPoint->SetRelativeScale3D(Scale);
+		PlayerPointMeshCenter = Bounds.Origin * Scale;
+	}
 	bProjectionReady = true;
 	BindDetectors();
 	RefreshProjection();
+}
+
+void AScanHologram::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	UpdatePlayerPoint();
 }
 
 void AScanHologram::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	bProjectionReady = false;
 	UnbindDetectors();
+	RefreshPlayerTracking();
 	ClearProjection();
 	Super::EndPlay(EndPlayReason);
 }
@@ -216,6 +250,7 @@ void AScanHologram::RefreshProjection()
 	{
 		GetWorldTimerManager().ClearTimer(ProjectionRefreshTimer);
 	}
+	RefreshPlayerTracking();
 
 	UStaticMesh* PointMesh = PointInstances->GetStaticMesh();
 	if (!bProjectionReady || bDestroyed || !PointMesh || BoundDetectors.IsEmpty())
@@ -315,7 +350,7 @@ void AScanHologram::UpdateRoomProjections(UStaticMesh* PointMesh)
 		{
 			Instances = NewObject<UInstancedStaticMeshComponent>(this);
 			Instances->SetupAttachment(PointInstances);
-			ConfigurePointInstances(*Instances);
+			ConfigurePointMesh(*Instances);
 			Instances->SetStaticMesh(PointMesh);
 			Instances->RegisterComponent();
 			Projection.Instances = Instances;
@@ -366,6 +401,45 @@ void AScanHologram::ReleaseRoomProjection(ARoom* Room, const FRoomProjection& Pr
 	{
 		Instances->DestroyComponent();
 	}
+}
+
+void AScanHologram::RefreshPlayerTracking()
+{
+	if (BoundDetectors.Num() == 1)
+	{
+		const ASphericalScanDetector* Source = BoundDetectors[0].Get();
+		if (Source && Source->HasScanSnapshot())
+		{
+			// A single detector's cloud uses its most recent captured frame directly.
+			ProjectionReferenceFrame = Source->GetScanFrame();
+		}
+	}
+
+	const bool bTrackPlayer = bProjectionReady && !bDestroyed && !BoundDetectors.IsEmpty()
+		&& PlayerPoint->GetStaticMesh() && GetNetMode() != NM_DedicatedServer;
+	SetActorTickEnabled(bTrackPlayer);
+	if (bTrackPlayer)
+	{
+		UpdatePlayerPoint();
+	}
+	else
+	{
+		PlayerPoint->SetVisibility(false);
+	}
+}
+
+void AScanHologram::UpdatePlayerPoint()
+{
+
+	UE_LOG(LogTemp, Error, TEXT("void AScanHologram::UpdatePlayerPoint()"));
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (IsValid(Player))
+	{
+		const FVector Position = ProjectionReferenceFrame.InverseTransformPositionNoScale(Player->GetActorLocation());
+		const double PositionScale = FMath::Clamp(ProjectionScale, 0.001f, 1.f);
+		PlayerPoint->SetRelativeLocation(Position * PositionScale - PlayerPointMeshCenter);
+	}
+	PlayerPoint->SetVisibility(IsValid(Player));
 }
 
 void AScanHologram::ClearProjection()
