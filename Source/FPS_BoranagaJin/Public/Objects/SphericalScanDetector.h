@@ -5,6 +5,8 @@
 #include "SphericalScanDetector.generated.h"
 
 class UPrimitiveComponent;
+class UShapeComponent;
+class USphereComponent;
 class ARoom;
 class USphericalScanSchedulerSubsystem;
 
@@ -23,7 +25,7 @@ class FPS_BORANAGAJIN_API ASphericalScanDetector : public ADestructibleObject
 	GENERATED_BODY()
 
 public:
-	ASphericalScanDetector();
+	ASphericalScanDetector(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 
 	TConstArrayView<FSphericalScanPoint> GetScanPoints() const
 	{
@@ -40,6 +42,28 @@ public:
 	virtual void OnAfterLoad() override;
 
 protected:
+	struct FScanRay
+	{
+		FVector LocalStart;
+		FVector LocalDirection;
+	};
+
+	/** Generate rays in ScanOrigin space. Derived detectors can supply another pattern. */
+	virtual void BuildScanRays(TArray<FScanRay>& OutRays) const;
+	float GetScanRange() const { return FMath::Max(1.f, ScanRange); }
+
+#if WITH_EDITOR
+	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void PostRegisterAllComponents() override;
+	virtual void RefreshScanPreview();
+	void ConfigureScanPreviewShape(UShapeComponent& Shape) const;
+#endif
+
+#if WITH_EDITORONLY_DATA
+	UPROPERTY()
+	TObjectPtr<USceneComponent> ScanPreviewOrigin;
+#endif
+
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void BreakObject(const FVector& HitLocation, const FVector& HitDirection) override;
@@ -50,7 +74,12 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Scan")
 	TObjectPtr<USceneComponent> ScanOrigin;
 
-	UPROPERTY(EditAnywhere, Category = "Scan", meta = (ClampMin = "1", ClampMax = "8192"))
+#if WITH_EDITORONLY_DATA
+	UPROPERTY()
+	TObjectPtr<USphereComponent> ScanSpherePreview;
+#endif
+
+	UPROPERTY(EditAnywhere, Category = "Scan|Sphere", meta = (ClampMin = "1", ClampMax = "8192"))
 	int32 RayCount = 1024;
 
 	UPROPERTY(EditAnywhere, Category = "Scan", meta = (ClampMin = "1.0", Units = "cm"))
@@ -78,7 +107,6 @@ private:
 	UPROPERTY(EditInstanceOnly, Category = "Scan")
 	TArray<TObjectPtr<AActor>> IgnoredActors;
 
-	void BuildScanDirections();
 	void RefreshScanState();
 	void Scan();
 	void ClearScan();
@@ -92,7 +120,8 @@ private:
 
 	FOnScanUpdated ScanUpdated;
 	FTransform ScanFrame = FTransform::Identity;
-	TArray<FVector> ScanDirections;
+	TArray<FScanRay> ScanRays;
+	double MaxRayStartDistance = 0.0;
 	TArray<FSphericalScanPoint> ScanPoints;
 	TMap<TWeakObjectPtr<UPrimitiveComponent>, FComponentMotionSample> PreviousScanMotion;
 	TMap<TWeakObjectPtr<UPrimitiveComponent>, FComponentMotionSample> CurrentScanMotion;

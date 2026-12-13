@@ -10,11 +10,67 @@
 #include "Objects/SphericalScanSchedulerSubsystem.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
-ASphericalScanDetector::ASphericalScanDetector()
+#if WITH_EDITOR
+#include "Components/SphereComponent.h"
+#endif
+
+ASphericalScanDetector::ASphericalScanDetector(const FObjectInitializer& ObjectInitializer)
 {
-	ScanOrigin = CreateDefaultSubobject<USceneComponent>(TEXT("ScanOrigin"));
+	ScanOrigin = ObjectInitializer.CreateDefaultSubobject<USceneComponent>(this, TEXT("ScanOrigin"));
 	ScanOrigin->SetupAttachment(IntactMesh);
+
+#if WITH_EDITOR
+	ScanPreviewOrigin = CreateEditorOnlyDefaultSubobject<USceneComponent>(TEXT("ScanPreviewOrigin"));
+	if (ScanPreviewOrigin)
+	{
+		ScanPreviewOrigin->SetupAttachment(ScanOrigin);
+		// The trace uses ScanOrigin rotation and location, while dimensions stay in world cm.
+		ScanPreviewOrigin->SetAbsolute(false, false, true);
+		ScanPreviewOrigin->SetIsVisualizationComponent(true);
+	}
+
+	ScanSpherePreview = CreateEditorOnlyDefaultSubobject<USphereComponent>(TEXT("ScanSpherePreview"));
+	if (ScanSpherePreview)
+	{
+		ConfigureScanPreviewShape(*ScanSpherePreview);
+		ScanSpherePreview->InitSphereRadius(GetScanRange());
+	}
+#endif
 }
+
+#if WITH_EDITOR
+void ASphericalScanDetector::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	RefreshScanPreview();
+}
+
+void ASphericalScanDetector::PostRegisterAllComponents()
+{
+	Super::PostRegisterAllComponents();
+	RefreshScanPreview();
+}
+
+void ASphericalScanDetector::RefreshScanPreview()
+{
+	if (ScanSpherePreview)
+	{
+		ScanSpherePreview->SetSphereRadius(GetScanRange(), false);
+	}
+}
+
+void ASphericalScanDetector::ConfigureScanPreviewShape(UShapeComponent& Shape) const
+{
+	Shape.SetupAttachment(ScanPreviewOrigin);
+	Shape.SetIsVisualizationComponent(true);
+	Shape.SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Shape.SetGenerateOverlapEvents(false);
+	Shape.SetCanEverAffectNavigation(false);
+	Shape.SetHiddenInGame(true);
+	Shape.bDrawOnlyIfSelected = true;
+	Shape.ShapeColor = FColor::Cyan;
+}
+#endif
 
 FTransform ASphericalScanDetector::GetScanOriginTransform() const
 {
@@ -24,7 +80,15 @@ FTransform ASphericalScanDetector::GetScanOriginTransform() const
 void ASphericalScanDetector::BeginPlay()
 {
 	Super::BeginPlay();
-	BuildScanDirections();
+	ScanRays.Reset();
+	BuildScanRays(ScanRays);
+	ScanPoints.Reserve(ScanRays.Num());
+	double MaxStartDistanceSquared = 0.0;
+	for (const FScanRay& Ray : ScanRays)
+	{
+		MaxStartDistanceSquared = FMath::Max(MaxStartDistanceSquared, Ray.LocalStart.SizeSquared());
+	}
+	MaxRayStartDistance = FMath::Sqrt(MaxStartDistanceSquared);
 	bScanReady = true;
 	RefreshScanState();
 }
@@ -55,20 +119,20 @@ void ASphericalScanDetector::OnAfterLoad()
 	RefreshScanState();
 }
 
-void ASphericalScanDetector::BuildScanDirections()
+void ASphericalScanDetector::BuildScanRays(TArray<FScanRay>& OutRays) const
 {
 	const int32 Count = FMath::Clamp(RayCount, 1, 8192);
 	const double GoldenAngle = UE_DOUBLE_PI * (3.0 - FMath::Sqrt(5.0));
 
-	ScanDirections.Reset(Count);
-	ScanPoints.Reserve(Count);
+	OutRays.Reserve(Count);
 	for (int32 Index = 0; Index < Count; ++Index)
 	{
 		// Sample the midpoint of each equal-height band for near-uniform coverage.
 		const double Z = 1.0 - 2.0 * (Index + 0.5) / Count;
 		const double Radius = FMath::Sqrt(1.0 - Z * Z);
 		const double Azimuth = Index * GoldenAngle;
-		ScanDirections.Emplace(Radius * FMath::Cos(Azimuth), Radius * FMath::Sin(Azimuth), Z);
+		const FVector Direction(Radius * FMath::Cos(Azimuth), Radius * FMath::Sin(Azimuth), Z);
+		OutRays.Add({FVector::ZeroVector, Direction});
 	}
 }
 
@@ -122,13 +186,14 @@ void ASphericalScanDetector::Scan()
 	ScanFrame = GetScanOriginTransform();
 	const FVector Origin = ScanFrame.GetLocation();
 	const FQuat Rotation = ScanFrame.GetRotation();
-	const float Range = FMath::Max(1.f, ScanRange);
-	const double RangeSquared = FMath::Square(static_cast<double>(Range));
+	const float Range = GetScanRange();
+	// Include rays whose start is offset from the origin, even beyond ScanRange from the center.
+	const double RoomSearchRadiusSquared = FMath::Square(MaxRayStartDistance + Range);
 	TArray<ARoom*> NearbyRooms;
 	for (TActorIterator<ARoom> It(World); It; ++It)
 	{
 		const UBoxComponent* Bounds = It->GetRoomObjectBounds();
-		if (It->HasActorBegunPlay() && Bounds->Bounds.GetBox().ComputeSquaredDistanceToPoint(Origin) <= RangeSquared)
+		if (It->HasActorBegunPlay() && Bounds->Bounds.GetBox().ComputeSquaredDistanceToPoint(Origin) <= RoomSearchRadiusSquared)
 		{
 			NearbyRooms.Add(*It);
 		}
@@ -164,11 +229,12 @@ void ASphericalScanDetector::Scan()
 		}
 	};
 
-	for (const FVector& Direction : ScanDirections)
+	for (const FScanRay& Ray : ScanRays)
 	{
-		const FVector End = Origin + Rotation.RotateVector(Direction) * Range;
+		const FVector Start = Origin + Rotation.RotateVector(Ray.LocalStart);
+		const FVector End = Start + Rotation.RotateVector(Ray.LocalDirection) * Range;
 		// The return value reports blocking hits only. Touch hits are in RayHits.
-		World->LineTraceMultiByChannel(RayHits, Origin, End, Channel, Query, ScanResponses);
+		World->LineTraceMultiByChannel(RayHits, Start, End, Channel, Query, ScanResponses);
 		for (const FHitResult& Hit : RayHits)
 		{
 			RecordHit(Hit);
@@ -176,7 +242,7 @@ void ASphericalScanDetector::Scan()
 
 		if (bDetectPawnsIgnoringScanChannel)
 		{
-			World->LineTraceMultiByObjectType(RayHits, Origin, End, PawnObjects, Query);
+			World->LineTraceMultiByObjectType(RayHits, Start, End, PawnObjects, Query);
 			for (const FHitResult& Hit : RayHits)
 			{
 				const UPrimitiveComponent* Component = Hit.GetComponent();
