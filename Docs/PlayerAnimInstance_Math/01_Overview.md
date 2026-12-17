@@ -14,7 +14,7 @@
 팔 반동 합성                        손 기준 좌표에서 더함          (8장)
   │  UpdateArmRecoil → ConvertRecoilValueFrame
   ▼
-걷기 / 앉기 / 달리기 동작            무기 중심 피벗                (9, 10장)
+걷기 / 앉기 / 달리기 동작            손 기준 피벗                  (9, 10장)
   │  UpdateSprintPose
   ▼
 ADS 정렬                           조준 소켓을 화면 중앙으로        (11장)
