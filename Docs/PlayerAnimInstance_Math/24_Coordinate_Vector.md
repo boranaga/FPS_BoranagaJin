@@ -213,4 +213,4 @@ $$
 
 ---
 
-이전: [23. 물체의 이동과 회전](23_Object_Transform.md) | [목차](../PlayerAnimInstance_Math.md)
+이전: [23. 물체의 이동과 회전](23_Object_Transform.md) | [목차](../PlayerAnimInstance_Math.md) | 다음: [25. 운동학: FK와 IK](25_Kinematics.md)

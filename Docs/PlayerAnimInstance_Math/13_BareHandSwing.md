@@ -28,7 +28,7 @@ $$
 
 길이는 `MaxReach`(50cm)로 제한해 팔이 완전히 펴지지 않게 한다. 걷기의 앞쪽 끝(92°, 39cm)에서 손은 카메라 앞 50cm, 아래 26cm에 있다.
 
-**팔꿈치 방향.** 팔에 수직(Perpendicular)인 방향을 TwoBoneIK의 Joint Target으로 준다.
+**팔꿈치 방향.** 팔에 수직(Perpendicular)인 방향을 TwoBoneIK의 Joint Target으로 준다([25.5절](25_Kinematics.md#255-두-뼈-ik-삼각형으로-풀기)).
 
 $$
 p_{elbow} = p_{shoulder} + 50\begin{pmatrix} -\cos\theta \\ 0.35\,\sigma \\ -\sin\theta \end{pmatrix}

@@ -46,6 +46,7 @@
 | [22. 월드 축 회전과 로컬 축 회전](PlayerAnimInstance_Math/22_World_vs_Local.md) | 왼쪽 곱과 오른쪽 곱, 축을 고르는 기준 |
 | [23. 물체의 이동과 회전](PlayerAnimInstance_Math/23_Object_Transform.md) | 이동과 회전의 순서, 움직이는 기준 고르기 |
 | [24. 좌표벡터](PlayerAnimInstance_Math/24_Coordinate_Vector.md) | 벡터와, 벡터를 기저로 잰 숫자의 차이 |
+| [25. 운동학: FK와 IK](PlayerAnimInstance_Math/25_Kinematics.md) | 관절 각도와 손 위치의 관계, IK를 푸는 방법 |
 
 ---
 
