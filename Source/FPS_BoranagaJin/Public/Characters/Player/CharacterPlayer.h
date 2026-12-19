@@ -129,6 +129,8 @@ public:
 	void UpdateLookInputVector2D(const FInputActionValue& InputValue);
 	void SetLookInputVector2DZero();
 	FVector2D GetPlayerLookInputVector() const { return PlayerLookInputVector2D; }
+	/** 토글로 유지 중인 앉기·달리기·기울이기를 푼다. 설정에서 조작 방식을 바꾼 뒤 부른다. */
+	void ReleaseHeldMovementInputs();
 	virtual UPawnMovementComponent* GetMovementComponent() const override;
 	virtual FVector GetVelocity() const override;
 	UPlayerMovementComponent* GetPlayerMovementComponent() { return MovementComponent; }
@@ -275,11 +277,10 @@ protected:
 	TObjectPtr<UInputAction> TeleportToLastCheckpointAction;
 
 	FVector2D PlayerLookInputVector2D;
+	/** 지금의 화면 확대가 무기 조준 때문인지. 조준을 풀고 화면이 돌아오는 동안에도 유지된다. */
+	bool bAimingZoom = false;
 
 	FVector DefaultCameraRelativeLocation;
-
-	UPROPERTY()
-	TObjectPtr<UCustomGameInstance> CachedGameInstance;
 
 	UFUNCTION()
 	void OnJump();
@@ -306,6 +307,8 @@ protected:
 	void HandleMoveInput(const FInputActionValue& Value);
 	void ClearMoveInput();
 	void HandleLookInput(const FInputActionValue& Value);
+	/** 플레이어 감도·반전·조준 배율. 시점 회전과 반동 회복이 같은 값을 쓴다. */
+	FVector2D GetLookInputScale();
 	void StartJumpInput();
 	void StopJumpInput();
 	void StartShiftInput();

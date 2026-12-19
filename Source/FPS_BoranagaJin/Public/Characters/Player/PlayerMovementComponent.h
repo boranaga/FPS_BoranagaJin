@@ -173,6 +173,12 @@ public:
 
 	void SetLeanLeftPressed(bool bPressed);
 	void SetLeanRightPressed(bool bPressed);
+
+	// 토글 입력이 현재 상태를 뒤집을 때 쓴다.
+	bool IsShiftPressed() const { return bShiftPressed; }
+	bool IsCrouchPressed() const { return bCrouchPressed; }
+	bool IsLeanLeftHeld() const { return InputRuntime.bLeanLeftHeld; }
+	bool IsLeanRightHeld() const { return InputRuntime.bLeanRightHeld; }
 	void ResetLeanInput();
 	// -1 = left, 0 = neutral, +1 = right. No locomotion velocity is modified.
 	UFUNCTION(BlueprintPure, Category = "Movement|Lean")

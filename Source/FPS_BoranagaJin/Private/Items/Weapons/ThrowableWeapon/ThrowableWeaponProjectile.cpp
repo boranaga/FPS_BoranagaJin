@@ -1,4 +1,5 @@
 ﻿#include "Items/Weapons/ThrowableWeapon/ThrowableWeaponProjectile.h"
+#include "Settings/FPSGameUserSettings.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
 #include "Characters/DamageParams.h"
 #include "Interface/DamageInterface.h"
@@ -1515,6 +1516,9 @@ void AThrowableWeaponProjectile::ApplyFlashEffect(const FVector& CenterLocation)
 		return;
 	}
 
+	const UFPSGameUserSettings* Settings = UFPSGameUserSettings::Get();
+	const bool bReduceFlashes = Settings && Settings->bReduceFlashes;
+
 	TArray<AActor*> AffectedActors;
 	if (!FindActorsInRadius(CenterLocation, FlashRadius, AffectedActors, bCanAffectOwner))
 	{
@@ -1551,7 +1555,7 @@ void AThrowableWeaponProjectile::ApplyFlashEffect(const FVector& CenterLocation)
 						FMath::Clamp(Intensity, 0.f, 1.f),
 						0.f,
 						Duration,
-						FLinearColor::White,
+						bReduceFlashes ? FLinearColor(0.02f, 0.02f, 0.02f) : FLinearColor::White,
 						bFlashFadeAudio,
 						false);
 				}

@@ -22,6 +22,7 @@ class FPS_BORANAGAJIN_API UWeaponAimUIWidget : public UBaseUIWidget
 public:
 	virtual void NativePreConstruct() override;
 	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 	virtual EUIType GetUIType() const { return EUIType::WeaponAim; }
 public:
@@ -48,6 +49,11 @@ public:
 
 	UPROPERTY(meta = (BindWidget))
 	UImage* RightCrosshair = nullptr;
+
+private:
+	// Player settings: crosshair visibility and color. Hit markers are not affected.
+	void ApplyCrosshairSettings();
+	TArray<FLinearColor> DefaultCrosshairColors;
 
 #pragma region ThrowableFireMode
 public:

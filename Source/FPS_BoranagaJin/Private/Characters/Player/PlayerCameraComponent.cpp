@@ -5,6 +5,7 @@
 #include "Characters/Player/PlayerCameraMovementData.h"
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/PlayerMovementComponent.h"
+#include "Settings/FPSGameUserSettings.h"
 //#include "ActorComponents/DamageComponent/ACDamageSystem.h"
 
 #include "Subsystems/WorldSubsystem.h"
@@ -196,6 +197,36 @@ void UPlayerCameraComponent::TickExternalCameraRequests(float DeltaTime)
 	ApplyExternalCameraOffset();
 }
 
+#pragma region Player Settings
+namespace
+{
+	float GetPlayerShakeScale()
+	{
+		const UFPSGameUserSettings* Settings = UFPSGameUserSettings::Get();
+		return Settings ? Settings->CameraShakeScale : 1.f;
+	}
+}
+
+float UPlayerCameraComponent::GetPlayerFOVOffset() const
+{
+	const UFPSGameUserSettings* Settings = UFPSGameUserSettings::Get();
+	return Settings ? Settings->FieldOfView - IdleCameraData.TargetFOV : 0.f;
+}
+
+float UPlayerCameraComponent::GetZoomSensitivityRatio() const
+{
+	if (!IsValid(PlayerCamera)) { return 1.f; }
+	return UFPSGameUserSettings::GetZoomRatio(PlayerCamera->FieldOfView, PlayerCamera->FieldOfView + CurrentZoomFOVOffset);
+}
+
+float UPlayerCameraComponent::GetZoomAlpha() const
+{
+	// 화면을 확대하지 않는 조준도 조준 감도는 적용한다.
+	if (FMath::IsNearlyZero(LastZoomTargetOffset)) { return CurrentResolvedZoomHandle.IsValid() ? 1.f : 0.f; }
+	return FMath::Clamp(CurrentZoomFOVOffset / LastZoomTargetOffset, 0.f, 1.f);
+}
+#pragma endregion
+
 void UPlayerCameraComponent::TickZoomRequests(float DeltaTime)
 {
 	if (!IsValid(PlayerCamera)) { return; }
@@ -207,6 +238,7 @@ void UPlayerCameraComponent::TickZoomRequests(float DeltaTime)
 	{
 		const float TargetFOV = FMath::Clamp(Request->Data.TargetFOV, 5.f, 170.f);
 		TargetFOVOffset = TargetFOV - PlayerCamera->FieldOfView;
+		LastZoomTargetOffset = TargetFOVOffset;
 		InterpSpeed = Request->Data.BlendInSpeed;
 		CurrentResolvedZoomHandle = BestHandle;
 	}
@@ -308,16 +340,19 @@ void UPlayerCameraComponent::ChangeCameraLoopShake(const TSubclassOf<UCameraShak
 {
 	APlayerCameraManager* Manager = GetPlayerCameraManager();
 	if (!IsValid(Manager)) return;
-	if (CurrentLoopShake == InShake && (!InShake || MovementLoopShakeInstance.IsValid())) return;
+	const float Scale = GetPlayerShakeScale();
+	if (CurrentLoopShake == InShake && LoopShakeScale == Scale && (!InShake || Scale <= 0.f || MovementLoopShakeInstance.IsValid())) return;
 	if (UCameraShakeBase* Instance = MovementLoopShakeInstance.Get()) Manager->StopCameraShake(Instance, false);
 	MovementLoopShakeInstance.Reset();
 	CurrentLoopShake = InShake;
-	if (InShake) MovementLoopShakeInstance = Manager->StartCameraShake(InShake);
+	LoopShakeScale = Scale;
+	if (InShake && Scale > 0.f) MovementLoopShakeInstance = Manager->StartCameraShake(InShake, Scale);
 }
 
 
 UCameraShakeBase* UPlayerCameraComponent::RequestCameraShake(TSubclassOf<UCameraShakeBase> ShakeClass, float Scale)
 {
+	Scale *= GetPlayerShakeScale();
 	if (!ShakeClass || !FMath::IsFinite(Scale) || Scale <= 0.f) { return nullptr; }
 	APlayerCameraManager* CameraManager = GetPlayerCameraManager();
 	if (!IsValid(CameraManager)) { return nullptr; }
@@ -447,7 +482,8 @@ void UPlayerCameraComponent::TickAirborneStateCamera(float DeltaTime)
 void UPlayerCameraComponent::InterpCameraData(const FMovementCameraData& InData, float DeltaTime)
 {
 	if (!IsValid(PlayerCamera) || !IsValid(MovementComponent) || !IsValid(PlayerController)) return;
-	PlayerCamera->SetFieldOfView(FMath::FInterpTo(PlayerCamera->FieldOfView, InData.TargetFOV, DeltaTime, InData.FOVInterpSpeed));
+	const float TargetFOV = FMath::Clamp(InData.TargetFOV + GetPlayerFOVOffset(), 5.f, 170.f);
+	PlayerCamera->SetFieldOfView(FMath::FInterpTo(PlayerCamera->FieldOfView, TargetFOV, DeltaTime, InData.FOVInterpSpeed));
 	PlayerCamera->PostProcessSettings.DepthOfFieldFocalDistance = FMath::FInterpTo(
 		PlayerCamera->PostProcessSettings.DepthOfFieldFocalDistance, InData.TargetFocalDistance, DeltaTime, InData.FocalDistanceInterpSpeed);
 	PlayerCamera->SetRelativeLocation(FMath::VInterpTo(PlayerCamera->GetRelativeLocation(),
@@ -473,6 +509,8 @@ void UPlayerCameraComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		ResetLeanPresentation();
 		return;
 	}
+	// 흔들림 설정이 바뀌면 재생 중인 루프 흔들림을 새 배율로 다시 시작한다.
+	if (LoopShakeScale != GetPlayerShakeScale()) { ChangeCameraLoopShake(TSubclassOf<UCameraShakeBase>(CurrentLoopShake)); }
 	if (!FMath::IsFinite(DeltaTime) || DeltaTime <= 0.f) return;
 
 	// Existing camera transitions must always interpolate from the neutral base.
@@ -896,7 +934,7 @@ void UPlayerCameraComponent::ResetPresentationForDiscontinuity(APlayerCameraMana
 	if (IsValid(PlayerCamera) && IsValid(PlayerRef))
 	{
 		PlayerCamera->SetRelativeLocation(PlayerRef->GetDefaultCameraRelativeLocation());
-		PlayerCamera->SetFieldOfView(IdleCameraData.TargetFOV);
+		PlayerCamera->SetFieldOfView(IdleCameraData.TargetFOV + GetPlayerFOVOffset());
 	}
 }
 
@@ -1090,6 +1128,8 @@ void UPlayerCameraComponent::UpdateLocomotionBob()
 		Rotation += FRotator(-Gait.BobRotation.Pitch * Step, Gait.BobRotation.Yaw * Stride, Gait.BobRotation.Roll * Stride) * Weight;
 	}
 
-	LocomotionBobOffset = FTransform(Rotation.Quaternion(), Location);
+	const UFPSGameUserSettings* Settings = UFPSGameUserSettings::Get();
+	const float BobScale = Settings ? Settings->HeadBobScale : 1.f;
+	LocomotionBobOffset = FTransform((Rotation * BobScale).Quaternion(), Location * BobScale);
 }
 #pragma endregion

@@ -251,6 +251,8 @@ public:
 	bool CanAim() const;
 
 	const FWeaponAdsSettings& GetAdsSettings() const { return AdsSettings; }
+	/** Player setting. AdsSettings.bHoldToAim is only a fallback. */
+	bool ShouldHoldToAim() const;
 
 	const FWeaponSprintSettings& GetSprintSettings() const { return SprintSettings; }
 	const FWeaponGaitMotionSettings& GetWalkMotion() const { return WalkMotion; }

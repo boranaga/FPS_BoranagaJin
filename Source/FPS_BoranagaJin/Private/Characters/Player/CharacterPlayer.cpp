@@ -15,6 +15,7 @@
 #include "GameModes/DefaultGameMode.h"
 #include "Instance/DefaultGameInstance.h"
 #include "Data/PlayerSoundData.h"
+#include "Settings/FPSGameUserSettings.h"
 
 #include "Objects/DestructibleObject.h"
 #include "DrawDebugHelpers.h"
@@ -240,12 +241,6 @@ void ACharacterPlayer::BeginPlay()
 	GetPlayerMovementComponent()->OnDashEndDelegate.AddDynamic(this, &ACharacterPlayer::OnDashEnd);
 
 
-	CachedGameInstance = Cast<UCustomGameInstance>(GetGameInstance());
-	//if (!CachedGameInstance)
-	//{
-	//	UE_LOG(LogTemp, Error, TEXT("ACharacterPlayer::BeginPlay - CachedGameInstance is invalid!!"));
-	//}
-
 	//if (AGameModeBase* GameMode = Cast<AGameModeBase>(GetWorld()->GetAuthGameMode()))
 	//{
 	//	UCheckpointSubsystem* Subsystem = GetGameInstance()->GetSubsystem<UCheckpointSubsystem>();
@@ -326,7 +321,7 @@ EWeaponStateType ACharacterPlayer::GetWeaponStateType() const
 
 void ACharacterPlayer::UpdateLookInputVector2D(const FInputActionValue& InputValue)
 {
-	PlayerLookInputVector2D = InputValue.Get<FVector2D>();
+	PlayerLookInputVector2D = InputValue.Get<FVector2D>() * GetLookInputScale();
 }
 
 void ACharacterPlayer::SetLookInputVector2DZero()
@@ -781,9 +776,21 @@ void ACharacterPlayer::HandleMoveInput(const FInputActionValue& Value)
 	MovementComponent->SetMovementInputVector(InputVector);
 }
 
+namespace
+{
+	bool IsToggleMode(EHoldToggleMode UFPSGameUserSettings::* Mode)
+	{
+		const UFPSGameUserSettings* Settings = UFPSGameUserSettings::Get();
+		return Settings && Settings->*Mode == EHoldToggleMode::Toggle;
+	}
+}
+
 void ACharacterPlayer::ClearMoveInput()
 {
-	if (IsValid(MovementComponent)) MovementComponent->ClearMovementInput();
+	if (!IsValid(MovementComponent)) { return; }
+	MovementComponent->ClearMovementInput();
+	// 달리기 토글은 이동을 멈추면 풀린다.
+	if (IsToggleMode(&UFPSGameUserSettings::SprintMode)) { MovementComponent->SetShiftPressed(false); }
 }
 
 void ACharacterPlayer::HandleLookInput(const FInputActionValue& Value)
@@ -796,18 +803,29 @@ void ACharacterPlayer::HandleLookInput(const FInputActionValue& Value)
 		return;
 	}
 
-	FVector2D InputVector = Value.Get<FVector2D>();
+	const FVector2D InputVector = Value.Get<FVector2D>() * GetLookInputScale() * UFPSGameUserSettings::BaseLookRate;
+	AddControllerYawInput(InputVector.X);
+	AddControllerPitchInput(InputVector.Y);
+}
 
-	if (CachedGameInstance)
-	{
-		AddControllerYawInput(InputVector.X * CachedGameInstance->MouseSensitivity);
-		AddControllerPitchInput(InputVector.Y * CachedGameInstance->MouseSensitivity);
-	}
-	else
-	{
-		AddControllerYawInput(InputVector.X * 1.0f);
-		AddControllerPitchInput(InputVector.Y * 1.0f);
-	}
+FVector2D ACharacterPlayer::GetLookInputScale()
+{
+	const UFPSGameUserSettings* Settings = UFPSGameUserSettings::Get();
+	if (!Settings || !IsValid(CameraMovementComponent)) { return FVector2D::UnitVector; }
+
+	const float ZoomAlpha = CameraMovementComponent->GetZoomAlpha();
+	if (IsValid(InventorySystem) && InventorySystem->IsZoomIn()) { bAimingZoom = true; }
+	else if (ZoomAlpha <= 0.f) { bAimingZoom = false; }
+	return Settings->GetLookScale(CameraMovementComponent->GetZoomSensitivityRatio(), bAimingZoom ? ZoomAlpha : 0.f);
+}
+
+void ACharacterPlayer::ReleaseHeldMovementInputs()
+{
+	if (!IsValid(MovementComponent)) { return; }
+	MovementComponent->SetShiftPressed(false);
+	MovementComponent->SetCrouchPressed(false);
+	MovementComponent->SetLeanLeftPressed(false);
+	MovementComponent->SetLeanRightPressed(false);
 }
 
 void ACharacterPlayer::StartJumpInput()
@@ -817,6 +835,8 @@ void ACharacterPlayer::StartJumpInput()
 		//UE_LOG(LogTemp, Error, TEXT("Player movement component is not valid!"));
 		return;
 	}
+	// 점프하거나 달리면 앉기 토글을 푼다.
+	if (IsToggleMode(&UFPSGameUserSettings::CrouchMode)) { MovementComponent->SetCrouchPressed(false); }
 	MovementComponent->SetJumpPressed(true);
 }
 
@@ -837,11 +857,13 @@ void ACharacterPlayer::StartShiftInput()
 		//UE_LOG(LogTemp, Error, TEXT("Player movement component is not valid!"));
 		return;
 	}
-	MovementComponent->SetShiftPressed(true);
+	if (IsToggleMode(&UFPSGameUserSettings::CrouchMode)) { MovementComponent->SetCrouchPressed(false); }
+	MovementComponent->SetShiftPressed(!IsToggleMode(&UFPSGameUserSettings::SprintMode) || !MovementComponent->IsShiftPressed());
 }
 
 void ACharacterPlayer::StopShiftInput()
 {
+	if (IsToggleMode(&UFPSGameUserSettings::SprintMode)) { return; }
 	if (!MovementComponent)
 	{
 		//UE_LOG(LogTemp, Error, TEXT("Player movement component is not valid!"));
@@ -857,11 +879,12 @@ void ACharacterPlayer::StartCrouchInput()
 		//UE_LOG(LogTemp, Error, TEXT("Player movement component is not valid!"));
 		return;
 	}
-	MovementComponent->SetCrouchPressed(true);
+	MovementComponent->SetCrouchPressed(!IsToggleMode(&UFPSGameUserSettings::CrouchMode) || !MovementComponent->IsCrouchPressed());
 }
 
 void ACharacterPlayer::StopCrouchInput()
 {
+	if (IsToggleMode(&UFPSGameUserSettings::CrouchMode)) { return; }
 	if (!MovementComponent)
 	{
 		//UE_LOG(LogTemp, Error, TEXT("Player movement component is not valid!"));
@@ -872,23 +895,29 @@ void ACharacterPlayer::StopCrouchInput()
 
 void ACharacterPlayer::StartLeanLeftInput()
 {
-	UE_LOG(LogTemp, Error, TEXT("void ACharacterPlayer::StartLeanLeftInput()"));
-
-	if (IsValid(MovementComponent)) MovementComponent->SetLeanLeftPressed(true);
+	if (!IsValid(MovementComponent)) { return; }
+	const bool bToggle = IsToggleMode(&UFPSGameUserSettings::LeanMode);
+	MovementComponent->SetLeanLeftPressed(!bToggle || !MovementComponent->IsLeanLeftHeld());
+	if (bToggle) { MovementComponent->SetLeanRightPressed(false); }
 }
 
 void ACharacterPlayer::StopLeanLeftInput()
 {
+	if (IsToggleMode(&UFPSGameUserSettings::LeanMode)) { return; }
 	if (IsValid(MovementComponent)) MovementComponent->SetLeanLeftPressed(false);
 }
 
 void ACharacterPlayer::StartLeanRightInput()
 {
-	if (IsValid(MovementComponent)) MovementComponent->SetLeanRightPressed(true);
+	if (!IsValid(MovementComponent)) { return; }
+	const bool bToggle = IsToggleMode(&UFPSGameUserSettings::LeanMode);
+	MovementComponent->SetLeanRightPressed(!bToggle || !MovementComponent->IsLeanRightHeld());
+	if (bToggle) { MovementComponent->SetLeanLeftPressed(false); }
 }
 
 void ACharacterPlayer::StopLeanRightInput()
 {
+	if (IsToggleMode(&UFPSGameUserSettings::LeanMode)) { return; }
 	if (IsValid(MovementComponent)) MovementComponent->SetLeanRightPressed(false);
 }
 

@@ -81,6 +81,11 @@ private:
     UPROPERTY(Transient)
     TArray<TObjectPtr<USpotLightComponent>> ControlledLights;
 
+    // Authored intensities, restored when the player turns flash reduction off.
+    TArray<float> BaseIntensities;
+    bool bFlashReduced = false;
+    void RefreshFlashReduction();
+
     // Level trigger requests are reconstructed from current occupancy, never saved.
     TSet<TWeakObjectPtr<AActor>> ActiveTriggerSources;
     FQuat InitialPivotRotation = FQuat::Identity;

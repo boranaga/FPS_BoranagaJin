@@ -17,6 +17,9 @@
 #include "UI/PickupNoticeWidget.h"
 #include "UI/QuickSlotWidget.h"
 #include "UI/ExitDoorWidget.h"
+#include "UI/SettingsMenuWidget.h"
+#include "Settings/FPSGameUserSettings.h"
+#include "Settings/GameSettingsSubsystem.h"
 #include "Objects/ExitDoor.h"
 
 #include "Instance/DefaultGameInstance.h"
@@ -698,6 +701,10 @@ void UPlayerUISubsystem::InitMainMenuUI(TSubclassOf<UMainMenuWidget> WidgetClass
 
     ShowUI(EUIType::MainMenu);
     SetUIOnlyInput(MainMenuWidget);
+
+    if (UGameSettingsSubsystem* SettingsSubsystem = UGameSettingsSubsystem::Get(PlayerController)) { SettingsSubsystem->SetMenuOpen(true); }
+    const UFPSGameUserSettings* Settings = UFPSGameUserSettings::Get();
+    if (Settings && !Settings->bInitialSetupDone) { OpenSettings(true); }
 }
 
 void UPlayerUISubsystem::InitMapSelectUI(TSubclassOf<UMapSelectMenuWidget> WidgetClass)
@@ -1007,6 +1014,9 @@ void UPlayerUISubsystem::InitQuickSlotUI(TSubclassOf<UQuickSlotWidget> WidgetCla
 
 void UPlayerUISubsystem::OpenGameOverUI(EGameEndReason EndReason)
 {
+    // 메뉴가 열려 있어도 게임은 계속되므로, 결과 화면이 메뉴에 가려지지 않게 먼저 닫는다.
+    if (GetUIWidget(EUIType::SettingsMenu)) { CloseSettings(); }
+    if (IsPauseMenuOpened()) { ClosePauseMenu(); }
     if (IsExitDoorUIOpen()) { CloseExitDoorUI(); }
     UGameOverWidget* GameOverWidget = Cast<UGameOverWidget>(GetUIWidget(EUIType::GameOver));
     if (!IsValid(GameOverWidget)) { return; }
@@ -1072,8 +1082,11 @@ void UPlayerUISubsystem::TogglePauseMenu()
         return;
     }
     if (LastExitDoorClosedFrame == GFrameCounter) { return; }
-
-    UE_LOG(LogTemp, Error, TEXT("void UPlayerUISubsystem::TogglePauseMenu()"));
+    if (USettingsMenuWidget* SettingsMenu = Cast<USettingsMenuWidget>(GetUIWidget(EUIType::SettingsMenu)))
+    {
+        SettingsMenu->HandleBack();
+        return;
+    }
 
     if (IsPauseMenuOpened())
     {
@@ -1102,6 +1115,7 @@ void UPlayerUISubsystem::OpenPauseMenu()
 
     //TODO: GamePause�� ���ϴ� ����� ���� ����
     //UGameplayStatics::SetGamePaused(this, true);
+    SetMenuFrameLimit(true);
 
     CloseInventory();
     CloseThrowableWeaponInventory();
@@ -1137,6 +1151,7 @@ void UPlayerUISubsystem::ClosePauseMenu()
 
     //TODO: �Ͻ������� ���� ���� �ʿ�
     //UGameplayStatics::SetGamePaused(this, false);
+    SetMenuFrameLimit(false);
 
     PlayerController->SetShowMouseCursor(false);
 
@@ -1157,9 +1172,36 @@ void UPlayerUISubsystem::HandlePauseMenuPlayRequested()
 
 void UPlayerUISubsystem::HandlePauseMenuOptionRequested()
 {
-    // TODO: Option UI
-
     PlayUISound(ESoundID::UI_Open);
+    OpenSettings();
+}
+
+void UPlayerUISubsystem::SetMenuFrameLimit(bool bMenuOpen)
+{
+    if (UGameSettingsSubsystem* SettingsSubsystem = UGameSettingsSubsystem::Get(GetCustomPlayerController())) { SettingsSubsystem->SetMenuOpen(bMenuOpen); }
+}
+
+void UPlayerUISubsystem::OpenSettings(bool bInitialSetup)
+{
+    ReleaseWidgetsOfType(EUIType::SettingsMenu);
+    USettingsMenuWidget* SettingsMenu = CreateAndRegisterWidget<USettingsMenuWidget>(USettingsMenuWidget::StaticClass());
+    if (!SettingsMenu) { return; }
+    SettingsMenu->OnCloseRequested.BindUObject(this, &UPlayerUISubsystem::CloseSettings);
+    ShowUI(EUIType::SettingsMenu);
+    SettingsMenu->OpenMenu(bInitialSetup);
+}
+
+void UPlayerUISubsystem::CloseSettings()
+{
+    PlayUISound(ESoundID::UI_Close);
+    ReleaseWidgetsOfType(EUIType::SettingsMenu);
+    RefreshGameplayItemInputBlock();
+    if (IsValid(CharacterPlayer)) { CharacterPlayer->ReleaseHeldMovementInputs(); }
+    for (const EUIType Type : { EUIType::PauseMenu, EUIType::MainMenu })
+    {
+        UBaseUIWidget* Menu = GetUIWidget(Type);
+        if (IsValid(Menu) && Menu->IsVisible()) { Menu->SetFocus(); }
+    }
 }
 
 void UPlayerUISubsystem::HandlePauseMenuSaveAndExitRequested()
@@ -1286,6 +1328,7 @@ void UPlayerUISubsystem::HandleContinueRequested()
 void UPlayerUISubsystem::HandleOptionRequested()
 {
     PlayUISound(ESoundID::UI_Click);
+    OpenSettings();
 }
 
 void UPlayerUISubsystem::HandleExitRequested()
@@ -1725,6 +1768,7 @@ bool UPlayerUISubsystem::IsModalWidgetType(EUIType Type)
     case EUIType::MainMenu:
     case EUIType::MapSelectMenu:
     case EUIType::SaveFileSlotMenu:
+    case EUIType::SettingsMenu:
         return true;
     default: return false;
     }

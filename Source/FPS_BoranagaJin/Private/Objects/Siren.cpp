@@ -6,6 +6,14 @@
 #include "Components/StaticMeshComponent.h"
 #include "Sound/SoundBase.h"
 #include "Engine/World.h"
+#include "Settings/FPSGameUserSettings.h"
+
+namespace
+{
+    // Player setting "reduce flashes": slower sweep and dimmer beams.
+    constexpr float ReducedRotationSpeed = 45.f;
+    constexpr float ReducedIntensityScale = 0.3f;
+}
 
 ASiren::ASiren()
 {
@@ -61,6 +69,8 @@ void ASiren::BeginPlay()
 void ASiren::InitializeLights()
 {
     ControlledLights.Reset();
+    BaseIntensities.Reset();
+    bFlashReduced = false;
 
     TArray<USpotLightComponent*> Lights;
     GetComponents<USpotLightComponent>(Lights);
@@ -87,6 +97,22 @@ void ASiren::InitializeLights()
             Light->SetWorldTransform(WorldTransform);
         }
         ControlledLights.Add(Light);
+        BaseIntensities.Add(Light->Intensity);
+    }
+}
+
+void ASiren::RefreshFlashReduction()
+{
+    const UFPSGameUserSettings* Settings = UFPSGameUserSettings::Get();
+    const bool bReduce = Settings && Settings->bReduceFlashes;
+    if (bReduce == bFlashReduced) { return; }
+    bFlashReduced = bReduce;
+    for (int32 Index = 0; Index < ControlledLights.Num(); ++Index)
+    {
+        if (IsValid(ControlledLights[Index]))
+        {
+            ControlledLights[Index]->SetIntensity(BaseIntensities[Index] * (bReduce ? ReducedIntensityScale : 1.f));
+        }
     }
 }
 
@@ -154,6 +180,7 @@ void ASiren::RefreshSirenState(bool bForceRefresh)
 
 void ASiren::ApplyOutputs(bool bEnabled)
 {
+    RefreshFlashReduction();
     for (USpotLightComponent* Light : ControlledLights)
     {
         if (IsValid(Light)) { Light->SetVisibility(bEnabled); }
@@ -201,9 +228,12 @@ void ASiren::Tick(float DeltaSeconds)
         return;
     }
 
+    RefreshFlashReduction();
+    const float Speed = bFlashReduced ? FMath::Clamp(RotationSpeed, -ReducedRotationSpeed, ReducedRotationSpeed) : RotationSpeed;
+
     // Use time, not a fixed angle per frame, and bound the accumulated angle.
     const double NextPhase = static_cast<double>(RotationPhaseDegrees) +
-        static_cast<double>(RotationSpeed) * DeltaSeconds;
+        static_cast<double>(Speed) * DeltaSeconds;
     RotationPhaseDegrees = static_cast<float>(FMath::Fmod(NextPhase, 360.0));
     ApplyRotationPhase();
 }

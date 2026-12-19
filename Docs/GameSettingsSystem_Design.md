@@ -1,6 +1,7 @@
 # 플레이어 설정(옵션) 시스템 설계
 
-> 상태: 설계 (구현 전). 작성일 2026-12-13.
+> 상태: **구현 완료(P0 전체, P1 일부), 직접 플레이 확인 전.** 설계 2026-12-13, 구현 2026-12-19.
+> 실제 구현이 설계와 다른 점, 테스트 결과, 남은 일은 [13절](#13-구현-결과-2026-12-19)에 있다. 1절은 구현 전 상태를 분석한 기록이다.
 > 대상: UE 5.7 C++ / `FPS_BoranagaJin` 모듈, Windows PC(키보드·마우스), 싱글플레이 기준
 > 범위: 게임 플레이어가 메인 메뉴와 일시정지 메뉴에서 바꾸는 설정. 개발자용 튜닝 값(DataTable, DataAsset)은 다루지 않는다.
 
@@ -190,14 +191,14 @@
 ## 4. 구조
 
 ```
-WBP_SettingsMenu (USettingsMenuWidget)
+USettingsMenuWidget (C++로 화면 구성, WBP 없음)
    │ 값 조회 / 변경 / 적용 / 취소 / 초기화
    ▼
 UGameSettingsSubsystem (UGameInstanceSubsystem)
    ├─ UFPSGameUserSettings (UGameUserSettings 파생)   → GameUserSettings.ini
    ├─ UEnhancedInputUserSettings                     → 엔진 전용 키 설정 세이브
    ├─ 즉시 적용: 감마, CVar, SoundMix, 색각 보정
-   └─ OnSettingsChanged(Category)
+   └─ 각 시스템이 사용할 때 현재 값을 읽음 (변경 알림은 OnSettingsChanged)
          ├─ ACharacterPlayer        감도, 반전, 토글
          ├─ UPlayerCameraComponent  FOV, 흔들림, 보빙
          ├─ AWeapon                 조준 방식
@@ -375,7 +376,7 @@ Pitch = 입력 Y × 기본 × Y 배율 × (반전 ? -1 : 1) × ADS × (FOV 보�
 
 - `EUIType`에 `SettingsMenu`를 **맨 끝에 추가**하고 `ENUM_RANGE_BY_FIRST_AND_LAST`의 마지막 값도 바꾼다. 중간에 넣으면 블루프린트에 저장된 값이 밀릴 수 있다.
 - `GetUIZOrder`는 일시정지(10)보다 높은 11로 하고, `IsModalWidgetType`에도 추가해 설정 중 사격·상호작용을 막는다.
-- `AMainMenuPlayerController`와 `AFPSPlayerController`에 설정 위젯 클래스를 지정하고 `UPlayerUISubsystem`에 `OpenSettings` / `CloseSettings`를 둔다.
+- `UPlayerUISubsystem`에 `OpenSettings` / `CloseSettings`를 둔다.
 - `TogglePauseMenu`에서 Esc 우선순위는 **키 입력 대기 취소 → 확인 창 → 설정 화면 → 일시정지 메뉴** 순이다.
 - 각 항목에는 설명을 표시하고, 품질 항목에는 성능 영향(낮음 / 보통 / 높음)을 함께 보여 준다.
 - "기본값으로"는 현재 탭만 초기화하고, 전체 초기화는 확인을 거친다.
@@ -405,21 +406,25 @@ Pitch = 입력 Y × 기본 × Y 배율 × (반전 ? -1 : 1) × ADS × (FOV 보�
 
 ## 9. 검증 항목
 
-- [ ] 설정을 바꾸고 재시작해도 모두 유지된다. 새 게임, 이어하기, 세이브 삭제 뒤에도 유지된다.
-- [ ] 해상도 변경 후 15초 동안 조작하지 않으면 이전 값으로 돌아온다. 게임이 일시정지된 상태에서도 동작한다.
-- [ ] 감도 1.00이 기존 0.7과 같은 회전량을 낸다. 30 / 60 / 144fps에서 회전량이 같다.
+항목 전체를 확인했을 때만 체크한다. 자동화 테스트로 일부만 확인한 항목은 괄호에 범위를 적었다.
+
+- [ ] 설정을 바꾸고 재시작해도 모두 유지된다. 새 게임, 이어하기, 세이브 삭제 뒤에도 유지된다. (일부: 감도, 렌더 해상도, 점프 키의 재시작 유지)
+- [ ] 해상도 변경 후 15초 동안 조작하지 않으면 이전 값으로 돌아온다. (일부: 일시정지 메뉴에서 화면 모드 변경. 해상도 변경은 미확인)
+- [ ] 감도 1.00이 기존 0.7과 같은 회전량을 낸다. 30 / 60 / 144fps에서 회전량이 같다. (일부: 계산식)
 - [ ] Y축 반전을 켜도 반동 회복이 정상이다.
-- [ ] FOV 75 / 90 / 110에서 ADS 정렬, 팔 모델, 달리기 FOV 연출이 정상이다.
+- [ ] FOV 75 / 90 / 110에서 ADS 정렬, 팔 모델, 달리기 FOV 연출이 정상이다. (일부: 정지 상태에서 카메라 FOV 110)
 - [ ] 흔들림 0%, 보빙 0%에서 화면이 안정적이고 무기와 카메라가 어긋나지 않는다.
-- [ ] 앉기 토글과 슬라이드·점프·벽 타기·사망·UI 열기를 섞어도 입력이 걸리지 않는다.
-- [ ] 사격 키를 바꾸면 모든 무기의 단발·점사·연사·차지가 새 키로 동작한다.
-- [ ] 전체 음량 0에서 들리는 소리가 없다. 각 분류를 0으로 했을 때 해당 소리만 꺼진다.
+- [ ] 앉기 토글과 슬라이드·점프·벽 타기·사망·UI 열기를 섞어도 입력이 걸리지 않는다. (일부: 앉기 토글과 점프, 기울이기 토글)
+- [ ] 사격 키를 바꾸면 모든 무기의 단발·점사·연사·차지가 새 키로 동작한다. (일부: 사격 매핑이 모두 함께 바뀌는 것까지. 실제 사격은 미확인)
+- [ ] 전체 음량 0에서 들리는 소리가 없다. 각 분류를 0으로 했을 때 해당 소리만 꺼진다. (일부: 전체·몬스터 50%에서 엔진에 적용된 음량 값)
 - [ ] 품질 낮음과 최상에서 손전등 빛줄기와 어두운 구역의 가시성이 크게 다르지 않다.
 - [ ] 밝기와 볼륨을 바꿔도 적의 감지 거리가 달라지지 않는다.
 
 `ValidateSettings`, 감도 계산, 볼륨 변환, 키 충돌 검사는 월드 없이 테스트할 수 있으므로 아이템 스폰의 `FPS.ItemSpawn`처럼 `FPS.Settings` 자동화 테스트로 만든다.
 
 ## 10. 구현 단계
+
+1~6단계는 구현했다. 7단계는 일부만 했다(13.4절).
 
 | 단계 | 내용 | 완료 기준 |
 | --- | --- | --- |
@@ -435,11 +440,11 @@ Pitch = 입력 Y × 기본 × Y 배율 × (반전 ? -1 : 1) × ADS × (FOV 보�
 
 ## 11. 결정이 필요한 사항
 
-아래 기본안대로 진행해도 나머지 설계는 바뀌지 않는다.
+처음에는 **모두 기본안으로 구현했고, D1은 사용자 요청으로 "멈추지 않는다"로 바꿨다(2026-12-19).** D3은 성능을 측정하지 않은 채 안개를 유지했다. 바꾸고 싶은 항목이 있으면 해당 부분만 고치면 된다.
 
 | # | 질문 | 기본안 | 이유 |
 | --- | --- | --- | --- |
-| D1 | 일시정지·설정 화면에서 게임을 멈출까? | 멈춘다 | 싱글플레이이고, 설정을 바꾸는 동안 공격받지 않아야 한다. `PauseGame`은 이미 있으나 입력 모드가 `UIOnly`라 Esc 처리를 함께 조정해야 한다 |
+| D1 | 일시정지·설정 화면에서 게임을 멈출까? | ~~멈춘다~~ → **멈추지 않는다(결정)** | 처음 제안의 이유: 싱글플레이이고, 설정을 바꾸는 동안 공격받지 않아야 한다. `PauseGame`은 이미 있으나 입력 모드가 `UIOnly`라 Esc 처리를 함께 조정해야 한다 |
 | D2 | ADS 감도 FOV 보정의 기본값은? | 켬 | 조준 시 화면상 속도가 일정해진다. 대신 현재보다 조준이 느려진다 |
 | D3 | 낮은 품질에서 Volumetric Fog를 유지할까? | 성능 측정 후 유지 | 손전등 빛줄기가 게임플레이 정보다 |
 | D4 | 게임패드를 정식 지원할까? | 이번 범위에서 제외 | 이동·UI 조작 매핑이 갖춰지지 않았다 |
@@ -452,3 +457,70 @@ Pitch = 입력 Y × 기본 × Y 배율 × (반전 ? -1 : 1) × ADS × (FOV 보�
 - [UE 5.7.4 MapPlayerKey(None) 관련 보고 (Epic 포럼)](https://forums.unrealengine.com/t/ue-5-7-4-mapplayerkey-none-cannot-unbind-gamepad-mappings-with-a-default-gamepad-key/2741968)
 - 로컬 UE 5.7 엔진 소스: `GameUserSettings.h`, `EnhancedPlayerInput.cpp`, `EnhancedInputUserSettings.cpp`, `IConsoleManager.h`, `BaseScalability.ini`
 - 프로젝트 문서: [ADS_AimSystem.md](ADS_AimSystem.md), [SprintWeaponPose_Design.md](SprintWeaponPose_Design.md)
+
+## 13. 구현 결과 (2026-12-19)
+
+### 13.1 사용 방법
+
+- 메인 메뉴와 일시정지 메뉴의 옵션 버튼으로 연다. 첫 실행 때는 메인 메뉴에서 밝기, 카메라 흔들림, 섬광 완화를 한 번 묻는다.
+- 설정 화면을 닫는 키는 Esc와 일시정지 키(`/`)다. 게임 중 일시정지 키는 기존 `IA_Player_ESC`의 `/`를 그대로 썼다.
+- 일시정지 메뉴와 설정 화면을 열어도 **게임은 계속 진행된다**(D1). 메뉴를 보는 동안 공격받을 수 있다.
+- 설정 화면에서 누른 이동 키는 캐릭터에 전달되지 않는다. 메뉴가 열린 사이 탈출해 결과 화면이 나오면 설정 화면과 일시정지 메뉴는 자동으로 닫힌다.
+- 에디터(PIE)에서는 해상도, 화면 모드, 품질, 프레임 제한이 **저장만 되고 적용되지 않는다.** Standalone으로 확인한다.
+
+### 13.2 주요 파일
+
+| 위치 | 역할 |
+| --- | --- |
+| `Settings/FPSGameUserSettings` | 값, 범위, 기본값, 저장, 감도·음량 계산 |
+| `Settings/GameSettingsSubsystem` | 적용, 미리보기, 화면 변경 확인, 음량, 키 변경 |
+| `Settings/GameKeyBindings` | UI 한 줄과 입력 매핑 이름의 연결표 |
+| `Settings/GameSettingsConfig` | 사운드·입력 에셋 연결. 프로젝트 세팅의 Player Settings System |
+| `UI/SettingsMenuWidget`, `UI/SettingsEntryWidget` | 설정 화면과 공용 행 |
+| `Private/UI/SettingsMenuRows.cpp` | 탭별 항목. **새 옵션은 여기에 한 줄을 추가한다** |
+| `Content/BORANAGA/Sound/Settings` | SoundClass 6개와 `SM_UserSettings` |
+| `Config/DefaultScalability.ini` | 그림자 품질 0~1단계의 저비용 볼류메트릭 안개 |
+
+### 13.3 설계와 달라진 점
+
+| 설계 | 구현 | 이유 |
+| --- | --- | --- |
+| `WBP_SettingsMenu` | C++로 화면 구성 | 에디터 작업 없이 동작한다. 모양을 바꾸려면 C++를 고쳐야 한다 |
+| 렌더 해상도 슬라이더 | 자동 / 50~100% 선택 | "자동"은 엔진의 화면 크기별 기본값을 쓴다 |
+| `OnSettingsChanged(Category)` | 분류 없는 알림 | 대부분 사용할 때 값을 직접 읽어 분류가 필요 없다 |
+| 무기별 조준 방식 강제 | 플레이어 설정이 항상 우선 | 강제가 필요한 무기가 아직 없다 |
+| 다음/이전 무기 키 | 목록에서 제외 | 코드에서 쓰지 않는 액션이다 |
+
+- 재장전과 발사 모드 전환은 원래 같은 키(R)를 쓰므로 서로 겹친 것으로 보지 않는다.
+- 기존 `UCustomGameInstance`의 감도 변수와 저장 함수는 제거했다. `O` 키 디버그 로그도 제거했다.
+- SoundClass는 몬스터 소리 9개(`SC_Enemy`)와 `SW_Siren_1`(`SC_Ambience`)에만 직접 지정했다. 나머지는 프로젝트 기본값인 `SC_SFX`로 처리된다.
+
+### 13.4 남은 일
+
+| 구분 | 내용 |
+| --- | --- |
+| 직접 확인 | 9절에서 체크되지 않은 항목. 특히 ADS 조작감(D2로 이전보다 느려짐), FOV 75·110의 팔 모델, 실제 소리, 전체 화면 해상도 변경 |
+| 성능 측정 | 낮은 품질에서 유지한 안개의 비용, GI 0~1단계의 맵 밝기(`LV_1`, `LV_Boranaga_4`) |
+| 패키지 빌드 | 쿠킹과 패키지 실행은 하지 않았다 |
+| 에셋 | 가스·화재·발전기 소리는 환경음으로 분류되지 않아 효과음 슬라이더를 따른다. UI·음악 소리는 에셋이 없어 슬라이더를 움직여도 들리는 변화가 없다 |
+| 색각 보정 | UI에만 적용되는지 3D 화면에도 적용되는지 미확인 |
+| P1 미구현 | HUD 크기, 보조 키 |
+| P2 미구현 | 2절 기준대로 이번 범위에서 제외 |
+
+> 주의: 현재는 쿠킹할 맵 목록이 비어 있어 모든 콘텐츠가 패키지에 포함된다. 나중에 맵 목록을 지정하면 `SM_UserSettings`처럼 설정 파일에서만 참조하는 에셋이 빠질 수 있으므로 `/Game/BORANAGA/Sound/Settings`를 항상 쿠킹할 폴더에 추가하고 확인한다. 반대로 맵 목록 없이 이 폴더만 추가하면 전체 쿠킹이 꺼진다.
+
+### 13.5 테스트
+
+| 테스트 | 실행 환경 | 결과 |
+| --- | --- | --- |
+| `FPS.Settings.*` 3개: 값 검사와 계산, 화면 항목, 키 매핑 에셋 | 에디터 또는 게임 | 통과 |
+| `FPS.SettingsRuntime.InGame`: 키 변경·교체·초기화, 토글, FOV, 음량, 메뉴가 열려도 게임이 계속되는지, 저장 확인 창, 15초 복원 | `-game`, 플레이어가 있는 맵 | 통과 |
+| `FPS.SettingsRuntime.MainMenu`: 첫 실행 설정, 열고 닫기 | `-game`, `MainMenu` | 통과 |
+| `FPS.SettingsRestart.Save` → `Load`: 재시작 후 유지 | `-game`, 순서대로 따로 실행 | 통과 |
+| 기존 `FPS.*` 테스트 29개 | 에디터 | 통과 |
+
+`-game` 테스트는 플레이어 설정을 바꾸므로 **`-userdir`로 저장 위치를 분리해서 실행한다.** 화면 없이(`-RenderOffscreen`) 실행했으며 사람이 플레이해 확인한 것은 아니다.
+
+```
+UnrealEditor-Cmd <프로젝트.uproject> /Game/LevelS/Boranaga/LV_Boranaga_4 -game -userdir=<임시 폴더> -RenderOffscreen -ExecCmds="Automation RunTests FPS.SettingsRuntime.InGame; Quit"
+```

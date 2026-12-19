@@ -12,6 +12,7 @@
 #include "UI/QuickSlotWidget.h"
 
 #include "PlayerUISubsystem.h"
+#include "Settings/GameSettingsSubsystem.h"
 
 #include "EnhancedInputSubsystems.h"
 #include "EnhancedInputComponent.h"
@@ -68,6 +69,8 @@ void AFPSPlayerController::BeginPlay()
 	if (!IsValid(LocalPlayer)) { return; }
 	UPlayerUISubsystem* UISubsystem = LocalPlayer->GetSubsystem<UPlayerUISubsystem>();
 	if (!IsValid(UISubsystem)) { return; }
+	UGameSettingsSubsystem::RegisterInputContexts(LocalPlayer);
+	if (UGameSettingsSubsystem* Settings = UGameSettingsSubsystem::Get(this)) { Settings->SetMenuOpen(false); }
 	UISubsystem->InitPauseMenuUI(PauseMenuWidgetClass);
 	UISubsystem->InitGameOverUI(GameOverWidgetClass);
 

@@ -74,16 +74,6 @@ void UPlayerCharacterAnimInstance::NativeUpdateAnimation(float DeltaTime)
 {
 	Super::NativeUpdateAnimation(DeltaTime);
 
-	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
-	{
-		if (PC->IsInputKeyDown(EKeys::O))
-		{
-			UE_LOG(LogTemp, Warning, TEXT("F Key Pressed"));
-
-			UE_LOG(LogTemp, Error, TEXT("Transform: %s"), *CurrentRightHandSocketTransform.ToString());
-		}
-	}
-
 	if (PlayerCharacter)
 	{
 		// <Weapon System>

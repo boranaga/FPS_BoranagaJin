@@ -103,6 +103,7 @@ public:
         case EUIType::MapSelectMenu: return 3;
         case EUIType::SaveFileSlotMenu: return 3;
         case EUIType::PauseMenu: return 10;
+        case EUIType::SettingsMenu: return 11;
         case EUIType::GameOver: return 9;
         case EUIType::Inventory: return 3;
         case EUIType::ThrowableWeaponInventory: return 3;
@@ -169,7 +170,14 @@ public:
     void OpenPauseMenu();
     void ClosePauseMenu();
     bool IsPauseMenuOpened() const;
+
+    // <Settings>
+    /** 메인 메뉴와 일시정지 메뉴 위에 연다. 닫으면 열기 전 메뉴로 돌아간다. */
+    void OpenSettings(bool bInitialSetup = false);
+    void CloseSettings();
 private:
+    /** 메뉴는 게임을 멈추지 않는다. 메뉴 프레임 제한만 켜고 끈다. */
+    void SetMenuFrameLimit(bool bMenuOpen);
     void HandlePauseMenuPlayRequested();
     void HandlePauseMenuOptionRequested();
     void HandlePauseMenuSaveAndExitRequested();

@@ -14,6 +14,7 @@ public class FPS_BoranagaJin : ModuleRules
 			"Engine",
 			"InputCore",
 			"EnhancedInput",
+			"GameplayTags", //Added for key remapping results
 			"AIModule",
             "NavigationSystem",
             "StateTreeModule",

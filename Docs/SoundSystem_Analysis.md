@@ -1,0 +1,666 @@
+# FPS_BoranagaJin 사운드 시스템 분석 보고서
+
+- 작성일: 2026-12-19
+- 대상: Unreal Engine 5.7 / FPS_BoranagaJin, 로컬 작업 트리 (HEAD: `636821b`, 커밋되지 않은 변경 포함)
+- 분석 범위: `Source/FPS_BoranagaJin`의 C++ 헤더·구현·호출부, `Config`의 INI, 사운드 관련 Content 파일 및 설정 테스트
+- 검증 수준: 정적 코드 분석. 빌드, PIE, 패키징, 실제 청취 및 바이너리 에셋 내부 검증은 수행하지 않았다. 코드의 기본값과 BP/데이터 에셋에서 덮어쓴 런타임 값은 다를 수 있다.
+- 목적: 현재 구현의 아키텍처, 데이터 흐름, 수학적 계산, 의존성, 결함 및 개선 계획을 한 문서에서 파악한다.
+
+---
+
+## 1. 종합 평가
+
+현재 사운드 시스템은 하나의 재생 관리자로 모든 소리를 통제하는 구조가 아니다. 다음 네 가지 계층이 공존한다.
+
+| 계층 | 책임 | 대표 클래스 |
+| --- | --- | --- |
+| 공통 사운드 서비스 | ID 기반 에셋 조회, 2D/3D/부착 재생, BGM | `UGameAudioSubsystem` |
+| 도메인별 사운드 연출 | 움직임, 무기, 피격, 환경 등 고유한 수명과 파라미터 관리 | `ACharacterPlayer`, `AWeapon`, `AProjectile`, `ASiren` 등 |
+| 사용자 믹싱 정책 | 카테고리별 볼륨, 전체 볼륨, 포커스 이탈 시 음소거 | `UGameSettingsSubsystem`, `UFPSGameUserSettings` |
+| 게임플레이 청각 | AI가 소음에 반응하는 규칙과 위치 추정 | `UEnemyCombatNoiseLibrary`, `UEnemyCombatNoiseSubsystem`, AIController, 상태 머신 |
+
+**핵심 판단:** 데이터 주도형 사운드 서비스의 기반과 사용자 음량 제어는 이미 존재한다. 적 음성 및 표면별 발소리의 추상화도 마련되어 있다. 하지만 실제 재생 경로는 중앙 서비스와 레거시 직접 호출로 분산되어 있고, 루프 수명 관리, 누락된 데이터 진단, 상태 전환 및 AI 소음 발생의 일관성이 부족하다. 현재의 시스템을 전면 폐기하기보다는 이러한 경계를 정립한 뒤 점진적으로 통합하는 것이 적합하다.
+
+특히 FPS에서 **사용자가 듣는 음향과 게임 세계에서 AI가 감지하는 소음은 별개**다. 사용자 음량을 0으로 낮추어도 적이 발사 소음을 정상적으로 인식해야 하며, 반대로 연출용 UI 효과음은 AI 청각 자극을 발생시키지 않아야 한다.
+
+## 2. 전체 구조
+
+```mermaid
+flowchart TD
+    CGI[GameInstance] --> AS[GameAudioSubsystem]
+    CGI --> GS[GameSettingsSubsystem]
+    ACFG[GameAudioSettings / DefaultGame.ini] --> DA[GameSoundDataAsset]
+    DA --> AS
+    UI[BaseUIWidget / PlayerUISubsystem] --> AS
+    F[FootstepComponent] --> AS
+    E[EnemyAudioComponent] --> AS
+    ED[EnemyAudioDataAsset] --> E
+    AN[AnimNotify_Footstep] --> F
+    SM[EnemyStateMachineComponent] --> E
+    P[Player / Weapon / Projectile / Environment] --> D[직접 재생 / AudioComponent]
+    AS --> UE[Unreal Audio Engine]
+    D --> UE
+    SET[FPSGameUserSettings / Settings UI] --> GS
+    GS --> MIX[SoundClass / SoundMix]
+    MIX --> UE
+    P --> NL[EnemyCombatNoiseLibrary]
+    NL --> NS[EnemyCombatNoiseSubsystem]
+    NL --> H[AI Perception Hearing]
+    F --> H
+    H --> AI[EnemyBaseAIController]
+    NS --> AI
+    AI --> SM
+```
+
+| 객체 | 수명 | 의미 |
+| --- | --- | --- |
+| GameAudioSubsystem | GameInstance | 레벨 이동을 넘어 공통 사운드 데이터 유지 |
+| GameSettingsSubsystem | GameInstance | 현재 사용자 설정을 월드 오디오 장치에 적용 |
+| EnemyCombatNoiseSubsystem | World | 해당 레벨에서 발생한 소음 메타데이터만 관리 |
+| EnemyAudioComponent / FootstepComponent | Actor | 캐릭터 개별 상태와 음성, 발소리 |
+| UAudioComponent | 생성 방식에 따라 다름 | 이동하는 음원, 루프, 페이드, 정지 및 파라미터 제어 |
+| DataAsset / DataTable | 에셋 로드 및 참조 수명 | 재생 자원과 설계 파라미터 분리 |
+
+## 3. 중앙 SoundSystem 디렉터리 분석
+
+다음 20개 파일이 직접적인 SoundSystem 모듈을 구성한다. 경로 기준은 `Source/FPS_BoranagaJin/{Public,Private}/SoundSystem`이다.
+
+| 파일 | 역할 |
+| --- | --- |
+| SoundID.h | Blueprint 호환 `ESoundID : uint8` 식별자. Player, Weapon, Throwable, Item, Enemy, Environment, UI, Music 구분 |
+| SoundData.h | `FGameSoundData`: USoundBase, 볼륨·피치, 랜덤 범위, 감쇠 및 동시 재생 설정 |
+| GameAudioSettings.h | `UDeveloperSettings`, Config=Game; 전역 사운드 데이터의 소프트 참조 |
+| GameSoundDataAsset.h/.cpp | ID → FGameSoundData, 프로필 → FFootstepSoundSet 조회 |
+| GameAudioSubsystem.h/.cpp | 공통 재생 API, 초기화/해제, BGM 관리 |
+| SurfaceTypeName.h | 표면 타입 이름과 SurfaceType1~9의 매크로 매핑 |
+| FootstepSoundSet.h/.cpp | 표면별 발소리 ID 매핑과 DefaultSoundID |
+| AnimNotify_Footstep.h/.cpp | AnimNotify에서 발소리 컴포넌트 찾아 호출 |
+| FootstepComponent.h/.cpp | 발 위치 추적, 지면 물리 머티리얼, 3D 사운드, 선택적 AI 청각 보고 |
+| EnemyAudioEvent.h/.cpp | 적 음성 이벤트 enum; cpp는 정의 헤더 include만 존재 |
+| EnemyAudioDataAsset.h/.cpp | 이벤트별 음원 후보, 확률, 쿨다운, 우선순위, 반복 주기 |
+| EnemyAudioComponent.h/.cpp | 상태별 음성 및 호흡, 확률·가중치 선택, 타이머 및 컴포넌트 관리 |
+
+### 3.1 ESoundID와 FGameSoundData
+
+ID는 에셋 경로에 직접 의존하지 않는 논리적 식별자다. 예를 들어 UI는 `UI_Click`만 전달하고 해당 음원이 어떤 Sound Wave/Cue/MetaSound인지 알 필요가 없다.
+
+`FGameSoundData`의 필드:
+
+| 필드 | 기본값 | 의미 |
+| --- | --- | --- |
+| Sound | nullptr | 재생할 USoundBase 계열 에셋 |
+| VolumeMultiplier | 1 | 기준 음량 배율 |
+| PitchMultiplier | 1 | 기준 피치 배율 |
+| RandomVolumeRange | 0 | 기준 음량에 더하는 균등 난수의 반폭 |
+| RandomPitchRange | 0 | 기준 피치에 더하는 균등 난수의 반폭 |
+| Attenuation | nullptr | 거리 감쇠 및 공간화 설정 에셋 |
+| Concurrency | nullptr | 동시 재생 제한·해결 정책 에셋 |
+
+현재 난수 계산은 곱셈이 아닌 덧셈이다.
+
+$$V=V_0+U(-r_v,r_v),\qquad P=P_0+U(-r_p,r_p)$$
+
+예를 들어 기본 볼륨 0.8, 범위 0.1이면 0.7~0.9에서 음량을 선택한다. 독립적인 균등분포를 가정하면 평균은 기본값, 분산은 각 범위의 제곱을 3으로 나눈 값이다. 반복 발소리가 기계적으로 동일하게 들리는 것을 줄일 수 있다.
+
+현재 입력에 ClampMin 메타데이터나 런타임 유한성/범위 검사가 없다. 랜덤 범위가 기본 음량보다 크면 음량이 음수가 될 수 있고, 피치가 0 이하가 되는 등 의도하지 않은 요청을 엔진으로 전달할 수 있다. 실제 엔진 처리와 별개로 데이터 검증을 추가하는 것이 바람직하다.
+
+ID가 enum으로 고정된 것은 타입 안정성과 검색 편의 측면에서 유리하다. 그러나 무기 종류와 음성 Variation이 늘어날 때 enum의 수정 및 에디터 에셋 참조 관리가 필요하며, 기존 값의 순서 변경/삭제는 직렬화된 참조에 영향을 줄 수 있다. 규모가 증가하면 GameplayTag 또는 이벤트 데이터 에셋 ID를 검토할 수 있다.
+
+### 3.2 UGameAudioSettings / UGameSoundDataAsset
+
+`Config/DefaultGame.ini:22~23`:
+
+```ini
+[/Script/FPS_BoranagaJin.GameAudioSettings]
+SoundDataAsset=/Game/BORANAGA/Sound/GameSoundDataAsset.GameSoundDataAsset
+```
+
+1. Subsystem 초기화 시 `GetDefault<UGameAudioSettings>()`로 설정을 읽는다.
+2. `SoundDataAsset.LoadSynchronous()`로 지정 에셋을 동기 로드한다.
+3. 이후 SoundDataMap을 통해 ID를 조회한다. None 또는 등록되지 않은 ID는 실패한다.
+4. FootstepSoundSets에서는 FootstepProfile을 찾고 표면별 ID 또는 프로필 기본 ID를 반환한다. 프로필 자체가 없으면 None이다.
+5. Subsystem 종료 시 BGM을 정지하고 데이터 에셋 참조를 해제한다.
+
+설정의 외부 참조는 소프트 참조지만 `FGameSoundData` 내부의 Sound/Attenuation/Concurrency는 하드 참조이다. 따라서 중앙 데이터 에셋을 초기화 때 로드하면 참조된 사운드 자원이 함께 로드될 수 있다. 대규모 콘텐츠에서 시작 시간·메모리 비용을 측정한 후 에셋 번들 혹은 필요한 범위별 비동기 로딩을 고려해야 한다. Sound Wave의 실제 PCM 데이터가 모두 즉시 메모리에 상주한다고 단정할 수는 없다.
+
+### 3.3 UGameAudioSubsystem 공개 인터페이스
+
+| API | 내부 UE 호출 | 특징 |
+| --- | --- | --- |
+| PlaySound2D(ID) | UGameplayStatics::PlaySound2D | 공간 위치를 사용하지 않는 일회성 UI 등에 적합; Concurrency와 랜덤 배율 전달 |
+| PlaySoundAtLocation(ID, Location) | SpawnSoundAtLocation | 고정 위치 3D 음원, AudioComponent 반환, 자동 파괴 |
+| PlaySoundAttached(ID, AttachComponent) | SpawnSoundAttached | 상대 위치/회전 0, 대상에 부착, 부착 대상 파괴 시 정지, 자동 파괴 |
+| PlayBGM(ID, FadeInDuration=1) | SpawnSound2D + FadeIn | CurrentBGMComponent 관리; 레벨 전환 유지 옵션 사용 |
+| StopBGM(FadeOutDuration=1) | Stop / FadeOut | 즉시 정지 또는 페이드 후 참조 해제 |
+| PlayFootstepSound(Profile, Surface, Location) | ID 조회 → PlaySoundAtLocation | 발소리 공통 경로 |
+
+근거: `Private/SoundSystem/GameAudioSubsystem.cpp:9~183`.
+
+PlaySound2D는 반환값이 없고 위치/부착 버전은 컴포넌트 포인터를 반환한다. 짧은 효과음에는 적합하지만 호출부에서 루프를 여러 개 생성하면 기존 음원 정지 및 파괴 책임은 호출부가 가진다. 현재 ID 외에 소켓, 상대 오프셋, 볼륨/피치 추가 배율, 요청자, 카테고리, 재생 실패 사유 등 공통 요청 파라미터는 없다.
+
+### 3.4 BGM
+
+PlayBGM은 기존 트랙이 있다면 1초간 FadeOut한 뒤 참조를 제거하고, 새로운 트랙을 SpawnSound2D로 만든다. 랜덤 배율 대신 고정 VolumeMultiplier/PitchMultiplier를 사용한다. FadeIn 목표에도 VolumeMultiplier를 전달한다.
+
+- 새 트랙의 생성이 실패하면 이전 트랙은 이미 페이드 중이므로 음악이 사라질 수 있다.
+- 동일 ID의 반복 요청을 차단하는 로직이나 현재 BGM ID, 전환 상태는 없다.
+- 레벨 간 유지가 설정되어 있으므로 맵 전환 시 음악 정책이 필요하다.
+- 생성 배율과 FadeIn 목표의 곱셈 여부를 엔진의 실제 출력으로 검증해야 한다(예: 0.5가 기대치 0.5인지 0.25인지).
+- C++ 검색상 PlayBGM 외부 호출부는 확인되지 않았다. BGM_MainMenu, BGM_Gameplay, BGM_Combat ID가 존재한다고 실제 자동 전환이 동작한다는 뜻은 아니다.
+
+권장: 음악 상태 머신, 동일 트랙 유지, 전환/중단 경로 명시, 실제 믹싱 값과 레벨 이동 회귀 테스트.
+
+## 4. 발소리 시스템
+
+```mermaid
+sequenceDiagram
+    participant N as AnimNotify_Footstep
+    participant F as FootstepComponent
+    participant W as World Collision
+    participant S as GameAudioSubsystem
+    participant H as AI Hearing
+    N->>F: PlayFootstep(FootSocketName)
+    F->>W: 지면 LineTrace (Physical Material 반환)
+    W-->>F: SurfaceType, ImpactPoint
+    F->>S: PlayFootstepSound(Profile, Surface, ImpactPoint)
+    S->>S: SoundID 및 FGameSoundData 조회 → 3D 재생
+    opt bReportNoise
+        F->>H: ReportNoiseEvent
+    end
+```
+
+### 4.1 탐색 및 데이터
+
+UAnimNotify_Footstep::Notify는 메시와 Owner를 검사하고 Owner의 UFootstepComponent를 찾아 설정된 FootSocketName으로 호출한다. 컴포넌트는 APawn 소유자를 캐싱한다. 발소리는 Tick 기반이 아니라 애니메이션 접지 이벤트에 의해 발생한다.
+
+| 필드 | C++ 기본값 |
+| --- | --- |
+| FootstepProfile | Player |
+| TraceStartOffset | 10 cm |
+| TraceDistance | 50 cm |
+| Trace channel | ECC_Visibility |
+| bReportNoise | false |
+| NoiseLoudness | 1 |
+| NoiseMaxRange | 1000 cm |
+| NoiseTag | Footstep |
+
+소켓이 유효하면 FootstepMesh의 소켓 월드 위치, 아니면 Pawn의 중심 위치를 사용한다. Trace 시작점은 발 위치 + 월드 Z 10, 끝점은 발 위치 - 월드 Z 50이다. 자기 자신을 제외하고 PhysicalMaterial을 반환하도록 설정한다. 지면 검출에 실패하면 재생 및 AI 보고 모두 하지 않는다. 지면 물리 머티리얼이 없으면 SurfaceType_Default를 반환한다.
+
+### 4.2 실제 연결과 문제
+
+- ACharacterPlayer 생성 시 컴포넌트를 만들고 BeginPlay에서 `SetFootstepMesh(HandsMesh)`를 호출한다. FPS 손 메시의 발 소켓 부재 시 중심점에서 50cm만 아래로 검사하게 되어 바닥을 놓칠 수 있다. 코드에는 TODO도 있다. 전신 메시 또는 커스텀 이동 컴포넌트의 캡슐 바닥/접지 위치와 연결하는 것을 권장한다.
+- AEnemyBase는 BeginPlay에서 `GetMesh()`를 할당한다. FootstepProfile은 공용 컴포넌트 기본값이 Player이므로 적 전용 프로필이 BP에서 설정되어 있는지 검증해야 한다.
+- `bReportNoise=false`는 양쪽 모두 공통 기본값이다. 플레이어 발소리가 AI에게 들리지 않는다면 첫 확인 대상이다.
+- 실제 사운드 재생 실패와 무관하게 bReportNoise가 켜져 있으면 청각 자극을 보낼 수 있다. 이는 음향과 게임플레이 분리 관점에서 적절하다.
+- 애니메이션 재생/LOD/Notify 실행 여부, 공중·미끄러짐 중 Notify, 서로 다른 메시의 중복 Notify 및 잘못된 소켓을 검증해야 한다. 멀티플레이 권한 정책이 명시되지 않은 발소리 ReportNoiseEvent도 점검 대상이다.
+- 표면별 ID가 None이거나 프로필이 없으면 경고 없이 재생되지 않는다. 일반 바닥, 금속, 유리 및 미등록 표면에 대해 테스트가 필요하다.
+
+근거: `AnimNotify_Footstep.cpp`, `FootstepComponent.cpp:14~170`, `FootstepSoundSet.cpp`, `CharacterPlayer.cpp:103,225~228`, `EnemyBase.cpp:30~57`.
+
+## 5. 적 음성 및 호흡 시스템
+
+### 5.1 이벤트와 데이터
+
+`EEnemyAudioEvent`는 IdleVocal, PatrolVocal, Investigate, Alert, ChaseStart, ChaseVocal, Attack, PainLight, PainHeavy, Flee, Hide, Recover, Death를 정의한다. 음성 이벤트를 게임 상태와 독립된 의미 단위로 표현한다.
+
+`UEnemyAudioDataAsset::EventDataMap`은 이벤트별 `FEnemyAudioEventData`를 저장한다.
+
+| 속성 | 기본값 | 기능 |
+| --- | --- | --- |
+| Variations | 빈 배열 | SoundID와 Weight 후보 목록 |
+| Weight | 1 | 후보 상대 선택 확률 |
+| PlayProbability | 1 | 이벤트 자체 재생 확률 |
+| CooldownMin/Max | 2/5초 | 같은 이벤트 재요청 제한 |
+| Priority | 10 | 현재 음성 인터럽트 비교 기준 |
+| bInterruptLowerPriority | false | 낮은 우선순위 음성을 끊을지 결정 |
+| AmbientIntervalMin/Max | 3/7초 | 반복 음성의 타이머 간격 |
+
+### 5.2 PlayEvent 실행 순서
+
+1. None 및 월드, 이벤트별 NextAllowedPlayTimes 검사
+2. 이벤트 데이터 조회
+3. PlayProbability 확률 검사
+4. 현재 음성의 재생/우선순위 검사. 재생 중이면 새 이벤트의 interrupt 옵션과 엄격히 더 높은 Priority 필요
+5. SelectWeightedSound_1로 후보 선택
+6. PlayVocalSound: 이전 컴포넌트의 완료 콜백 해제 및 정지 → GameAudioSubsystem::PlaySoundAttached로 적 RootComponent에 부착
+7. 새 컴포넌트의 Priority/Event 기록 및 OnAudioFinished 연결
+8. LastPlayedSounds 및 NextAllowedPlayTimes 갱신
+
+### 5.3 가중치 수학
+
+후보 집합 C의 유효 가중치가 모두 양수라면:
+
+$$P(i)=\frac{w_i}{\sum_{j\in C}w_j}$$
+
+예를 들어 가중치가 1, 2, 3인 세 음원은 각각 1/6, 2/6, 3/6 확률로 선택된다.
+
+`SelectWeightedSound_1`은 None/0 이하를 제외하고 가능하면 직전 SoundID를 제외한 뒤 누적 가중치에서 균등 난수를 빼는 방식이다. 후보가 모두 제외되면 다시 유효 후보 전체로 대체한다. 직전 소리가 가중치 3인 후보였다면 다음 후보 확률은 1/3과 2/3으로 재정규화된다. O(n) 시간, 후보 포인터 배열 O(n) 추가 메모리를 사용한다.
+
+`SelectWeightedSound_2`는 누적 가중치 W에 대해 새 항목을 w/W 확률로 교체하는 가중 Reservoir 방식으로 O(n) 시간, O(1) 추가 메모리이며 직전 소리를 fallback으로 보존한다. 현재 PlayEvent에서는 _1만 호출한다.
+
+재생 확률, 우선순위, 쿨다운을 통과한 경우에만 위 선택 확률이 성립한다. 실제 재생 횟수는 데이터뿐 아니라 다른 음성에 의해 제한된다.
+
+$$t_{next}=t_{now}+U(\min(c_1,c_2),\max(c_1,c_2))$$
+
+쿨다운은 이벤트마다 독립적으로 저장되고 월드 시간 기준이다. Ambient는 한 번짜리 타이머를 매 재생 시도 후 다시 예약한다. 따라서 Tick 없이 임의 간격으로 시도할 수 있다. 쿨다운과 Ambient 간격이 겹치면 일부 시도가 건너뛰어지는 구조다.
+
+### 5.4 상태별 연출
+
+| 상태 | 순간 음성 | 반복 음성 | 호흡 Intensity |
+| --- | --- | --- | --- |
+| Idle | 없음 | IdleVocal | 0.2 |
+| Patrol | 없음 | PatrolVocal | 0.3 |
+| Investigate / TrackBlood | Investigate | 중지 | 0.45 |
+| Chase | ChaseStart | ChaseVocal | 0.9 |
+| Attack | 실제 공격 NotifyAttack | 중지 | 1.0 |
+| Flee | Flee | 중지 | 1.0 |
+| Hide | Hide | 중지 | 0.55 |
+| Recover | Recover | 중지 | 0.75 |
+| Dead | NotifyDeath에서 Death | 중지 | 호흡 종료 |
+| EvadeImpact / BreachDoor | 명시적 switch 분기 없음 | 이전 Ambient 유지 가능 | 기본값 0.3 |
+
+피해량이 25 이상이면 PainHeavy, 양수이며 25 미만이면 PainLight를 요청한다. 사망 시 Ambient 타이머 정지, 기존 Vocal 정지, Death 요청, 호흡 중지 순서다. Death 역시 확률/쿨다운/후보 검사에 실패할 수 있다.
+
+호흡은 BreathingSoundID가 None이 아니고 소유자가 유효할 때만 AudioSubsystem을 통해 부착한다. 별도의 BreathingAudioComponent로 Vocal과 병행할 수 있고, `SetFloatParameter("Intensity", Clamp(Intensity,0,1))`로 사운드에 상태 강도를 전달한다. 실제 변화는 해당 Sound/MetaSound에 Intensity 입력과 루프가 설정되어 있어야 작동한다.
+
+### 5.5 발견 사항
+
+| 중요도 | 근거와 영향 |
+| --- | --- |
+| 높음 | `EnemyStateMachineComponent::EnterState(Chase)`와 `EnemyAudioComponent::HandleStateAudio(Chase)`가 모두 ChaseStart를 요청한다. 양수 쿨다운 등으로 차단될 수 있지만 확률 재시도/중복 요청이 발생한다. 이벤트 소유자를 한 곳으로 정해야 한다. |
+| 높음 | PlayVocalSound가 void라 재생 실패해도 PlayEvent에서 LastPlayedSounds와 쿨다운을 갱신하고 true를 반환한다. 누락 에셋, Concurrency 거절 등의 경우 실패한 재생이 성공으로 기록될 수 있다. bool/결과 구조를 반환하도록 개선한다. |
+| 중간 | CurrentState 기본값 Idle이고 BeginPlay에서 Idle을 다시 SetState하면 동일 상태 early return으로 첫 EnterState 및 NotifyStateChanged가 실행되지 않는다. 처음부터 Patrol인 경우도 컴포넌트 BeginPlay 순서와 Enemy 캐싱 시점을 확인해야 한다. 명시적 초기 상태 진입이 필요하다. |
+| 중간 | EvadeImpact/BreachDoor 상태의 Ambient 정책이 없다. 이전 Chase/Idle 음성이 계속 예약될 수 있다. |
+| 중간 | 컴포넌트에 EndPlay/OnUnregister의 명시적인 타이머·Vocal·Breathing 정리 구현이 없다. UObject/Actor 기본 수명에 의존하는 부분과 재사용·비활성화 경로를 검증해야 한다. |
+| 중간 | BreathingAudioComponent가 유효하기만 하면 재시작하지 않는다. 루프 에셋이 종료되거나 정지된 상황의 복구 정책이 필요하다. |
+| 낮음 | Ambient interval의 역전·0 이하 런타임 값 검증 없음. _2 미사용 및 Alert 이벤트의 활성 C++ 호출부 미확인. |
+
+근거: `EnemyAudioComponent.cpp`(PlayEvent, PlayVocalSound, HandleStateAudio, NotifyDeath, UpdateBreathingFromState), `EnemyStateMachineComponent.cpp:243~280,1025~1100,1199~1201,2517~2519,2766~2768`, `EnemyStateMachineComponent.h:239`.
+
+## 6. 플레이어 이동 사운드
+
+발소리 이외의 이동 연출은 중앙 SoundID가 아닌 `Public/Data/PlayerSoundData.h`의 `UPlayerSound_DataAsset`과 `FPlayerSoundData`를 사용한다. 해당 에셋 파일 `Content/GameAttributes/DataAssets/DA_PlayerSound.uasset`이 존재한다. CharacterPlayer의 실제 BP 할당 여부는 별도 확인 대상이다.
+
+FPlayerSoundData는 Sound, Debug 옵션, 속도→볼륨/피치 매핑 여부와 각각의 입력·결과 FFloatInterval을 저장한다. 기본 속도 범위 0~1000 cm/s, 볼륨/피치 결과 범위 0~1, 매핑 활성이다.
+
+속도 s를 입력 구간 [a,b], 출력 구간 [c,d]로 매핑하면(a<b):
+
+$$\alpha=\operatorname{clamp}\left(\frac{s-a}{b-a},0,1\right),\quad y=c+\alpha(d-c)$$
+
+매핑을 비활성화하면 배율은 1이다. 예를 들어 속도 구간 0~1000, 음량 범위 0.3~1이면 속도 500에서 0.65다. 피치도 독립 구간으로 같은 계산을 사용한다.
+
+| 이동 이벤트 | 음원 선택/재생 | 특징 |
+| --- | --- | --- |
+| OnJump | PrimaryJumpSound, SpawnSoundAttached | Velocity.Size() |
+| OnWallJump | PrimaryJumpSound, SpawnSoundAttached | 전용 음원 대신 점프 데이터 재사용 |
+| OnLand(ZSpeed) | LandSound, SpawnSoundAttached | abs(ZSpeed)로 착지 강도 |
+| OnDash | DashSound, SpawnSoundAttached | 속도 매핑 |
+| OnWallRun | WallRunAudioComponent | 고정 컴포넌트 Play, 종료 0.4초 FadeOut |
+| OnSlide | SlideAudioComponent | 직전 슬라이드 종료 0.75초 이내 SkipStart=true, 종료 0.4초 FadeOut |
+
+두 지속 컴포넌트는 생성자에서 Root에 부착되고 AutoActivate=false이다. BeginPlay에서 DataAsset의 Sound를 설정하고 OnAudioPlaybackPercent를 구독한다. 재생 중 콜백에서 GetActualVelocity().Size()를 이용하여 VolumeMultiplier/PitchMultiplier를 다시 기록한다. MovementComponent의 점프·벽달리기·슬라이드·착지·대시 델리게이트가 CharacterPlayer의 핸들러로 연결된다.
+
+위험 및 개선:
+
+- BeginPlay의 `checkf(PlayerSound_DataAsset,...)`는 데이터가 할당되지 않았을 때 개발 빌드에서 중단되는 경로이며, 이후 포인터 직접 역참조도 존재한다. 필수 데이터 검증과 오류/대체 처리 필요.
+- 직접 VolumeMultiplier/PitchMultiplier 멤버 변경이 재생 중 활성 사운드까지 전달되는지, PlaybackPercent가 실제 MetaSound/압축 설정에서 발생하는지 검증한다. 명시적 SetVolumeMultiplier/SetPitchMultiplier 또는 사운드 파라미터 갱신을 권장한다.
+- 기본 피치 범위의 하한 0, 퇴화/역전된 속도 구간을 검증한다. 디버그가 켜진 점프 경로의 GEngine 검사도 일관되지 않다.
+- DoubleJumpSound 및 적 유형별 HitSound 필드는 데이터에 남아 있으나 활성 C++ 소비 경로는 확인되지 않았다. OnDamaged는 TODO 상태이다.
+- 슬라이드/벽달리기 루프는 이동 리셋, 사망, 포제션 해제, 레벨 이동 중에도 반드시 정지되는지 확인한다.
+- 중앙 사운드 서비스의 볼륨/피치 랜덤화와 정책을 거치지 않지만 엔진 SoundClass에서 음량 조절을 받는 것은 가능하다.
+
+근거: `CharacterPlayer.cpp:131~137,203~241,599~755,932~955,1068~1073`, `PlayerSoundData.h`.
+
+## 7. 무기, 투사체와 투척 사운드
+
+### 7.1 일반 무기
+
+`PlayerWeaponPrimaryDataAsset.h`의 FireSound_L/R/Skill 등의 소프트 참조를 무기 로드 경로에서 해석하여 `FWeaponFireParams`에 전달한다. Weapon.cpp에서 각 발사 방식은 실제 발사 처리 후 FireSound가 있으면 플레이어 Actor 위치로 `PlaySoundAtLocation`을 호출한다. 중앙 SoundID와 별도 경로이다.
+
+충전/타깃 탐색 루프는 `PlayWeaponSound(USoundBase*)` → SpawnSoundAttached로 생성하고 WeaponAudioComponent에 저장한다. StopWeaponSound로 중지한다. WeaponTargeting.cpp에는 탐색 루프, 타깃 고정음, 별도의 발사 처리 및 종료 경로가 있다.
+
+AI 발사 소음은 ReportFiringSoundToAI에서 WeaponMesh의 Muzzle 소켓, MuzzlePoint 또는 Actor 위치 순으로 위치를 선택하고 Shooter를 Character 또는 무기 자체로 지정한다. 네 일반 발사 경로에서 호출하며 펠릿마다 발사 소음을 보내지 않도록 되어 있다. 재장전은 ReportReloadingSoundToAI가 직접 Hearing에 Reloading 태그를 전달한다.
+
+| 기본 AI 파라미터(Weapon.h) | 값 |
+| --- | --- |
+| FiringSoundLoudness | 2.0 |
+| FiringSoundRange | 3000 cm |
+| ReloadingSoundLoudness | 0.5 |
+| ReloadingSoundRange | 800 cm |
+
+재생 위치(플레이어 중심)와 Hearing 위치(총구)의 차이는 근거리 공간화에서 체감될 수 있다. 별도 WeaponTargeting.cpp의 발사음 경로에 일반 ReportFiringSoundToAI 호출이 보이지 않으므로 해당 경로에서 상위 발사 처리로 소음이 이미 발생하는지 이벤트 단위로 검증할 필요가 있다.
+
+PlayWeaponSound는 기존 컴포넌트를 정리하기 전에 포인터를 덮어쓸 수 있고 StopWeaponSound는 nullptr 검사만 하며 포인터를 초기화하지 않는다. 여러 루프가 겹칠 가능성이 있으므로 역할별 루프 핸들과 IsValid 검사 및 종료 처리를 권장한다.
+
+근거: `Weapon.cpp:445~447,655~657,1118~1121,1231~1236,1540~1543,1647~1652,1911~1958,2395~2409`, `WeaponTargeting.cpp:490,544,604,641,926,1017,1060,1136`, `Weapon.h:470~485`.
+
+### 7.2 일반 투사체 / 투척 투사체의 표면별 충돌음
+
+ProjectileData와 ThrowableWeaponProjectileData의 HitSound_Default/Metal/Glass/Enemy/Energy를 각 Projectile로 복사한다. `PlaySoundAtLocationByMaterial`은 EPhysicalSurface switch로 음원을 정한 뒤 충돌 지점에서 직접 재생한다.
+
+| 매크로 / SurfaceType | 선택 사운드 |
+| --- | --- |
+| SURFACE_DEFAULT / SurfaceType1 | HitSound_Default |
+| SURFACE_METAL / SurfaceType2 | HitSound_Metal |
+| SURFACE_GLASS / SurfaceType3 | HitSound_Glass |
+| SURFACE_ENEMY / SurfaceType4 | HitSound_Enemy |
+| SURFACE_ENERGY / SurfaceType5 | HitSound_Energy |
+| SURFACE_HEAD/BODY/LEFT_ARM/RIGHT_ARM / SurfaceType6~9 | HitSound_Enemy |
+| 그 외(엔진 SurfaceType_Default 포함) | 현재 switch에서 재생 없음 |
+
+`SurfaceTypeName.h`의 SURFACE_DEFAULT는 UE의 SurfaceType_Default와 동일하지 않다. 현재 switch의 default 분기는 음원이 없으므로 미등록 표면 또는 기본 물리 머티리얼에서 충돌음이 누락될 수 있다. FootstepSoundSet와 달리 실제 fallback 동작이 존재하지 않는다. 두 클래스에 동일한 switch가 중복되어 있으므로 표면별 공통 조회 유틸리티로 통합하는 것이 좋다. 프로젝트 Config의 표면 이름 등록 및 각 PhysicalMaterial의 실제 Surface Type도 에디터에서 확인해야 한다.
+
+일반 Projectile은 피격 위치와 이동 방향, ProjectileOwner, Loudness/Range를 ReportImpactNoiseToAI로 별도 전달한다. 최초 리코셰 전인 경우만 방향으로 발사원 추정을 허용한다. 투척 Projectile의 충돌은 OnHit와 Bounce의 중복 보고를 시간 0.12초 이내, 위치 100cm 이내 조건으로 억제하며 방향으로 최초 투척원을 추정하지 않는다. 두 클래스의 충돌음 직접 재생 자체도 중복 호출되지 않는지 확인해야 한다(소음 보고 억제와 실제 음원 재생 억제는 별개).
+
+근거: `Projectile.cpp:387,626,711,949~974,1040,1099,1237,1622~1639`, `ThrowableWeaponProjectile.cpp:517,573,780~805,1136~1178,1200`.
+
+### 7.3 투척 무기
+
+- AThrowableWeapon은 FireSound를 PrimaryDataAsset으로부터 FireParams에 저장하여 실제 던지기 경로에서 재생한다.
+- `ReportFiringSoundToAI`와 `ReportReloadingSoundToAI`는 함수는 존재하지만 내부가 모두 주석 처리되어 있어 던지는 행동 자체의 AI 소음은 현재 이 함수에서 발생하지 않는다. 의도한 은밀한 투척인지 기능 공백인지 설계 결정 필요.
+- AThrowableWeaponProjectile은 착지/반사 충돌음 외에도 실제 Payload에 따라 DetonationSound, FlashSound, SmokeStartSound를 직접 재생한다.
+- Payload 활성 소음은 `ReportPayloadActivation`을 통해 동일한 AI Hearing 경로에 전달한다. 충돌과 활성 모두 ProjectileHitNoiseLoudness/Range를 사용하므로 폭발/섬광/연막 등의 고유 소음 설정을 분리할 수 있다.
+- ProjectileOwner를 사용하여 풀에 반환될 Projectile의 일시적 Actor 수명과 AI 이벤트를 가능한 한 분리한다. 실제 재사용 시 쿨다운/중복 방지 상태 초기화도 테스트해야 한다.
+
+근거: `ThrowableWeapon.cpp:240,356,1614~1617,1708~1712,1783~1786,2134~2159`, `ThrowableWeaponProjectile.cpp:1158~1178,1405,1431,1462`.
+
+## 8. AI Hearing (게임플레이 청각)
+
+### 8.1 구조
+
+AI 청각 자극은 실제 오디오 장치의 음파를 분석하지 않는다. C++에서 명시적으로 이벤트를 UAISense_Hearing에 보고하는 설계이다.
+
+| 생산자 | 이벤트 | 수신 처리 |
+| --- | --- | --- |
+| Weapon | Gunshot | 전투 소음 메타데이터, 총성 추정 |
+| Projectile | ProjectileImpact | 충돌 위치와 비행 방향, 위협 판단 |
+| ThrowableWeaponProjectile | ProjectileImpact / PayloadActivation | 충돌 또는 효과 발동, 방향 추정 제한 |
+| FootstepComponent | Footstep | 일반 청각 자극(옵션) |
+| Weapon | Reloading | 일반 청각 자극 |
+| Variant_Shooter | MakeNoise | 템플릿 독립 경로; 실제 본 게임 사용 여부 미확인 |
+
+UEnemyCombatNoiseLibrary는 BlueprintFunctionLibrary로 ReportGunshot, ReportProjectileImpact, ReportPayloadActivation을 제공한다. 내부 EmitCombatSound는 컨텍스트/Instigator/양수 Loudness와 MaxRange, GameWorld 및 NM_Client 제외를 검사한다. WorldSubsystem에 메타데이터를 등록한 뒤 그 Tag로 UAISense_Hearing::ReportNoiseEvent를 한 번만 호출한다. AI 개체 전체를 직접 순회하지 않는다.
+
+### 8.2 메타데이터 저장소
+
+`FEnemyCombatNoiseEvent`: Type, Location, TravelDirection(정규화), bMayInferSourceFromTravel, Loudness, MaxRange, TimeSeconds, 약한 Instigator 참조.
+
+`UEnemyCombatNoiseSubsystem`:
+
+- Tag는 CN_0000~CN_4095 슬롯 순환으로 FName 개수를 최대 4096으로 제한한다.
+- 수명 5초, 등록 64회마다 만료 데이터 삭제.
+- ResolveNoise는 존재/수명/Instigator 동일 여부 및 위치 차이 5cm 이내를 검사한다.
+- 만료되거나 잘못된 Combat Tag는 일반 소음으로 해석하지 않는 방식으로 잘못된 위치 추적을 방지한다.
+- 극단적으로 5초 이내 4096회 이상 이벤트가 발생하면 슬롯 재사용 가능; 같은 Instigator/거의 같은 위치이면 오래된 이벤트와 새로운 이벤트를 구별 못 할 여지가 있다. 성능 테스트로 검증한다.
+
+### 8.3 AIController 수신 및 상태 전환
+
+AEnemyBaseAIController는 DataTable/Settings 기반으로 HearingRange, LoSHearingRange, StimulusMaxAge, affiliation을 구성한다. 성공적으로 감지된 자극만 처리하고 죽은 적, 자기 자신, 옵션에 따른 Enemy 태그 소음을 제외한다. Combat Tag의 payload를 해석해서 상태 머신에게 전달하며 기존 Firing/ProjectileHit 태그도 호환한다.
+
+일반 발소리·재장전 등은 기존 확정된 플레이어 위치 기억이나 Chase/Attack/방어 상태 등을 덮어쓰지 않는 경우에만 HeardLocation을 기록하고 Investigate로 전환한다. 청각만으로 TargetActor를 직접 설정하지 않는 점이 중요하다.
+
+### 8.4 가청성과 위치 추정 모델
+
+엔진 Hearing의 1차 범위 필터 이후, 상태 머신 TryHearCombatNoise에서 자체 필터를 한 번 더 수행한다. 거리 단위는 UE 기본 cm.
+
+$$R_{eff}=\min(R_{combat}, R_{event}\cdot L),\qquad A=\operatorname{clamp}(1-d/\max(R_{eff},1),0,1)$$
+
+적 위치 + Z 75cm에서 소음 위치까지 거리 d를 측정한다. 거리 초과 시 즉시 실패한다. Visibility LineTrace가 중간 장애물에 막히면 감쇠 배율 k를 적용한다(소음 위치 35cm 이내의 벽 충돌은 장애물로 간주하지 않음).
+
+$$A_{occluded}=A\cdot k$$
+
+| EnemyStateMachineSettings 기본값 | 값 |
+| --- | --- |
+| CombatHearingRange | 3500 cm |
+| OccludedSoundMultiplier | 0.55 |
+| MinimumAudibility | 0.06 |
+
+예: 이벤트 범위 3000, Loudness 2, 청취 거리 1750이라면 R_eff=3500, A=0.5, 차폐 시 0.275이다. 최소 임계값 0.06을 넘는다. 이는 **상태 머신의 자체 계산 예시**이며 엔진 Hearing 1차 필터의 감지 결과까지 보장하지 않는다.
+
+EstimateGunshotLocation은 Audibility에 따라 최대~최소 오차 반경을 보간하며, 수평 방위각·거리를 확률적으로 교란한 후 NavMesh에 위치 투영을 시도한다. 최근 총성 기억이 있으면 새 추정치를 기존에 0.35 가중치로 섞는다. 충돌 방향을 사용할 수 있는 경우에는 역방향 직선에 추정 위치를 투영하여 측면 오차를 보정하되 최대 보정량 및 기억 조건을 만족해야 한다. 충돌 위치만으로 실제 플레이어 위치를 그대로 노출하지 않는다.
+
+충돌 자극도 거리/차폐/쿨다운에 따라 판단하며 이미 근거리 시야가 확보된 추격이나 방어 상태를 보호한다. 일반 청각 이벤트에는 이 추가 combat 감쇠 모델이 적용되지 않는다.
+
+**오디오 엔진의 SoundAttenuation과 AI의 OccludedSoundMultiplier는 서로 독립이다.** 하나의 물리 모델을 사용해야 할 필요는 없지만, 맵에서 플레이어가 기대하는 적 반응의 일관성을 위해 설계 기준과 테스트를 갖춰야 한다.
+
+근거: `EnemyCombatNoiseLibrary.cpp:9~71`, `EnemyCombatNoiseSubsystem.h/.cpp`, `EnemyBaseAIController.cpp:126~136,297~383`, `EnemyStateMachineComponent.cpp:2850~3159`, `EnemyStateMachineSettings.h:193~199`.
+
+## 9. 환경, 파괴 및 기타 소리
+
+| 클래스 / 파일 | 재생 및 수명 | 중앙 서비스 사용 |
+| --- | --- | --- |
+| ADestructibleObject | BreakSound를 파괴 지점에서 재생; 화재 시작 효과 및 FireLoopSound를 Root에 부착; ActiveFireLoopSound 정지/참조 해제 | 아니오 |
+| AExplosiveDestructibleObject | 폭발 발생 지점에서 폭발음 재생 | 아니오 |
+| AGasPipe | Holes 각각 LeakLoopSound UAudioComponent를 생성/등록/배치/재생; ClearEffects에서 Stop/Destroy, 공급 차단 등 변경 시 RebuildEffects | 아니오 |
+| ASiren | IntactMesh의 고정 SirenAudio 컴포넌트; AutoActivate=false, AutoDestroy=false; 상태에 따라 Play/Stop | 아니오 |
+| ASirenTriggerVolume / ARoom | 환경 조건에 따라 Siren 활성화에 기여하는 간접 경로 | 해당 없음 |
+| ASaveCheckPoint | 활성화 시 EffectLocation에 ActivationSound 재생 | 아니오 |
+
+GasPipe는 구멍 수만큼 루프를 만들며 Niagara/Decal 관리와 한 번에 재구축한다. DedicatedServer에서는 연출 생성이 차단된다. 개별 hole 위치를 추적할 수 있는 장점은 있지만 구멍 추가/재구축 시 기존 루프를 모두 다시 생성하며 다수 구멍·파이프에서 Audio Voice/Component 수가 커질 수 있다. 거리 기반 활성화, 파이프 대표 루프/최대 개수, 사운드 강도 파라미터 기반 집약을 고려할 수 있다.
+
+Siren은 회전하는 조명 Pivot이 아닌 IntactMesh에 오디오를 붙인다. 수동 활성 또는 여러 트리거 소스 집합에 의해 활성 상태를 계산하며 파괴되면 비활성화한다. DedicatedServer 재생 방지, Sound 누락 시 경고, 중복 Play 방지가 구현되어 있다. 실제 에셋이 루프가 아니면 부드러운 지속 사이렌을 보장할 수 없다. EndPlay 정리 경로가 존재한다. Authority에서 바뀌는 상태가 각 클라이언트로 복제되어 재생되는지 멀티플레이가 필요할 때 확인한다.
+
+환경 소리의 실제 재생 호출과 AI Hearing 보고는 구분된다. 조사한 환경 직접 재생 지점에서 사이렌/가스 누출/파괴가 자동으로 청각 자극을 발생시키는 공통 연결은 확인되지 않았다. AI가 사이렌에 반응해야 하는 게임 규칙이 있다면 별도 환경 소음 정책을 설계하되 매 프레임 보고하지 않는 것이 좋다.
+
+근거: `Objects/DestructibleObject.cpp:525~532,638~650,691~695`, `Objects/ExplosiveDestructibleObject.cpp:112`, `Objects/Gas/GasPipe.cpp:175~242`, `Objects/Siren.cpp:48~51,120~202,267~274`, `SaveSystem/SaveCheckPoint.cpp:194` (모두 Private 기준).
+
+## 10. UI 사운드
+
+UBaseUIWidget::PlayUISound는 GameInstance에서 AudioSubsystem을 찾아 PlaySound2D로 전달한다. UPlayerUISubsystem::PlayUISound도 동일한 래퍼를 제공한다. UI에서 Sound 에셋을 직접 알지 않아 결합도가 낮다.
+
+| 이벤트 | 주요 호출부 |
+| --- | --- |
+| UI_Click | InventorySlotWidget, ItemActionWidget, PlayerUISubsystem 여러 메뉴 버튼 처리 |
+| UI_Hover | InventorySlotWidget, ItemActionWidget |
+| UI_Open / UI_Close | PlayerUISubsystem의 열기 및 닫기 함수 일부 |
+
+일부 호출은 주석 처리되어 있다. UI 이벤트가 있는 모든 메뉴에서 사운드가 발생한다고 단정할 수 없다. 공용 버튼 래퍼 등으로 중복 없이 정책을 일관화할 수 있다. Pause 시 재생 여부, Hover 연타 Concurrency, UI SoundClass 분류, 여러 호출부의 같은 클릭에 대한 중복 재생을 확인한다.
+
+근거: `BaseUIWidget.cpp:12~33`, `InventorySlotWidget.cpp:91,185`, `ItemActionWidget.cpp:32~35`, `PlayerUISubsystem.cpp:475~495,1119~1407`.
+
+## 11. 사용자 음량 설정 시스템
+
+현재 작업 트리에는 최근 추가된 Settings 구현 및 관련 에셋/INI 변경도 존재하므로 이를 실제 분석에 포함했다.
+
+```mermaid
+flowchart LR
+    W[SettingsMenuWidget / Rows] --> U[FPSGameUserSettings]
+    W --> P[ApplyPreview / ApplyAndSave]
+    U --> P
+    P --> G[GameSettingsSubsystem.ApplyAudio]
+    G --> SM[SM_UserSettings]
+    SM --> C[SC_Master / SFX / Enemy / Ambience / UI / Music]
+    C --> AU[모든 분류된 실제 음원]
+```
+
+### 11.1 설정 값
+
+| 값 | C++ 초기 기본값 |
+| --- | --- |
+| MasterVolume | 1 |
+| SFXVolume | 1 |
+| EnemyVolume | 1 |
+| AmbienceVolume | 1 |
+| UIVolume | 1 |
+| MusicVolume | 0.8 |
+| bMuteWhenUnfocused | true |
+
+UFPSGameUserSettings는 GameUserSettings를 상속하며 Config 속성으로 저장한다. ValidateSettings는 음량을 [0,1]로 제한한다. SettingsMenuRows의 Audio 탭에 6개 Percent와 포커스 이탈 음소거 Toggle이 있다. 변경 시 ApplyPreview, 적용 시 ApplyAndSave에서 검증과 SaveSettings 및 재적용을 수행한다. 취소·초기화의 프리뷰 경로도 존재한다.
+
+### 11.2 음량 수학
+
+VolumeToGain(v)는 clamp된 슬라이더 값을 제곱한다.
+
+$$g(v)=\operatorname{clamp}(v,0,1)^2$$
+
+ApplyAudio의 SoundClass override는 Master에는 g(m), 다른 카테고리에는 g(m)g(v)를 적용한다. Pitch=1, FadeInTime=0, bApplyToChildren=false이다.
+
+$$G_{class}=m^2v^2$$
+
+| Master | 카테고리 | 코드가 지정하는 gain | dB 환산(20 log10 gain) |
+| --- | --- | --- | --- |
+| 1 | 1 | 1 | 0 dB |
+| 0.5 | 1 | 0.25 | 약 -12.04 dB |
+| 0.5 | 0.5 | 0.0625 | 약 -24.08 dB |
+| 1 | Music 0.8 | 0.64 | 약 -3.88 dB |
+| 0 | 임의 값 | 0 | 음소거 |
+
+이는 코드의 목표 gain이며 실제 출력은 에셋 음량, 계층의 상속, 거리 감쇠, 사운드 믹스 및 엔진 처리의 영향을 받는다. Master와 하위 클래스에 Master gain을 각각 주므로 클래스 계층에서 중복 적용되지 않는지 확인해야 한다. 실제 음원 단위 테스트가 특히 중요하다.
+
+### 11.3 적용 동작과 설정 파일
+
+UGameSettingsSubsystem::Initialize는 UGameSettingsConfig의 UserSoundMix 및 6개 SoundClass를 동기 로드하여 보관하고, 누락 시 Warning을 남긴다. ApplyAudio는 FApp::SetUnfocusedVolumeMultiplier로 포커스 이탈 시 0 또는 1을 적용한다. 이후 각 클래스 SetSoundMixClassOverride 및 PushSoundMixModifier를 호출한다. PostLoadMapWithWorld에도 등록하여 월드 이동 후 재적용한다.
+
+DefaultGame.ini의 경로는 `/Game/BORANAGA/Sound/Settings/` 아래 SM_UserSettings 및 SC_Master, SC_SFX, SC_Enemy, SC_Ambience, SC_UI, SC_Music이다. 모두 같은 이름의 에셋이 로컬 Content에 존재한다. DefaultEngine.ini:155는 GameUserSettingsClassName을 커스텀 클래스로 설정하고, 189~190은 기본 SoundClass를 SC_SFX로 지정한다.
+
+| 관찰 | 영향/권장 |
+| --- | --- |
+| ApplyAudio가 프리뷰마다 PushSoundMixModifier 호출 | 동일 믹스의 반복 활성화/참조 카운트 및 장치 전환 정책을 엔진에서 확인. 장치별 1회 Push 및 필요 시 Pop을 관리하는 구조 검토 |
+| Deinitialize에서 지도 델리게이트 해제 및 PIE 포커스 음량 복구, 명시적 SoundMix Pop 없음 | 종료/PIE 재시작 및 멀티 월드에서 설정 중첩이나 잔류 확인 |
+| 누락 SoundClass를 경고하지만 배열에 nullptr 포함 가능 | 개별 null/유효성 검사 후 override; 에셋 검증 |
+| 사운드 재생 경로에서 카테고리를 지정하지 않음 | 중앙 경로와 직접 경로 모두 실제 Sound 에셋의 SoundClass가 올바르게 설정되어야 함 |
+
+### 11.4 테스트 코드
+
+- GameSettingsTests.cpp: 음량 범위 검증, VolumeToGain(0)=0, (1)=1, (0.5)=0.25 검증.
+- GameSettingsRuntimeTests.cpp:169~197: Master 0.5, Enemy 0.5를 적용하고 AudioThread에서 SoundClass 속성 확인. Enemy=0.0625, SFX=0.25 및 기본 클래스가 SC_SFX인지 검사. AudioDevice가 없으면 해당 확인을 건너뛴다.
+- 위는 **테스트 코드가 있는 사실**이며 이번 분석에서 새로 실행하여 통과한 것은 아니다. 실제 SoundClass 계층, 재생 중인 음원, 음소거/맵 전환/포커스/루프 등은 추가 실행 검증이 필요하다.
+
+근거: `Public/Settings/GameSettingsConfig.h`, `FPSGameUserSettings.h:73,113~119`, `Private/Settings/FPSGameUserSettings.cpp:62~64,100~102`, `GameSettingsSubsystem.cpp:21~71,151~174`, `UI/SettingsMenuRows.cpp:268~275`, `SettingsMenuWidget.cpp:233~280`.
+
+## 12. 에셋 및 프로젝트 설정 현황
+
+| 경로 | 파일 현황 및 역할 |
+| --- | --- |
+| Content/BORANAGA/Sound | EnemySoundDataAsset.uasset, GameSoundDataAsset.uasset |
+| Content/BORANAGA/Sound/SoundData | 괴물 음성 계열 .uasset 9개 |
+| Content/BORANAGA/Sound/Settings | SoundClass 6개, SoundMix 1개 |
+| Content/GameAttributes/DataAssets | DA_PlayerSound.uasset, 기타 게임 데이터 에셋과 연결 |
+| Content/SoundAssets | 사이렌·알람 계열 파일 18개(SW_Siren_1 포함) |
+| Content/Sounds | .uasset 138개; Import_Download, Import_Unity, Import_Unreal, Player, SA_SoundAttenuation 하위 폴더 |
+| Content/Sounds/Player | Footstep_Que, MS_PlayerHit, MS_WeaponMetaSound 등 이름으로 식별 가능한 Wave/Cue/MetaSound 계열 자원 |
+| Config/DefaultEngine.ini | Windows 타깃 설정에 AudioSampleRate=48000, callback buffer=1024, enqueue=1, AudioMaxChannels=0, workers=4; 실제 플랫폼/디바이스 설정은 확인 필요 |
+| FPS_BoranagaJin.Build.cs | Engine, AIModule, PhysicsCore, AnimGraphRuntime, DeveloperSettings 등 의존; 별도의 커스텀 오디오 플러그인 구현은 검색 범위에서 확인되지 않음 |
+
+위 목록은 파일 및 폴더 기준 인벤토리다. SoundClass 지정, Attenuation curve, Concurrency 제한, Looping, Audio MetaSound 그래프, 실제 DataAsset Map 내용, BP의 컴포넌트 오버라이드 및 AnimNotify 배치는 파일명만으로 확인할 수 없다. 기존 `Docs/GameSettingsSystem_Design.md`에는 적 음성 9개 및 SW_Siren_1에 카테고리를 할당한 기록이 있지만 해당 기록과 현재 바이너리 에셋 내부의 일치 여부는 독립적으로 검증하지 않았다.
+
+## 13. 성능 및 자원 관리
+
+| 영역 | 현재 비용 / 특성 | 제안 |
+| --- | --- | --- |
+| 중앙 조회 | TMap 조회, 이벤트 시에만 | 현재 유지; 누락 ID 진단 및 캐싱 정책 |
+| 발소리 | Notify마다 Visibility LineTrace 1회 + 3D spawn | 거리/가시성 및 Notify 중복 검증; Trace CPU 프로파일링 |
+| 적 음성 | 타이머 기반, O(n) 후보 선택 | 많은 적의 타이머/음성 동시 발생 계측, Concurrency; 작은 후보에는 _1 충분 |
+| 루프 | 캐릭터별 호흡, 움직임, 사이렌, 가스 구멍별 AudioComponent | 수명과 소유자별 제한, 거리 기반 가상화 및 음원 집약 |
+| 전투 Hearing | 이벤트 1회 등록 후 Perception; 메타데이터 제한; 수신 적마다 추가 Trace | AI 수와 발사/충돌 이벤트 빈도에 따라 비용 증가; profiling 후 간격 및 거리 최적화 |
+| 초기 로드 | 중앙 DataAsset/설정 동기 로딩, 하드 참조 | 시작 시간 및 메모리 측정 후 분리/비동기 로딩 고려 |
+| SoundMix | 설정 변경마다 클래스 6개 override와 Mix Push | 장치/월드별 적용 여부 관리, 변경 시에만 필요한 갱신 |
+
+추천 측정: Unreal Insights의 Game Thread/Audio Thread, Audio Insights 또는 에디터 오디오 디버깅 도구, 활성 사운드/Voice 수, 실제 Sound Wave 메모리, LineTrace 횟수. 도구 사용 가능 여부는 프로젝트 빌드 및 에디터 환경에서 확인한다. 단순히 SpawnSound를 모두 풀링하기보다 실제 Voice 병목 및 컴포넌트 생성 비용을 먼저 측정하는 것이 효율적이다.
+
+## 14. 우선순위별 개선 계획
+
+| 우선순위 | 개선 항목 | 성공 기준 |
+| --- | --- | --- |
+| P0 | DataAsset/SoundID/프로필 누락 검증 및 한 번만 경고, 음량/피치 유효성 검사 | 잘못된 데이터가 조용히 사라지는 상황을 재현하고 원인을 알 수 있음 |
+| P0 | 플레이어 발소리의 실제 발/접지 위치 및 표면 fallback | 손 메시의 발소리 누락 방지; 표면 미등록 시 기본음 |
+| P0 | 적 PlayEvent의 재생 결과 및 ChaseStart 단일화, 초기 상태 진입 | 실패 시 쿨다운 오기록 없음; 첫 Idle 정상, 추격 1회 요청 |
+| P1 | SoundMix/클래스 계층, 카테고리 할당, 볼륨/포커스/맵 전환 검증 | 모든 경로에서 의도한 볼륨; AI Hearing 독립 |
+| P1 | 루프 수명 API 및 정지/재생/소유자 정리 | 가스/사이렌/충전/호흡/슬라이드 종료 후 잔류 Voice 없음 |
+| P1 | WeaponTargeting 및 투척 행동 AI 소음 정책 통일, 환경 소음 옵션 | 한 게임 이벤트당 의도한 자극 수; 시야 미확보 시 정확한 대상 위치 노출 없음 |
+| P2 | 데이터 조회/재생 서비스 확장 및 직접 경로 점진 통합 | 기존 DataAsset을 활용하면서 반복 코드/정책 분산 감소 |
+| P2 | 음악 전환 정책과 실제 BGM 데이터 설정 | 맵/전투 전환 페이드, 중복 트랙 및 잔류 없음 |
+| P3 | Voice/CPU/메모리 계측 및 리소스 스트리밍 개선 | 정해진 성능 예산 내에서 재생 품질 유지 |
+
+P0은 코드상 확인된 기능 공백과 진단 개선을 우선한다. 실제 오류의 발생 여부나 심각도는 에디터 설정 및 런타임 테스트에 따라 조정한다.
+
+### 14.1 권장 목표 아키텍처 (제안이며 미구현)
+
+```mermaid
+flowchart TD
+    GE[Gameplay Event] --> R[AudioRequest]
+    GE --> N[NoiseRequest - AI 규칙]
+    R --> S[GameAudioSubsystem]
+    S --> D[SoundData / 표면 / 프로필 해석]
+    D --> M[재생 모드 / 배율 / 감쇠 / Concurrency]
+    M --> A[UE AudioComponent 또는 OneShot]
+    R --> L[루프 핸들 및 소유자 정책]
+    L --> A
+    N --> H[CombatNoiseLibrary / Hearing]
+    U[GameSettingsSubsystem] --> C[SoundClass / Mix]
+    C --> A
+```
+
+중앙 서비스는 음원 재생 및 공통 검증에 집중시키고, 개별 시스템은 언제 재생할지 결정하는 도메인 책임을 유지한다. EnemyAudioComponent의 우선순위와 확률, GasPipe의 구멍별 위치, PlayerMovement의 접지와 속도 연출 같은 정책을 AudioSubsystem으로 억지로 옮기지 않는다. AI 보고의 분리는 유지한다.
+
+권장 데이터 요청 구조의 예:
+
+```cpp
+// 제안 개념 코드: 현재 프로젝트에 적용되지 않음
+struct FGameAudioRequest
+{
+    ESoundID SoundID = ESoundID::None;
+    FVector Location = FVector::ZeroVector;
+    TWeakObjectPtr<USceneComponent> AttachComponent;
+    FName SocketName = NAME_None;
+    float VolumeScale = 1.f;
+    float PitchScale = 1.f;
+    bool bLoop = false; // 수명 정책; 실제 반복 음원은 에셋에서도 설정 필요
+};
+```
+
+2D/Location/Attached 모드는 명시적인 enum, 루프는 소유자 및 역할별 핸들로 구분한다. 기존 무기/투사체 DataAsset의 음원을 유지해야 하므로 ID만 강제하기보다 USoundBase 직접 참조를 받는 공통 오버로드도 고려한다. 결과 구조는 실패 이유, 컴포넌트/핸들, 요청 수락 여부를 명시한다. 비동기 로드를 도입할 경우 요청자 파괴 여부와 지연 재생 정책을 정의한다.
+
+## 15. 검증 계획 / 에디터 체크리스트
+
+| ID | 테스트 | 예상 결과 |
+| --- | --- | --- |
+| T01 | GameAudioSettings의 데이터 경로 확인, 등록/미등록 SoundID 요청 | 등록음 정상 재생, 누락음 명확한 진단 |
+| T02 | UI 클릭/호버/인벤토리 열기·닫기, Pause 상태 | 올바른 UI 음량; 중복 및 음소거 정책 일치 |
+| T03 | 발 소켓/접지 위치 디버그, 금속/유리/기본 표면 | 정상 위치 3D 사운드와 적절한 fallback |
+| T04 | 발소리 bReportNoise off/on, 걷기/달리기·공중·웅크림 | 설정 및 게임 정책에 맞는 AI 반응 |
+| T05 | 적 Idle→Patrol→Chase→Attack→Dead 및 EvadeImpact/BreachDoor | 중복 없는 상태 음성, 사망 후 호흡/반복 음성 중지 |
+| T06 | 확률 0/1, 가중치 0, 1개/여러 후보, 쿨다운 역전/누락 음원 | 안전한 입력 처리, 실패 통계/상태 일관성 |
+| T07 | 호흡 Intensity 0.2~1, Looping/MetaSound 입력 확인 | 상태에 따른 표현 차이 및 사망 후 정리 |
+| T08 | 점프/착지/벽달리기/슬라이드/대시; 이동 리셋 | 속도에 따른 유효 gain/pitch, 루프 잔류 없음 |
+| T09 | 무기 발사 방식 전체, 타깃 탐색/충전 취소, 한 번에 여러 발사체 | 발사 이벤트 중복 없는 소리/AI 자극; 루프 종료 |
+| T10 | 일반/투척 충돌, 반사, 풀 반환 후 재사용, Payload | 표면음 및 각각의 AI 이벤트 구분, 중복 억제 |
+| T11 | 가스 구멍 추가/공급 차단, 사이렌 다중 트리거, 파괴, 저장/로드 | 적절한 루프 생성·정지·위치 복원 |
+| T12 | Master/각 카테고리 0/0.5/1, 취소/저장/재시작 | 분류된 음원의 목표 음량 및 저장 일치 |
+| T13 | Master 0인 상태의 AI Hearing, 장애물 앞뒤, 범위 경계 | 실제 출력과 독립적인 게임플레이 감지 유지 |
+| T14 | BGM 전환/동일 트랙 재요청/레벨 이동, PIE 종료 | 트랙 중복 및 잔류 없음(정책 구현 후) |
+| T15 | 다수의 적/구멍/충돌 동시 발생 스트레스 | Voice 제한과 메타데이터 저장 한계, 프레임 비용 확인 |
+| T16 | 모든 SoundClass 계층·Attenuation·Concurrency, 에셋 Reference Viewer | 미분류/누락/잘못된 참조 확인 |
+
+실행 순서: ① 에셋 및 BP 연결 검증 → ② 기존 Settings 자동화 테스트 실행 → ③ PIE에서 기능별 T01~T14 → ④ 패키지 또는 독립 실행에서 음량/레벨 전환 검증 → ⑤ T15~T16 및 성능 계측. 멀티플레이를 추가할 경우 서버 Hearing 권한과 각 클라이언트의 연출 전달도 별도 테스트한다.
+
+## 16. 관련 소스 인덱스
+
+다음은 재분석 시 출발점이다. 모든 경로는 Source/FPS_BoranagaJin을 기준으로 하며 동일명의 헤더/구현이 존재하는 경우 짝 파일도 포함한다.
+
+| 영역 | 파일 |
+| --- | --- |
+| 사운드 핵심 | Public/SoundSystem 및 Private/SoundSystem 전체(3장) |
+| 플레이어 | Characters/Player/CharacterPlayer.h/.cpp, PlayerMovementComponent 및 이동 분할 구현(델리게이트), Data/PlayerSoundData.h |
+| 적 | Characters/Enemies/EnemyBase.h/.cpp, EnemyStateType.h, EnemyStateMachineComponent.h/.cpp, EnemyStateMachineSettings.h |
+| AI 청각 | Characters/Enemies/AIControllers/EnemyBaseAIController.h/.cpp, EnemyCombatNoiseLibrary.h/.cpp, EnemyCombatNoiseSubsystem.h/.cpp |
+| 무기 | Items/Weapons/Weapon.h/.cpp, WeaponFireParams.h, WeaponTargeting.h/.cpp, Data/PlayerWeaponPrimaryDataAsset.h |
+| 일반 투사체 | Items/Projectile/Projectile.h/.cpp, Data/ProjectileData.h |
+| 투척 계열 | Items/Weapons/ThrowableWeapon/ThrowableWeapon.h/.cpp, ThrowableWeaponFireParams.h, ThrowableWeaponProjectile.h/.cpp, Data/ThrowableWeaponPrimaryDataAsset.h, Data/ThrowableWeaponProjectileData.h |
+| 환경 | Objects/DestructibleObject.h/.cpp, ExplosiveDestructibleObject.h/.cpp, Gas/GasPipe.h/.cpp, Siren.h/.cpp, SirenTriggerVolume.cpp, SaveSystem/SaveCheckPoint.h/.cpp |
+| UI | UI/BaseUIWidget.h/.cpp, InventorySlotWidget.cpp, ItemActionWidget.cpp, PlayerUISubsystem.h/.cpp, UI/SettingsMenuWidget.h/.cpp, SettingsMenuRows.cpp, SettingsEntryWidget.h/.cpp |
+| 사용자 설정 | Settings/GameSettingsConfig.h, FPSGameUserSettings.h/.cpp, GameSettingsSubsystem.h/.cpp, GameSettingsTests.cpp, GameSettingsRuntimeTests.cpp |
+| 템플릿 | Variant_Shooter/Weapons/ShooterWeapon 및 ShooterProjectile의 MakeNoise 호출; 본 프로젝트 활성 사용 여부 미확인 |
+| 프로젝트 | FPS_BoranagaJin.Build.cs, Config/DefaultGame.ini, Config/DefaultEngine.ini |
+
+검색은 Sound/Audio/Noise, PlaySound/SpawnSound, AudioComponent, SoundID, Footstep, ReportNoiseEvent/MakeNoise, Hearing, SoundMix/SoundClass 및 도메인별 호출을 기준으로 수행했다. 단순 include/주석 및 활성 코드가 아닌 참조를 실제 재생 경로와 구별했다. BP와 애니메이션의 그래프에서만 발생하는 호출은 정적 C++ 검색에 잡히지 않으므로 전체 런타임 이벤트 인벤토리를 완성하려면 에디터를 통한 추가 검사가 필요하다.
+
+## 17. 결론
+
+프로젝트는 이미 데이터 중심 재생, 캐릭터별 음성 정책, AI 청각 메타데이터, 사용자 믹싱 정책을 각각 보유하고 있다. 다만 이를 통해 모든 사운드를 한곳에서 관리하고 있다고 볼 수는 없다. 당장 필요한 작업은 새 시스템으로 대체하는 것이 아니라 다음 세 가지다.
+
+1. 실제 사운드 에셋과 코드 연결의 누락을 진단하고 테스트한다.
+2. 개별 사운드 요청 및 지속 루프의 수명을 명확히 하며 중복 요청을 제거한다.
+3. 공통 재생·볼륨 정책을 점진적으로 정리하되, 도메인별 발생 규칙과 AI Hearing을 분리한다.
+
+이번 작업에서는 분석 보고서만 추가하고 기존 소스 코드, 설정 및 에셋에는 변경을 가하지 않았다.

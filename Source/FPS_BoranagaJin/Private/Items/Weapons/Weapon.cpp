@@ -2,6 +2,7 @@
 
 #include "Items/Weapons/Weapon.h"
 
+#include "Settings/FPSGameUserSettings.h"
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/PlayerCameraComponent.h"
 #include "Characters/Player/PlayerMovementComponent.h"
@@ -1354,7 +1355,7 @@ void AWeapon::EnterState(EWeaponStateType NewState)
 		break;
 	case EWeaponStateType::WeaponStateType_Idle:
 		AutoReload();
-		if (AdsSettings.bHoldToAim && bAimInputHeld && !bIsZoomIn && CurrentState == EWeaponStateType::WeaponStateType_Idle && CanAim())
+		if (ShouldHoldToAim() && bAimInputHeld && !bIsZoomIn && CurrentState == EWeaponStateType::WeaponStateType_Idle && CanAim())
 		{
 			ZoomIn();
 		}
@@ -1744,7 +1745,7 @@ bool AWeapon::CanAim() const
 void AWeapon::OnAimInputStarted()
 {
 	bAimInputHeld = true;
-	if (!AdsSettings.bHoldToAim)
+	if (!ShouldHoldToAim())
 	{
 		ZoomToggle();
 		return;
@@ -1755,7 +1756,13 @@ void AWeapon::OnAimInputStarted()
 void AWeapon::OnAimInputReleased()
 {
 	bAimInputHeld = false;
-	if (AdsSettings.bHoldToAim && bIsZoomIn) ZoomOut();
+	if (ShouldHoldToAim() && bIsZoomIn) ZoomOut();
+}
+
+bool AWeapon::ShouldHoldToAim() const
+{
+	const UFPSGameUserSettings* Settings = UFPSGameUserSettings::Get();
+	return Settings ? Settings->AimMode == EHoldToggleMode::Hold : AdsSettings.bHoldToAim;
 }
 
 bool AWeapon::ShouldBindRightMouseToAds() const

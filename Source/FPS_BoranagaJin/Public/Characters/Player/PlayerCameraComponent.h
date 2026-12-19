@@ -57,6 +57,14 @@ public:
 	UCameraShakeBase* RequestCameraShake(TSubclassOf<UCameraShakeBase> ShakeClass, float Scale = 1.f);
 	void StopCameraShake(UCameraShakeBase* ShakeInstance, bool bImmediately = false);
 
+	// ----------------------------------------------------------------
+	// Player Settings
+	// ----------------------------------------------------------------
+	/** 확대 전 화면 대비 마우스 감도 비율. 확대가 없으면 1. */
+	float GetZoomSensitivityRatio() const;
+	/** 확대 진행도 0~1 */
+	float GetZoomAlpha() const;
+
 	// ���� �ڵ���� ȣȯ�� ����
 	void PlayOneShotCameraShake(const TSubclassOf<UCameraShakeBase>& InShake);
 	// ----------------------------------------------------------------
@@ -408,6 +416,12 @@ protected:
 	bool bDeathFloorShakePlayed = false;
 	bool bDeathFadeStarted = false;
 	TWeakObjectPtr<UCameraShakeBase> MovementLoopShakeInstance;
+	/** 재생 중인 루프 흔들림에 적용한 플레이어 설정 배율 */
+	float LoopShakeScale = 1.f;
+	/** 마지막 확대 요청의 FOV 차이. 확대 진행도를 계산한다. */
+	float LastZoomTargetOffset = 0.f;
+	/** 플레이어 시야각과 기준 시야각(Idle)의 차이. 이동 상태별 FOV 연출에 똑같이 더한다. */
+	float GetPlayerFOVOffset() const;
 	TArray<TWeakObjectPtr<UCameraShakeBase>> ReactionShakeInstances;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Camera Transition|Death")

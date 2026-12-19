@@ -8,6 +8,9 @@
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/PlayerMovementComponent.h"
 
+#include "Settings/FPSGameUserSettings.h"
+#include "Settings/GameSettingsSubsystem.h"
+
 #include "Components/CanvasPanelSlot.h"
 #include "Components/Image.h"
 #include "Components/Overlay.h"
@@ -28,7 +31,43 @@ void UWeaponAimUIWidget::NativeConstruct()
     // Throwable fire-mode UI is disabled by default, so existing firearm aim widgets are unaffected.
     SetThrowableFireModeUIEnabled(bThrowableFireModeUIEnabled);
 
-    //UE_LOG(LogTemp, Error, TEXT("UWeaponAimUIWidget::NativeConstruct()!!!"));
+    if (UGameSettingsSubsystem* Settings = UGameSettingsSubsystem::Get(this))
+    {
+        Settings->OnSettingsChanged.RemoveAll(this);
+        Settings->OnSettingsChanged.AddUObject(this, &ThisClass::ApplyCrosshairSettings);
+    }
+    ApplyCrosshairSettings();
+}
+
+void UWeaponAimUIWidget::NativeDestruct()
+{
+    if (UGameSettingsSubsystem* Settings = UGameSettingsSubsystem::Get(this)) { Settings->OnSettingsChanged.RemoveAll(this); }
+    Super::NativeDestruct();
+}
+
+void UWeaponAimUIWidget::ApplyCrosshairSettings()
+{
+    const UFPSGameUserSettings* Settings = UFPSGameUserSettings::Get();
+    if (!Settings) { return; }
+
+    UImage* Images[] = { Dot, OutCircle, TopCrosshair, BottomCrosshair, LeftCrosshair, RightCrosshair };
+    if (DefaultCrosshairColors.IsEmpty())
+    {
+        for (const UImage* Image : Images) { DefaultCrosshairColors.Add(Image ? Image->GetColorAndOpacity() : FLinearColor::White); }
+    }
+    for (int32 Index = 0; Index < UE_ARRAY_COUNT(Images); ++Index)
+    {
+        if (!Images[Index]) { continue; }
+        FLinearColor Color = DefaultCrosshairColors[Index];
+        if (Settings->CrosshairColor > 0)
+        {
+            const float Alpha = Color.A;
+            Color = UFPSGameUserSettings::GetCrosshairColors()[Settings->CrosshairColor - 1];
+            Color.A = Alpha;
+        }
+        if (!Settings->bShowCrosshair) { Color.A = 0.f; }
+        Images[Index]->SetColorAndOpacity(Color);
+    }
 }
 
 void UWeaponAimUIWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
