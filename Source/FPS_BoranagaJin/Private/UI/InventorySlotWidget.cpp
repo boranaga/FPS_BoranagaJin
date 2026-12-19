@@ -122,6 +122,7 @@ void UInventorySlotWidget::NativeOnDragDetected(const FGeometry& Geometry, const
     OwnerInventoryWidget->CloseActiveItemTool();
     HideItemTool();
     OutOperation = Operation;
+    PlayUISound(ESoundID::UI_DragStart);
 }
 
 void UInventorySlotWidget::NativeOnDragCancelled(const FDragDropEvent& Event, UDragDropOperation* InOperation)

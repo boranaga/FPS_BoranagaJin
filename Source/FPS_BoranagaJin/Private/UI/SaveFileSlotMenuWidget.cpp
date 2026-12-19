@@ -12,6 +12,7 @@ void USaveFileSlotMenuWidget::NativePreConstruct()
 void USaveFileSlotMenuWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
+	BindUIHoverSound(Button_Back);
 
 	//if (IsValid(Button_Slot_1))
 	//{

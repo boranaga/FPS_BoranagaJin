@@ -147,6 +147,9 @@ void UPlayerCharacterAnimInstance::NativeUpdateAnimation(float DeltaTime)
 			LeftHandTransform = GetLeftHandTransform();
 			TargetLeftHandSocketTransform = GetTargetLeftHandTransfrom();
 
+			// <One Handed Sprint> writes only its own outputs, for the nodes in front of the bare hand layer.
+			UpdateOneHandedSprint(DeltaTime);
+
 			// <Bare Hand> independent of the weapon pipeline: writes only its own outputs for the bare hand ABP layer.
 			UpdateBareHandSwing(DeltaTime);
 		}
@@ -579,6 +582,7 @@ const FWeaponGaitMotionSettings* UPlayerCharacterAnimInstance::GetGaitMotionSett
 void UPlayerCharacterAnimInstance::UpdateSprintPose(float DeltaTime)
 {
 	// Locomotion motion of the right hand: sprint pose + sprint / walk / crouch footstep cycles.
+	bWantSprintPose = false; // Set again by UpdateSprintAlpha.
 	const FWeaponSprintSettings* Settings = GetSprintSettings();
 	if (!Settings || !PlayerCharacter)
 	{
@@ -640,6 +644,7 @@ void UPlayerCharacterAnimInstance::UpdateSprintAlpha(float DeltaTime, const FWea
 
 	// --- ADS always wins over the sprint pose.
 	if (bIsZoomIn || AdsAlpha > 0.f) { bWantPose = false; }
+	bWantSprintPose = bWantPose;
 
 	// --- Spring. Enter may overshoot (weight); exit is critically damped so firing never overshoots past the hip pose.
 	const float Target = bWantPose ? 1.f : 0.f;
@@ -791,6 +796,54 @@ void UPlayerCharacterAnimInstance::ResetSprintPose()
 }
 #pragma endregion
 
+#pragma region OneHandedSprint
+const AWeapon* UPlayerCharacterAnimInstance::GetWeaponToRelease() const
+{
+	const UInventorySystemComponent* Inventory = PlayerCharacter ? PlayerCharacter->GetInventorySystemComponent() : nullptr;
+	if (!bWantSprintPose || !IsValid(Inventory) || !Inventory->IsOffHandFree()) { return nullptr; }
+
+	// Not GetAdsWeapon: that is the last gun even while a throwable is in the hand.
+	const AWeapon* Weapon = Inventory->GetHeldWeapon();
+	return Weapon && !Weapon->IsTwoHandedWeapon() && Weapon->GetOneHandedSprintSettings().bEnable ? Weapon : nullptr;
+}
+
+void UPlayerCharacterAnimInstance::UpdateOneHandedSprint(float DeltaTime)
+{
+	if (!PlayerCharacter) { return; }
+
+	const AWeapon* Weapon = GetWeaponToRelease();
+	if (Weapon)
+	{
+		OneHandedSettings = Weapon->GetOneHandedSprintSettings();
+		OneHandBaseRotation = RightHandSocketTransform.GetRotation();
+	}
+	UpdateLayerAlpha(OffHandReleaseAlpha, OffHandReleaseVelocity, Weapon != nullptr, OneHandedSettings.ReleaseHalfLife, OneHandedSettings.RegripHalfLife, DeltaTime);
+	if (OffHandReleaseAlpha <= 0.f) { return; }
+
+	const FBareHandSwingSettings& Arms = AnimSettings.BareHandSettings;
+	FTransform NoBob, ToComponent;
+	UPlayerCameraComponent* CameraMovement = PlayerCharacter->GetPlayerCameraComponent();
+	if (!GetCameraToArmMesh(0.f, NoBob) || !GetCameraToArmMesh(Arms.CameraBobFollow, ToComponent)) { return; }
+
+	const float Phase = CameraMovement->GetStridePhase();
+	float WalkWeight = 0.f, CrouchWeight = 0.f, SprintWeight = 0.f;
+	CameraMovement->GetGaitMotionWeights(WalkWeight, CrouchWeight, SprintWeight);
+
+	// The left arm is exactly the bare hand one. The right arm carries the weapon.
+	const FBareHandArmPose Left = Arms.EvaluateArm(-1.f, Phase, FVector(WalkWeight, CrouchWeight, SprintWeight));
+	const FBareHandArmPose Right = OneHandedSettings.EvaluateRightArm(Arms, Phase, SprintWeight);
+
+	OneHandLeftLocation = ToComponent.TransformPosition(Left.Hand);
+	OneHandLeftElbow = ToComponent.TransformPosition(Left.ElbowTarget);
+	OneHandRightLocation = ToComponent.TransformPosition(Right.Hand);
+	OneHandRightElbow = ToComponent.TransformPosition(Right.ElbowTarget);
+
+	// Hip hand rotation seen from the camera, turned in camera axes, then back with the bob.
+	const FQuat BaseInCamera = NoBob.GetRotation().Inverse() * OneHandBaseRotation;
+	OneHandRightRotation = (ToComponent.GetRotation() * Right.Wrist.Quaternion() * BaseInCamera).Rotator();
+}
+#pragma endregion
+
 #pragma region BareHand
 void UPlayerCharacterAnimInstance::UpdateBareHandSwing(float DeltaTime)
 {
@@ -800,13 +853,12 @@ void UPlayerCharacterAnimInstance::UpdateBareHandSwing(float DeltaTime)
 		&& MovementState != EMovementState::EMS_Downed && MovementState != EMovementState::EMS_Dead;
 
 	if (bWantBareHand) { ReleaseHeldUnequipMontage(); }
-	UpdateBareHandAlpha(DeltaTime, bWantBareHand);
+	UpdateLayerAlpha(BareHandAlpha, BareHandAlphaVelocity, bWantBareHand, AnimSettings.BareHandSettings.EnterHalfLife, AnimSettings.BareHandSettings.ExitHalfLife, DeltaTime);
 	if (BareHandAlpha <= 0.f) { return; }
 
-	USkeletalMeshComponent* ArmMesh = PlayerCharacter->GetArmMesh();
-	UCameraComponent* Camera = PlayerCharacter->GetCameraComponent();
+	FTransform ToComponent;
 	UPlayerCameraComponent* CameraMovement = PlayerCharacter->GetPlayerCameraComponent();
-	if (!IsValid(ArmMesh) || !IsValid(Camera) || !IsValid(CameraMovement)) { return; }
+	if (!GetCameraToArmMesh(AnimSettings.BareHandSettings.CameraBobFollow, ToComponent)) { return; }
 
 	// Same phase and gait weights as the camera bob and the weapon motion. Standing, airborne, sliding, etc. have no
 	// gait weight, which leaves the rest pose.
@@ -817,13 +869,6 @@ void UPlayerCharacterAnimInstance::UpdateBareHandSwing(float DeltaTime)
 	const FBareHandArmPose Left = AnimSettings.BareHandSettings.EvaluateArm(-1.f, Phase, GaitWeights);
 	const FBareHandArmPose Right = AnimSettings.BareHandSettings.EvaluateArm(1.f, Phase, GaitWeights);
 
-	// Camera axes -> (view-only bob, see ApplyCameraBobToRightHand) -> ArmMesh component space.
-	const float Follow = FMath::Clamp(AnimSettings.BareHandSettings.CameraBobFollow, 0.f, 1.f);
-	const FTransform& Bob = CameraMovement->GetLocomotionBobOffset();
-	const FTransform ScaledBob(FQuat::Slerp(FQuat::Identity, Bob.GetRotation(), Follow), Bob.GetLocation() * Follow);
-	const FTransform CameraInComponent = Camera->GetComponentTransform().GetRelativeTransform(ArmMesh->GetComponentTransform());
-	const FTransform ToComponent = ScaledBob * CameraInComponent;
-
 	BareLeftHandLocation = ToComponent.TransformPosition(Left.Hand);
 	BareRightHandLocation = ToComponent.TransformPosition(Right.Hand);
 	BareLeftElbowTarget = ToComponent.TransformPosition(Left.ElbowTarget);
@@ -832,22 +877,37 @@ void UPlayerCharacterAnimInstance::UpdateBareHandSwing(float DeltaTime)
 	BareRightWristRotation = Right.Wrist;
 }
 
-void UPlayerCharacterAnimInstance::UpdateBareHandAlpha(float DeltaTime, bool bWantBareHand)
+bool UPlayerCharacterAnimInstance::GetCameraToArmMesh(float BobFollow, FTransform& OutTransform) const
+{
+	USkeletalMeshComponent* ArmMesh = PlayerCharacter->GetArmMesh();
+	UCameraComponent* Camera = PlayerCharacter->GetCameraComponent();
+	UPlayerCameraComponent* CameraMovement = PlayerCharacter->GetPlayerCameraComponent();
+	if (!IsValid(ArmMesh) || !IsValid(Camera) || !IsValid(CameraMovement)) { return false; }
+
+	// Camera axes -> (view-only bob, see ApplyCameraBobToRightHand) -> ArmMesh component space.
+	const float Follow = FMath::Clamp(BobFollow, 0.f, 1.f);
+	const FTransform& Bob = CameraMovement->GetLocomotionBobOffset();
+	const FTransform ScaledBob(FQuat::Slerp(FQuat::Identity, Bob.GetRotation(), Follow), Bob.GetLocation() * Follow);
+	OutTransform = ScaledBob * Camera->GetComponentTransform().GetRelativeTransform(ArmMesh->GetComponentTransform());
+	return true;
+}
+
+void UPlayerCharacterAnimInstance::UpdateLayerAlpha(float& Alpha, float& AlphaVelocity, bool bWantLayer, float EnterHalfLife, float ExitHalfLife, float DeltaTime)
 {
 	if (DeltaTime <= 0.f || !FMath::IsFinite(DeltaTime)) { return; }
 
 	// Critically damped: the alpha drives ABP node alphas, so it must not overshoot.
-	const float Target = bWantBareHand ? 1.f : 0.f;
-	const float HalfLifeValue = FMath::Max(bWantBareHand ? AnimSettings.BareHandSettings.EnterHalfLife : AnimSettings.BareHandSettings.ExitHalfLife, 0.01f);
+	const float Target = bWantLayer ? 1.f : 0.f;
+	const float HalfLifeValue = FMath::Max(bWantLayer ? EnterHalfLife : ExitHalfLife, 0.01f);
 	double OutPos = 0.0, OutVel = 0.0;
-	SpringDamper_f(BareHandAlpha, BareHandAlphaVelocity, Target, 0.f, OutPos, OutVel, 1.f, HalfLifeValue, DeltaTime);
+	SpringDamper_f(Alpha, AlphaVelocity, Target, 0.f, OutPos, OutVel, 1.f, HalfLifeValue, DeltaTime);
 
-	BareHandAlpha = FMath::Clamp(static_cast<float>(OutPos), 0.f, 1.f);
-	BareHandAlphaVelocity = static_cast<float>(OutVel);
-	if (FMath::Abs(BareHandAlpha - Target) < 1e-3f && FMath::Abs(BareHandAlphaVelocity) < 1e-2f)
+	Alpha = FMath::Clamp(static_cast<float>(OutPos), 0.f, 1.f);
+	AlphaVelocity = static_cast<float>(OutVel);
+	if (FMath::Abs(Alpha - Target) < 1e-3f && FMath::Abs(AlphaVelocity) < 1e-2f)
 	{
-		BareHandAlpha = Target;
-		BareHandAlphaVelocity = 0.f;
+		Alpha = Target;
+		AlphaVelocity = 0.f;
 	}
 }
 

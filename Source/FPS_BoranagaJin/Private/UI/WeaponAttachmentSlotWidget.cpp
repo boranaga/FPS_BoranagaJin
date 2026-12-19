@@ -8,6 +8,8 @@
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Components/Image.h"
 #include "Engine/Texture2D.h"
+#include "Engine/LocalPlayer.h"
+#include "PlayerUISubsystem.h"
 
 void UWeaponAttachmentSlotWidget::RefreshFromWeapon(UWeaponInventorySlotWidget* WeaponSlot)
 {
@@ -76,6 +78,10 @@ void UWeaponAttachmentSlotWidget::NativeOnDragDetected(const FGeometry& Geometry
     Operation->Pivot = EDragPivot::CenterCenter;
     Inventory->CloseActiveItemTool();
     OutOperation = Operation;
+    if (ULocalPlayer* LocalPlayer = GetOwningLocalPlayer())
+    {
+        if (UPlayerUISubsystem* UI = LocalPlayer->GetSubsystem<UPlayerUISubsystem>()) UI->PlayUISound(ESoundID::UI_DragStart);
+    }
 }
 
 void UWeaponAttachmentSlotWidget::NativeOnDragCancelled(const FDragDropEvent& Event, UDragDropOperation* Operation)

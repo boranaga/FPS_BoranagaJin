@@ -7,6 +7,7 @@
 void UMapSelectMenuWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
+	BindUIHoverSound(Button_Back);
 
 	if (IsValid(Button_Back))
 	{

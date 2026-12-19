@@ -53,6 +53,12 @@ void UExitDoorWidget::NativeOnInitialized()
 	SetIsFocusable(true); // Needed for Escape while using GameAndUI input mode.
 }
 
+void UExitDoorWidget::NativeConstruct()
+{
+    Super::NativeConstruct();
+    for (UExitSlotButton* Button : SlotButtons) BindUIHoverSound(Button);
+}
+
 FReply UExitDoorWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
 	if (InKeyEvent.GetKey() == EKeys::Escape)
@@ -149,6 +155,7 @@ void UExitDoorWidget::RebuildSlotEntries(int32 SlotCount)
 
 		UExitSlotButton* Button = WidgetTree->ConstructWidget<UExitSlotButton>(UExitSlotButton::StaticClass());
 		Button->InitSlot(Index);
+		BindUIHoverSound(Button);
 		Button->OnSlotButtonClicked.AddUObject(this, &UExitDoorWidget::HandleSlotButtonClicked);
 		SizeBox->SetContent(Button);
 

@@ -223,6 +223,14 @@ public:
 	UFUNCTION()
 	void DropItemInventorySlot(FName InventoryName, int32 SlotIndex);
 	void UseItemInventorySlot(FName InventoryName, int32 SlotIndex);
+	// Synchronous operation result, independent of presentation/audio.
+	DECLARE_MULTICAST_DELEGATE_OneParam(FOnInventoryOperationResolved, bool);
+	FOnInventoryOperationResolved OnInventoryOperationResolved;
+private:
+	bool TrySwapItemInventorySlots(FName InventoryName, int32 FromIndex, int32 ToIndex);
+	bool TryDropItemInventorySlot(FName InventoryName, int32 SlotIndex);
+	bool TryUseItemInventorySlot(FName InventoryName, int32 SlotIndex);
+public:
 #pragma endregion
 #pragma region HeadgearInventory
 public:
@@ -354,6 +362,8 @@ public:
 	AItem* GetCurrentItem() const { return CurrItem; }
 	// True only when both hands are empty and nothing is about to be equipped. Owning a holstered weapon does not matter.
 	bool IsBareHanded() const { return !IsValid(NextItem) && GetHeldItems().IsEmpty(); }
+	// The left hand has nothing of its own to hold: no off-hand flashlight and no item switch in progress.
+	bool IsOffHandFree() const { return !IsValid(NextItem) && !bOffHandFlashlightActive; }
 	// Backward compatible flattened index (primary 0..N-1, secondary N..).
 	int32 GetCurrentWeaponIndex() const;
 	int32 GetCurrentWeaponLocalIndex() const { return CurrWeaponIdx; }

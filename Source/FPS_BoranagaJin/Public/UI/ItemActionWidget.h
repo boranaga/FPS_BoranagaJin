@@ -29,7 +29,5 @@ protected:
 	FText ActionText;
 protected:
 	UFUNCTION()
-	void OnButtonHovered();
-	UFUNCTION()
 	void OnButtonClicked();
 };

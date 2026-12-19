@@ -9,6 +9,8 @@
 void UGameOverWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
+	BindUIHoverSound(Button_MainMenu);
+	BindUIHoverSound(Button_Exit);
 
 	//if (Button_Retry)
 	//{

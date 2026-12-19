@@ -664,3 +664,414 @@ struct FGameAudioRequest
 3. 공통 재생·볼륨 정책을 점진적으로 정리하되, 도메인별 발생 규칙과 AI Hearing을 분리한다.
 
 이번 작업에서는 분석 보고서만 추가하고 기존 소스 코드, 설정 및 에셋에는 변경을 가하지 않았다.
+
+---
+
+## 18. UI 사운드 시스템 설계 및 단계별 개발 계획
+
+- 작성일: 2026-12-19
+- 목표: 기존 사운드 시스템을 활용해 우선 UI 효과음을 완성한다. 이후 게임플레이 사운드를 통합할 때에도 재사용할 수 있도록 데이터, 이벤트 및 재생 책임을 명확하게 분리한다.
+- 범위: 메인 메뉴, 맵 선택, 세이브 슬롯, Pause, Settings, 인벤토리/투척 인벤토리, ExitDoor 패널, GameOver/결과 화면. HUD 알림 등은 후속 단계에서 확장한다.
+- 상태: **설계 및 계획 수립. 아래의 신규 에셋·코드 변경·테스트는 아직 실행되지 않았다.** 수치 및 음색은 작업을 시작하기 위한 추천 초기값이다.
+
+### 18.1 기존 시스템 활용 방침
+
+UI 사운드 작업을 위해 새로운 GameInstanceSubsystem을 만들거나 현재 UGameAudioSubsystem을 제거할 이유가 없다. 이미 다음 연결이 구현되어 있다.
+
+```text
+UBaseUIWidget::PlayUISound(ESoundID)
+    또는 UPlayerUISubsystem::PlayUISound(ESoundID)
+        → UGameAudioSubsystem::PlaySound2D(ESoundID)
+            → UGameSoundDataAsset::FindSoundData(ESoundID)
+                → FGameSoundData
+                    → UGameplayStatics::PlaySound2D(...)
+                        → SoundClass / SM_UserSettings / Audio Device
+```
+
+기존 열거형의 UI_Click, UI_Hover, UI_Open, UI_Close 4개를 이용하면 기본 기능은 **C++ 수정 없이 에디터의 에셋과 데이터 등록만으로 먼저 검증**할 수 있다. 그 후 부족한 호출부와 중복 방지 정책만 코드에 추가한다.
+
+UI 효과음은 실제 월드 안의 음원이 아닌 플레이어에게 전달하는 인터페이스 피드백으로 설계한다.
+
+| 정책 | 내용 |
+| --- | --- |
+| 재생 방식 | 2D one-shot, 공간화/거리 감쇠 없음 |
+| 데이터 | GameSoundDataAsset의 SoundDataMap에서 조회 |
+| 카테고리 | 모든 UI 음원은 기존 SC_UI에 분류 |
+| 사용자 설정 | MasterVolume 및 UIVolume에 따라 조절, 다른 카테고리와 독립 |
+| AI | ReportNoiseEvent/MakeNoise 호출 금지. 적이 UI 음원을 듣지 않음 |
+| 연출 | 짧고 간결한 SF 우주선 인터페이스 계열. 경고음/사이렌 및 게임플레이 음원과 혼동되지 않도록 구분 |
+| 수명 | 필요한 이벤트에서만 재생. Widget Tick, 반복 Refresh, HUD 값 갱신에는 재생하지 않음 |
+| 호환성 | 기존 UMG Widget Blueprint와 C++ 생성 위젯을 모두 지원. 기존 입력/포커스/인벤토리 처리에 영향 없음 |
+
+### 18.2 1차 사운드 목록 및 연출 방향
+
+처음부터 모든 종류의 버튼과 아이템에 서로 다른 사운드를 지정하면 음원 제작 및 데이터 관리 비용이 커진다. 먼저 네 가지 기본음으로 공통 UI를 완성하고, 사용자 경험상 구분이 필요한 경우에만 확장한다.
+
+| 기존 SoundID | 음색 및 목적 | 권장 길이 | 기준 볼륨 | RandomVolumeRange | RandomPitchRange |
+| --- | --- | --- | --- | --- | --- | --- |
+| UI_Hover | 약하고 짧은 전자식 틱, 탐색 피드백 | 30~70 ms | 0.30 | 0.02 | 0.03 |
+| UI_Click | 명료한 짧은 스위치 클릭, 입력 접수 | 60~120 ms | 0.55 | 0.03 | 0.03 |
+| UI_Open | 패널이 펼쳐지는 상승형 전자음 | 120~250 ms | 0.65 | 0 | 0 |
+| UI_Close | 패널이 닫히는 하강형 전자음 | 100~220 ms | 0.55 | 0 | 0 |
+
+모든 PitchMultiplier 초기값은 1.0으로 한다. 위의 볼륨 배율은 원본 음원의 실제 음압을 보장하지 않으므로 음원 자체의 레벨을 비슷하게 맞춘 후 실제 게임 내에서 조정한다. Hover는 Click보다 체감상 조용해야 한다. Open/Close는 길게 지속되지 않도록 하고 배경이나 적의 소리를 심하게 마스킹하지 않아야 한다.
+
+후속 확장 후보:
+
+| 제안 SoundID | 사용 목적 | 도입 시점 |
+| --- | --- | --- |
+| UI_Confirm | 설정 적용 또는 실제 UI 작업 완료의 긍정 피드백 | 확장 단계 |
+| UI_Error | 잘못된 입력, 지원하지 않는 조작, 필요한 조건 미충족 | 확장 단계 |
+| UI_TabChange | 다른 설정 탭 또는 인벤토리 카테고리로 이동 | 기본 클릭과 구분 필요할 때 |
+| UI_DragStart | 유효한 아이템 드래그가 실제로 시작됨 | 인벤토리 확장 |
+| UI_DropSuccess | 실제 인벤토리 이동/교환이 성공함 | 인벤토리 확장 |
+| UI_Notification | 중요한 HUD 알림 | 후속 HUD 작업 |
+
+신규 ID를 추가할 경우 기존 enum 값의 순서를 바꾸지 않고 현재 마지막 BGM_Combat 뒤에 추가한다. SoundDataMap의 키가 직렬화되어 있으므로 기존 enum에 중간 삽입하거나 기존 항목을 임의 삭제하지 않는다. 네 가지 기본 ID만 사용하는 단계에서는 SoundID.h를 변경하지 않는다.
+
+### 18.3 에셋 제작 및 등록 절차 (Phase 1)
+
+**새로 제안하는 폴더 구조:**
+
+```text
+Content/BORANAGA/Sound/
+├── GameSoundDataAsset.uasset       (기존)
+├── EnemySoundDataAsset.uasset      (기존)
+├── Settings/
+│   ├── SC_UI.uasset                (기존)
+│   └── SM_UserSettings.uasset      (기존)
+└── UI/                             (신규)
+    ├── Waves/
+    │   ├── SW_UI_Hover.uasset
+    │   ├── SW_UI_Click.uasset
+    │   ├── SW_UI_Open.uasset
+    │   └── SW_UI_Close.uasset
+    ├── Cues/                       (선택, Variation이 필요한 경우)
+    └── Concurrency/
+        ├── SCon_UI_Hover.uasset
+        ├── SCon_UI_Click.uasset
+        └── SCon_UI_Panel.uasset
+```
+
+SCon은 프로젝트 내 Sound Cue/SC_UI SoundClass와 이름 충돌 및 의미 혼동을 막기 위해 사용하는 제안 접두사이다. MetaSound를 사용해야 하는 복잡한 연출이 아니라면 첫 단계는 단순 SoundWave로 충분하다.
+
+**에디터 작업 순서:**
+
+1. 원본 음원 4개를 직접 제작하거나 사용권을 확보한다. 짧은 전자음 위주로 선택하고, 원본은 WAV PCM(예: 48 kHz, 16-bit, mono)으로 준비한다. 침묵 구간을 제거하고 자연스러운 끝부분으로 다듬는다.
+2. Content Browser에서 UI/Waves 폴더에 import 후 SW_UI_*로 명명한다.
+3. 각 최종 재생 음원의 Sound Class를 기존 `/Game/BORANAGA/Sound/Settings/SC_UI`로 지정한다. Looping 비활성, 공간화 없는 2D 재생, Pause 상태에서도 UI 피드백이 재생되도록 Is UISound 관련 설정을 확인한다. Sound Cue/MetaSound를 사용할 때는 실제 등록한 재생 에셋의 설정까지 확인한다.
+4. UI용 SoundConcurrency 에셋을 만들고 아래 초기 제한값을 적용한다.
+5. `/Game/BORANAGA/Sound/GameSoundDataAsset`을 열고 SoundDataMap에 UI_Hover, UI_Click, UI_Open, UI_Close 키가 이미 있는지 확인한다. 있으면 현재 값을 검토해 해당 항목을 수정하고, 없으면 추가한다. 표의 Sound/Volume/Pitch/Random 범위를 등록한다.
+6. 각각의 Concurrency를 연결한다. UI_Hover → SCon_UI_Hover, UI_Click → SCon_UI_Click, Open/Close → SCon_UI_Panel. Attenuation은 None으로 둔다.
+7. Project Settings의 Game Audio Settings에서 Sound Data Asset이 기존 GameSoundDataAsset을 가리키는지 확인한다. DefaultGame.ini에는 이미 해당 경로가 지정되어 있으므로 정상이라면 변경할 필요가 없다.
+8. Player Settings System / Audio Settings에서 SC_UI 및 SM_UserSettings를 확인한다. 기본 클래스 SC_SFX와 혼동하지 않는다. SC_UI의 실제 계층, 기본 속성 및 믹스 override 값도 확인한다.
+9. 에셋 저장 후 PIE를 새로 시작한다. 현재 Subsystem은 Initialize에서 동기 로드하므로 동일 GameInstance에서 수정 사항이 반영되는지에 의존하지 않는다.
+10. 기존 호출부가 있는 Pause 메뉴 열기/닫기, 인벤토리의 아이템 hover, ItemActionWidget 클릭에서 사운드를 검증한다. Sound Wave 에디터 Preview가 들린다는 사실과 실제 PlaySound2D까지 성공한다는 사실을 구분한다.
+
+| Concurrency 에셋 | Max Count 초기값 | Resolution Rule 제안 | 추가 정책 |
+| --- | --- | --- | --- |
+| SCon_UI_Hover | 1 | Prevent New | 재트리거 제한 약 0.08초; 포인터를 슬롯 위로 빠르게 이동해도 소리 난사 방지 |
+| SCon_UI_Click | 2 | Stop Oldest | 실제 사용자 클릭은 가급적 피드백 유지 |
+| SCon_UI_Panel | 1 | Stop Oldest | 전환 중 오래된 열기/닫기 음원 누적 방지 |
+
+위 값은 음원 길이와 인터랙션 속도를 듣고 결정한다. 현재 PlaySound2D는 별도 OwningActor를 전달하지 않으므로 첫 단계에서는 owner별 제한 옵션에 의존하지 않는다. Concurrency는 **동시 재생 자원 제한**이며, 동일 동작의 중복 호출을 의미적으로 수정하는 수단으로 사용하지 않는다.
+
+### 18.4 이벤트 소유권 및 목표 구조 (Phase 2)
+
+현재 래퍼 두 개가 각자 AudioSubsystem으로 전달하므로 호출 경로 자체가 두 개다. 여러 위젯이 동시에 클릭/열기 소리를 내지 않도록 LocalPlayer 단위로 사운드 이벤트 정책을 모으는 것을 권장한다.
+
+```mermaid
+flowchart TD
+    W[일반 UI Widget] --> R[UPlayerUISubsystem UI 사운드 요청]
+    S[SettingsTextButton / SettingsEntry] --> R
+    P[메뉴의 실제 열기 / 닫기 전환] --> R
+    O[인벤토리 조작 결과] --> R
+    R --> C[소유 플레이어 검증 / 중복 및 Hover 제한]
+    C --> G[UGameAudioSubsystem.PlaySound2D]
+    D[GameSoundDataAsset] --> G
+    G --> A[Unreal 오디오 재생]
+    M[SC_UI / SM_UserSettings] --> A
+```
+
+| 클래스 | 향후 책임 |
+| --- | --- |
+| UBaseUIWidget | 기존 PlayUISound 래퍼를 유지하되 위젯의 OwningLocalPlayer를 기준으로 UPlayerUISubsystem에 위임. 필요 시 BP에서 사용할 제어된 Callable 래퍼 제공 |
+| UPlayerUISubsystem | UI 사운드 요청의 단일 진입점, LocalPlayer 검증, Hover 제한 및 메뉴의 실제 전환 정책. 기존 입력·커서·모달 관리 책임 유지 |
+| UGameAudioSubsystem | ID 조회, SoundData 검증, 2D 재생을 수행. UI 모달/인벤토리/입력 정책은 알지 않음 |
+| UGameSoundDataAsset | 실제 음원 및 파라미터 저장 |
+| UGameSettingsSubsystem | 기존 SoundClass/볼륨 정책 유지. UI 요청마다 수동으로 Master/UI 볼륨을 곱하지 않음 |
+
+Settings의 USettingsTextButton은 UButton을 상속하고 USettingsEntryWidget은 UUserWidget을 직접 상속하므로 UBaseUIWidget::PlayUISound를 상속하지 않는다. 이들을 억지로 BaseUIWidget으로 바꾸지 말고, Create 시 소유 UUserWidget의 LocalPlayer/약한 컨텍스트를 보관하거나 공용 UI 요청 유틸리티로 UPlayerUISubsystem에 접근하도록 한다. 새 공용 클래스가 필요하면 기존 진입점의 얇은 어댑터로 한정한다.
+
+**중복 방지 원칙**
+
+- 일반 버튼의 Click은 실제 버튼 이벤트가 접수된 곳에서 한 번 재생한다. 이미 PlayerUISubsystem의 후속 핸들러에 Click이 있으면 버튼 이벤트로 이전할 때 기존 호출을 제거한다. 일괄적으로 기존 호출을 삭제하기 전에 위젯별 연결 관계를 확인한다.
+- 패널 Open/Close는 해당 패널을 관리하는 UPlayerUISubsystem에서 전환이 이루어진 경우 한 번 요청한다. 인벤토리가 닫혀 있는데 다시 CloseInventory가 호출되면 소리를 내지 않는다.
+- 클릭으로 같은 프레임에 새 패널이 열리거나 이전 패널을 대체할 때는 Open 또는 Close 등 주 전환음 하나를 재생하는 정책을 기본으로 한다. 버튼 Click과 전환음이 함께 나야 하는 특별한 경우는 명시적으로 opt-in한다.
+- 전환 중 다른 모달을 자동 정리하거나 레벨 이동/Deinitialize에서 위젯을 제거하는 경우는 Silent 옵션을 사용한다. 사용자 ESC/Tab 요청에 의한 실제 닫힘은 정상 Close음을 발생시킨다.
+- ShowUI/HideUI의 모든 호출에 자동 효과음을 부여하지 않는다. Health/Stamina/Ammo/Interaction 등의 표시 갱신, 초기 등록, 자동 숨김은 조용해야 한다.
+- BPs의 Button Style에 Pressed/Hovered Sound가 설정되어 있는지 검사한다. C++ 재생과 중복되는 경우 동일 인터랙션은 하나의 방식만 남긴다.
+- 예를 들어 같은 위젯의 MouseEnter/OnHovered 및 키보드 Focus가 동시에 발생해도 같은 선택에 두 번 재생하지 않는다. Hover의 기준은 유효한 인터랙션 대상의 진입이며 MouseMove/Tick이 아니다.
+
+### 18.5 Hover 제한 및 재생 실패 처리
+
+첫 단계에서는 Concurrency만으로 소리의 누적을 줄인다. 두 번째 단계에서 UPlayerUISubsystem에 LocalPlayer별 제한 시간을 두어 여러 Widget 사이의 Hover 연타도 제어한다.
+
+```text
+RequestUIAudio(SoundID, Source, Policy)
+  → OwningLocalPlayer/AudioSubsystem 및 유효한 이벤트 확인
+  → Hover인 경우 직전에 승인된 재생 요청 이후 경과 시간 검사
+  → 정상 처리: 공통 PlaySound2D 요청
+  → 승인된 요청 시간 기록
+```
+
+초기 제안은 Hover 최소 간격 0.08초이며 Click/Open/Close 전체에 공통 쿨다운을 적용하지 않는다. 사용자가 빠르게 서로 다른 유효 버튼을 눌렀을 때 중요한 피드백이 누락되지 않게 하기 위함이다. Pause 상태 및 Time Dilation에 영향을 받지 않도록 FPlatformTime::Seconds() 등 monotonic real-time을 기준으로 사용하고, LocalPlayer 수명 동안만 저장한다. 위젯별 Tick이나 반복 타이머는 필요하지 않다.
+
+현재 UGameAudioSubsystem::PlaySound2D의 반환형은 void이므로 호출자에서 실제 재생 성공을 알 수 없다. 우선 null SoundDataAsset, 등록되지 않은 ID, 누락 Sound를 개발 환경에서 ID별 한 번만 경고하도록 개선할 수 있다. 추후 TryPlaySound2D 같은 API가 필요하면 반환값은 '요청 검증 및 제출 완료'를 의미하도록 정의하고, Concurrency/Voice 관리/오디오 장치 상태에 의한 실제 청취 성공까지 보장한다고 표현하지 않는다.
+
+### 18.6 UI 화면별 적용 설계 (Phase 3)
+
+현재 소스 코드의 실제 호출 및 추가할 책임을 구분한다.
+
+| 화면 / 클래스 | 확인한 기존 경로 | 목표 적용 |
+| --- | --- | --- |
+| MainMenuWidget | Button_PlayNewGame, Continue, Option, Exit의 OnClicked → Subsystem의 Handle... | 마우스 Hover 및 유효 Click; 다음 패널 표시 시 전환음 우선 |
+| MapSelectMenuWidget / MapSelectEntryWidget | 맵 선택 및 Back 핸들러, 일부 기존 UI_Click | 선택·뒤로가기, 성공적인 화면 전환에만 1회 |
+| SaveFileSlotMenuWidget / SaveFileSlotEntryWidget | 슬롯 선택/Back 경로에 기존 UI_Click | 유효한 슬롯의 Hover, 선택/복귀; 실패한 로드는 후속 Error |
+| PauseMenuWidget | UPlayerUISubsystem::OpenPauseMenu/ClosePauseMenu에서 Open/Close 재생 | 실제 Visibility 상태 변화 검사. Resume은 Close 중심으로 처리 |
+| SettingsMenuWidget | OpenSettings 자체에 Open 재생 없음; HandlePauseMenuOptionRequested에서 UI_Open을 선재생, CloseSettings는 Close 호출 | Settings 생성 및 표시 성공 이후 Open, 닫기 성공 시 Close. 상위 핸들러 중복 제거 |
+| SettingsEntryWidget / USettingsTextButton | 동적 UButton의 Click, Slider OnValueChanged, Row NativeOnMouseEnter 존재; 공통 UI 사운드 미연결 | 버튼 Click/Hover 및 변경 확정에 피드백. Row hover와 버튼 hover는 중복되지 않게 버튼 우선 |
+| PlayerDisplayWidget / 일반 Inventory | OpenInventory/CloseInventory에 사운드 없음 | Tab 실제 패널 전환에서 Open/Close. 기존 모달 입력 정책 유지 |
+| InventorySlotWidget | 유효 아이템 MouseEnter에 Hover, 투척 슬롯의 마우스 입력에 Click | 기존 CanInteract/HasItem/드래그 검사 유지. 빈 슬롯, 잘못된 대상, 데이터 Refresh는 재생하지 않음 |
+| ItemActionWidget / ItemToolWidget | OnHovered 및 OnClicked에 사운드 존재; AddUniqueDynamic/NativeDestruct 해제 | 기존 구조 재사용, 실제 use/drop 성공 확인음은 후속 정책 |
+| ThrowableWeaponInventoryWidget | Open/Close 사운드가 주석 또는 없음 | 실제 패널 전환 및 장착 요청을 구분 |
+| ExitDoorWidget / UExitSlotButton | OnClicked 바인딩, Subsystem의 OpenExitDoorUI는 성공 bool 반환 | 열기 성공 및 실제 닫힘에서 패널 사운드, 유효 슬롯 클릭 피드백 |
+| WeaponAttachmentSlotWidget / WeaponInventorySlotWidget | 드래그·인벤토리 전송 경로 | 드래그 시작 및 실제 변경 결과에 사운드(후속 단계) |
+| GameOverWidget / GameResultLogWidget | 메인 메뉴/종료/Back 버튼 핸들러; GameOver Open/Close 주석 | 기본 버튼 사운드, GameOver의 전용 연출은 후속 결정 |
+| Passive HUD | Health, Stamina, AmmoCounter, WeaponAim, QuickSlot, Interaction 등 | 1차 범위에서는 고빈도 상태 갱신에 소리 없음. 중요 알림만 별도 설계 |
+
+**설정 UI의 특수 정책:**
+
+- 슬라이더의 HandleSliderChanged는 값을 프리뷰에 적용하나, 포인터 이동마다 호출될 수 있다. 첫 단계에서는 값 변경 자체는 무음이고 버튼·확정 입력만 피드백한다.
+- 향후 슬라이더 tick을 넣더라도 실제 양자화된 값이 변할 때만, 최대 빈도를 제한한다. Refresh의 bRefreshing 보호를 유지하고 초기값/프로그램 갱신에는 소리를 내지 않는다.
+- 오디오 탭에서 UI 볼륨을 변경했을 때는 별도 'UI 소리 테스트' 버튼을 선택적으로 제공하여 해당 볼륨으로 UI_Click을 1회 재생할 수 있다. 스피커 볼륨 0이면 미리 듣기 또한 무음이어야 한다.
+- 적용/취소/초기화 및 키 바인딩 확인 다이얼로그는 동작 수락과 실제 결과를 구분한다. 화면을 닫는 Apply/Cancel은 Close와 Click을 무조건 함께 재생하지 않는다.
+
+**인벤토리의 특수 정책:**
+
+- 드래그 준비(bDragArmed)와 실제 시작(NativeOnDragDetected)은 구분한다. 드래그 스왑 시 같은 동작으로 두 번 클릭 소리를 내지 않는다.
+- NativeOnDrop의 반환 true는 이벤트가 처리됐음을 뜻할 뿐 작업 성공을 보장하지 않는다. 현재 거절된 드롭도 월드 드롭을 방지하기 위해 true를 반환하고 invalidate한다.
+- PlayerUISubsystem의 RequestUse/Drop/Swap 및 Throwable equip 요청은 현재 델리게이트 Broadcast를 사용한다. 요청 송신만으로 실제 성공이라고 간주하지 않는다. 이후 실제 InventorySystemComponent의 처리 결과를 명시적 반환값 또는 결과 델리게이트로 전달해 UI_DropSuccess/UI_Error를 선택한다. TryTransferWeaponAttachment, TryEquipHeadgearFromItemInventory 등 bool 반환 경로는 결과를 활용할 수 있다.
+- 아이템 개수/아이콘/슬롯 갱신, SaveGame 복원, 획득에 의한 자동 슬롯 갱신은 UI 조작 피드백과 별개이다. 이 과정에서 무차별 Click을 재생하지 않는다.
+- 실제 상호작용이 게임플레이 효과음(Item_Pickup, Item_Drop, Item_Use)을 발생시키는 경우 UI 피드백과 게임 월드 사운드가 중복되거나 혼동되지 않게 별도로 정책을 결정한다.
+
+### 18.7 단계별 구현 및 작업 파일
+
+각 Phase는 독립적으로 빌드/테스트/커밋할 수 있도록 구성한다.
+
+| Phase | 작업 | 주요 변경 예정 파일/에셋 | 완료 기준 |
+| --- | --- | --- | --- |
+| 1 - 기본 음원 연결 | 4개 원본 준비, import, SC_UI 분류 및 Concurrency, SoundDataMap 등록 | Content/BORANAGA/Sound/UI, GameSoundDataAsset.uasset | 기존 Pause/Inventory/ItemAction 호출에서 실제 소리 정상, UI 볼륨 조절 검증. C++ 수정 없이 시작 |
+| 2 - 공통 요청 정책 | 기존 래퍼 통합, Hover 제한, 누락 데이터 진단, 전환 중복 및 Silent 정책 | BaseUIWidget.h/.cpp, PlayerUISubsystem.h/.cpp, **필요한 경우** GameAudioSubsystem.h/.cpp | Widget/LocalPlayer 경로 일관화, 같은 동작의 중복 재생 없음 |
+| 3 - 메뉴 확대 | Main, Map, Save, Pause, Settings, 인벤토리, 투척 인벤토리, ExitDoor, 결과 화면의 이벤트 누락 보완 | 해당 UI 위젯의 .h/.cpp, PlayerUISubsystem, 실제 WBP 확인 | 모든 기본 메뉴의 유효 인터랙션에서 사운드 누락 없음 |
+| 4 - 표현 확장 | Confirm/Error/Tab 및 인벤토리 결과 피드백, 중요한 HUD 알림을 선택적으로 추가 | SoundID.h, GameSoundDataAsset, 필요한 위젯·도메인 결과 인터페이스 | 실제 성공/실패와 사운드의 의미가 일치 |
+| 5 - QA 및 밸런스 | 음량, 중복, Pause/포커스/레벨 전환, 재생 밀도, 패키지 실행 검증 | 필요한 수정 파일, 테스트 코드 및 이 문서 | 아래 TUI 테스트 완료, 기존 입력/모달 및 게임플레이 회귀 없음 |
+
+권장 Git 커밋 단위:
+
+```text
+feat(audio): register core UI sound assets and concurrency settings
+refactor(ui): centralize UI sound requests and prevent duplicate feedback
+feat(ui): add sound feedback to menus and inventory panels
+feat(ui): add semantic sound feedback for confirmed UI operations
+test(audio): verify UI sound settings and interaction lifecycle
+```
+
+Phase 1 이후마다 이 계획의 상태를 실제 진행 내역으로 업데이트한다. 기본 자원 등록과 UI 코드 통합을 같은 커밋에 무조건 묶지 않는다. 현재 분석의 다른 결함(적 음성, 투사체 표면, 발소리 등)은 이번 UI 작업의 범위에 포함하지 않는다.
+
+### 18.8 테스트 계획 및 완료 조건
+
+| ID | 테스트 절차 | 기대 결과 |
+| --- | --- | --- |
+| TUI01 | GameSoundDataAsset의 네 UI ID에 음원이 등록되어 있는지 검증 | 모두 유효한 Sound와 SC_UI, Concurrency를 사용 |
+| TUI02 | 기존 Pause 메뉴와 ItemAction에서 한 번씩 열기/닫기/클릭/호버 | 네 가지 서로 구별되는 소리 |
+| TUI03 | Main → MapSelect → Back, Continue → SaveSlot → Back, Settings → Close | 한 전환당 규정된 사운드 1회, 이중 호출 없음 |
+| TUI04 | Tab 인벤토리 열기/닫기, 투척 메뉴 및 ExitDoor 전환, ESC 중첩 | 실제 패널 전환에만 사운드, 기존 입력 차단 유지 |
+| TUI05 | 빈 슬롯, 비활성 버튼, 드래그 중 Hover, HUD Refresh | 부적절한 사운드 없음 |
+| TUI06 | 포인터를 다수 버튼/슬롯 사이로 빠르게 이동, 버튼 10회 연타 | Hover 제한과 Concurrency 적용, 유효 Click이 지나치게 누락되지 않음 |
+| TUI07 | 키보드로 메뉴 선택/확정(해당 위젯이 지원하는 경우) | 마우스와 동일한 의미의 피드백; 포커스 초기화 중 자동 소리 없음 |
+| TUI08 | 실제 월드 Pause 상태, PauseMenu 표시 상태를 각각 검증 | UI 조작 피드백 정상. 현재 OpenPauseMenu의 SetGamePaused 호출은 주석 처리되어 있어 메뉴 표시만으로 실제 Pause를 검증했다고 보지 않음 |
+| TUI09 | Master=1, UI=1/0.5/0; SFX/Enemy 음량 변경 | UI gain 목표 1/0.25/0, 다른 카테고리 독립 |
+| TUI10 | Master=0.5, UI=0.5 및 Master=0 | UI 목표 gain 0.0625 및 0; 실제 청취·SoundClass 속성과 비교 |
+| TUI11 | 오디오 슬라이더 드래그, Apply/Cancel, 포커스 이동, 설정 저장/재실행 | 불필요한 연속 소리 없음; bMuteWhenUnfocused 및 최종 저장 반영 |
+| TUI12 | 메인 메뉴→게임 맵→메인 메뉴, PIE 재시작 및 패키지 | 에셋 누락 없음; 자동 widget 제거·초기 등록은 무음 |
+| TUI13 | 실제 인벤토리 드롭 성공/거절, ESC 드래그 취소, 아이템 장착 성공/실패(Phase 4 이후) | 성공·실패 사운드가 결과와 일치, 취소 시 아이템 및 UI 상태 정상 |
+| TUI14 | 적 가까이에서 UI만 여러 번 조작 | UI 사운드로 인한 AI Hearing 이벤트 0개 |
+| TUI15 | UI 음원 누락/None, 오디오 장치 부재, 위젯 반복 생성/제거 | 크래시 없음, 진단 가능, 델리게이트 중복 없음 |
+
+자동화 테스트는 음원 등록 검증, 설정 gain(기존 GameSettingsTests/RuntimeTests 활용), 요청 빈도 및 상태 전환별 승인 요청 횟수에 초점을 맞춘다. 실제 음색/체감 음량/페이드/오디오 장치 동작은 PIE와 독립 실행에서 청취 테스트한다. Hover의 real-time 제한은 테스트용 가짜 시간 또는 순수 정책 함수로 검증 가능하게 만들고, 실제 시스템 시간이 흐르기를 기다리는 자동화 테스트는 피한다. 마지막에는 MainMenu/Pause/Settings뿐 아니라 인벤토리와 ExitDoor의 기존 입력 및 DragDrop 기능도 회귀 검증한다.
+
+### 18.9 우선 실행 권장 순서
+
+**지금 시작할 작업은 Phase 1이다.** 먼저 기본 UI 사운드 네 개를 준비해 기존 SC_UI와 GameSoundDataAsset에 연결하고 실제 기존 호출부에서 작동하는지 확인한다. 이것만으로 현재 시스템의 데이터 조회/재생/사용자 음량 제어 경로를 검증할 수 있다. 그 결과를 기준으로 Phase 2에서 공통 이벤트 정책을 코드로 정리하고 Phase 3부터 적용 화면을 확대한다.
+
+본 계획에서는 새로운 오디오 플러그인이나 전체 사운드 시스템 교체, BGM/AI Hearing 변경을 전제하지 않는다. 실제 .uasset 내부의 SoundDataMap, SoundClass 계층, Widget Blueprint Button Style의 소리 설정은 이 단계에서 읽어 확인한 것이 아니므로 에디터에서 먼저 검증해야 한다.
+
+---
+
+## 19. UI Sound 구현 결과 및 남은 사용자 작업
+
+작성일: 2026-12-19.
+
+### 19.1 진행 상태
+
+18장의 설계를 토대로 작업 트리에 구현했다. 기존 사운드 재생 에셋/설정을 직접 덮어쓰기보다는 자동화 스크립트를 사용하여 등록하도록 구성했다.
+
+| 단계 | 상태 | 내용 |
+| --- | --- | --- |
+| Phase 1 | 원본/자동화 준비 완료, 에디터 등록 대기 | 자체 합성 WAV 9개, import 및 SoundDataMap 등록 스크립트 |
+| Phase 2 | C++ 구현 완료 | LocalPlayer 공통 요청, 정책 검증, 80ms Hover 제한, 안전한 재생 요청, 진단, Silent 전환 |
+| Phase 3 | C++ 구현 완료 | 일반 메뉴/설정, 인벤토리, 투척 메뉴, ExitDoor, GameOver, 결과 UI 버튼 Hover |
+| Phase 4 | 주요 기능 구현 완료 | Confirm/Error, 탭, 실제 드래그, 아이템 사용·드롭·스왑 및 장착 결과 연동. 전용 HUD 알림 및 추가 세부 연출은 유보 |
+| Phase 5 | 정적 검증 및 빌드 시도, 실제 게임 QA 대기 | WAV/스크립트 검증 및 자동화 테스트 작성, PIE/에셋 검사 필요 |
+
+### 19.2 생성한 오디오 원본
+
+경로: `Tools/UISound/Waves/`. 외부 라이브러리나 다운로드 음원을 사용하지 않고, 주파수 스윕/배음/attack-release envelope로 직접 합성한 SF UI 효과음이다. Python 표준 라이브러리만 필요하며 모든 파일은 재생성 가능하다.
+
+| 파일 | ESoundID | 길이 | Volume | RandomVolume | RandomPitch | Concurrency |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| SW_UI_Hover.wav | UI_Hover | 55ms | 0.30 | 0.02 | 0.03 | SCon_UI_Hover |
+| SW_UI_Click.wav | UI_Click | 95ms | 0.55 | 0.03 | 0.03 | SCon_UI_Click |
+| SW_UI_Open.wav | UI_Open | 190ms | 0.65 | 0 | 0 | SCon_UI_Panel |
+| SW_UI_Close.wav | UI_Close | 160ms | 0.55 | 0 | 0 | SCon_UI_Panel |
+| SW_UI_Confirm.wav | UI_Confirm | 160ms | 0.60 | 0 | 0 | SCon_UI_Click |
+| SW_UI_Error.wav | UI_Error | 170ms | 0.50 | 0 | 0 | SCon_UI_Click |
+| SW_UI_DragStart.wav | UI_DragStart | 70ms | 0.40 | 0 | 0.02 | SCon_UI_Click |
+| SW_UI_DropSuccess.wav | UI_DropSuccess | 110ms | 0.55 | 0 | 0 | SCon_UI_Click |
+| SW_UI_TabChange.wav | UI_TabChange | 75ms | 0.45 | 0 | 0 | SCon_UI_Click |
+
+모든 파일의 48kHz mono PCM 16-bit 형식, 샘플 수, 시작/종료 0, clipping 없음(최대 절댓값 12910/32767)을 검증했다. 음색과 체감 음량은 실제 청취로 조정한다. 원본은 Unreal 에디터의 .uasset이 아니며 게임에서 사용하려면 아래 등록 단계가 필요하다.
+
+- `Tools/Python/generate_ui_sound_waves.py`: 원본 재생성 스크립트.
+- `Tools/Python/import_ui_sounds.py`: Unreal Editor에서 SoundWave/Concurrency 생성, SC_UI 분류, GameSoundDataAsset의 UI 키 등록. 이미 존재하는 에셋이나 값이 채워진 ID는 보존한다. 기존 음원의 클래스나 Concurrency가 맞지 않으면 경고한다.
+
+### 19.3 C++ 변경 내용
+
+| 파일/클래스 | 적용 내용 |
+| --- | --- |
+| SoundID.h | 기존 enum 값은 유지하고 마지막에 UI_Confirm/Error/DragStart/DropSuccess/TabChange 추가 |
+| SoundSystem/UIAudioPolicy.h | UI ID whitelist, Silent 및 실시간 80ms Hover 제한을 순수 정책 함수로 작성 |
+| GameAudioSubsystem.h/.cpp | TryPlaySound2D(bool), 누락 ID 1회 경고, 유효한 볼륨/피치, DedicatedServer 제외, explicit bIsUISound=true. 성공 반환은 실제 청취가 아니라 요청 제출을 의미 |
+| PlayerUISubsystem.h/.cpp | LocalPlayer 단위 공통 UI 요청 경로. 패널의 실제 전환 및 Silent 자동 정리. 입력 모드 및 모달 처리 유지 |
+| BaseUIWidget.h/.cpp | PlayUISound의 공통 Subsystem 위임 및 BP Callable, 관리 버튼의 Hover 바인딩 및 해제. Slate Style의 Hovered/Pressed/Clicked 소리 제거로 C++와 중복되지 않도록 처리 |
+| MainMenu/Pause/MapSelect/SaveFileSlot/GameOver/GameResultLog 위젯 | 실제 C++ 버튼의 Hover 연결. 전환음 및 Click은 PlayerUISubsystem의 핸들러가 책임지도록 배치 |
+| SettingsEntryWidget, SettingsMenuWidget | 동적 버튼 Hover/Click, Setting tab 변경, 같은 탭 재선택 억제, 슬라이더 hover 및 실제 값 갱신의 분리, 설정 복귀와 일부 다이얼로그의 중복 억제, 키 입력 성공/실패 |
+| InventorySlotWidget, WeaponAttachmentSlotWidget | 유효한 드래그 시작 시 UI_DragStart. 인벤토리 슬롯 hover 및 투척 장착 요청 피드백 보존 |
+| InventorySystemComponent | 기존 SwapItemInventorySlots/DropItemInventorySlot/UseItemInventorySlot void API와 델리게이트 연결을 보존하고 내부 bool 구현으로 분리. OnInventoryOperationResolved를 통해 실제 성공/실패 전달 |
+| PlayerUISubsystem의 인벤토리 요청 | UI에서 요청한 경우에만 결과 피드백 사용. 사용 성공 UI_Confirm, 이동/교환/드롭/부착/헤드기어 성공 UI_DropSuccess, 실패 UI_Error. 요청이 동기 처리되는 동안에만 결과 수신. 인벤토리의 정상 게임 플레이나 저장/로드 때 결과가 무조건 UI 사운드를 내지 않는다 |
+| ItemActionWidget | Hover 관리 경로가 통일되며 사용/드롭은 결과 사운드를 사용하므로 선행 Click 제거 |
+| ExitDoorWidget | Slot 버튼 Hover 등록 및 NativeConstruct 시 재등록, 패널 전환 및 슬롯 요청 Click |
+| SoundSystem/UIAudioTests.cpp | FPS.Audio.UI.Policy: Hover/Silent/ID/볼륨 정책 검증. FPS.Audio.UI.Assets: UI 9개 ID 및 SC_UI/Concurrency 할당 검사 |
+
+주요 데이터 흐름:
+
+```mermaid
+flowchart LR
+    I[버튼 또는 UI 동작] --> U[PlayerUISubsystem]
+    I -->|인벤토리 상태 변경 요청| D[InventorySystemComponent]
+    D -->|실제 결과 bool| U
+    U --> P[UIAudioPolicy]
+    P --> A[GameAudioSubsystem TryPlaySound2D]
+    R[GameSoundDataAsset] --> A
+    A --> E[Audio Engine / SC_UI]
+```
+
+새로운 AudioSubsystem이나 SoundMix는 만들지 않았고 기존 AI Hearing, BGM, 월드 사운드에는 UI 이벤트를 연결하지 않았다. World/GameInstance/LocalPlayer 수명 경계를 유지하였다.
+
+### 19.4 사용자 작업 1: Unreal 에디터에서 음원 자동 등록 (필수)
+
+이번 환경에서 UE 5.7 C++ 빌드 도구는 실행할 수 있었으나 UnrealEditor-Cmd.exe를 통한 Python commandlet은 여러 차례 실행 시도에도 stdout/stderr 및 별도 실행 로그가 생성되지 않았고 UI .uasset이 생성되지 않았다. 종료 코드 0만으로 에셋 등록 성공이라고 판단하지 않았다. 따라서 **아래 에디터 등록을 실제로 완료해야 UI 사운드가 들린다.**
+
+1. C++ 최신 코드를 빌드한 뒤 Unreal Editor를 재시작한다. Live Coding만으로 새 UENUM/UPROPERTY/클래스 변경을 반영하는 것에 의존하지 않는다.
+2. Edit → Plugins에서 **Python Editor Script Plugin** 및 **Editor Scripting Utilities**가 활성화되어 있는지 확인한다. 필요 시 활성화 후 재시작한다.
+3. PIE를 종료한 상태에서 Output Log의 Python 입력 모드를 선택하거나 Python 스크립트 실행 기능을 이용해 다음 명령을 실행한다. 프로젝트 경로가 바뀌었다면 해당 경로를 조정한다.
+
+```python
+import runpy
+runpy.run_path(r"E:\Unreal_engine_projects\FPS_BoranagaJin\FPS_BoranagaJin\Tools\Python\import_ui_sounds.py")
+```
+
+4. Output Log에 `UI_SOUND_IMPORT_COMPLETE`가 출력되었는지 확인한다. Error/Warning이 있으면 내용과 ID를 확인한다. 기존 값이 있으면 스크립트가 덮어쓰지 않는다.
+5. Content Browser에서 `/Game/BORANAGA/Sound/UI/Waves`와 `/Game/BORANAGA/Sound/UI/Concurrency`를 확인한다. 비어 있던 프로젝트 기준 9개 Wave와 3개 Concurrency가 생성되어야 한다. 이미 등록된 음원이 있는 경우 그 ID의 신규 생성은 생략될 수 있다.
+6. `/Game/BORANAGA/Sound/GameSoundDataAsset`의 SoundDataMap에서 9개 ID가 정상적으로 Sound를 가리키는지 확인한다. 기존 등록 항목에서 SC_UI/Concurrency 경고가 나오면 아래 표에 맞춰 직접 수정한다.
+7. Save All 후 새 PIE를 시작한다.
+
+**자동화 스크립트 실행 실패 시 수동 대체 절차:**
+
+- Content Browser의 `/Game/BORANAGA/Sound/UI/Waves` 폴더에 19.2의 WAV 9개를 import한다.
+- 각각의 SoundWave의 Sound Class를 `SC_UI`로 설정하고 Looping을 끈다.
+- Sound Concurrency 에셋 3개를 Content Browser에서 생성한다.
+
+| 이름 | Max Count | Resolution Rule | Retrigger Time | Limit To Owner |
+| --- | ---: | --- | ---: | --- |
+| SCon_UI_Hover | 1 | Prevent New | 0.08초 | false |
+| SCon_UI_Click | 2 | Stop Oldest | 0초 | false |
+| SCon_UI_Panel | 1 | Stop Oldest | 0초 | false |
+
+- GameSoundDataAsset의 SoundDataMap에서 19.2 표에 따라 ID / Sound / VolumeMultiplier / RandomVolumeRange / RandomPitchRange / Concurrency를 설정한다. PitchMultiplier=1.0, Attenuation=None으로 한다.
+- 원래 적 음성 등 다른 ID와 FootstepSoundSets는 삭제하거나 변경하지 않는다.
+- SC_UI와 SM_UserSettings의 기존 Project Settings 등록은 유지한다.
+
+### 19.5 사용자 작업 2: 위젯 Blueprint / 음향 검증 (필수)
+
+- [ ] WBP_MainMenuWidget, WBP_PauseMenuWidget, WBP_MapSelectMenuWidget, WBP_SaveFileSlotMenuWidget 및 인벤토리 관련 WBP에 별도의 Blueprint Play Sound 2D 노드가 있는지 검사한다. 동일 동작에서 C++와 중복 재생되는 노드만 정리한다.
+- [ ] C++ 관리 대상 Button은 실행 중 Slate Style 사운드를 비우도록 구현했다. 다른 BP 전용 버튼에 남은 Pressed/Hovered/Clicked Sound도 필요 시 동일 정책으로 통일한다.
+- [ ] 현재 GameResultLogWidget의 Back 핸들러는 기존 TODO 상태이다. Hover만 추가했다. 실제 복귀 기능이 필요하다면 화면 전환 정책을 구현한 뒤 Close 사운드를 연결한다.
+- [ ] 설정에서 Master/UI가 100%, 50%, 0%일 때 UI 사운드만 의도대로 변화하는지 확인한다. 다른 SoundClass 변경이 영향 주지 않는지 확인한다.
+- [ ] 정상 Main/Pause/Settings 및 인벤토리/투척/ExitDoor 전환, 드래그 성공·실패·ESC 취소에서 중복 효과음과 입력 문제를 확인한다.
+- [ ] 발사/AI/게임플레이 중 UI만 조작했을 때 AI Hearing에 별도 자극이 발생하지 않는지 확인한다.
+- [ ] 음원 청취 후 필요 시 19.2 표의 Volume 및 Concurrency 초기값을 조정한다.
+
+### 19.6 사용자 작업 3: 빌드 및 자동화 테스트
+
+Unreal 에디터를 종료하고 Visual Studio에서 Development Editor / Win64 대상으로 프로젝트를 빌드한다. UBA 접근 오류가 있는 환경에서는 PowerShell에서 프로젝트 루트를 기준으로 다음 명령으로 빌드할 수 있다.
+
+```powershell
+$Engine = 'C:\Program Files\Epic Games\UE_5.7'
+& "$Engine\Engine\Build\BatchFiles\Build.bat" FPS_BoranagaJinEditor Win64 Development "-Project=$PWD\FPS_BoranagaJin.uproject" -WaitMutex -NoHotReloadFromIDE -NoUBA -NoUBALocal
+```
+
+빌드 후 Unreal Editor의 Session Frontend / Automation 또는 콘솔에서 아래 테스트를 실행한다.
+
+```text
+Automation RunTests FPS.Audio.UI
+```
+
+- `FPS.Audio.UI.Policy`: UI ID 허용 목록, Hover 정책, Silent 정책, 설정 gain을 확인한다.
+- `FPS.Audio.UI.Assets`: 사운드 데이터 9개 등록, SoundClass=SC_UI 및 Concurrency 참조를 확인한다. 에셋 미등록 상태에서는 실패하는 것이 정상이다.
+- 기존 `FPS.Settings` 및 InventorySystem 관련 테스트도 실행해 사용자 설정과 기존 인벤토리 동작 회귀를 확인한다.
+- 자동화 테스트만으로 음색이나 실제 청취 성공을 판별할 수 없으므로 18장의 TUI01~TUI15를 PIE에서 실행한다.
+
+### 19.7 구현 범위 및 제한
+
+- 전용 HUD 이벤트(Health 위기/진행 알림 등), 모든 BP 전용 버튼, 키보드 포커스 이동에 대한 별도 탐색음은 사운드 과다 재생을 막기 위해 이번 범위에서 자동으로 연결하지 않았다. 필요성이 확인된 이벤트에만 확장한다.
+- 인벤토리 결과 사운드는 실제 작업 함수의 성공 여부를 근거로 한다. 거절된 DragDrop이 이벤트 처리상 true를 반환해도 성공 사운드를 재생하지 않는다. 경로 중 요청 전 단계에서 무효한 UI 조작은 무음으로 남긴다.
+- 빌드 및 테스트 기록은 아래 19.8을 참고한다. 에디터 에셋 생성과 실제 재생 QA까지 완료되지 않은 상태이므로 사용자 확인 후 최종 완료 처리한다.
+
+### 19.8 실제 검증 기록
+
+| 검증 | 결과 |
+| --- | --- |
+| WAV 9개 샘플 형식/길이/peak/양 끝 값 | 통과 |
+| Python 생성 및 import 스크립트 문법 검사 | 통과(실제 Unreal Python API 실행은 미검증) |
+| UE 5.7 Editor Development 타깃 초기 UI 구현 빌드 | 성공, Saved/Logs/UISoundBuildNoUBA.log |
+| UIAudioPolicy 및 UIAudioTests 추가 후 Editor 타깃 빌드 | 성공, Saved/Logs/UISoundBuildFinal.log |
+| 인벤토리 결과 전달 및 부착 드래그 연동 후 빌드 | 소스 컴파일 진행 후 최종 DLL 링크 실패(LNK1104, UnrealEditor-FPS_BoranagaJin.dll을 열 수 없음), Saved/Logs/UISoundBuildVerified.log |
+| ItemAction 중복 클릭 제거 후 최종 재빌드 | MSVC D8050(c1xx.dll 로드 실패)로 중단, Saved/Logs/UISoundBuildRetry.log |
+| UnrealEditor-Cmd 기반 에셋 등록 | 출력/실행 로그 및 새 에셋 없음. 성공 미확인 |
+| Automation Test 실행, PIE 청취, 모달/인벤토리 회귀, 패키징 | 미실행 |
+
+초기 UnrealBuildAccelerator 접근 오류는 작업 환경의 C:/ProgramData/Epic/UnrealBuildAccelerator 디렉터리 권한 제한으로 발생했으며, -NoUBA -NoUBALocal을 사용하여 초기 두 빌드는 성공했다. 마지막 변경분 전체의 링크 및 실행 성공은 확인하지 못했다. LNK1104는 에디터의 DLL 점유 등 여러 원인이 가능한 오류이며 실제 점유 원인을 확정하지 않았다. D8050 또한 컴파일러 DLL 로드 문제로, C++ 문법 오류라는 증거는 아니다. 사용자 환경에서 에디터를 종료한 뒤 새 빌드를 실행하고 성공 여부를 먼저 확인한다.
+
+작업 트리에는 별개의 플레이어 애니메이션/무기 등 사용자 작업이 존재했으므로 삭제, 복원 또는 Git 커밋하지 않았다. UI 사운드와 무관한 설정·에셋은 의도적으로 변경하지 않았다.

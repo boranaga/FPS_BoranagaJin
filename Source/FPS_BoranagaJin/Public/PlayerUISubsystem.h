@@ -51,6 +51,8 @@ class FPS_BORANAGAJIN_API UPlayerUISubsystem : public ULocalPlayerSubsystem
 public:
     virtual void Initialize(FSubsystemCollectionBase& Collection) override;
     virtual void Deinitialize() override;
+    /** Local UI feedback only; never emits gameplay hearing stimuli. */
+    void PlayUISound(ESoundID SoundID);
 
     template<typename TWidget>
     TWidget* CreateAndRegisterWidget(TSubclassOf<TWidget> WidgetClass);
@@ -121,7 +123,11 @@ private:
     UFUNCTION()
     void HandleModalVisibilityChanged(ESlateVisibility NewVisibility);
 
-    void PlayUISound(ESoundID SoundID);
+    double LastUIHoverRequestTime = -1.0;
+    bool bSuppressUISounds = false;
+    bool bAwaitingInventoryUIResult = false;
+    ESoundID InventoryUISuccessSound = ESoundID::UI_Confirm;
+    void HandleInventoryUIOperationResolved(bool bSucceeded);
 
     void BindCharacterDelegates();
     void UnbindCharacterDelegates();

@@ -14,7 +14,7 @@ void UItemActionWidget::NativeConstruct()
     Super::NativeConstruct();
     if (ButtonItemAction)
     {
-        ButtonItemAction->OnHovered.AddUniqueDynamic(this, &ThisClass::OnButtonHovered);
+        BindUIHoverSound(ButtonItemAction);
         ButtonItemAction->OnClicked.AddUniqueDynamic(this, &ThisClass::OnButtonClicked);
     }
 }
@@ -23,15 +23,14 @@ void UItemActionWidget::NativeDestruct()
 {
     if (ButtonItemAction)
     {
-        ButtonItemAction->OnHovered.RemoveDynamic(this, &ThisClass::OnButtonHovered);
         ButtonItemAction->OnClicked.RemoveDynamic(this, &ThisClass::OnButtonClicked);
     }
     Super::NativeDestruct();
 }
 
-void UItemActionWidget::OnButtonHovered() { PlayUISound(ESoundID::UI_Hover); }
 void UItemActionWidget::OnButtonClicked()
 {
-    PlayUISound(ESoundID::UI_Click);
+    // The inventory operation reports Confirm/Error/DropSuccess after processing.
+    // Do not also play a click for the same action.
     OnItemActionClicked.Broadcast();
 }

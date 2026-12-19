@@ -1,6 +1,7 @@
 #include "SoundSystem/GameAudioSubsystem.h"
 
 #include "Components/AudioComponent.h"
+#include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 
 #include "SoundSystem/GameAudioSettings.h"
@@ -32,18 +33,36 @@ void UGameAudioSubsystem::Deinitialize()
 
 void UGameAudioSubsystem::PlaySound2D(ESoundID SoundID)
 {
-    const FGameSoundData* SoundData = GetSoundData(SoundID);
-    if (!SoundData) { return; }
-    if (!IsValid(SoundData->Sound)) { return; }
+    TryPlaySound2D(SoundID);
+}
 
+bool UGameAudioSubsystem::TryPlaySound2D(ESoundID SoundID)
+{
+    if (SoundID == ESoundID::None || !GetWorld() || GetWorld()->GetNetMode() == NM_DedicatedServer) return false;
+    const FGameSoundData* SoundData = GetSoundData(SoundID);
+    if (!SoundData || !IsValid(SoundData->Sound))
+    {
+        if (!WarnedMissing2DSounds.Contains(SoundID))
+        {
+            WarnedMissing2DSounds.Add(SoundID);
+            UE_LOG(LogTemp, Warning, TEXT("GameAudio: missing 2D sound data for %s"), *UEnum::GetValueAsString(SoundID));
+        }
+        return false;
+    }
+
+    const float Volume = SoundData->GetRandomizedVolume();
+    const float Pitch = SoundData->GetRandomizedPitch();
     UGameplayStatics::PlaySound2D(
         this,
         SoundData->Sound,
-        SoundData->GetRandomizedVolume(),
-        SoundData->GetRandomizedPitch(),
+        FMath::IsFinite(Volume) ? FMath::Max(0.f, Volume) : 1.f,
+        FMath::IsFinite(Pitch) ? FMath::Max(0.01f, Pitch) : 1.f,
         0.f,
-        SoundData->Concurrency
+        SoundData->Concurrency,
+        nullptr,
+        true
     );
+    return true;
 }
 
 UAudioComponent* UGameAudioSubsystem::PlaySoundAtLocation(ESoundID SoundID, const FVector& Location)

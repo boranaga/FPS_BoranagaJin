@@ -9,6 +9,7 @@
 void UGameResultLogWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
+	BindUIHoverSound(Button_Back);
 
 	if (Button_Back)
 	{

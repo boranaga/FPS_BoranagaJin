@@ -599,6 +599,7 @@ void AWeapon::LoadWeaponAnimationData(const FWeaponData& Data)
 	// <Procedural motion>
 	AdsSettings = Data.AdsSettings;
 	SprintSettings = Data.SprintSettings;
+	OneHandedSprintSettings = Data.OneHandedSprintSettings;
 	WalkMotion = Data.WalkMotion;
 	CrouchMotion = Data.CrouchMotion;
 }

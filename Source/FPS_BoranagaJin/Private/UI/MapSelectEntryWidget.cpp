@@ -6,6 +6,7 @@
 void UMapSelectEntryWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
+	BindUIHoverSound(Button_Map);
 
 	if (IsValid(Button_Map))
 	{

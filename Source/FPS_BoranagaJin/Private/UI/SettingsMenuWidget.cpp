@@ -83,7 +83,7 @@ bool USettingsMenuWidget::Initialize()
 	for (int32 Index = 0; Index < static_cast<int32>(ESettingsTab::Count); ++Index)
 	{
 		const ESettingsTab Tab = static_cast<ESettingsTab>(Index);
-		USettingsTextButton* Button = USettingsTextButton::Create(*this, GetTabName(Tab), [this, Tab] { SelectTab(Tab); });
+		USettingsTextButton* Button = USettingsTextButton::Create(*this, GetTabName(Tab), [this, Tab] { SelectTab(Tab); }, ESoundID::UI_TabChange);
 		TabButtons.Add(Button);
 		AddButton(TabBar, Button);
 	}
@@ -116,9 +116,9 @@ bool USettingsMenuWidget::Initialize()
 		ShowDialog(LOCTEXT("ResetAllConfirm", "모든 설정과 키를 기본값으로 바꿀까요?"),
 			{ { LOCTEXT("ResetYes", "기본값으로"), [this] { ResetAll(); } }, { LOCTEXT("Cancel", "취소"), nullptr } });
 	}));
-	AddButton(FooterButtons, USettingsTextButton::Create(*this, LOCTEXT("Back", "뒤로"), [this] { HandleBack(); }));
+	AddButton(FooterButtons, USettingsTextButton::Create(*this, LOCTEXT("Back", "뒤로"), [this] { HandleBack(); }, ESoundID::None));
 
-	SetupDoneButton = USettingsTextButton::Create(*this, LOCTEXT("SetupDone", "완료"), [this] { HandleBack(); });
+	SetupDoneButton = USettingsTextButton::Create(*this, LOCTEXT("SetupDone", "완료"), [this] { HandleBack(); }, ESoundID::None);
 	Page->AddChildToVerticalBox(SetupDoneButton)->SetHorizontalAlignment(HAlign_Left);
 
 	// 확인 창과 키 입력 대기 화면
@@ -315,8 +315,8 @@ void USettingsMenuWidget::HandleBack()
 		{
 			Apply();
 			if (VideoConfirmDeadline <= 0.0) { OnCloseRequested.ExecuteIfBound(); }
-		} },
-		{ LOCTEXT("DiscardAndClose", "버리기"), [this] { Discard(); OnCloseRequested.ExecuteIfBound(); } },
+		}, ESoundID::None },
+		{ LOCTEXT("DiscardAndClose", "버리기"), [this] { Discard(); OnCloseRequested.ExecuteIfBound(); }, ESoundID::None },
 		{ LOCTEXT("KeepEditing", "계속 편집"), nullptr } });
 }
 
@@ -341,7 +341,7 @@ void USettingsMenuWidget::ShowDialog(const FText& Message, TArray<FDialogButton>
 		{
 			CloseDialog();
 			if (Action) { Action(); }
-		}));
+		}, Button.ClickSound));
 	}
 	Dialog->SetVisibility(ESlateVisibility::Visible);
 	SetFocus();
@@ -405,6 +405,7 @@ void USettingsMenuWidget::RequestKey(FName RowId, const FKey& Key)
 	const FText KeyText = GameKeyBindings::GetKeyText(Key);
 	if (!GameKeyBindings::IsBindableKey(Key) || UGameSettingsSubsystem::IsReservedKey(LocalPlayer, Key))
 	{
+		PlayUISound(ESoundID::UI_Error);
 		SetStatus(FText::Format(LOCTEXT("KeyNotAllowed", "[{0}] 키는 사용할 수 없습니다."), KeyText));
 		return;
 	}
@@ -413,6 +414,7 @@ void USettingsMenuWidget::RequestKey(FName RowId, const FKey& Key)
 	const auto Assign = [this, RowId, Key, Conflicts]
 	{
 		const bool bAssigned = UGameSettingsSubsystem::AssignKey(GetOwningLocalPlayer(), RowId, Key);
+		PlayUISound(bAssigned ? ESoundID::UI_Confirm : ESoundID::UI_Error);
 		FText Status = bAssigned ? FText::GetEmpty() : LOCTEXT("KeyFailed", "키를 바꾸지 못했습니다. 이전 키를 유지합니다.");
 		// 교체로 받은 키를 또 다른 기능이 함께 쓰고 있을 수 있다(재장전과 발사 모드는 기본 키가 같다).
 		for (const FGameKeyBindingRow* Swapped : Conflicts)
@@ -435,7 +437,7 @@ void USettingsMenuWidget::RequestKey(FName RowId, const FKey& Key)
 	for (const FGameKeyBindingRow* Conflict : Conflicts) { Names.Add(Conflict->Label); }
 	ShowDialog(FText::Format(LOCTEXT("KeyConflict", "[{0}] 키는 이미 [{1}]에 사용 중입니다.\n교체하면 두 기능의 키를 서로 바꿉니다."),
 		KeyText, FText::Join(INVTEXT(", "), Names)),
-		{ { LOCTEXT("Swap", "교체"), Assign }, { LOCTEXT("Cancel", "취소"), nullptr } });
+		{ { LOCTEXT("Swap", "교체"), Assign, ESoundID::None }, { LOCTEXT("Cancel", "취소"), nullptr } });
 }
 
 FReply USettingsMenuWidget::NativeOnPreviewKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)

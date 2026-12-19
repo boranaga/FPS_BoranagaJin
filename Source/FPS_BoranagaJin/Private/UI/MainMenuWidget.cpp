@@ -10,6 +10,10 @@ void UMainMenuWidget::NativePreConstruct()
 void UMainMenuWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
+	BindUIHoverSound(Button_PlayNewGame);
+	BindUIHoverSound(Button_Continue);
+	BindUIHoverSound(Button_Option);
+	BindUIHoverSound(Button_Exit);
 
 	if (IsValid(Button_PlayNewGame))
 	{

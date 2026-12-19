@@ -18,6 +18,8 @@ public:
     virtual void Deinitialize() override;
 public:
     void PlaySound2D(ESoundID SoundID);
+    /** Returns whether a valid playback request was submitted, not audibility. */
+    bool TryPlaySound2D(ESoundID SoundID);
     UAudioComponent* PlaySoundAtLocation(ESoundID SoundID, const FVector& Location);
     UAudioComponent* PlaySoundAttached(ESoundID SoundID, USceneComponent* AttachComponent);
 #pragma region BGM
@@ -43,5 +45,6 @@ private:
 private:
     UPROPERTY(EditDefaultsOnly, Category = "Audio")
     TObjectPtr<UGameSoundDataAsset> SoundDataAsset;
+    TSet<ESoundID> WarnedMissing2DSounds;
 #pragma endregion
 };

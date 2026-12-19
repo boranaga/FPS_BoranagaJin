@@ -993,16 +993,22 @@ void UInventorySystemComponent::InitInventoryUI()
 
 void UInventorySystemComponent::SwapItemInventorySlots(FName InventoryName, int32 FromIndex, int32 ToIndex)
 {
-	if (bEquipmentTransactionInProgress) return;
+	const bool bSucceeded = TrySwapItemInventorySlots(InventoryName, FromIndex, ToIndex);
+	OnInventoryOperationResolved.Broadcast(bSucceeded);
+}
+
+bool UInventorySystemComponent::TrySwapItemInventorySlots(FName InventoryName, int32 FromIndex, int32 ToIndex)
+{
+	if (bEquipmentTransactionInProgress) return false;
 	if (FromIndex == ToIndex)
 	{
-		return;
+		return false;
 	}
 
 	EInventoryName Type = EInventoryName::Item;
 	if (!ResolveInventoryName(InventoryName, Type))
 	{
-		return;
+		return false;
 	}
 
 	int32 LocalFrom = FromIndex;
@@ -1014,7 +1020,7 @@ void UInventorySystemComponent::SwapItemInventorySlots(FName InventoryName, int3
 		!Inventory->IsValidIndex(LocalFrom) ||
 		!Inventory->IsValidIndex(LocalTo))
 	{
-		return;
+		return false;
 	}
 
 	// Capture bindings before swapping. The primary inventory's two slots
@@ -1073,7 +1079,7 @@ void UInventorySystemComponent::SwapItemInventorySlots(FName InventoryName, int3
 
 	if (!SwapSlots(*Inventory, LocalFrom, LocalTo))
 	{
-		return;
+		return false;
 	}
 
 	if (bRemapPrimaryQuickSlots)
@@ -1150,7 +1156,7 @@ void UInventorySystemComponent::SwapItemInventorySlots(FName InventoryName, int3
 
 	if (!IsValid(PlayerOwner))
 	{
-		return;
+		return true;
 	}
 
 	if (ResolvedType == EInventoryName::Item)
@@ -1167,20 +1173,26 @@ void UInventorySystemComponent::SwapItemInventorySlots(FName InventoryName, int3
 	}
 
 	PlayerOwner->OnQuickSlotUpdatedDelegate.Broadcast(QuickSlotInventory, CurrentQuickSlotIndex);
+	return true;
 }
 
 
 void UInventorySystemComponent::DropItemInventorySlot(FName InventoryName, int32 SlotIndex)
 {
-	if (bEquipmentTransactionInProgress) return;
-	if (!IsValid(PlayerOwner)) { return; }
+	const bool bSucceeded = TryDropItemInventorySlot(InventoryName, SlotIndex);
+	OnInventoryOperationResolved.Broadcast(bSucceeded);
+}
+
+bool UInventorySystemComponent::TryDropItemInventorySlot(FName InventoryName, int32 SlotIndex)
+{
+	if (bEquipmentTransactionInProgress) return false;
+	if (!IsValid(PlayerOwner)) { return false; }
 
 	EInventoryName Type = EInventoryName::Item;
-	if (!ResolveInventoryName(InventoryName, Type)) { return; }
+	if (!ResolveInventoryName(InventoryName, Type)) { return false; }
 	if (Type == EInventoryName::Headgear)
 	{
-		if (SlotIndex == 0) TryDropEquippedHeadgear();
-		return;
+		return SlotIndex == 0 && TryDropEquippedHeadgear();
 	}
 	int32 LocalIndex = SlotIndex;
 
@@ -1188,16 +1200,16 @@ void UInventorySystemComponent::DropItemInventorySlot(FName InventoryName, int32
 	if (!Inventory || !Inventory->IsValidIndex(LocalIndex) ||
 		(*Inventory)[LocalIndex].IsEmpty())
 	{
-		return;
+		return false;
 	}
 
 	FInventorySlot& Slot = (*Inventory)[LocalIndex];
 	AItem* Item = Slot.GetItem();
-	if (!IsValid(Item)) return;
+	if (!IsValid(Item)) return false;
 	// A busy held item cannot be dropped, and no firearm can be dropped while the held firearm is busy.
-	if (IsValid(CurrItem) && CurrItem->IsBusy() && (CurrItem == Item || (GetHeldWeapon() && Item->IsA(AWeapon::StaticClass())))) return;
+	if (IsValid(CurrItem) && CurrItem->IsBusy() && (CurrItem == Item || (GetHeldWeapon() && Item->IsA(AWeapon::StaticClass())))) return false;
 	// World creation must succeed before changing inventory ownership or quantity.
-	if (!Item->CreateDroppedItemPickUp()) return;
+	if (!Item->CreateDroppedItemPickUp()) return false;
 	Slot.ClearSlot();
 	ReleaseItemReferences(Item, true);
 	SynchronizeQuickSlots();
@@ -1217,6 +1229,7 @@ void UInventorySystemComponent::DropItemInventorySlot(FName InventoryName, int32
 		NotifyWeaponInventoriesChanged();
 	}
 	PlayerOwner->OnQuickSlotUpdatedDelegate.Broadcast(QuickSlotInventory, CurrentQuickSlotIndex);
+	return true;
 }
 
 
@@ -1235,44 +1248,48 @@ void UInventorySystemComponent::RegisterRemainingItem(EInventoryName InventoryNa
 
 void UInventorySystemComponent::UseItemInventorySlot(FName InventoryName, int32 SlotIndex)
 {
-	if (bEquipmentTransactionInProgress) return;
+	const bool bSucceeded = TryUseItemInventorySlot(InventoryName, SlotIndex);
+	OnInventoryOperationResolved.Broadcast(bSucceeded);
+}
+
+bool UInventorySystemComponent::TryUseItemInventorySlot(FName InventoryName, int32 SlotIndex)
+{
+	if (bEquipmentTransactionInProgress) return false;
 	UE_LOG(LogTemp, Error, TEXT("void UInventorySystemComponent::UseItemInventorySlot(FName InventoryName, int32 SlotIndex)"));
 
-	if (!IsValid(PlayerOwner)) { return; }
+	if (!IsValid(PlayerOwner)) { return false; }
 
 	// 현재는 일반 아이템 인벤토리만 Use 처리
 	if (InventoryName == FName(TEXT("HeadgearInventory")))
 	{
-		if (SlotIndex == 0) TryUnequipHeadgearToItemInventory();
-		return;
+		return SlotIndex == 0 && TryUnequipHeadgearToItemInventory();
 	}
 	if (InventoryName != FName(TEXT("ItemInventory")))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("UseItemInventorySlot: Unsupported inventory: %s"), *InventoryName.ToString());
-		return;
+		return false;
 	}
 
 	if (!ItemInventory.IsValidIndex(SlotIndex))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("UseItemInventorySlot: Invalid slot index: %d"), SlotIndex);
-		return;
+		return false;
 	}
 
 	FInventorySlot& TargetSlot = ItemInventory[SlotIndex];
-	if (TargetSlot.IsEmpty()) { return; }
+	if (TargetSlot.IsEmpty()) { return false; }
 	AItem* ItemToUse = TargetSlot.GetItem();
 
 	if (!IsValid(ItemToUse))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("UseItemInventorySlot: Item is invalid. SlotIndex: %d"), SlotIndex);
-		return;
+		return false;
 	}
 
 	// Headgear is equipment, not a consumable.
 	if (ItemToUse->IsA(AHeadgearItem::StaticClass()))
 	{
-		TryEquipHeadgearFromItemInventory(SlotIndex);
-		return;
+		return TryEquipHeadgearFromItemInventory(SlotIndex);
 	}
 
 	// 사용할 수 없는 상황이면 수량을 차감하지 않음
@@ -1281,17 +1298,17 @@ void UInventorySystemComponent::UseItemInventorySlot(FName InventoryName, int32 
 	{
 		UE_LOG(LogTemp, Error, TEXT("UseItemInventorySlot: Use Item Failed!!!"));
 
-		return;
+		return false;
 	}
 
 	// 손전등처럼 계속 보유하는 아이템은 사용해도 수량이 줄지 않는다.
-	if (!ItemToUse->IsConsumable()) { return; }
+	if (!ItemToUse->IsConsumable()) { return true; }
 
 	// 사용에 성공한 경우 한 개 제거
 	if (!RemoveItemAtSlot(ItemInventory, SlotIndex, 1))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("UseItemInventorySlot: Failed to remove item. SlotIndex: %d"), SlotIndex);
-		return;
+		return false;
 	}
 
 	// 인벤토리 UI 갱신
@@ -1300,6 +1317,7 @@ void UInventorySystemComponent::UseItemInventorySlot(FName InventoryName, int32 
 
 	// 필요하다면 ToolWidget을 닫는 Delegate도 Broadcast
 	// PlayerOwner->OnItemToolWidgetCloseRequestedDelegate.Broadcast();
+	return true;
 }
 
 EPickupResult UInventorySystemComponent::TryStorePickup(AItemPickUp* Pickup)

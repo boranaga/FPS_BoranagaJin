@@ -9,6 +9,9 @@ void UPauseMenuWidget::NativePreConstruct()
 void UPauseMenuWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
+	BindUIHoverSound(Button_Play);
+	BindUIHoverSound(Button_Option);
+	BindUIHoverSound(Button_SaveAndExit);
 
 	if (IsValid(Button_Play))
 	{

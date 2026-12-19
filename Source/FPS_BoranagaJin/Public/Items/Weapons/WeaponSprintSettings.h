@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Characters/Player/BareHandSwingSettings.h"
 #include "WeaponSprintSettings.generated.h"
 
 class UCurveFloat;
@@ -107,6 +108,65 @@ struct FPS_BORANAGAJIN_API FWeaponSprintSettings
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sprint|Cycle")
 	TObjectPtr<UCurveFloat> StrideCurve = nullptr;
+};
+
+/**
+ * Sprinting with a one-handed weapon and nothing in the left hand (see Docs/OneHandedWeapon_OffHand_Design.md).
+ * The left hand lets go of the weapon and swings like the bare hand sprint (FBareHandSwingSettings), the right hand
+ * swings the weapon a little in opposite phase. Everything else (walk, crouch, fire, reload, ADS) keeps both hands on it.
+ * When and how long the weapon is released follows FWeaponSprintSettings (SprintMinSpeed, AirborneHoldTime, FireRecoverDelay).
+ */
+USTRUCT(BlueprintType)
+struct FPS_BORANAGAJIN_API FOneHandedSprintSettings
+{
+	GENERATED_BODY()
+
+	/** Let go with the left hand while sprinting. Ignored by two-handed weapons. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "One Handed Sprint")
+	bool bEnable = true;
+
+	/** Middle angle (deg) of the right arm. 0 = hanging down, 90 = straight ahead. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "One Handed Sprint|Right Arm", meta = (EditCondition = "bEnable"))
+	float CarryAngle = 80.f;
+
+	/** How far (deg) the right arm swings to each side of CarryAngle. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "One Handed Sprint|Right Arm", meta = (EditCondition = "bEnable", ClampMin = "0"))
+	float SwingAngle = 18.f;
+
+	/** Distance (cm) from the shoulder anchor to the wrist. The anchor is in front of the real shoulder, so ~27 already straightens the arm. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "One Handed Sprint|Right Arm", meta = (EditCondition = "bEnable", ClampMin = "5"))
+	float Reach = 24.f;
+
+	/** Sideways position (cm) of the hand from the shoulder anchor. + = away from the body. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "One Handed Sprint|Right Arm", meta = (EditCondition = "bEnable"))
+	float CarryLateral = 0.f;
+
+	/** How far (cm) the hand moves toward the body at the front end, and away from it at the back end. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "One Handed Sprint|Right Arm", meta = (EditCondition = "bEnable"))
+	float SwingInward = 2.f;
+
+	/** Weapon rotation (deg, camera axes) added to the hip hand rotation of the weapon. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "One Handed Sprint|Right Arm", meta = (EditCondition = "bEnable"))
+	FRotator CarryRotation = FRotator(-8.f, -12.f, -8.f);
+
+	/** Muzzle up at the front end, down at the back end (deg). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "One Handed Sprint|Right Arm", meta = (EditCondition = "bEnable"))
+	float SwingPitch = 6.f;
+
+	/** Half life (s) of letting go of the weapon. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "One Handed Sprint|Blend", meta = (EditCondition = "bEnable", ClampMin = "0.01"))
+	float ReleaseHalfLife = 0.12f;
+
+	/** Half life (s) of grabbing it again (fire, ADS, reload, end of the sprint). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "One Handed Sprint|Blend", meta = (EditCondition = "bEnable", ClampMin = "0.01"))
+	float RegripHalfLife = 0.06f;
+
+	/**
+	 * Right arm in camera axes. Shoulder anchor, elbow, phase lag and arm order are shared with the bare hands.
+	 * @param SprintWeight	0 = the hand stays in the middle of the swing
+	 * @return Wrist is the weapon rotation in camera axes, not a wrist bend
+	 */
+	FBareHandArmPose EvaluateRightArm(const FBareHandSwingSettings& Arms, float Phase, float SprintWeight) const;
 };
 
 /**

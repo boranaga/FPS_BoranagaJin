@@ -66,6 +66,7 @@ private:
 	{
 		FText Label;
 		TFunction<void()> Action;
+		ESoundID ClickSound = ESoundID::UI_Click;
 	};
 
 	void RefreshRows();

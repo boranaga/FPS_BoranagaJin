@@ -5,6 +5,7 @@
 void USaveFileSlotEntryWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
+	BindUIHoverSound(Button_Load);
 
 	if (IsValid(Button_Load))
 	{

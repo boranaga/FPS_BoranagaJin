@@ -67,5 +67,12 @@ enum class ESoundID : uint8
     // Music
     BGM_MainMenu,
     BGM_Gameplay,
-    BGM_Combat
+    BGM_Combat,
+
+    // Extended UI feedback (append only: keep serialized IDs stable).
+    UI_Confirm,
+    UI_Error,
+    UI_DragStart,
+    UI_DropSuccess,
+    UI_TabChange
 };

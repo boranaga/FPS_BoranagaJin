@@ -10,6 +10,7 @@
 #include "Components/Slider.h"
 #include "Components/TextBlock.h"
 #include "Engine/LocalPlayer.h"
+#include "PlayerUISubsystem.h"
 #include "Settings/FPSGameUserSettings.h"
 #include "Settings/GameKeyBindings.h"
 #include "Settings/GameSettingsSubsystem.h"
@@ -36,14 +37,20 @@ namespace
 }
 
 #pragma region USettingsTextButton
-USettingsTextButton* USettingsTextButton::Create(UUserWidget& Owner, const FText& Text, TFunction<void()> InAction)
+USettingsTextButton* USettingsTextButton::Create(UUserWidget& Owner, const FText& Text, TFunction<void()> InAction, ESoundID InClickSound)
 {
 	USettingsTextButton* Button = Owner.WidgetTree->ConstructWidget<USettingsTextButton>();
 	Button->Action = MoveTemp(InAction);
+	Button->SoundOwner = &Owner;
+	Button->ClickSound = InClickSound;
 	FButtonStyle Style = Button->GetStyle();
 	Style.Normal.TintColor = FLinearColor(0.75f, 0.75f, 0.75f);
 	Style.Hovered.TintColor = FLinearColor::White;
+	Style.HoveredSlateSound = FSlateSound();
+	Style.PressedSlateSound = FSlateSound();
+	Style.ClickedSlateSound = FSlateSound();
 	Button->SetStyle(Style);
+	Button->OnHovered.AddUniqueDynamic(Button, &USettingsTextButton::HandleHovered);
 	Button->OnClicked.AddDynamic(Button, &USettingsTextButton::HandleClicked);
 
 	Button->Label = Owner.WidgetTree->ConstructWidget<UTextBlock>();
@@ -68,6 +75,7 @@ void USettingsTextButton::SetText(const FText& Text)
 
 void USettingsTextButton::SetSelected(bool bSelected)
 {
+	bSelectedForSound = bSelected;
 	SetBackgroundColor(bSelected ? SelectedButtonColor : ButtonColor);
 }
 
@@ -75,7 +83,27 @@ void USettingsTextButton::HandleClicked()
 {
 	// Action이 이 버튼을 화면에서 없앨 수 있으므로 복사본을 실행한다.
 	const TFunction<void()> Current = Action;
-	if (Current) { Current(); }
+	if (Current && GetIsEnabled())
+	{
+		if (ClickSound != ESoundID::UI_TabChange || !bSelectedForSound) RequestSound(ClickSound);
+		Current();
+	}
+}
+void USettingsTextButton::RequestSound(ESoundID SoundID) const
+{
+	if (const UUserWidget* Owner = SoundOwner.Get())
+	{
+		if (Owner->IsDesignTime()) return;
+		if (ULocalPlayer* LocalPlayer = Owner->GetOwningLocalPlayer())
+		{
+			if (UPlayerUISubsystem* UI = LocalPlayer->GetSubsystem<UPlayerUISubsystem>()) UI->PlayUISound(SoundID);
+		}
+	}
+}
+
+void USettingsTextButton::HandleHovered()
+{
+	if (GetIsEnabled()) RequestSound(ESoundID::UI_Hover);
 }
 #pragma endregion
 
@@ -237,6 +265,11 @@ void USettingsEntryWidget::NativeOnMouseEnter(const FGeometry& InGeometry, const
 	if (Row.Type == ESettingRowType::Header) { return; }
 	Background->SetBrushColor(HoverColor);
 	OnHovered.ExecuteIfBound(Row);
+	if (Row.Type == ESettingRowType::Slider && GetIsEnabled())
+	{
+		if (ULocalPlayer* LocalPlayer = GetOwningLocalPlayer())
+			if (UPlayerUISubsystem* UI = LocalPlayer->GetSubsystem<UPlayerUISubsystem>()) UI->PlayUISound(ESoundID::UI_Hover);
+	}
 }
 
 void USettingsEntryWidget::NativeOnMouseLeave(const FPointerEvent& InMouseEvent)

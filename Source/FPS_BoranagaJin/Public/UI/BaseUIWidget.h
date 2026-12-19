@@ -7,6 +7,7 @@
 #include "BaseUIWidget.generated.h"
 
 class UUIManagerComponent;
+class UButton;
 
 UCLASS()
 class FPS_BORANAGAJIN_API UBaseUIWidget : public UUserWidget
@@ -23,5 +24,12 @@ public:
 protected:
 	//UUIManagerComponent* OwnerUIManager = nullptr;
 protected:
+    virtual void NativeDestruct() override;
+    void BindUIHoverSound(UButton* Button);
+    UFUNCTION(BlueprintCallable, Category = "UI|Audio")
 	void PlayUISound(ESoundID SoundID) const;
+private:
+    UFUNCTION()
+    void HandleUIHoverSound();
+    TArray<TWeakObjectPtr<UButton>> SoundHoverButtons;
 };

@@ -262,6 +262,7 @@ public:
 	bool ShouldHoldToAim() const;
 
 	const FWeaponSprintSettings& GetSprintSettings() const { return SprintSettings; }
+	const FOneHandedSprintSettings& GetOneHandedSprintSettings() const { return OneHandedSprintSettings; }
 	const FWeaponGaitMotionSettings& GetWalkMotion() const { return WalkMotion; }
 	const FWeaponGaitMotionSettings& GetCrouchMotion() const { return CrouchMotion; }
 
@@ -273,6 +274,10 @@ protected:
 	/** Procedural sprint pose of the right hand (low-ready pose + footstep cycle). See Docs/SprintWeaponPose_Design.md. Loaded from the weapon DataTable row. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadWrite, Category = "Weapon|Sprint")
 	FWeaponSprintSettings SprintSettings;
+
+	/** Sprint arm swing of a one-handed weapon. See Docs/OneHandedWeapon_OffHand_Design.md. Loaded from the weapon DataTable row. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadWrite, Category = "Weapon|Sprint")
+	FOneHandedSprintSettings OneHandedSprintSettings;
 
 	/** Walk hand motion (footstep cycle synced with the camera walk bob). Loaded from the weapon DataTable row. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadWrite, Category = "Weapon|Locomotion")

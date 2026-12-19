@@ -1,8 +1,9 @@
 
 #include "UI/BaseUIWidget.h"
 
-#include "Engine/GameInstance.h"
-#include "SoundSystem/GameAudioSubsystem.h"
+#include "Engine/LocalPlayer.h"
+#include "PlayerUISubsystem.h"
+#include "Components/Button.h"
 
 void UBaseUIWidget::SetUIType(EUIType NewUIType)
 {
@@ -11,24 +12,40 @@ void UBaseUIWidget::SetUIType(EUIType NewUIType)
 
 void UBaseUIWidget::PlayUISound(ESoundID SoundID) const
 {
-	if (SoundID == ESoundID::None)
+	if (IsDesignTime()) return;
+	if (ULocalPlayer* LocalPlayer = GetOwningLocalPlayer())
 	{
-		return;
+		if (UPlayerUISubsystem* UI = LocalPlayer->GetSubsystem<UPlayerUISubsystem>())
+		{
+			UI->PlayUISound(SoundID);
+		}
 	}
+}
 
-	UGameInstance* GameInstance = GetGameInstance();
+void UBaseUIWidget::BindUIHoverSound(UButton* Button)
+{
+    if (!IsValid(Button) || IsDesignTime()) return;
+    FButtonStyle Style = Button->GetStyle();
+    Style.HoveredSlateSound = FSlateSound();
+    Style.PressedSlateSound = FSlateSound();
+    Style.ClickedSlateSound = FSlateSound();
+    Button->SetStyle(Style);
+    Button->OnHovered.AddUniqueDynamic(this, &ThisClass::HandleUIHoverSound);
+    SoundHoverButtons.RemoveAll([](const TWeakObjectPtr<UButton>& Entry) { return !Entry.IsValid(); });
+    SoundHoverButtons.AddUnique(TWeakObjectPtr<UButton>(Button));
+}
 
-	if (!IsValid(GameInstance))
-	{
-		return;
-	}
+void UBaseUIWidget::HandleUIHoverSound()
+{
+    if (IsVisible() && GetIsEnabled()) PlayUISound(ESoundID::UI_Hover);
+}
 
-	UGameAudioSubsystem* AudioSubsystem = GameInstance->GetSubsystem<UGameAudioSubsystem>();
-
-	if (!IsValid(AudioSubsystem))
-	{
-		return;
-	}
-
-	AudioSubsystem->PlaySound2D(SoundID);
+void UBaseUIWidget::NativeDestruct()
+{
+    for (const TWeakObjectPtr<UButton>& Button : SoundHoverButtons)
+    {
+        if (Button.IsValid()) Button->OnHovered.RemoveDynamic(this, &ThisClass::HandleUIHoverSound);
+    }
+    SoundHoverButtons.Reset();
+    Super::NativeDestruct();
 }

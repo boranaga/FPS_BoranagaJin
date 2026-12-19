@@ -159,6 +159,7 @@ DT_Weapon ────── AWeapon::LoadWeaponAnimationData() ─► 무기의
 | `ArmRecoil_L`, `ArmRecoil_R`, `ArmRecoil_Skill` | ArmRecoil | 발사할 때 팔의 반동 |
 | `AdsSettings` * | Animation | 조준 자세, sway, 조준 반동. [5.3](#53-fweaponadssettings-조준) |
 | `SprintSettings` * | Animation | 달리기 자세와 흔들림. [5.1](#51-fweaponsprintsettings-달리기) |
+| `OneHandedSprintSettings` | Animation | 한손 무기로 달릴 때 왼손을 놓고 흔드는 동작. 항목은 [OneHandedWeapon_OffHand_Design.md](OneHandedWeapon_OffHand_Design.md#61-설정-fonehandedsprintsettings)에 있다 |
 | `WalkMotion` * | Animation | 걷기 흔들림. [5.2](#52-fweapongaitmotionsettings-걷기와-앉아-걷기) |
 | `CrouchMotion` * | Animation | 앉아 걷기 흔들림. [5.2](#52-fweapongaitmotionsettings-걷기와-앉아-걷기) |
 

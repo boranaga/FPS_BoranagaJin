@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Components/Button.h"
+#include "SoundSystem/SoundID.h"
 #include "SettingsEntryWidget.generated.h"
 
 class UBorder;
@@ -18,13 +19,19 @@ class FPS_BORANAGAJIN_API USettingsTextButton : public UButton
 	GENERATED_BODY()
 
 public:
-	static USettingsTextButton* Create(UUserWidget& Owner, const FText& Text, TFunction<void()> InAction);
+	static USettingsTextButton* Create(UUserWidget& Owner, const FText& Text, TFunction<void()> InAction, ESoundID InClickSound = ESoundID::UI_Click);
 	void SetText(const FText& Text);
 	void SetSelected(bool bSelected);
 
 private:
 	UFUNCTION()
 	void HandleClicked();
+	UFUNCTION()
+	void HandleHovered();
+	void RequestSound(ESoundID SoundID) const;
+	TWeakObjectPtr<UUserWidget> SoundOwner;
+	ESoundID ClickSound = ESoundID::UI_Click;
+	bool bSelectedForSound = false;
 
 	UPROPERTY()
 	TObjectPtr<UTextBlock> Label;

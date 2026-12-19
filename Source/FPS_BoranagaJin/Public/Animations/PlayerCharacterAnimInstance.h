@@ -495,6 +495,45 @@ private:
 	float SprintFireBlockTimer = 0.f;
 	float SprintGroundWeight = 0.f;
 	float LocomotionBusyAlpha = 0.f;
+	/** Sprint pose wanted this frame (SprintAlpha is its smoothed, overshooting version). */
+	bool bWantSprintPose = false;
+#pragma endregion
+
+#pragma region OneHandedSprint
+protected:
+	// Sprinting with a one-handed weapon: the left hand lets go and swings like a bare hand, the right hand swings the weapon
+	// a little (FOneHandedSprintSettings). The output drives the nodes in front of the bare hand layer in ABP_PlayerCharacter.
+
+	/** 0 = both hands on the weapon (unchanged pose), 1 = one-handed sprint. Never leaves [0, 1], so it can be used as a node alpha. */
+	UPROPERTY(BlueprintReadOnly, Category = "One Handed Sprint")
+	float OffHandReleaseAlpha = 0.f;
+
+	/** TwoBoneIK effectors and joint targets, ArmMesh component space. */
+	UPROPERTY(BlueprintReadOnly, Category = "One Handed Sprint")
+	FVector OneHandLeftLocation = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadOnly, Category = "One Handed Sprint")
+	FVector OneHandLeftElbow = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadOnly, Category = "One Handed Sprint")
+	FVector OneHandRightLocation = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadOnly, Category = "One Handed Sprint")
+	FVector OneHandRightElbow = FVector::ZeroVector;
+
+	/** hand_r rotation, ArmMesh component space. */
+	UPROPERTY(BlueprintReadOnly, Category = "One Handed Sprint")
+	FRotator OneHandRightRotation = FRotator::ZeroRotator;
+
+	void UpdateOneHandedSprint(float DeltaTime);
+	/** The held weapon when the left hand should let go of it this frame, otherwise nullptr. */
+	const AWeapon* GetWeaponToRelease() const;
+
+private:
+	float OffHandReleaseVelocity = 0.f;
+	// Kept from the last released frame, so the way back does not jump when the weapon changes meanwhile.
+	FOneHandedSprintSettings OneHandedSettings;
+	FQuat OneHandBaseRotation = FQuat::Identity;
 #pragma endregion
 
 #pragma region BareHand
@@ -526,7 +565,10 @@ protected:
 	FRotator BareRightWristRotation = FRotator::ZeroRotator;
 
 	void UpdateBareHandSwing(float DeltaTime);
-	void UpdateBareHandAlpha(float DeltaTime, bool bWantBareHand);
+	/** Critically damped 0..1 blend, safe to use as a node alpha. */
+	void UpdateLayerAlpha(float& Alpha, float& AlphaVelocity, bool bWantLayer, float EnterHalfLife, float ExitHalfLife, float DeltaTime);
+	/** Camera axes -> ArmMesh component space, with the given share of the view-only camera bob. */
+	bool GetCameraToArmMesh(float BobFollow, FTransform& OutTransform) const;
 	/** Item unequip montages hold their last frame until the next equip. With nothing to equip they would hide the arms. */
 	void ReleaseHeldUnequipMontage();
 

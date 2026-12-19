@@ -187,6 +187,8 @@ struct FPS_BORANAGAJIN_API FWeaponData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Animation")
 	FWeaponSprintSettings SprintSettings;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Animation")
+	FOneHandedSprintSettings OneHandedSprintSettings;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Animation")
 	FWeaponGaitMotionSettings WalkMotion;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Animation")
 	FWeaponGaitMotionSettings CrouchMotion = FWeaponGaitMotionSettings::MakeCrouchDefault();

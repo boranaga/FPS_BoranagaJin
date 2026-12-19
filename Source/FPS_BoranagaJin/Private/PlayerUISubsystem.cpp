@@ -32,6 +32,8 @@
 //#include "SaveSystem/SaveGameCustom.h"
 
 #include "SoundSystem/GameAudioSubsystem.h"
+#include "SoundSystem/UIAudioPolicy.h"
+#include "HAL/PlatformTime.h"
 
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
@@ -47,6 +49,7 @@ void UPlayerUISubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 void UPlayerUISubsystem::Deinitialize()
 {
+    bSuppressUISounds = true;
     UnbindCharacterDelegates();
     ReleaseCharacterWidgets(true);
 
@@ -142,6 +145,7 @@ void UPlayerUISubsystem::UnregisterNearbyExitDoor(AExitDoor* Door)
 {
     if (ActiveExitDoor.Get() == Door)
     {
+        TGuardValue<bool> Silent(bSuppressUISounds, true);
         CloseExitDoorUI();
     }
     NearbyExitDoors.RemoveAll([Door](const TWeakObjectPtr<AExitDoor>& Entry)
@@ -180,9 +184,11 @@ bool UPlayerUISubsystem::OpenExitDoorUI(AExitDoor* Door, ACharacterPlayer* Inter
 
     if (!EnsureExitDoorWidget(Door->WidgetClass)) { return false; }
 
+    const bool bWasOpen = bExitDoorPanelOpen && ActiveExitDoor.Get() == Door;
     // A different door can be opened only by explicitly interacting with it.
     if (bExitDoorPanelOpen && ActiveExitDoor.Get() != Door)
     {
+        TGuardValue<bool> Silent(bSuppressUISounds, true);
         CloseExitDoorUI();
     }
 
@@ -197,6 +203,7 @@ bool UPlayerUISubsystem::OpenExitDoorUI(AExitDoor* Door, ACharacterPlayer* Inter
 
     Door->RefreshWidget();
     SetExitDoorCursorWanted(Door, true);
+    if (!bWasOpen) PlayUISound(ESoundID::UI_Open);
     return true;
 }
 
@@ -210,6 +217,7 @@ void UPlayerUISubsystem::CloseExitDoorUI()
     LastExitDoorClosedFrame = GFrameCounter;
 
     HideUI(EUIType::ExitDoor);
+    PlayUISound(ESoundID::UI_Close);
     ReleaseExitDoorCursor();
 
     // If the player is still looking at the exit, show its interaction prompt again.
@@ -275,6 +283,7 @@ void UPlayerUISubsystem::HandleExitDoorSlotClicked(int32 SlotIndex)
 {
     AExitDoor* Door = ActiveExitDoor.Get();
     if (!IsValid(Door) || !IsValid(Door->NearbyPlayer)) { return; }
+    PlayUISound(ESoundID::UI_Click);
     Door->HandleSlotClicked(SlotIndex);
 }
 
@@ -489,9 +498,14 @@ UGameAudioSubsystem* UPlayerUISubsystem::GetAudioSubsystem() const
 
 void UPlayerUISubsystem::PlayUISound(ESoundID SoundID)
 {
+    const double Now = FPlatformTime::Seconds();
+    if (!FUIAudioPolicy::CanSubmit(SoundID, bSuppressUISounds, Now, LastUIHoverRequestTime)) return;
     UGameAudioSubsystem* AudioSubsystem = GetAudioSubsystem();
     if (!IsValid(AudioSubsystem)) { return; }
-    AudioSubsystem->PlaySound2D(SoundID);
+    if (AudioSubsystem->TryPlaySound2D(SoundID) && SoundID == ESoundID::UI_Hover)
+    {
+        LastUIHoverRequestTime = Now;
+    }
 }
 
 void UPlayerUISubsystem::BindCharacterDelegates()
@@ -500,6 +514,10 @@ void UPlayerUISubsystem::BindCharacterDelegates()
 
     if (UInventorySystemComponent* Inventory = CharacterPlayer->GetInventorySystemComponent())
     {
+        if (!Inventory->OnInventoryOperationResolved.IsBoundToObject(this))
+        {
+            Inventory->OnInventoryOperationResolved.AddUObject(this, &ThisClass::HandleInventoryUIOperationResolved);
+        }
         if (!Inventory->OnHeadgearSlotChanged.IsBoundToObject(this))
         {
             Inventory->OnHeadgearSlotChanged.AddUObject(this, &ThisClass::HandleHeadgearSlotChanged);
@@ -563,6 +581,7 @@ void UPlayerUISubsystem::UnbindCharacterDelegates()
     if (UInventorySystemComponent* Inventory = CharacterPlayer->GetInventorySystemComponent())
     {
         Inventory->OnHeadgearSlotChanged.RemoveAll(this);
+        Inventory->OnInventoryOperationResolved.RemoveAll(this);
     }
     CharacterPlayer->OnInteractionUIPopUpDelegate.RemoveAll(this);
     CharacterPlayer->OnInteractionUIUpdatedDelegate.RemoveAll(this);
@@ -1015,18 +1034,25 @@ void UPlayerUISubsystem::InitQuickSlotUI(TSubclassOf<UQuickSlotWidget> WidgetCla
 void UPlayerUISubsystem::OpenGameOverUI(EGameEndReason EndReason)
 {
     // 메뉴가 열려 있어도 게임은 계속되므로, 결과 화면이 메뉴에 가려지지 않게 먼저 닫는다.
-    if (GetUIWidget(EUIType::SettingsMenu)) { CloseSettings(); }
-    if (IsPauseMenuOpened()) { ClosePauseMenu(); }
-    if (IsExitDoorUIOpen()) { CloseExitDoorUI(); }
+    {
+        TGuardValue<bool> Silent(bSuppressUISounds, true);
+        if (GetUIWidget(EUIType::SettingsMenu)) { CloseSettings(); }
+        if (IsPauseMenuOpened()) { ClosePauseMenu(); }
+        if (IsExitDoorUIOpen()) { CloseExitDoorUI(); }
+    }
     UGameOverWidget* GameOverWidget = Cast<UGameOverWidget>(GetUIWidget(EUIType::GameOver));
     if (!IsValid(GameOverWidget)) { return; }
     APlayerController* PlayerController = GetCustomPlayerController();
     if (!IsValid(PlayerController)) { return; }
 
-    CloseInventory();
-    CloseThrowableWeaponInventory();
+    {
+        TGuardValue<bool> Silent(bSuppressUISounds, true);
+        CloseInventory();
+        CloseThrowableWeaponInventory();
+    }
+    const bool bWasOpen = GameOverWidget->IsVisible();
     ShowUI(EUIType::GameOver);
-    //PlayUISound(ESoundID::);
+    if (!bWasOpen && GameOverWidget->IsVisible()) PlayUISound(ESoundID::UI_Open);
 
     PlayerController->SetShowMouseCursor(true);
 
@@ -1050,8 +1076,9 @@ void UPlayerUISubsystem::CloseGameOverUI()
 {
     APlayerController* PlayerController = GetCustomPlayerController();
     if (!IsValid(PlayerController)) { return; }
+    const bool bWasOpen = IsGameOverUIOpened();
     HideUI(EUIType::GameOver);
-    //PlayUISound(ESoundID::UI_Close);
+    if (bWasOpen) PlayUISound(ESoundID::UI_Close);
 
     PlayerController->SetShowMouseCursor(false);
 
@@ -1117,10 +1144,14 @@ void UPlayerUISubsystem::OpenPauseMenu()
     //UGameplayStatics::SetGamePaused(this, true);
     SetMenuFrameLimit(true);
 
-    CloseInventory();
-    CloseThrowableWeaponInventory();
+    {
+        TGuardValue<bool> Silent(bSuppressUISounds, true);
+        CloseInventory();
+        CloseThrowableWeaponInventory();
+    }
+    const bool bWasOpen = PauseMenuWidget->IsVisible();
     ShowUI(EUIType::PauseMenu);
-    PlayUISound(ESoundID::UI_Open);
+    if (!bWasOpen && PauseMenuWidget->IsVisible()) PlayUISound(ESoundID::UI_Open);
 
     PlayerController->SetShowMouseCursor(true);
 
@@ -1146,8 +1177,9 @@ void UPlayerUISubsystem::ClosePauseMenu()
 
     APlayerController* PlayerController = GetCustomPlayerController();
     if (!IsValid(PlayerController)) { return; }
+    const bool bWasOpen = IsPauseMenuOpened();
     HideUI(EUIType::PauseMenu);
-    PlayUISound(ESoundID::UI_Close);
+    if (bWasOpen) PlayUISound(ESoundID::UI_Close);
 
     //TODO: �Ͻ������� ���� ���� �ʿ�
     //UGameplayStatics::SetGamePaused(this, false);
@@ -1172,7 +1204,6 @@ void UPlayerUISubsystem::HandlePauseMenuPlayRequested()
 
 void UPlayerUISubsystem::HandlePauseMenuOptionRequested()
 {
-    PlayUISound(ESoundID::UI_Open);
     OpenSettings();
 }
 
@@ -1183,18 +1214,22 @@ void UPlayerUISubsystem::SetMenuFrameLimit(bool bMenuOpen)
 
 void UPlayerUISubsystem::OpenSettings(bool bInitialSetup)
 {
+    if (UBaseUIWidget* Existing = GetUIWidget(EUIType::SettingsMenu); IsValid(Existing) && Existing->IsVisible()) return;
     ReleaseWidgetsOfType(EUIType::SettingsMenu);
     USettingsMenuWidget* SettingsMenu = CreateAndRegisterWidget<USettingsMenuWidget>(USettingsMenuWidget::StaticClass());
     if (!SettingsMenu) { return; }
     SettingsMenu->OnCloseRequested.BindUObject(this, &UPlayerUISubsystem::CloseSettings);
     ShowUI(EUIType::SettingsMenu);
     SettingsMenu->OpenMenu(bInitialSetup);
+    if (!bInitialSetup && SettingsMenu->IsVisible()) PlayUISound(ESoundID::UI_Open);
 }
 
 void UPlayerUISubsystem::CloseSettings()
 {
-    PlayUISound(ESoundID::UI_Close);
+    const UBaseUIWidget* Settings = GetUIWidget(EUIType::SettingsMenu);
+    const bool bWasOpen = IsValid(Settings) && Settings->IsVisible();
     ReleaseWidgetsOfType(EUIType::SettingsMenu);
+    if (bWasOpen) PlayUISound(ESoundID::UI_Close);
     RefreshGameplayItemInputBlock();
     if (IsValid(CharacterPlayer)) { CharacterPlayer->ReleaseHeldMovementInputs(); }
     for (const EUIType Type : { EUIType::PauseMenu, EUIType::MainMenu })
@@ -1218,6 +1253,7 @@ void UPlayerUISubsystem::HandlePauseMenuSaveAndExitRequested()
 
     if (!IsValid(GameFlowSubsystem)) { return; }
 
+    PlayUISound(ESoundID::UI_Click);
     GameFlowSubsystem->SaveAndQuitGame();
 
     UE_LOG(LogTemp, Error, TEXT("void UPlayerUISubsystem::HandlePauseMenuSaveAndExitRequested()"));
@@ -1249,7 +1285,7 @@ void UPlayerUISubsystem::HandlePlayRequested()
     MapSelectMenuWidget->RefreshPlayableMaps(CustomGameInstance->GetPlayableMaps());
     HideUI(EUIType::MainMenu);
     ShowUI(EUIType::MapSelectMenu);
-    PlayUISound(ESoundID::UI_Click);
+    PlayUISound(ESoundID::UI_Open);
     SetUIOnlyInput(MapSelectMenuWidget);
 }
 
@@ -1280,7 +1316,7 @@ void UPlayerUISubsystem::HandleMapSelectBackRequested()
     HideUI(EUIType::MapSelectMenu);
     ShowUI(EUIType::MainMenu);
 
-    PlayUISound(ESoundID::UI_Click);
+    PlayUISound(ESoundID::UI_Close);
 
     SetUIOnlyInput(MainMenuWidget);
 }
@@ -1320,14 +1356,13 @@ void UPlayerUISubsystem::HandleContinueRequested()
 
     HideUI(EUIType::MainMenu);
     ShowUI(EUIType::SaveFileSlotMenu);
-    PlayUISound(ESoundID::UI_Click);
+    PlayUISound(ESoundID::UI_Open);
 
     SetUIOnlyInput(SaveFileSlotMenuWidget);
 }
 
 void UPlayerUISubsystem::HandleOptionRequested()
 {
-    PlayUISound(ESoundID::UI_Click);
     OpenSettings();
 }
 
@@ -1339,6 +1374,7 @@ void UPlayerUISubsystem::HandleExitRequested()
     if (!IsValid(GameInstance)) { return; }
     UGameFlowSubsystem* GameFlowSubsystem = GameInstance->GetSubsystem<UGameFlowSubsystem>();
     if (!IsValid(GameFlowSubsystem)) { return; }
+    PlayUISound(ESoundID::UI_Click);
     GameFlowSubsystem->QuitGame();
 }
 
@@ -1380,7 +1416,7 @@ void UPlayerUISubsystem::HandleSaveFileSlotBackRequested()
     ShowUI(EUIType::MainMenu);
     SetUIOnlyInput(MainMenuWidget);
 
-    PlayUISound(ESoundID::UI_Click);
+    PlayUISound(ESoundID::UI_Close);
 }
 
 void UPlayerUISubsystem::HandleBackToMainMenuRequested()
@@ -1426,11 +1462,15 @@ void UPlayerUISubsystem::OpenInventory()
     if (IsPauseMenuOpened() || IsGameOverUIOpened()) return;
     UPlayerDisplayWidget* InventoryWidget = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory));
     if (!IsValid(InventoryWidget) || !IsValid(CharacterPlayer) || InventoryWidget->IsInventoryOpen()) return;
-    if (IsExitDoorUIOpen()) CloseExitDoorUI();
-    CloseThrowableWeaponInventory();
+    {
+        TGuardValue<bool> Silent(bSuppressUISounds, true);
+        if (IsExitDoorUIOpen()) CloseExitDoorUI();
+        CloseThrowableWeaponInventory();
+    }
     RefreshInventoryDisplay(CharacterPlayer, InventoryWidget);
     ShowUI(InventoryWidget);
     InventoryWidget->OpenInventory();
+    if (InventoryWidget->IsInventoryOpen()) PlayUISound(ESoundID::UI_Open);
 }
 void UPlayerUISubsystem::CloseInventory()
 {
@@ -1444,6 +1484,7 @@ void UPlayerUISubsystem::CloseInventory()
     }
     InventoryWidget->CloseInventory();
     HideUI(InventoryWidget);
+    PlayUISound(ESoundID::UI_Close);
     // Restore the proximity UI cursor if the exit is still active.
     if (AExitDoor* Door = ActiveExitDoor.Get())
     {
@@ -1457,11 +1498,20 @@ bool UPlayerUISubsystem::IsInventoryOpen() const
     return IsValid(Display) && Display->IsInventoryOpen();
 }
 
+void UPlayerUISubsystem::HandleInventoryUIOperationResolved(bool bSucceeded)
+{
+    if (!bAwaitingInventoryUIResult) return;
+    bAwaitingInventoryUIResult = false;
+    PlayUISound(bSucceeded ? InventoryUISuccessSound : ESoundID::UI_Error);
+}
+
 void UPlayerUISubsystem::RequestDropInventorySlot(FName InventoryName, int32 SlotIndex)
 {
     const UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory));
     if (IsValid(CharacterPlayer) && IsValid(Display) && Display->IsInventoryOpen() && !InventoryName.IsNone())
     {
+        TGuardValue<bool> AwaitResult(bAwaitingInventoryUIResult, true);
+        TGuardValue<ESoundID> SuccessSound(InventoryUISuccessSound, ESoundID::UI_DropSuccess);
         CharacterPlayer->OnInventorySlotDropRequestedDelegate.Broadcast(InventoryName, SlotIndex);
     }
 }
@@ -1471,6 +1521,8 @@ void UPlayerUISubsystem::RequestUseInventorySlot(FName InventoryName, int32 Slot
     const UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory));
     if (IsValid(CharacterPlayer) && IsValid(Display) && Display->IsInventoryOpen() && !InventoryName.IsNone())
     {
+        TGuardValue<bool> AwaitResult(bAwaitingInventoryUIResult, true);
+        TGuardValue<ESoundID> SuccessSound(InventoryUISuccessSound, ESoundID::UI_Confirm);
         CharacterPlayer->OnInventorySlotUseRequestedDelegate.Broadcast(InventoryName, SlotIndex);
     }
 }
@@ -1480,6 +1532,8 @@ void UPlayerUISubsystem::RequestSwapInventorySlots(FName InventoryName, int32 Fr
     const UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory));
     if (IsValid(CharacterPlayer) && IsValid(Display) && Display->IsInventoryOpen() && !InventoryName.IsNone())
     {
+        TGuardValue<bool> AwaitResult(bAwaitingInventoryUIResult, true);
+        TGuardValue<ESoundID> SuccessSound(InventoryUISuccessSound, ESoundID::UI_DropSuccess);
         CharacterPlayer->OnInventorySwapRequestedDelegate.Broadcast(InventoryName, FromIndex, ToIndex);
     }
 }
@@ -1491,7 +1545,8 @@ void UPlayerUISubsystem::RequestWeaponAttachmentTransfer(FName WeaponInventoryNa
     if (!IsValid(CharacterPlayer) || !IsValid(Display) || !Display->IsInventoryOpen()) return;
     if (UInventorySystemComponent* Inventory = CharacterPlayer->GetInventorySystemComponent())
     {
-        Inventory->TryTransferWeaponAttachment(WeaponInventoryName, WeaponIndex, SlotType, ItemIndex, bAttach);
+        const bool bSucceeded = Inventory->TryTransferWeaponAttachment(WeaponInventoryName, WeaponIndex, SlotType, ItemIndex, bAttach);
+        PlayUISound(bSucceeded ? ESoundID::UI_DropSuccess : ESoundID::UI_Error);
     }
 }
 
@@ -1504,11 +1559,13 @@ void UPlayerUISubsystem::RequestHeadgearSlotTransfer(int32 ItemSlotIndex, bool b
     {
         if (bEquip)
         {
-            Inventory->TryEquipHeadgearFromItemInventory(ItemSlotIndex);
+            const bool bSucceeded = Inventory->TryEquipHeadgearFromItemInventory(ItemSlotIndex);
+            PlayUISound(bSucceeded ? ESoundID::UI_DropSuccess : ESoundID::UI_Error);
         }
         else
         {
-            Inventory->TryUnequipHeadgearToItemInventory(ItemSlotIndex);
+            const bool bSucceeded = Inventory->TryUnequipHeadgearToItemInventory(ItemSlotIndex);
+            PlayUISound(bSucceeded ? ESoundID::UI_DropSuccess : ESoundID::UI_Error);
         }
     }
 }
@@ -1532,12 +1589,16 @@ void UPlayerUISubsystem::OpenThrowableWeaponInventory()
     if (!IsValid(PlayerController)) { return; }
 
     if (!IsValid(CharacterPlayer)) { return; }
-    if (IsExitDoorUIOpen()) CloseExitDoorUI();
-    CloseInventory();
+    {
+        TGuardValue<bool> Silent(bSuppressUISounds, true);
+        if (IsExitDoorUIOpen()) CloseExitDoorUI();
+        CloseInventory();
+    }
     CharacterPlayer->OnThrowableWeaponInventoryUpdateRequestedDelegate.Broadcast();
 
+    const bool bWasOpen = ThrowableWeaponInventoryWidget->IsVisible();
     ShowUI(EUIType::ThrowableWeaponInventory);
-    //PlayUISound(ESoundID::);
+    if (!bWasOpen && ThrowableWeaponInventoryWidget->IsVisible()) PlayUISound(ESoundID::UI_Open);
 
     PlayerController->SetShowMouseCursor(true);
 
@@ -1560,7 +1621,7 @@ void UPlayerUISubsystem::CloseThrowableWeaponInventory()
     UBaseUIWidget* Widget = GetUIWidget(EUIType::ThrowableWeaponInventory);
     if (!IsValid(Widget) || !Widget->IsVisible()) return;
     HideUI(EUIType::ThrowableWeaponInventory);
-    //PlayUISound(ESoundID::UI_Close);
+    PlayUISound(ESoundID::UI_Close);
 
     PlayerController->SetShowMouseCursor(false);
 
