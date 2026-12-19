@@ -51,6 +51,7 @@ class UWidgetComponent;
 
 struct FBufferedFireRequest;
 struct FInputBindingHandle;
+struct FWeaponData;
 struct FStreamableHandle;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnWeaponGripModeChanged, EWeaponGripMode, NewGripMode);
@@ -85,6 +86,12 @@ public:
 	void LoadWeaponData();
 	virtual void LoadWeaponData_Upgrade();
 	virtual void LoadWeaponDataPost();
+	/** Every value of the row that UPlayerCharacterAnimInstance uses: hand sockets, arm recoil, ADS, sprint, walk and crouch motion. */
+	void LoadWeaponAnimationData(const FWeaponData& Data);
+#if WITH_EDITOR
+	/** Applies animation values of a row edited while playing. Gameplay values (ammo, fire rate ...) still load once. */
+	void OnWeaponDataTableChanged();
+#endif
 	void SetMeshVisibility(bool bflag);
 
 	UFUNCTION(BlueprintPure, Category = "Weapon|Attachments")
@@ -259,20 +266,20 @@ public:
 	const FWeaponGaitMotionSettings& GetCrouchMotion() const { return CrouchMotion; }
 
 protected:
-	/** ADS tuning: input mode, sight alignment, FOV zoom, sway and ADS recoil kick. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|ADS")
+	/** ADS tuning: input mode, sight alignment, FOV zoom, sway and ADS recoil kick. Loaded from the weapon DataTable row; edit it there. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadWrite, Category = "Weapon|ADS")
 	FWeaponAdsSettings AdsSettings;
 
-	/** Procedural sprint pose of the right hand (low-ready pose + footstep cycle). See Docs/SprintWeaponPose_Design.md. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Sprint")
+	/** Procedural sprint pose of the right hand (low-ready pose + footstep cycle). See Docs/SprintWeaponPose_Design.md. Loaded from the weapon DataTable row. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadWrite, Category = "Weapon|Sprint")
 	FWeaponSprintSettings SprintSettings;
 
-	/** Walk hand motion (footstep cycle synced with the camera walk bob). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Locomotion")
+	/** Walk hand motion (footstep cycle synced with the camera walk bob). Loaded from the weapon DataTable row. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadWrite, Category = "Weapon|Locomotion")
 	FWeaponGaitMotionSettings WalkMotion;
 
-	/** Crouch walk hand motion (footstep cycle synced with the camera crouch bob). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Locomotion")
+	/** Crouch walk hand motion (footstep cycle synced with the camera crouch bob). Loaded from the weapon DataTable row. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadWrite, Category = "Weapon|Locomotion")
 	FWeaponGaitMotionSettings CrouchMotion = FWeaponGaitMotionSettings::MakeCrouchDefault();
 
 	/** Used when RightZoomAction is not assigned on the Blueprint. */

@@ -236,25 +236,12 @@ private:
 
 #pragma region Animation
 protected:
-	UPROPERTY(EditAnywhere, Category = "Socket")
-	FTransform RightHandSocketTransform;
-	UPROPERTY(EditAnywhere, Category = "Socket")
-	FTransform RightHandSocketTransform_Crouch;
-
+	// The hip and crouch hand sockets are in DT_PlayerAnim (FPlayerAnimationData::FlashlightHandSocketTransform).
+	// The zoom socket is not used by the animation yet.
 	UPROPERTY(EditAnywhere, Category = "Socket")
 	FTransform RightHandSocketTransform_Zoom;
 
 public:
-	FTransform GetRightHandSocketTransform() const
-	{
-		return bIsZoomed ? RightHandSocketTransform_Zoom : RightHandSocketTransform;
-	}
-
-	FTransform GetRightHandSocketTransform_Crouch() const
-	{
-		return bIsZoomed ? RightHandSocketTransform_Zoom : RightHandSocketTransform_Crouch;
-	}
-
 	FTransform GetRightHandSocketTransform_Zoom() const { return RightHandSocketTransform_Zoom; }
 #pragma endregion
 };

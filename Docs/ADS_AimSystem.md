@@ -187,7 +187,7 @@ ADS 중 한 발을 쏘면 다음이 함께 일어납니다.
 
 ---
 
-## 7. 튜닝 가이드 (무기 BP → `Weapon|ADS > Ads Settings`)
+## 7. 튜닝 가이드 (`DT_Weapon` → `AdsSettings`)
 
 | 증상 | 조정 |
 |---|---|

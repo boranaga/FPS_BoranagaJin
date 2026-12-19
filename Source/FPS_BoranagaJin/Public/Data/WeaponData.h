@@ -8,6 +8,8 @@
 #include "Items/Weapons/WeaponRecoilParams.h"
 #include "Items/Weapons/ArmRecoilParams.h"
 #include "Items/Weapons/WeaponCamShakeBase.h"
+#include "Items/Weapons/WeaponAdsSettings.h"
+#include "Items/Weapons/WeaponSprintSettings.h"
 #include "Items/Projectile/ProjectileSpreadConfig.h"
 #include "NiagaraSystem.h"
 #include "WeaponData.generated.h"
@@ -178,6 +180,16 @@ struct FPS_BORANAGAJIN_API FWeaponData : public FTableRowBase
 	FTransform SkillWeaponSocketTransform_Active = FTransform(FRotator(0, 0, 0), FVector(26, 8, 160), FVector(1, 1, 1));
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Animation")
 	FTransform SkillWeaponSocketTransform_Inactive = FTransform(FRotator(-80, 0, 0), FVector(30, -8, 160), FVector(1, 1, 1));
+	//-----------------------------------------------------------------
+	// Procedural hand motion (UPlayerCharacterAnimInstance). See Docs/PlayerAnimation_DataTable.md.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Animation")
+	FWeaponAdsSettings AdsSettings;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Animation")
+	FWeaponSprintSettings SprintSettings;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Animation")
+	FWeaponGaitMotionSettings WalkMotion;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Animation")
+	FWeaponGaitMotionSettings CrouchMotion = FWeaponGaitMotionSettings::MakeCrouchDefault();
 	//-----------------------------------------------------------------
 	UPROPERTY(EditAnywhere, BlueprintreadWrite, Category = "CameraShake")
 	TSubclassOf<UWeaponCamShakeBase> DefaultCameraShakeClass_L;

@@ -7,7 +7,7 @@
 ## 구현 요약
 
 - `IsBareHanded()`로 빈손을 판정하고, `UpdateBareHandSwing()`이 매 프레임 양손과 팔꿈치 위치를 계산합니다.
-- 조정 값은 `ABP_PlayerCharacter` 클래스 디폴트의 `Bare Hand > Bare Hand Settings`에 있습니다.
+- 조정 값은 `DT_PlayerAnim`의 `BareHandSettings`에 있습니다. [PlayerAnimation_DataTable.md](PlayerAnimation_DataTable.md) 참고.
 - 결정 사항은 권장안대로 적용했습니다 (9절).
 
 | 확인 | 결과 |
@@ -257,7 +257,7 @@ struct FBareHandSwingSettings
 };
 ```
 
-AnimInstance의 `BareHandSettings`로 두었고 ABP 클래스 디폴트에서 조정합니다 (`FlashlightSprintSettings`와 같은 위치).
+`DT_PlayerAnim`의 `BareHandSettings`에서 조정합니다 (`FlashlightSprintSettings`와 같은 위치).
 
 `ShoulderAnchor`는 프로젝트에 있는 `MM_Idle`(UE5 마네킹)의 어깨 좌표에서 계산했습니다. 리타게팅한 포즈의 실제 어깨 위치로 다시 맞춰야 합니다.
 

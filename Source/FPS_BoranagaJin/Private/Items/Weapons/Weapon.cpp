@@ -395,6 +395,12 @@ void AWeapon::LoadWeaponData_Upgrade()
 	bSlowMovementWhileFiring = WeaponData->bSlowMovementWhileFiring;
 	FiringMovementSpeedMultiplier = WeaponData->FiringMovementSpeedMultiplier;
 
+	LoadWeaponAnimationData(*WeaponData);
+#if WITH_EDITOR
+	LoadedWeaponTable->OnDataTableChanged().RemoveAll(this);
+	LoadedWeaponTable->OnDataTableChanged().AddUObject(this, &AWeapon::OnWeaponDataTableChanged);
+#endif
+
 	if (!WeaponData->WeaponPDA.IsValid()) return;
 
 	UAssetManager& AM = UAssetManager::Get();
@@ -529,22 +535,6 @@ void AWeapon::LoadWeaponData_Upgrade()
 	FireData_R.Recoil = WeaponData->DefaultRecoil_R;
 	FireData_Skill.Recoil = WeaponData->DefaultRecoil_Skill;
 
-	// <ArmRecoil Animation>
-	FireData_L.Armrecoil = WeaponData->ArmRecoil_L;
-	FireData_R.Armrecoil = WeaponData->ArmRecoil_R;
-	FireData_Skill.Armrecoil = WeaponData->ArmRecoil_Skill;
-	ArmRecoil_Hand = WeaponData->ArmRecoil_Hand;
-	ArmRecoil_UpperArm = WeaponData->ArmRecoil_UpperArm;
-	ArmRecoil_LowerArm = WeaponData->ArmRecoil_LowerArm;
-
-	// <Animation>
-	RightHandSocketTransform = WeaponData->RightHandSocketTransform;
-	RightHandSocketTransform_Crouch = WeaponData->RightHandSocketTransform_Crouch;
-	//RightHandSocketTransform_Targeting = WeaponData->RightHandSocketTransform_Targeting;
-	//RightHandSocketTransform_Targeting_Crouch = WeaponData->RightHandSocketTransform_Targeting_Crouch;
-	SkillWeaponSocketTransform_Active = WeaponData->SkillWeaponSocketTransform_Active;
-	SkillWeaponSocketTransform_Inactive = WeaponData->SkillWeaponSocketTransform_Inactive;
-
 	// <Camera Shake>
 	ZoomCameraShakeClass = WeaponData->ZoomCameraShakeClass;
 	ChargingCameraShakeClass = WeaponData->ChargingCameraShakeClass;
@@ -589,6 +579,39 @@ void AWeapon::LoadWeaponData_Upgrade()
 
 	ConfigureWeaponHandedness();
 }
+
+void AWeapon::LoadWeaponAnimationData(const FWeaponData& Data)
+{
+	// <Arm recoil>
+	FireData_L.Armrecoil = Data.ArmRecoil_L;
+	FireData_R.Armrecoil = Data.ArmRecoil_R;
+	FireData_Skill.Armrecoil = Data.ArmRecoil_Skill;
+	ArmRecoil_Hand = Data.ArmRecoil_Hand;
+	ArmRecoil_UpperArm = Data.ArmRecoil_UpperArm;
+	ArmRecoil_LowerArm = Data.ArmRecoil_LowerArm;
+
+	// <Hand sockets>
+	RightHandSocketTransform = Data.RightHandSocketTransform;
+	RightHandSocketTransform_Crouch = Data.RightHandSocketTransform_Crouch;
+	SkillWeaponSocketTransform_Active = Data.SkillWeaponSocketTransform_Active;
+	SkillWeaponSocketTransform_Inactive = Data.SkillWeaponSocketTransform_Inactive;
+
+	// <Procedural motion>
+	AdsSettings = Data.AdsSettings;
+	SprintSettings = Data.SprintSettings;
+	WalkMotion = Data.WalkMotion;
+	CrouchMotion = Data.CrouchMotion;
+}
+
+#if WITH_EDITOR
+void AWeapon::OnWeaponDataTableChanged()
+{
+	const FWeaponData* WeaponData = LoadedWeaponTable ? LoadedWeaponTable->FindRow<FWeaponData>(WeaponRowName, TEXT("OnWeaponDataTableChanged"), false) : nullptr;
+	if (!WeaponData) return;
+
+	LoadWeaponAnimationData(*WeaponData);
+}
+#endif
 
 void AWeapon::LoadWeaponDataPost()
 {

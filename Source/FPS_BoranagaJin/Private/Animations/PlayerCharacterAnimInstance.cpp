@@ -49,8 +49,16 @@ void UPlayerCharacterAnimInstance::NativeInitializeAnimation()
 			//SetAimSocket();
 		}
 
-		SpringDamperPosBuffer.Init(MLSBufferSize);
+		SpringDamperPosBuffer.Reset();
 
+#if WITH_EDITOR
+		// Tuning: a row edited while playing is applied at once.
+		if (UDataTable* Table = const_cast<UDataTable*>(AnimationDataTableHandle.DataTable.Get()))
+		{
+			Table->OnDataTableChanged().RemoveAll(this);
+			Table->OnDataTableChanged().AddUObject(this, &UPlayerCharacterAnimInstance::LoadAnimationData);
+		}
+#endif
 	}
 }
 
@@ -94,17 +102,17 @@ void UPlayerCharacterAnimInstance::NativeUpdateAnimation(float DeltaTime)
 			SetAimPoint();
 			UpdateWeapon();
 
-			if (bUseDampingRatio)
+			if (AnimSettings.bUseDampingRatio)
 			{
 				//UpdateSpringDamper_Upgrade_2(DeltaTime);
 				//UpdateSpringDamper_Upgrade(DeltaTime);
 
-				if (bUseRelativeSpringDamper)
+				if (AnimSettings.bUseRelativeSpringDamper)
 				{
 					// MLS (bUseMLS) is applied inside as an output-only filter.
 					UpdateSpringDamper_Relative(DeltaTime);
 				}
-				else if (bUseMLS)
+				else if (AnimSettings.bUseMLS)
 				{
 					UpdateSpringDamper_MLS(DeltaTime);
 				}
@@ -150,24 +158,24 @@ void UPlayerCharacterAnimInstance::NativeUpdateAnimation(float DeltaTime)
 
 void UPlayerCharacterAnimInstance::LoadAnimationData()
 {
-	AnimationData = AnimationDataTableHandle.GetRow<FPlayerAnimationData>("");
-	if (AnimationData)
+	// The row is copied as a whole, so a new field in FPlayerAnimationData needs no extra code here.
+	// The row pointer is not kept: it dangles as soon as the table is edited or reimported.
+	const UDataTable* Table = AnimationDataTableHandle.DataTable;
+	const FPlayerAnimationData* Row = Table ? Table->FindRow<FPlayerAnimationData>(AnimationDataTableHandle.RowName, TEXT("UPlayerCharacterAnimInstance::LoadAnimationData"), false) : nullptr;
+	if (Row)
 	{
-		DamperScale = AnimationData->DamperScale;
-		Stiffness = AnimationData->Stiffness;
-		Damping = AnimationData->Damping;
+		AnimSettings = *Row;
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("%s: player animation row '%s' not found in '%s'. Current values are kept (C++ defaults on the first load)."),
+			*GetNameSafe(GetClass()), *AnimationDataTableHandle.RowName.ToString(), *GetNameSafe(Table));
+	}
+	AnimSettings.Sanitize();
 
-		DampingRatio = AnimationData->DampingRatio;
-		HalfLife = AnimationData->HalfLife;
-
-		bUseDampingRatio = AnimationData->bUseDampingRatio;
-		bUseMLS = AnimationData->bUseMLS;
-		MLSBufferSize = AnimationData->MLSBufferSize;
-
-		ActiveRotationInterpSpeed_SkillWeapon = AnimationData->ActiveRotationInterpSpeed_SkillWeapon;
-		ActiveLocationInterpSpeed_SkillWeapon = AnimationData->ActiveLocationInterpSpeed_SkillWeapon;
-		InctiveRotationInterpSpeed_SkillWeapon = AnimationData->InctiveRotationInterpSpeed_SkillWeapon;
-		InctiveLocationInterpSpeed_SkillWeapon = AnimationData->InctiveLocationInterpSpeed_SkillWeapon;
+	if (SpringDamperPosBuffer.BufferSize != AnimSettings.MLSBufferSize)
+	{
+		SpringDamperPosBuffer.Init(AnimSettings.MLSBufferSize);
 	}
 }
 
@@ -177,21 +185,13 @@ void UPlayerCharacterAnimInstance::UpdateWeapon()
 	{
 		if (InventorySystemComponent->IsUsingFlashLight())
 		{
-			if (CurrItem != InventorySystemComponent->GetCurrFlashLightItem())
-			{
-				//TODO: 변수명 바꾸기
-				bHasWeapon = true;
+			//TODO: rename bHasWeapon
+			bHasWeapon = true;
+			CurrItem = InventorySystemComponent->GetCurrFlashLightItem();
 
-				RightHandSocketTransform = InventorySystemComponent->GetCurrFlashLightItem()->GetRightHandSocketTransform();
-				RightHandSocketTransform_Crouch = InventorySystemComponent->GetCurrFlashLightItem()->GetRightHandSocketTransform_Crouch();
-
-				UE_LOG(LogTemp, Error, TEXT("Transform: %s"), *RightHandSocketTransform.ToString());
-				UE_LOG(LogTemp, Error, TEXT("Transform: %s"), *RightHandSocketTransform_Crouch.ToString());
-
-				CurrItem = InventorySystemComponent->GetCurrFlashLightItem();
-
-				UE_LOG(LogTemp, Warning, TEXT("Weapon Updated 1"));
-			}
+			// Every frame: going back and forth between a gun and the flashlight must not keep the other one's sockets.
+			RightHandSocketTransform = AnimSettings.FlashlightHandSocketTransform;
+			RightHandSocketTransform_Crouch = AnimSettings.FlashlightHandSocketTransform_Crouch;
 		}
 		else
 		{
@@ -206,14 +206,12 @@ void UPlayerCharacterAnimInstance::UpdateWeapon()
 				CurrentWeaponStateType = PlayerCharacter->GetInventorySystemComponent()->GetCurrentWeapon()->GetCurrentState();
 
 
+				// <RightHandSocket> every frame, see the flashlight above.
+				RightHandSocketTransform = PlayerCharacter->GetInventorySystemComponent()->GetCurrentWeapon()->GetRightHandSocketTransform();
+				RightHandSocketTransform_Crouch = PlayerCharacter->GetInventorySystemComponent()->GetCurrentWeapon()->GetRightHandSocketTransform_Crouch();
+
 				if (CurrentWeapon != PlayerCharacter->GetInventorySystemComponent()->GetCurrentWeapon())
 				{
-					// <RightHandSocket>
-					RightHandSocketTransform = PlayerCharacter->GetInventorySystemComponent()->GetCurrentWeapon()->GetRightHandSocketTransform();
-					RightHandSocketTransform_Crouch = PlayerCharacter->GetInventorySystemComponent()->GetCurrentWeapon()->GetRightHandSocketTransform_Crouch();
-					//RightHandSocketTransform_Targeting = PlayerCharacter->GetWeaponSystemComponent()->GetCurrentWeapon()->GetRightHandSocketTransform_Targeting();
-					//RightHandSocketTransform_Targeting_Crouch = PlayerCharacter->GetWeaponSystemComponent()->GetCurrentWeapon()->GetRightHandSocketTransform_Targeting_Crouch();
-
 					// <Recoil>
 					ArmRecoil = *PlayerCharacter->GetInventorySystemComponent()->GetCurrentWeapon()->GetArmRecoilInfo(); //TODO: 이제 AddArmRecoil에서 struct 정보 가져오기 때문에 이 줄은 없어도 될듯
 					ArmRecoil_Hand = *PlayerCharacter->GetInventorySystemComponent()->GetCurrentWeapon()->GetArmRecoilInfo_Hand();
@@ -307,7 +305,7 @@ void UPlayerCharacterAnimInstance::SetAimPoint()
 	FTransform CameraRelativeTransform = CameraTransform.GetRelativeTransform(HandRootTransform);
 	//FTransform CameraRelativeTransform = HandRootTransform.GetRelativeTransform(CameraTransform);
 
-	float CamOffset = 20.f; //TODO: 임시로 설정했음. 설정가능한 변수로 바꾸기
+	const float CamOffset = AnimSettings.AimPointForwardOffset;
 
 	AimPointLocation = CameraRelativeTransform.GetLocation() + CameraRelativeTransform.GetRotation().GetForwardVector() * CamOffset;
 	AimPointRotation = CameraRelativeTransform.GetRotation().Rotator();
@@ -333,7 +331,7 @@ void UPlayerCharacterAnimInstance::SetTargetRightHandTransform()
 			FTransform WeaponAimSocketRelativeTransform = WeaponAimSocketTransform.GetRelativeTransform(RootTransform);
 			FTransform RightHandRelativeTransform = RightHandTransform.GetRelativeTransform(RootTransform);
 
-			float CamOffset = 10.f; //TODO: 임시로 설정했음. 설정가능한 변수로 바꾸기
+			const float CamOffset = AnimSettings.HandTargetForwardOffset;
 
 			AimPointRelativeLocation = CameraRelativeTransform.GetLocation() + CameraRelativeTransform.GetRotation().GetForwardVector() * CamOffset;
 			AimPointRelativeRotation = CameraRelativeTransform.GetRotation().Rotator();
@@ -354,7 +352,7 @@ bool UPlayerCharacterAnimInstance::ComputeAdsHandTarget(AWeapon* Weapon, FTransf
 
 	const FWeaponAdsSettings& Ads = Weapon->GetAdsSettings();
 	const FName AimSocketName = Ads.AimSocketName.IsNone() ? FName(TEXT("Aim")) : Ads.AimSocketName;
-	const int32 HandBoneIndex = ArmMesh->GetBoneIndex(AdsHandBoneName);
+	const int32 HandBoneIndex = ArmMesh->GetBoneIndex(AnimSettings.AdsHandBoneName);
 	if (HandBoneIndex == INDEX_NONE || !Weapon->GetWeaponMesh()->DoesSocketExist(AimSocketName)) { return false; }
 
 	const FTransform RootTransform = ArmMesh->GetComponentTransform();
@@ -441,7 +439,7 @@ void UPlayerCharacterAnimInstance::ApplySwayToRightHand(AWeapon* Weapon, const F
 	if (!IsValid(ArmMesh) || !IsValid(Camera)) { return; }
 
 	const FName AimSocketName = Settings.AimSocketName.IsNone() ? FName(TEXT("Aim")) : Settings.AimSocketName;
-	const int32 HandBoneIndex = ArmMesh->GetBoneIndex(AdsHandBoneName);
+	const int32 HandBoneIndex = ArmMesh->GetBoneIndex(AnimSettings.AdsHandBoneName);
 	if (HandBoneIndex == INDEX_NONE || !Weapon->GetWeaponMesh()->DoesSocketExist(AimSocketName)) { return; }
 
 	const FTransform RootTransform = ArmMesh->GetComponentTransform();
@@ -483,7 +481,7 @@ void UPlayerCharacterAnimInstance::UpdateAdsSway(float DeltaTime, const FWeaponA
 	}
 	AdsLastControlRotation = ControlRotation;
 	bHasAdsLastControlRotation = true;
-	AdsSmoothedLookRate = FMath::Vector2DInterpTo(AdsSmoothedLookRate, LookRate, DeltaTime, AdsLookRateSmoothing);
+	AdsSmoothedLookRate = FMath::Vector2DInterpTo(AdsSmoothedLookRate, LookRate, DeltaTime, AnimSettings.AdsLookRateSmoothing);
 
 	// --- Spring targets in sight space (X forward, Y right, Z up). The weapon lags behind the view.
 	FVector TargetRotation = FVector::ZeroVector; // Pitch, Yaw, Roll
@@ -558,7 +556,7 @@ const FWeaponSprintSettings* UPlayerCharacterAnimInstance::GetSprintSettings() c
 	if (!IsValid(Inventory)) { return nullptr; }
 	if (Inventory->IsUsingFlashLight())
 	{
-		return IsValid(Inventory->GetCurrFlashLightItem()) ? &FlashlightSprintSettings : nullptr;
+		return IsValid(Inventory->GetCurrFlashLightItem()) ? &AnimSettings.FlashlightSprintSettings : nullptr;
 	}
 	if (AWeapon* Weapon = GetAdsWeapon()) { return &Weapon->GetSprintSettings(); }
 	return nullptr;
@@ -572,7 +570,7 @@ const FWeaponGaitMotionSettings* UPlayerCharacterAnimInstance::GetGaitMotionSett
 	if (Inventory->IsUsingFlashLight())
 	{
 		if (!IsValid(Inventory->GetCurrFlashLightItem())) { return nullptr; }
-		return bCrouch ? &FlashlightCrouchMotion : &FlashlightWalkMotion;
+		return bCrouch ? &AnimSettings.FlashlightCrouchMotion : &AnimSettings.FlashlightWalkMotion;
 	}
 	if (AWeapon* Weapon = GetAdsWeapon()) { return bCrouch ? &Weapon->GetCrouchMotion() : &Weapon->GetWalkMotion(); }
 	return nullptr;
@@ -657,7 +655,7 @@ void UPlayerCharacterAnimInstance::UpdateSprintAlpha(float DeltaTime, const FWea
 		SprintAlpha = 0.f;
 		SprintAlphaVelocity = 0.f;
 	}
-	SprintAlpha = FMath::Min(SprintAlpha, 1.25f);
+	SprintAlpha = FMath::Min(SprintAlpha, AnimSettings.SprintAlphaMax);
 }
 
 void UPlayerCharacterAnimInstance::UpdateSprintCycle(float DeltaTime, const FWeaponSprintSettings& Settings)
@@ -675,7 +673,7 @@ void UPlayerCharacterAnimInstance::UpdateSprintCycle(float DeltaTime, const FWea
 		float CameraSprintWeight = 0.f;
 		CameraMovement->GetGaitMotionWeights(WalkMotionWeight, CrouchMotionWeight, CameraSprintWeight);
 	}
-	SprintGroundWeight = FMath::FInterpTo(SprintGroundWeight, bGrounded ? 1.f : 0.f, DeltaTime, 10.f);
+	SprintGroundWeight = FMath::FInterpTo(SprintGroundWeight, bGrounded ? 1.f : 0.f, DeltaTime, AnimSettings.SprintGroundBlendSpeed);
 
 	const float RunSpeed = PlayerCharacter->GetPlayerMovementComponent()->GetRunSpeed();
 	const float SpeedWeight = RunSpeed > KINDA_SMALL_NUMBER ? FMath::Clamp(HorizontalSpeed / RunSpeed, 0.f, 1.f) : 1.f;
@@ -688,7 +686,7 @@ void UPlayerCharacterAnimInstance::UpdateSprintCycle(float DeltaTime, const FWea
 		const EWeaponStateType State = Weapon->GetCurrentState();
 		bBusy = State != EWeaponStateType::WeaponStateType_Idle && State != EWeaponStateType::WeaponStateType_None;
 	}
-	LocomotionBusyAlpha = FMath::FInterpTo(LocomotionBusyAlpha, bBusy ? 1.f : 0.f, DeltaTime, 15.f);
+	LocomotionBusyAlpha = FMath::FInterpTo(LocomotionBusyAlpha, bBusy ? 1.f : 0.f, DeltaTime, AnimSettings.WeaponBusyBlendSpeed);
 }
 
 void UPlayerCharacterAnimInstance::ApplySprintToRightHand(const FWeaponSprintSettings& Settings)
@@ -798,7 +796,7 @@ void UPlayerCharacterAnimInstance::UpdateBareHandSwing(float DeltaTime)
 {
 	if (!PlayerCharacter) { return; }
 	const UInventorySystemComponent* Inventory = PlayerCharacter->GetInventorySystemComponent();
-	const bool bWantBareHand = BareHandSettings.bEnable && IsValid(Inventory) && Inventory->IsBareHanded()
+	const bool bWantBareHand = AnimSettings.BareHandSettings.bEnable && IsValid(Inventory) && Inventory->IsBareHanded()
 		&& MovementState != EMovementState::EMS_Downed && MovementState != EMovementState::EMS_Dead;
 
 	if (bWantBareHand) { ReleaseHeldUnequipMontage(); }
@@ -816,11 +814,11 @@ void UPlayerCharacterAnimInstance::UpdateBareHandSwing(float DeltaTime)
 	float WalkWeight = 0.f, CrouchWeight = 0.f, SprintWeight = 0.f;
 	CameraMovement->GetGaitMotionWeights(WalkWeight, CrouchWeight, SprintWeight);
 	const FVector GaitWeights(WalkWeight, CrouchWeight, SprintWeight);
-	const FBareHandArmPose Left = BareHandSettings.EvaluateArm(-1.f, Phase, GaitWeights);
-	const FBareHandArmPose Right = BareHandSettings.EvaluateArm(1.f, Phase, GaitWeights);
+	const FBareHandArmPose Left = AnimSettings.BareHandSettings.EvaluateArm(-1.f, Phase, GaitWeights);
+	const FBareHandArmPose Right = AnimSettings.BareHandSettings.EvaluateArm(1.f, Phase, GaitWeights);
 
 	// Camera axes -> (view-only bob, see ApplyCameraBobToRightHand) -> ArmMesh component space.
-	const float Follow = FMath::Clamp(BareHandSettings.CameraBobFollow, 0.f, 1.f);
+	const float Follow = FMath::Clamp(AnimSettings.BareHandSettings.CameraBobFollow, 0.f, 1.f);
 	const FTransform& Bob = CameraMovement->GetLocomotionBobOffset();
 	const FTransform ScaledBob(FQuat::Slerp(FQuat::Identity, Bob.GetRotation(), Follow), Bob.GetLocation() * Follow);
 	const FTransform CameraInComponent = Camera->GetComponentTransform().GetRelativeTransform(ArmMesh->GetComponentTransform());
@@ -840,7 +838,7 @@ void UPlayerCharacterAnimInstance::UpdateBareHandAlpha(float DeltaTime, bool bWa
 
 	// Critically damped: the alpha drives ABP node alphas, so it must not overshoot.
 	const float Target = bWantBareHand ? 1.f : 0.f;
-	const float HalfLifeValue = FMath::Max(bWantBareHand ? BareHandSettings.EnterHalfLife : BareHandSettings.ExitHalfLife, 0.01f);
+	const float HalfLifeValue = FMath::Max(bWantBareHand ? AnimSettings.BareHandSettings.EnterHalfLife : AnimSettings.BareHandSettings.ExitHalfLife, 0.01f);
 	double OutPos = 0.0, OutVel = 0.0;
 	SpringDamper_f(BareHandAlpha, BareHandAlphaVelocity, Target, 0.f, OutPos, OutVel, 1.f, HalfLifeValue, DeltaTime);
 
@@ -862,7 +860,7 @@ void UPlayerCharacterAnimInstance::ReleaseHeldUnequipMontage()
 		if (Instance && Instance->IsActive() && !Instance->IsPlaying() && !Instance->bEnableAutoBlendOut
 			&& Instance->Montage->IsValidSlot(SwitchingSlotName))
 		{
-			Instance->Stop(FAlphaBlend(0.2f));
+			Instance->Stop(FAlphaBlend(AnimSettings.UnequipMontageBlendOutTime));
 		}
 	}
 }
@@ -909,26 +907,26 @@ void UPlayerCharacterAnimInstance::UpdateRightHandSocket(float DeltaTime)
 	{
 		if (bIsCrouching)
 		{
-			CurrentRightHandSocketTransform.SetRotation((FMath::RInterpTo(CurrentRightHandSocketTransform.GetRotation().Rotator(), RightHandSocketTransform_Targeting_Crouch.GetRotation().Rotator(), DeltaTime, 10.f)).Quaternion());
-			CurrentRightHandSocketTransform.SetTranslation(FMath::VInterpTo(CurrentRightHandSocketTransform.GetTranslation(), RightHandSocketTransform_Targeting_Crouch.GetTranslation(), DeltaTime, 10.f));
+			CurrentRightHandSocketTransform.SetRotation((FMath::RInterpTo(CurrentRightHandSocketTransform.GetRotation().Rotator(), RightHandSocketTransform_Targeting_Crouch.GetRotation().Rotator(), DeltaTime, AnimSettings.RightHandRotationInterpSpeed)).Quaternion());
+			CurrentRightHandSocketTransform.SetTranslation(FMath::VInterpTo(CurrentRightHandSocketTransform.GetTranslation(), RightHandSocketTransform_Targeting_Crouch.GetTranslation(), DeltaTime, AnimSettings.RightHandLocationInterpSpeed));
 		}
 		else
 		{
-			CurrentRightHandSocketTransform.SetRotation((FMath::RInterpTo(CurrentRightHandSocketTransform.GetRotation().Rotator(), RightHandSocketTransform_Targeting.GetRotation().Rotator(), DeltaTime, 10.f)).Quaternion());
-			CurrentRightHandSocketTransform.SetTranslation(FMath::VInterpTo(CurrentRightHandSocketTransform.GetTranslation(), RightHandSocketTransform_Targeting.GetTranslation(), DeltaTime, 10.f));
+			CurrentRightHandSocketTransform.SetRotation((FMath::RInterpTo(CurrentRightHandSocketTransform.GetRotation().Rotator(), RightHandSocketTransform_Targeting.GetRotation().Rotator(), DeltaTime, AnimSettings.RightHandRotationInterpSpeed)).Quaternion());
+			CurrentRightHandSocketTransform.SetTranslation(FMath::VInterpTo(CurrentRightHandSocketTransform.GetTranslation(), RightHandSocketTransform_Targeting.GetTranslation(), DeltaTime, AnimSettings.RightHandLocationInterpSpeed));
 		}
 	}
 	else
 	{
 		if (bIsCrouching)
 		{
-			CurrentRightHandSocketTransform.SetRotation((FMath::RInterpTo(CurrentRightHandSocketTransform.GetRotation().Rotator(), RightHandSocketTransform_Crouch.GetRotation().Rotator(), DeltaTime, 10.f)).Quaternion());
-			CurrentRightHandSocketTransform.SetTranslation(FMath::VInterpTo(CurrentRightHandSocketTransform.GetTranslation(), RightHandSocketTransform_Crouch.GetTranslation(), DeltaTime, 10.f));
+			CurrentRightHandSocketTransform.SetRotation((FMath::RInterpTo(CurrentRightHandSocketTransform.GetRotation().Rotator(), RightHandSocketTransform_Crouch.GetRotation().Rotator(), DeltaTime, AnimSettings.RightHandRotationInterpSpeed)).Quaternion());
+			CurrentRightHandSocketTransform.SetTranslation(FMath::VInterpTo(CurrentRightHandSocketTransform.GetTranslation(), RightHandSocketTransform_Crouch.GetTranslation(), DeltaTime, AnimSettings.RightHandLocationInterpSpeed));
 		}
 		else
 		{
-			CurrentRightHandSocketTransform.SetRotation((FMath::RInterpTo(CurrentRightHandSocketTransform.GetRotation().Rotator(), RightHandSocketTransform.GetRotation().Rotator(), DeltaTime, 10.f)).Quaternion());
-			CurrentRightHandSocketTransform.SetTranslation(FMath::VInterpTo(CurrentRightHandSocketTransform.GetTranslation(), RightHandSocketTransform.GetTranslation(), DeltaTime, 10.f));
+			CurrentRightHandSocketTransform.SetRotation((FMath::RInterpTo(CurrentRightHandSocketTransform.GetRotation().Rotator(), RightHandSocketTransform.GetRotation().Rotator(), DeltaTime, AnimSettings.RightHandRotationInterpSpeed)).Quaternion());
+			CurrentRightHandSocketTransform.SetTranslation(FMath::VInterpTo(CurrentRightHandSocketTransform.GetTranslation(), RightHandSocketTransform.GetTranslation(), DeltaTime, AnimSettings.RightHandLocationInterpSpeed));
 		}
 	}
 }
@@ -1029,13 +1027,13 @@ void UPlayerCharacterAnimInstance::UpdateSkillWeaponSocket(float DeltaTime)
 
 	if (CurrentSkillWeapon->GetCurrentState() == EWeaponStateType::WeaponStateType_Targeting || CurrentSkillWeapon->GetCurrentState() == EWeaponStateType::WeaponStateType_Firing)
 	{
-		CurrentSkillWeaponSocketTransform.SetRotation((FMath::RInterpTo(CurrentSkillWeaponSocketTransform.GetRotation().Rotator(), SkillWeaponSocketTransform_Active.GetRotation().Rotator(), DeltaTime, ActiveRotationInterpSpeed_SkillWeapon)).Quaternion());
-		CurrentSkillWeaponSocketTransform.SetTranslation(FMath::VInterpTo(CurrentSkillWeaponSocketTransform.GetTranslation(), SkillWeaponSocketTransform_Active.GetTranslation(), DeltaTime, ActiveLocationInterpSpeed_SkillWeapon));
+		CurrentSkillWeaponSocketTransform.SetRotation((FMath::RInterpTo(CurrentSkillWeaponSocketTransform.GetRotation().Rotator(), SkillWeaponSocketTransform_Active.GetRotation().Rotator(), DeltaTime, AnimSettings.ActiveRotationInterpSpeed_SkillWeapon)).Quaternion());
+		CurrentSkillWeaponSocketTransform.SetTranslation(FMath::VInterpTo(CurrentSkillWeaponSocketTransform.GetTranslation(), SkillWeaponSocketTransform_Active.GetTranslation(), DeltaTime, AnimSettings.ActiveLocationInterpSpeed_SkillWeapon));
 	}
 	else
 	{
-		CurrentSkillWeaponSocketTransform.SetRotation((FMath::RInterpTo(CurrentSkillWeaponSocketTransform.GetRotation().Rotator(), SkillWeaponSocketTransform_Inactive.GetRotation().Rotator(), DeltaTime, InctiveRotationInterpSpeed_SkillWeapon)).Quaternion());
-		CurrentSkillWeaponSocketTransform.SetTranslation(FMath::VInterpTo(CurrentSkillWeaponSocketTransform.GetTranslation(), SkillWeaponSocketTransform_Inactive.GetTranslation(), DeltaTime, InctiveLocationInterpSpeed_SkillWeapon));
+		CurrentSkillWeaponSocketTransform.SetRotation((FMath::RInterpTo(CurrentSkillWeaponSocketTransform.GetRotation().Rotator(), SkillWeaponSocketTransform_Inactive.GetRotation().Rotator(), DeltaTime, AnimSettings.InctiveRotationInterpSpeed_SkillWeapon)).Quaternion());
+		CurrentSkillWeaponSocketTransform.SetTranslation(FMath::VInterpTo(CurrentSkillWeaponSocketTransform.GetTranslation(), SkillWeaponSocketTransform_Inactive.GetTranslation(), DeltaTime, AnimSettings.InctiveLocationInterpSpeed_SkillWeapon));
 	}
 }
 void UPlayerCharacterAnimInstance::AddSkillWeaponRecoil(FArmRecoilParams* armrecoil, float AdditionalRecoilAmountX, float AdditionalRecoilAmountY, float AdditionalRecoilAmountZ)
@@ -1384,7 +1382,7 @@ void UPlayerCharacterAnimInstance::UpdateSpringDamper(float DeltaTime)
 	FVector OutPos; //Actor
 	FVector OutVel; //Actor
 
-	SpringDamper(CurrPos, CurrVel, GoalPos, GoalVel, OutPos, OutVel, Stiffness, Damping, DeltaTime); //Local 기준 계산
+	SpringDamper(CurrPos, CurrVel, GoalPos, GoalVel, OutPos, OutVel, AnimSettings.Stiffness, AnimSettings.Damping, DeltaTime); //Local 기준 계산
 
 	//UE_LOG(LogTemp, Warning, TEXT("GoalVel: %s"), *GoalVel.ToString());
 	//UE_LOG(LogTemp, Warning, TEXT("GoalPos: %s"), *GoalPos.ToString());
@@ -1394,7 +1392,7 @@ void UPlayerCharacterAnimInstance::UpdateSpringDamper(float DeltaTime)
 	//UE_LOG(LogTemp, Warning, TEXT("Velocity: %s"), *Velocity.ToString());
 	//UE_LOG(LogTemp, Warning, TEXT("Player->GetVelocity(): %s"), *SuraPlayer->GetVelocity().ToString());
 
-	FVector ConvertedPos = (GoalPos + (OutPos - GoalPos) * DamperScale);
+	FVector ConvertedPos = (GoalPos + (OutPos - GoalPos) * AnimSettings.DamperScale);
 	ConvertedPos.X = GoalPos.X;
 
 	ConvertedPos = MeshToWorldTransform.InverseTransformPosition(ActorToWorldTransform.TransformPosition(ConvertedPos));
@@ -1402,12 +1400,12 @@ void UPlayerCharacterAnimInstance::UpdateSpringDamper(float DeltaTime)
 	CurrentComponentPos = ActorToWorldTransform.TransformPosition(OutPos); //World
 	CurrentComponentVel = ActorToWorldTransform.TransformVector(OutVel); //World
 
-	FVector DirectionVec = ConvertedPos - (CurrentRightHandSocketTransform.GetLocation() + FVector(0.f, -20.f, 0.f));
+	FVector DirectionVec = ConvertedPos - (CurrentRightHandSocketTransform.GetLocation() + AnimSettings.HandAimPivotOffset);
 	FQuat RotByZ = FQuat(FVector::ZAxisVector, -FMath::Atan(DirectionVec.X / DirectionVec.Y));
 	FQuat RotByX = FQuat(FVector::XAxisVector, FMath::Atan(DirectionVec.Z / FMath::Sqrt(DirectionVec.X * DirectionVec.X + DirectionVec.Y * DirectionVec.Y)));
 
 	//Tilt
-	FQuat RotByY = FQuat(FVector::YAxisVector, (CurrentRightHandSocketTransform.GetLocation().X - ConvertedPos.X) * (0.3f)); //Test
+	FQuat RotByY = FQuat(FVector::YAxisVector, (CurrentRightHandSocketTransform.GetLocation().X - ConvertedPos.X) * AnimSettings.HandTiltScale); //Test
 
 
 	RightHandSocketSpringDamperTransform.SetLocation(ConvertedPos);
@@ -1431,14 +1429,14 @@ void UPlayerCharacterAnimInstance::UpdateSpringDamper_Upgrade(float DeltaTime)
 	FVector OutVel; //Actor
 
 	//SpringDamper(CurrPos, CurrVel, GoalPos, GoalVel, OutPos, OutVel, Stiffness, Damping, DeltaTime); //Local 기준 계산
-	SpringDamper_f(CurrPos.X, CurrVel.X, GoalPos.X, GoalVel.X, OutPos.X, OutVel.X, DampingRatio.X, HalfLife.X, DeltaTime);
-	SpringDamper_f(CurrPos.Y, CurrVel.Y, GoalPos.Y, GoalVel.Y, OutPos.Y, OutVel.Y, DampingRatio.Y, HalfLife.Y, DeltaTime);
-	SpringDamper_f(CurrPos.Z, CurrVel.Z, GoalPos.Z, GoalVel.Z, OutPos.Z, OutVel.Z, DampingRatio.Z, HalfLife.Z, DeltaTime);
+	SpringDamper_f(CurrPos.X, CurrVel.X, GoalPos.X, GoalVel.X, OutPos.X, OutVel.X, AnimSettings.DampingRatio.X, AnimSettings.HalfLife.X, DeltaTime);
+	SpringDamper_f(CurrPos.Y, CurrVel.Y, GoalPos.Y, GoalVel.Y, OutPos.Y, OutVel.Y, AnimSettings.DampingRatio.Y, AnimSettings.HalfLife.Y, DeltaTime);
+	SpringDamper_f(CurrPos.Z, CurrVel.Z, GoalPos.Z, GoalVel.Z, OutPos.Z, OutVel.Z, AnimSettings.DampingRatio.Z, AnimSettings.HalfLife.Z, DeltaTime);
 
 	//UE_LOG(LogTemp, Error, TEXT("OutPos Z: %f"), OutPos.Z);
 
 
-	FVector ConvertedPos = (GoalPos + (OutPos - GoalPos) * DamperScale);
+	FVector ConvertedPos = (GoalPos + (OutPos - GoalPos) * AnimSettings.DamperScale);
 	ConvertedPos.X = GoalPos.X;
 
 	ConvertedPos = MeshToWorldTransform.InverseTransformPosition(ActorToWorldTransform.TransformPosition(ConvertedPos));
@@ -1446,12 +1444,12 @@ void UPlayerCharacterAnimInstance::UpdateSpringDamper_Upgrade(float DeltaTime)
 	CurrentComponentPos = ActorToWorldTransform.TransformPosition(OutPos); //World
 	CurrentComponentVel = ActorToWorldTransform.TransformVector(OutVel); //World
 
-	FVector DirectionVec = ConvertedPos - (CurrentRightHandSocketTransform.GetLocation() + FVector(0.f, -20.f, 0.f));
+	FVector DirectionVec = ConvertedPos - (CurrentRightHandSocketTransform.GetLocation() + AnimSettings.HandAimPivotOffset);
 	FQuat RotByZ = FQuat(FVector::ZAxisVector, -FMath::Atan(DirectionVec.X / DirectionVec.Y));
 	FQuat RotByX = FQuat(FVector::XAxisVector, FMath::Atan(DirectionVec.Z / FMath::Sqrt(DirectionVec.X * DirectionVec.X + DirectionVec.Y * DirectionVec.Y)));
 
 	//Tilt
-	FQuat RotByY = FQuat(FVector::YAxisVector, (CurrentRightHandSocketTransform.GetLocation().X - ConvertedPos.X) * (0.3f)); //Test
+	FQuat RotByY = FQuat(FVector::YAxisVector, (CurrentRightHandSocketTransform.GetLocation().X - ConvertedPos.X) * AnimSettings.HandTiltScale); //Test
 
 
 	RightHandSocketSpringDamperTransform.SetLocation(ConvertedPos);
@@ -1478,7 +1476,7 @@ void UPlayerCharacterAnimInstance::UpdateSpringDamper_Relative(float DeltaTime)
 	const FVector GoalArm = GoalWorld - ActorToWorldTransform.GetLocation(); // world axes, small numbers
 	const FVector ActorVelocity = PlayerCharacter->GetVelocity();             // movement's ActualVelocity
 
-	if (!bSpringRelValid || !FMath::IsFinite(DeltaTime) || DeltaTime > SpringDamperResetDeltaTime)
+	if (!bSpringRelValid || !FMath::IsFinite(DeltaTime) || DeltaTime > AnimSettings.SpringDamperResetDeltaTime)
 	{
 		ResetSpringDamperRelative();
 		bSpringRelValid = true;
@@ -1506,7 +1504,7 @@ void UPlayerCharacterAnimInstance::UpdateSpringDamper_Relative(float DeltaTime)
 			double OutPos = 0.0;
 			double OutVel = 0.0;
 			SpringDamper_f(static_cast<float>(LocalOffset[Axis]), static_cast<float>(LocalVelocity[Axis]), 0.f, 0.f, OutPos, OutVel,
-				static_cast<float>(DampingRatio[Axis]), static_cast<float>(HalfLife[Axis]), DeltaTime);
+				static_cast<float>(AnimSettings.DampingRatio[Axis]), static_cast<float>(AnimSettings.HalfLife[Axis]), DeltaTime);
 			LocalOffset[Axis] = OutPos;
 			LocalVelocity[Axis] = OutVel;
 		}
@@ -1517,7 +1515,7 @@ void UPlayerCharacterAnimInstance::UpdateSpringDamper_Relative(float DeltaTime)
 	// Optional smoothing of the OUTPUT only. It is never written back into the spring state
 	// (the old MLS path overwrote the position but kept the velocity, which made the state inconsistent).
 	FVector OutputOffset = LocalOffset;
-	if (bUseMLS)
+	if (AnimSettings.bUseMLS)
 	{
 		SpringDamperPosBuffer.Push(static_cast<float>(OutputOffset.Z), true);
 		OutputOffset.Z = SpringDamperPosBuffer.GetApproximation();
@@ -1528,15 +1526,15 @@ void UPlayerCharacterAnimInstance::UpdateSpringDamper_Relative(float DeltaTime)
 	CurrentComponentVel = ActorVelocity + SpringRelVelocity;
 
 	const FVector GoalPos = ActorToWorldTransform.InverseTransformPosition(GoalWorld); //Actor
-	FVector ConvertedPos = GoalPos + OutputOffset * DamperScale;
+	FVector ConvertedPos = GoalPos + OutputOffset * AnimSettings.DamperScale;
 	ConvertedPos.X = GoalPos.X;
 	ConvertedPos = MeshToWorldTransform.InverseTransformPosition(ActorToWorldTransform.TransformPosition(ConvertedPos));
 
 	// Same hand orientation logic as UpdateSpringDamper_MLS.
-	FVector DirectionVec = ConvertedPos - (CurrentRightHandSocketTransform.GetLocation() + FVector(0.f, -20.f, 0.f));
+	FVector DirectionVec = ConvertedPos - (CurrentRightHandSocketTransform.GetLocation() + AnimSettings.HandAimPivotOffset);
 	FQuat RotByZ = FQuat(FVector::ZAxisVector, -FMath::Atan(DirectionVec.X / DirectionVec.Y));
 	FQuat RotByX = FQuat(FVector::XAxisVector, FMath::Atan(DirectionVec.Z / FMath::Sqrt(DirectionVec.X * DirectionVec.X + DirectionVec.Y * DirectionVec.Y)));
-	FQuat RotByY = FQuat(FVector::YAxisVector, (CurrentRightHandSocketTransform.GetLocation().X - ConvertedPos.X) * (0.3f));
+	FQuat RotByY = FQuat(FVector::YAxisVector, (CurrentRightHandSocketTransform.GetLocation().X - ConvertedPos.X) * AnimSettings.HandTiltScale);
 
 	RightHandSocketSpringDamperTransform.SetLocation(ConvertedPos);
 	RightHandSocketSpringDamperTransform.SetRotation(RotByY * RotByX * RotByZ * CurrentRightHandSocketTransform.GetRotation());
@@ -1558,9 +1556,9 @@ void UPlayerCharacterAnimInstance::UpdateSpringDamper_MLS(float DeltaTime)
 	FVector OutVel; //Actor
 
 	//Local 기준 계산
-	SpringDamper_f(CurrPos.X, CurrVel.X, GoalPos.X, GoalVel.X, OutPos.X, OutVel.X, DampingRatio.X, HalfLife.X, DeltaTime);
-	SpringDamper_f(CurrPos.Y, CurrVel.Y, GoalPos.Y, GoalVel.Y, OutPos.Y, OutVel.Y, DampingRatio.Y, HalfLife.Y, DeltaTime);
-	SpringDamper_f(CurrPos.Z, CurrVel.Z, GoalPos.Z, GoalVel.Z, OutPos.Z, OutVel.Z, DampingRatio.Z, HalfLife.Z, DeltaTime);
+	SpringDamper_f(CurrPos.X, CurrVel.X, GoalPos.X, GoalVel.X, OutPos.X, OutVel.X, AnimSettings.DampingRatio.X, AnimSettings.HalfLife.X, DeltaTime);
+	SpringDamper_f(CurrPos.Y, CurrVel.Y, GoalPos.Y, GoalVel.Y, OutPos.Y, OutVel.Y, AnimSettings.DampingRatio.Y, AnimSettings.HalfLife.Y, DeltaTime);
+	SpringDamper_f(CurrPos.Z, CurrVel.Z, GoalPos.Z, GoalVel.Z, OutPos.Z, OutVel.Z, AnimSettings.DampingRatio.Z, AnimSettings.HalfLife.Z, DeltaTime);
 
 	//UE_LOG(LogTemp, Error, TEXT("OutPos Z: %f"), OutPos.Z);
 
@@ -1581,7 +1579,7 @@ void UPlayerCharacterAnimInstance::UpdateSpringDamper_MLS(float DeltaTime)
 
 	//UE_LOG(LogTemp, Error, TEXT("MLS_Z: %f"), MLS_Z);
 
-	FVector ConvertedPos = (GoalPos + (OutPos - GoalPos) * DamperScale);
+	FVector ConvertedPos = (GoalPos + (OutPos - GoalPos) * AnimSettings.DamperScale);
 	ConvertedPos.X = GoalPos.X;
 
 	ConvertedPos = MeshToWorldTransform.InverseTransformPosition(ActorToWorldTransform.TransformPosition(ConvertedPos));
@@ -1589,12 +1587,12 @@ void UPlayerCharacterAnimInstance::UpdateSpringDamper_MLS(float DeltaTime)
 	CurrentComponentPos = ActorToWorldTransform.TransformPosition(OutPos); //World
 	CurrentComponentVel = ActorToWorldTransform.TransformVector(OutVel); //World
 
-	FVector DirectionVec = ConvertedPos - (CurrentRightHandSocketTransform.GetLocation() + FVector(0.f, -20.f, 0.f));
+	FVector DirectionVec = ConvertedPos - (CurrentRightHandSocketTransform.GetLocation() + AnimSettings.HandAimPivotOffset);
 	FQuat RotByZ = FQuat(FVector::ZAxisVector, -FMath::Atan(DirectionVec.X / DirectionVec.Y));
 	FQuat RotByX = FQuat(FVector::XAxisVector, FMath::Atan(DirectionVec.Z / FMath::Sqrt(DirectionVec.X * DirectionVec.X + DirectionVec.Y * DirectionVec.Y)));
 
 	//Tilt
-	FQuat RotByY = FQuat(FVector::YAxisVector, (CurrentRightHandSocketTransform.GetLocation().X - ConvertedPos.X) * (0.3f)); //Test
+	FQuat RotByY = FQuat(FVector::YAxisVector, (CurrentRightHandSocketTransform.GetLocation().X - ConvertedPos.X) * AnimSettings.HandTiltScale); //Test
 
 
 	RightHandSocketSpringDamperTransform.SetLocation(ConvertedPos);
@@ -1616,7 +1614,7 @@ void UPlayerCharacterAnimInstance::UpdateRightHandTilt(float DeltaTime)
 	//ConvertedPos = MeshToWorldTransform.InverseTransformPosition(ActorToWorldTransform.TransformPosition(ConvertedPos));
 
 
-	//FVector DirectionVec = ConvertedPos - (CurrentRightHandSocketTransform.GetLocation() + FVector(0.f, -20.f, 0.f));
+	//FVector DirectionVec = ConvertedPos - (CurrentRightHandSocketTransform.GetLocation() + AnimSettings.HandAimPivotOffset);
 	//FQuat RotByZ = FQuat(FVector::ZAxisVector, -FMath::Atan(DirectionVec.X / DirectionVec.Y));
 	//FQuat RotByX = FQuat(FVector::XAxisVector, FMath::Atan(DirectionVec.Z / FMath::Sqrt(DirectionVec.X * DirectionVec.X + DirectionVec.Y * DirectionVec.Y)));
 

@@ -5,9 +5,9 @@
 
 ## 구현 요약 (2026-12-10)
 
-- 신규 `Public/Items/Weapons/WeaponSprintSettings.h` (`FWeaponSprintSettings`), `AWeapon::SprintSettings` (BP 디테일 패널 `Weapon|Sprint`)
+- 신규 `Public/Items/Weapons/WeaponSprintSettings.h` (`FWeaponSprintSettings`), `AWeapon::SprintSettings` (`DT_Weapon`의 `SprintSettings`에서 설정)
 - `UPlayerCharacterAnimInstance::UpdateSprintPose`를 `ConvertSkillWeaponRecoilValueFrame` 다음, `UpdateAdsAim` 앞에서 호출
-- 손전등은 AnimInstance의 `FlashlightSprintSettings`를 사용 (ABP 클래스 디폴트에서 수정)
+- 손전등은 AnimInstance의 `FlashlightSprintSettings`를 사용 (`DT_PlayerAnim`에서 수정)
 - 사격 처리: **A안.** 무기 상태가 Idle/None이 아니면 자세를 `ExitHalfLife`로 풀고, 그 뒤 `FireRecoverDelay`(기본 0.35초) 동안 다시 들어가지 않음. 달리기 속도는 그대로.
 - 이탈은 항상 임계 감쇠(오버슈트 없음), 진입만 `AlphaDampingRatio`로 살짝 넘침.
 - 디버그용 BP 읽기 전용 값: `SprintAlpha`, `SprintCycleWeight`, `SprintPhase`
@@ -278,7 +278,7 @@ UPlayerCameraComponent::UpdateSprintBob()     ← 프레임당 한 번만 실행
 ### 설정 위치
 
 - 카메라: 플레이어 캐릭터 BP의 `CameraMovement Component` 디테일 → `Camera|Sprint Bob`
-- 무기: 무기 BP `Weapon|Sprint` → `HandPhaseLag`, `CameraBobFollow`, `BobLocation/BobRotation`
+- 무기: `DT_Weapon`의 `SprintSettings` → `HandPhaseLag`, `CameraBobFollow`, `BobLocation/BobRotation`
 
 ### 튜닝 순서
 
@@ -310,7 +310,7 @@ UPlayerCameraComponent::UpdateSprintBob()     ← 프레임당 한 번만 실행
 
 ### 무기 (`UPlayerCharacterAnimInstance`)
 
-- 무기 BP `Weapon|Locomotion` → `WalkMotion`, `CrouchMotion` (`FWeaponGaitMotionSettings`). 손전등은 ABP의 `FlashlightWalkMotion`, `FlashlightCrouchMotion`을 씁니다.
+- `DT_Weapon` → `WalkMotion`, `CrouchMotion` (`FWeaponGaitMotionSettings`). 손전등은 `DT_PlayerAnim`의 `FlashlightWalkMotion`, `FlashlightCrouchMotion`을 씁니다.
 - 가중치는 카메라와 **같은 값**을 그대로 받습니다 (`GetGaitMotionWeights`). 그래서 카메라와 무기가 같이 켜지고 같이 꺼집니다.
 - `ApplySprintToRightHand`가 스프린트 자세, 스프린트 사이클, 걷기 사이클, 앉아 걷기 사이클을 모두 더한 뒤 피벗(`SprintSettings.PivotOffset`) 기준으로 한 번만 적용합니다.
 - 사격, 재장전, 교체 중에는 걷기/앉아 걷기 모션을 `FiringMotionScale`(기본 0.4)로 줄입니다. 스프린트처럼 완전히 풀지는 않습니다.

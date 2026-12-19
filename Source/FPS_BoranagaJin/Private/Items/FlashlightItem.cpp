@@ -450,8 +450,6 @@ bool AFlashlightItem::StartZoom()
 		return false;
 	}
 
-	// 이 값이 true가 되는 순간 GetRightHandSocketTransform()도
-	// RightHandSocketTransform_Zoom을 반환하게 된다.
 	bIsZoomed = true;
 	return true;
 }

@@ -116,7 +116,7 @@ ConvertedPos = GoalPos + Offset × DamperScale (X는 기존처럼 GoalPos.X)
 
 ### 3.3 전환 방법
 
-- AnimBP(ABP_PlayerCharacter)의 Class Defaults에서 `bUseRelativeSpringDamper`를 끄면 기존 `UpdateSpringDamper_MLS` / `_Upgrade` 경로로 돌아갑니다. A/B 비교에 쓰세요.
+- `DT_PlayerAnim`에서 `bUseRelativeSpringDamper`를 끄면 기존 `UpdateSpringDamper_MLS` / `_Upgrade` 경로로 돌아갑니다. A/B 비교에 쓰세요.
 - 다만 `SpringDamper_f` 수정은 두 경로 모두에 적용됩니다.
 - 기존 함수는 지우지 않았습니다.
 

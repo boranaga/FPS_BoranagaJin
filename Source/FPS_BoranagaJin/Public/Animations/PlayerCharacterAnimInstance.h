@@ -5,11 +5,9 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
 #include "Characters/Player/PlayerMovementComponent.h"
-#include "Characters/Player/BareHandSwingSettings.h"
 #include "Items/Weapons/WeaponStateType.h"
 #include "Items/Weapons/WeaponInterface.h"
 #include "Items/Weapons/ArmRecoilParams.h"
-#include "Items/Weapons/WeaponSprintSettings.h"
 #include "Data/PlayerAnimationData.h"
 #include "PlayerCharacterAnimInstance.generated.h"
 
@@ -163,9 +161,13 @@ protected:
 	//-------------------------------------------------
 	// <Weapon system>
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Weapon)
+	/** Row of DT_PlayerAnim that holds every common animation parameter. See Docs/PlayerAnimation_DataTable.md. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Weapon, meta = (RowType = "/Script/FPS_BoranagaJin.PlayerAnimationData"))
 	FDataTableRowHandle AnimationDataTableHandle;
-	FPlayerAnimationData* AnimationData;
+
+	/** Copy of the row above. The C++ defaults of FPlayerAnimationData are used only while no row could be loaded. */
+	UPROPERTY(Transient, VisibleInstanceOnly, BlueprintReadOnly, Category = Weapon)
+	FPlayerAnimationData AnimSettings;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Weapon")
 	EWeaponStateType CurrentWeaponStateType;
@@ -231,9 +233,12 @@ protected:
 	FRotator HandTargetRelativeRotation;
 
 public:
+	/** Copies the DataTable row into AnimSettings. Keeps the current values when the row is missing. */
 	void LoadAnimationData();
 
 	void UpdateWeapon();
+
+	const FPlayerAnimationData& GetAnimSettings() const { return AnimSettings; }
 
 	void SetAimSocket();
 
@@ -334,14 +339,6 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "SkillWeaponSocket")
 	FTransform CurrentSkillWeaponSocketTransform;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SkillWeaponSocket")
-	float ActiveRotationInterpSpeed_SkillWeapon = 8.f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SkillWeaponSocket")
-	float ActiveLocationInterpSpeed_SkillWeapon = 5.f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SkillWeaponSocket")
-	float InctiveRotationInterpSpeed_SkillWeapon = 4.f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SkillWeaponSocket")
-	float InctiveLocationInterpSpeed_SkillWeapon = 5.f;
 public:
 	void UpdateSkillWeaponSocket(float DeltaTime);
 public:
@@ -380,17 +377,6 @@ protected:
 
 #pragma region Spring Damper
 protected:
-	/**
-	 * true: UpdateSpringDamper_Relative (offset-only spring, stable at any fall speed / frame time).
-	 * false: legacy UpdateSpringDamper_MLS / _Upgrade (world-space state). Only used when bUseDampingRatio is true.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpringDamper")
-	bool bUseRelativeSpringDamper = true;
-
-	/** Frames longer than this (hitch, load, teleport) reset the relative spring instead of integrating a huge step. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpringDamper", meta = (ClampMin = "0.02"))
-	float SpringDamperResetDeltaTime = 0.25f;
-
 	// Relative spring state (world axes, cm and cm/s): hand offset from its goal socket.
 	FVector SpringRelOffset = FVector::ZeroVector;
 	FVector SpringRelVelocity = FVector::ZeroVector;
@@ -406,19 +392,6 @@ protected:
 	FTransform RightHandSocketSpringDamperTransform;
 
 protected:
-	FVector DamperScale;
-
-	FVector Stiffness;
-	FVector Damping;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpringDamper")
-	FVector DampingRatio = { 1.f, 1.f, 1.f };
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpringDamper")
-	FVector HalfLife = { 1.f, 1.f, 1.f };
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpringDamper")
-	bool bUseDampingRatio = true;
-
 	float fast_negexp(float x);
 	float halflife_to_damping(float halflife, float eps = 1e-5f) { return (4.0f * 0.69314718056f) / (halflife + eps); }
 	float damping_to_halflife(float damping, float eps = 1e-5f) { return (4.0f * 0.69314718056f) / (damping + eps); }
@@ -460,14 +433,6 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "Weapon|ADS")
 	FVector AdsSwayLocation = FVector::ZeroVector;
 
-	/** FABRIK tip bone driven by ConvertedCurrentRecoil_Rot/Vec in ABP_PlayerCharacter (RightArmIK). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|ADS")
-	FName AdsHandBoneName = FName(TEXT("hand_r"));
-
-	/** Low-pass speed for the camera turn rate that feeds look sway (higher = snappier, noisier). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|ADS")
-	float AdsLookRateSmoothing = 20.f;
-
 	AWeapon* GetAdsWeapon() const;
 	void UpdateAdsAim(float DeltaTime);
 	/** Hand transform (component space) that puts the weapon's Aim socket on the screen-center ray, incl. sway/kick. */
@@ -504,17 +469,6 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "Weapon|Sprint")
 	float SprintPhase = 0.f;
 
-	/** Used while the flashlight is held (it has no weapon settings). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Sprint")
-	FWeaponSprintSettings FlashlightSprintSettings;
-
-	/** Walk / crouch walk hand motion while the flashlight is held. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Locomotion")
-	FWeaponGaitMotionSettings FlashlightWalkMotion;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Locomotion")
-	FWeaponGaitMotionSettings FlashlightCrouchMotion = FWeaponGaitMotionSettings::MakeCrouchDefault();
-
 	/** Walk / crouch cycle weights from UPlayerCameraComponent (gait blend x speed ratio). */
 	UPROPERTY(BlueprintReadOnly, Category = "Weapon|Locomotion")
 	float WalkMotionWeight = 0.f;
@@ -545,9 +499,7 @@ private:
 
 #pragma region BareHand
 protected:
-	/** Arm swing while nothing is held. The output below drives the bare hand layer in ABP_PlayerCharacter. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Bare Hand")
-	FBareHandSwingSettings BareHandSettings;
+	// Arm swing while nothing is held (AnimSettings.BareHandSettings). The output below drives the bare hand layer in ABP_PlayerCharacter.
 
 	/** 0 = weapon pose, 1 = bare hand layer. Never leaves [0, 1], so it can be used as a node alpha. */
 	UPROPERTY(BlueprintReadOnly, Category = "Bare Hand")
@@ -584,8 +536,6 @@ private:
 
 #pragma region MLS
 private:
-	bool bUseMLS = true;
-	int32 MLSBufferSize = 10;
 	FRingBufferFloat SpringDamperPosBuffer;
 #pragma endregion
 
