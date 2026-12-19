@@ -1075,3 +1075,236 @@ Automation RunTests FPS.Audio.UI
 초기 UnrealBuildAccelerator 접근 오류는 작업 환경의 C:/ProgramData/Epic/UnrealBuildAccelerator 디렉터리 권한 제한으로 발생했으며, -NoUBA -NoUBALocal을 사용하여 초기 두 빌드는 성공했다. 마지막 변경분 전체의 링크 및 실행 성공은 확인하지 못했다. LNK1104는 에디터의 DLL 점유 등 여러 원인이 가능한 오류이며 실제 점유 원인을 확정하지 않았다. D8050 또한 컴파일러 DLL 로드 문제로, C++ 문법 오류라는 증거는 아니다. 사용자 환경에서 에디터를 종료한 뒤 새 빌드를 실행하고 성공 여부를 먼저 확인한다.
 
 작업 트리에는 별개의 플레이어 애니메이션/무기 등 사용자 작업이 존재했으므로 삭제, 복원 또는 Git 커밋하지 않았다. UI 사운드와 무관한 설정·에셋은 의도적으로 변경하지 않았다.
+
+---
+
+## 20. Sound Wave, Sound Cue, Sound Concurrency 상세 설명
+
+Unreal Engine의 사운드 에셋을 설계할 때는 **무슨 음원을 재생할 것인지(Wave), 어떻게 조합하여 재생할 것인지(Cue), 동시에 얼마만큼 재생하게 할 것인지(Concurrency)**를 구분해야 한다. 세 개념은 서로 대체하는 관계가 아니라 서로 다른 책임을 가진다.
+
+| 구분 | UE C++ 타입 | 핵심 책임 | 직접 재생 가능 여부 |
+| --- | --- | --- | --- |
+| Sound Wave | `USoundWave` | 샘플링된 음원 및 음원 속성 저장 | 가능 |
+| Sound Cue | `USoundCue` | Wave 선택, 조합, 변형, 반복 등의 재생 동작 설계 | 가능 |
+| Sound Concurrency | `USoundConcurrency` | 활성 사운드 수, 재요청 간격 및 초과 시 처리 정책 | 불가능(정책 에셋) |
+
+### 20.1 Sound Wave (웨이브)
+
+Sound Wave는 녹음하거나 합성한 오디오 데이터를 Unreal Engine에서 재생할 수 있도록 가져온 에셋이다. 예를 들어 `SW_UI_Click.wav`라는 원본 파일을 Content Browser에 Import하면 일반적으로 `SW_UI_Click.uasset`이라는 Sound Wave가 생성된다. 원본 WAV 파일과 엔진 내부의 Sound Wave는 동일 개념이 아니다. Wave 에셋에는 음원 데이터 외에도 압축, 로딩, 볼륨, 피치 등 재생 관련 속성이 존재한다.
+
+```mermaid
+flowchart LR
+    A[원본 WAV] --> B[Unreal Import]
+    B --> C[Sound Wave 에셋]
+    C --> D[직접 재생]
+    C --> E[Sound Cue의 Wave Player]
+    D --> F[Audio Engine / Mixer]
+    E --> F
+```
+
+#### 음원의 기본 속성
+
+| 속성 | 의미 | UI 사운드 작업 시 고려사항 |
+| --- | --- | --- |
+| Sample Rate | 초당 샘플 개수(Hz) | 이번 UI 원본은 48,000Hz를 사용한다. |
+| Bit Depth | PCM 샘플의 정밀도 | 이번 원본은 16-bit PCM이다. 엔진에서 사용하는 압축 형식과는 별개다. |
+| Channels | Mono, Stereo 등 채널 개수 | 짧은 UI 효과음에는 Mono도 충분하다. Mono 자체가 2D 재생을 보장하지는 않는다. |
+| Duration | 음원의 길이(초) | Hover와 Click은 짧게 제작하여 반응성을 높이고 중첩을 줄인다. |
+| Volume / Pitch | 음원 자체에 적용하는 음량 및 피치 배율 | 프로젝트의 `FGameSoundData` 배율과 중복 조정되지 않도록 주의한다. |
+| Sound Class | 사용자 볼륨과 믹싱 카테고리 | UI용 Wave에는 기존 `SC_UI` SoundClass를 지정한다. |
+| Compression / Loading Behavior | 플랫폼별 압축 및 오디오 데이터 로딩 정책 | 첫 재생 지연과 메모리 사용량을 함께 고려한다. |
+| Looping | 반복 재생 여부 | 일회성 UI 효과음은 비활성화한다. |
+
+압축되지 않은 PCM의 샘플 데이터 크기는 대략 `SampleRate × Duration × Channels × BitDepth / 8` 바이트이다. 예를 들어 48kHz, Mono, 16-bit, 0.095초의 UI Click은 `48000 × 0.095 × 1 × 2 = 9120` 바이트이다. WAV 헤더, 에셋 메타데이터, 플랫폼용 압축 및 런타임 버퍼 등은 제외한 값이다.
+
+#### 에디터 작업 절차
+
+1. Content Browser에서 UI 사운드 폴더를 열고 Import 또는 드래그 앤 드롭으로 원본 WAV를 가져온다.
+2. 생성된 Sound Wave를 더블클릭하여 재생하면서 길이, 음색, 음량 및 반복 여부를 확인한다.
+3. Details에서 Sound Class를 `SC_UI`, Volume/Pitch는 특별한 이유가 없다면 각각 1.0으로 두고, 필요 시 로딩/압축 설정을 검토한다.
+4. `GameSoundDataAsset`의 해당 `ESoundID` 항목에서 Sound에 Wave를 선택한다. UI의 Attenuation은 None으로 둔다.
+5. `VolumeMultiplier`, `PitchMultiplier`, 랜덤 범위 및 Concurrency를 데이터 에셋에서 설정한 뒤 실제 UI에서 청취한다.
+
+Wave 자체의 속성을 수정하면 동일 Wave를 참조하는 다른 Cue에도 영향을 줄 수 있으므로 공통 원본의 변경과 특정 이벤트의 연출 변경을 구분해야 한다. 현재처럼 동일 음원에 작은 피치 변화를 주는 정도라면 Wave를 직접 등록해도 충분하며 Cue가 반드시 필요한 것은 아니다.
+
+### 20.2 Sound Cue (큐)
+
+Sound Cue는 여러 음원과 재생 규칙을 그래프로 구성하는 재생 에셋이다. WAV처럼 새로운 샘플 데이터를 보관하는 원본 음원이 아니라, Sound Node와 Wave 참조를 연결하여 재생 시 어떻게 소리를 구성할지를 정의한다. 예를 들어 같은 `UI_Click` 이벤트라도 여러 Wave 중 하나를 무작위 선택하거나 짧은 기계음과 전자음을 함께 출력할 수 있다.
+
+#### 주요 Sound Node
+
+| 노드 | 기능 | 활용 예시 |
+| --- | --- | --- |
+| Wave Player | 지정한 Sound Wave를 재생한다. | 버튼 클릭 원본 재생 |
+| Random | 입력 후보 중 하나를 가중치에 따라 선택한다. | 발소리, 클릭, 피격음의 반복감 감소 |
+| Modulator | 지정 범위의 볼륨 및 피치 변화를 부여한다. | UI 클릭의 미세한 음색 변화 |
+| Mixer | 여러 입력을 함께 출력한다. | 문 열림의 구동음과 마찰음 레이어 |
+| Concatenator | 입력 음원들을 순서대로 재생한다. | 시작음 → 종료음 등의 연속 연출 |
+| Delay | 재생 시작을 지정 범위만큼 지연한다. | 환경 효과의 시간차 연출(UI 즉시 피드백에는 일반적으로 불필요) |
+| Looping | 하위 그래프를 반복한다. | 환경 기계음 반복(정확한 연속 루프는 Wave Player의 Looping도 검토) |
+| Attenuation | 해당 경로의 거리 감쇠 및 공간화 동작을 설정한다. | 3D 환경 음향 |
+
+다음은 향후 UI Click에 서로 다른 음원 세 개를 제작했을 경우의 Cue 예시이다. 현재 프로젝트에 해당 Cue나 세 가지 변형 음원이 이미 존재한다는 의미는 아니다.
+
+```mermaid
+flowchart LR
+    A[SW_UI_Click_A] --> R[Random]
+    B[SW_UI_Click_B] --> R
+    C[SW_UI_Click_C] --> R
+    R --> M[Modulator]
+    M --> O[Output]
+```
+
+Random 노드에 가중치 3:2:1을 지정하면, 반복 제외 등 추가 설정이 없는 단순 가중 무작위 선택에서 각 음원이 선택될 확률은 각각 `3/6`, `2/6`, `1/6`이다. Random의 반복 방지 옵션을 사용하면 연속 재생의 실제 분포는 달라질 수 있다. Modulator에서 Pitch를 0.97~1.03으로 설정하여 미세한 변화를 추가할 수 있다.
+
+주의할 점은 `FGameSoundData::GetRandomizedPitch()`와 Cue Modulator에서 동시에 랜덤 피치를 적용하면 두 변동이 누적된다는 것이다. 예를 들어 둘 모두 0.97~1.03의 배율을 사용하면 다른 요인을 제외했을 때 합성 배율은 약 0.9409~1.0609까지 변할 수 있다. 의도하지 않은 과도한 변화를 막기 위해 랜덤 정책의 담당 계층을 정하는 것이 좋다.
+
+#### 에디터 작업 절차
+
+1. 필요한 Sound Wave들을 먼저 Import한다.
+2. Content Browser에서 Audio/Sounds 카테고리의 Sound Cue 에셋을 생성한다(예: `SCue_UI_Click`).
+3. Sound Cue Editor를 열고 Wave Player, Random, Modulator 또는 필요한 노드를 추가하여 Output으로 연결한다.
+4. Cue 전체의 Sound Class를 `SC_UI`로 설정하고 Preview 재생으로 결과를 확인한다.
+5. `GameSoundDataAsset`의 `UI_Click` 항목에서 Sound를 기존 Wave 대신 새 Cue로 변경한다. 같은 ID를 사용하므로 C++ 호출부를 변경할 필요가 없다.
+
+`SC_UI`는 이 프로젝트의 SoundClass 이름이므로 Sound Cue 이름과 혼동하지 않도록 Cue에는 `SCue_` 접두사를 사용하는 것을 제안한다. 단순 UI 효과음에는 Wave를 유지하고, 음원 변형/레이어링/조건부 그래프가 실제로 필요해질 때 Cue로 확장하는 것이 효율적이다. 더욱 복잡한 실시간 합성이나 오디오 신호 처리가 필요하면 MetaSound를 별도로 검토할 수 있다.
+
+### 20.3 Sound Concurrency (동시 재생 정책)
+
+Sound Concurrency는 여러 재생 요청이 동시에 발생할 때 활성 사운드 그룹의 수와 처리 기준을 제한하는 에셋이다. UI Hover를 예로 들면 커서를 수십 개의 슬롯 위로 빠르게 이동시킬 때 모든 소리를 겹쳐 재생하면 소음처럼 들릴 수 있다. 이때 Concurrency는 새로운 소리를 거부하거나 기존 소리를 종료하여 청각적 혼잡과 오디오 처리 부하를 줄인다.
+
+#### 핵심 설정
+
+| 설정 | 의미 |
+| --- | --- |
+| Max Count | 해당 Concurrency 그룹에 허용할 최대 동시 활성 사운드 수. UE 5.7에서는 플랫폼 스케일링 옵션에 따라 Dynamic 또는 Platform Scaled 항목으로 표시될 수 있다. |
+| Resolution Rule | Max Count에 도달한 경우 어떤 재생을 유지 또는 제한할지 결정한다. |
+| Retrigger Time | 그룹 내 재생 시작 사이의 최소 간격(초). 활성 사운드 수 제한과 별개의 조건이다. 이 조건으로 거부된 소리는 나중에 자동 재생되지 않는다. |
+| Limit to Owner | 같은 Concurrency 에셋의 제한을 소유 Actor별로 분리한다. 유효한 Owner가 없으면 전역 그룹으로 처리된다. |
+| Volume Scale / Scale Mode | 그룹의 다른 사운드들을 시간 순서, 거리 또는 우선순위에 따라 감쇄(Ducking)할 수 있다. 1.0이면 해당 배율에 의한 감쇄가 없다. |
+| Duck Time / Recover Time | 그룹 볼륨 감쇄 적용 및 복귀 시간. Recover 관련 설정은 Default 모드에서 사용한다. |
+| Voice Steal Release Time | 새 재생을 위해 기존 재생을 중지시키는 경우 적용할 페이드 시간. |
+
+Max Count는 WAV 파일의 개수나 화면의 위젯 수를 세는 값이 아니다. 엔진이 해당 그룹에서 관리하는 활성 사운드에 대한 제한이며, 실제로 스피커에서 들리는 물리적 음성(voice) 수와 정확히 일치한다고 볼 수 없다. 하나의 Cue가 여러 Wave를 동시에 출력할 수도 있고, 활성 상태의 컴포넌트나 Source Bus 등도 제한에 영향을 줄 수 있다. 프로젝트 전체의 오디오 채널 예산과도 별개의 정책이다.
+
+#### Resolution Rule 비교
+
+| 규칙 | 그룹이 가득 찼을 때 처리 | 적합한 상황 |
+| --- | --- | --- |
+| Prevent New | 새 요청을 재생하지 않고 기존 재생을 유지한다. | Hover처럼 일부 생략해도 되는 효과음 |
+| Stop Oldest | 가장 오래 재생된 소리를 정지하고 새 소리를 우선한다. | Click, UI 열기/닫기처럼 최신 입력이 중요한 경우 |
+| Stop Farthest Then Prevent New | 먼 음원을 우선 제거하고 거리 조건이 동일하면 새 요청을 제한한다. | 주변의 여러 3D 환경 음원 |
+| Stop Farthest Then Oldest | 거리로 선택하고 동률이면 오래된 음원을 정지한다. | 반복되는 3D 효과음 |
+| Stop Lowest Priority | 가장 낮은 우선순위의 음원을 정지하고 동률이면 오래된 음원을 정지한다. | 중요 이벤트와 일반 효과음이 섞인 그룹 |
+| Stop Quietest | 가장 조용한 음원을 제거 대상으로 선택한다. | 다수의 겹치는 환경음 |
+| Stop Lowest Priority Then Prevent New | 낮은 우선순위의 음원을 제한하고 우선순위가 동일하면 새 요청을 제한한다. | 기존 중요 음원의 유지가 필요한 경우 |
+
+다음 흐름도는 Concurrency의 개념적 의사결정 구조이다. 실제 엔진의 예외 처리, 가상화, 비동기 오디오 처리 및 Stop Quietest의 평가 시점 등은 생략하였다.
+
+```mermaid
+flowchart TD
+    A[새 사운드 재생 요청] --> B{Retrigger Time 충족?}
+    B -- 아니오 --> X[새 요청 거부]
+    B -- 예 --> C{그룹의 Max Count 도달?}
+    C -- 아니오 --> Y[새 요청 허용]
+    C -- 예 --> D{Resolution Rule}
+    D -- Prevent New --> X
+    D -- Stop Oldest 등 --> E[규칙에 따라 제거할 후보 평가]
+    E -- 제거 대상 결정 --> F[기존 소리 정지 또는 페이드]
+    F --> Y
+    E -- 새 요청 거부 조건 --> X
+```
+
+#### 그룹을 공유한다는 의미
+
+`UI_Open`과 `UI_Close`에 동일한 `SCon_UI_Panel`을 지정하고 Max Count=1, Stop Oldest를 설정하면 두 에셋은 각각 하나씩 재생할 수 있는 것이 아니라 같은 활성 사운드 슬롯 하나를 공유한다. 따라서 Open 재생 도중 Close가 요청되면 이전 Open을 종료하고 Close를 재생하는 정책이 된다. 반면 Hover와 Panel에 서로 다른 Concurrency 에셋을 지정하면 각각의 그룹 제한이 독립적으로 적용된다(전역 채널 예산 등은 별도).
+
+Max Count=1과 Retrigger Time=0.08은 서로 다른 제한이다. Hover 길이가 55ms라는 19.2의 설계값을 가정하면 다음과 같다. 피치 1.0, 오디오 지연 없음, 다른 요청 없음이라는 단순화된 예시이다.
+
+| 요청 시간 | 그룹 상태 | 결과 |
+| ---: | --- | --- |
+| 0ms | 비어 있음 | Hover A 재생 |
+| 30ms | A 재생 중이고 80ms 미경과 | B 거부 |
+| 60ms | A 종료, 아직 80ms 미경과 | C 거부 |
+| 90ms | A 종료, 80ms 경과 | D 재생 가능 |
+
+이처럼 Retrigger Time은 이전 음원이 이미 종료되었어도 빠른 연속 재생을 방지할 수 있다. 단, 실패/거부를 포함한 세부 타이밍은 실제 엔진에서 확인해야 한다. 위 예시는 성공한 재생을 기준으로 설명한 것이다.
+
+#### 에디터 작업 절차 및 기존 UI 설계값
+
+1. Content Browser에서 Audio > Sound Concurrency 에셋을 생성하거나 기존 에셋을 연다.
+2. Details에서 Max Count, Resolution Rule, Retrigger Time, Limit to Owner를 설정한다.
+3. 현재 프로젝트에서는 `GameSoundDataAsset`의 해당 `ESoundID` 항목의 Concurrency 필드에 연결한다.
+4. 같은 정책을 공유해야 하는 이벤트에 같은 에셋을 지정한다. 이름만 비슷한 별도 에셋은 별도 그룹이다.
+5. PIE에서 빠르게 Hover/Click하거나 패널을 연속으로 열고 닫으면서 중첩 및 누락을 확인한다.
+
+| 에셋 | Max Count | Resolution Rule | Retrigger Time | Limit to Owner | 등록 대상(19절 설계) |
+| --- | ---: | --- | ---: | --- | --- |
+| `SCon_UI_Hover` | 1 | Prevent New | 0.08s | false | UI_Hover |
+| `SCon_UI_Click` | 2 | Stop Oldest | 0s | false | UI_Click, Confirm, Error, DragStart, DropSuccess, TabChange |
+| `SCon_UI_Panel` | 1 | Stop Oldest | 0s | false | UI_Open, UI_Close |
+
+이 표는 19절에 정의한 초기 설계값이다. 20절 작성 시 해당 이름의 Concurrency `.uasset` 3개가 Content 폴더에 존재하는 것은 확인했으나, 바이너리 내부 값과 `GameSoundDataAsset`의 실제 참조는 에디터에서 검증하지 않았다. 따라서 현재 적용된 값과 표가 완전히 일치하는지는 에디터에서 확인해야 한다. `UI_Error` 등 중요 알림이 다른 Click 계열 요청에 의해 너무 빨리 중단된다면 별도 그룹으로 분리하거나 우선순위를 고려하는 방식으로 개선할 수 있다.
+
+### 20.4 현재 프로젝트에서 세 에셋이 연결되는 방식
+
+프로젝트의 `FGameSoundData`는 재생 대상과 동시 재생 정책을 분리한다.
+
+```cpp
+// SoundData.h의 관련 필드만 발췌
+TObjectPtr<USoundBase> Sound = nullptr;
+TObjectPtr<USoundAttenuation> Attenuation = nullptr;
+TObjectPtr<USoundConcurrency> Concurrency = nullptr;
+```
+
+`USoundWave`와 `USoundCue`는 모두 `USoundBase` 계열이므로 Sound 필드에 등록될 수 있다. 반면 `USoundConcurrency`는 재생 정책이며 Sound 필드에 넣을 수 없다. UI는 이 구체 타입을 몰라도 `ESoundID::UI_Click`을 요청할 수 있다.
+
+```mermaid
+flowchart TD
+    UI[UI 이벤트: UI_Click] --> SUB[GameAudioSubsystem]
+    SUB --> DA[GameSoundDataAsset / FGameSoundData]
+    DA --> SW[Sound: Wave 또는 Cue]
+    DA --> CON[Concurrency: SCon_UI_Click]
+    DA --> VP[Volume / Pitch 배율]
+    SW --> REQ[PlaySound2D 재생 요청]
+    CON --> REQ
+    VP --> REQ
+    REQ --> ENG[UE Audio Engine]
+    CL[SC_UI / SoundMix] --> ENG
+    ENG --> OUT[최종 출력]
+```
+
+현재 `UGameAudioSubsystem::TryPlaySound2D`는 `UGameplayStatics::PlaySound2D`로 Sound, 계산된 볼륨/피치, `SoundData->Concurrency`, `OwningActor=nullptr`, `bIsUISound=true`를 전달한다. 2D UI에서는 위치 기반 공간화를 사용하지 않는다. Owner별로 제한을 나누는 UI 설계가 아니므로 기존 `Limit to Owner=false` 정책과 일치한다. `TryPlaySound2D`가 true를 반환하더라도 이는 유효한 등록 데이터를 확인하여 재생 함수를 호출했다는 뜻이지, 오디오 엔진의 Concurrency 판정 통과 또는 실제 청취를 보장하는 뜻은 아니다.
+
+**Concurrency 적용 우선순위(설치된 UE 5.7 C++ 소스 확인):**
+
+1. `PlaySound2D`에 명시적인 Concurrency 에셋이 전달되면 `FActiveSound::ConcurrencySet`에 추가된다.
+2. `FActiveSound::GetConcurrencyHandles()`는 재생 요청에 ConcurrencySet이 있을 경우 이를 사용한다. 따라서 이 경로에서 `GameSoundDataAsset`의 Concurrency 지정은 Wave/Cue 자체의 정책보다 우선한다.
+3. 명시적인 설정이 없으면 `USoundBase::GetConcurrencyHandles()`로 넘어가 Sound 자체의 Override Concurrency → Sound의 Concurrency Set → 프로젝트 기본 Concurrency 순으로 평가한다.
+4. 이 때문에 DataAsset의 Concurrency를 None으로 둔다고 해서 모든 Concurrency 제한이 사라지는 것은 아니다. Sound 자체 또는 프로젝트 기본 정책이 적용될 수 있다.
+
+UI Hover의 코드 수준 쿨다운/중복 방지(18~19절)는 이벤트 요청량과 의미를 제어하는 정책이고, Concurrency는 엔진의 실제 활성 사운드 관리 정책이다. 서로 보완하되 UI 클릭 이벤트를 중복 호출하는 버그를 Concurrency만으로 가려서는 안 된다. 또한 이 정책은 AI Hearing의 소음 감지와 독립적이다.
+
+### 20.5 다른 오디오 구성 요소와의 구분 및 선택 기준
+
+| 기능 | 선택할 구성 요소 |
+| --- | --- |
+| 녹음/합성된 클릭 음원을 그대로 재생 | Sound Wave |
+| 클릭 변형을 선택하거나 여러 효과음을 조합 | Sound Cue |
+| 동시 재생 개수 및 초과 시 처리 | Sound Concurrency |
+| UI 볼륨 설정에 따라 UI 효과음 전체를 조절 | Sound Class(`SC_UI`) / Sound Mix(`SM_UserSettings`) |
+| 3D 소리의 거리별 감쇠, 공간화 | Sound Attenuation |
+| 재생 후 정지, 페이드, 부착, 루프 수명 관리 | `UAudioComponent` 및 호출부 로직 |
+| 적의 소음 탐지와 게임플레이 반응 | AI Hearing / EnemyCombatNoise 시스템 |
+
+**권장 방식:** 현재 진행 중인 UI Sound는 짧은 One-shot Wave와 DataAsset의 작은 볼륨/피치 변화, 세 개의 Concurrency 그룹만으로 기본 구현을 유지한다. 이후 실제 청취 결과를 바탕으로 반복감이 거슬리거나 여러 음향 레이어가 필요한 ID만 Cue로 교체한다. 발소리처럼 같은 동작이 많이 반복되는 유형은 Cue 활용도가 상대적으로 높으며, BGM·경보·환경 루프는 Concurrency뿐 아니라 컴포넌트의 시작과 정지를 명확히 관리해야 한다.
+
+### 20.6 참고 자료 및 확인 범위
+
+- Epic Games 공식 문서: [Sound Cue Editor — Sound Wave와 Sound Cue 소개](https://dev.epicgames.com/documentation/en-us/unreal-engine/sound-cue-editor-in-unreal-engine?application_version=5.7)
+- Epic Games 공식 문서: [Sound Cue Reference — Sound Node별 설명](https://dev.epicgames.com/documentation/en-us/unreal-engine/sound-cue-reference-for-unreal-engine?application_version=5.7)
+- Epic Games 공식 문서: [Sound Concurrency Reference Guide](https://dev.epicgames.com/documentation/en-us/unreal-engine/sound-concurrency-reference-guide?application_version=5.7)
+- 로컬 UE 5.7 엔진 소스(`Engine/Source/Runtime/Engine`): `Classes/Sound/SoundConcurrency.h`, `Private/GameplayStatics.cpp`, `Private/ActiveSound.cpp`, `Private/SoundBase.cpp`.
+- 프로젝트 소스: `Public/SoundSystem/SoundData.h`, `Private/SoundSystem/GameAudioSubsystem.cpp`, 18~19절의 UI Sound 설계 및 구현 기록.
+
+본 절은 공식 자료와 설치된 엔진/프로젝트 소스에 기반한 설명 및 설정 가이드이다. 본 절 작성 과정에서 C++ 코드나 바이너리 사운드 에셋은 수정하지 않았으며, 실제 재생 및 PIE 청취 테스트는 수행하지 않았다.

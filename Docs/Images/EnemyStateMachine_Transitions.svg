@@ -1,0 +1,205 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1740" height="1310" viewBox="0 0 1740 1310" role="img" aria-labelledby="title desc">
+<title id="title">Enemy AI 주요 상태 전환</title>
+<desc id="desc">평상시 탐색, 추적 전투, 생존 방어, 위험 및 문 파괴 네 그룹의 주요 FSM 전환을 화살표로 표현한다.</desc>
+<defs>
+<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+<path d="M0 0 L10 5 L0 10 z" fill="#52657b"/>
+</marker>
+</defs>
+<rect width="1740" height="1310" fill="#f5f7fb"/>
+<g font-family="Malgun Gothic, Noto Sans KR, Arial, sans-serif">
+<text x="42" y="60" font-size="38" font-weight="700" fill="#17273d">Enemy AI · Main State Transitions</text>
+<text x="44" y="99" font-size="19" fill="#52657b">상태 이름은 EEnemyStateType 기준 · 동일 이름은 같은 상태 · 화살표 위 조건 충족 시 전환</text>
+<rect x="40" y="130" width="815" height="510" rx="18" fill="#ffffff" stroke="#ccd6e1" stroke-width="1.5"/>
+ <rect x="41" y="131" width="813" height="72" rx="17" fill="#e6f2ff"/>
+<text x="65" y="162" text-anchor="start" font-size="22" font-weight="700" fill="#3173a6">01  평상시 / 단서 탐색</text>
+<text x="65" y="187" text-anchor="start" font-size="15" font-weight="400" fill="#52657b">실제 플레이어를 확인하기 전에는 위치 단서를 조사한다.</text>
+<rect x="64" y="221" width="228" height="38" rx="9" fill="#edf0f4" stroke="#667788" stroke-width="1.6"/>
+<text x="178" y="246" text-anchor="middle" font-size="18" font-weight="700" fill="#667788">BeginPlay</text>
+<rect x="603" y="221" width="228" height="38" rx="9" fill="#edf0f4" stroke="#667788" stroke-width="1.6"/>
+<text x="717" y="246" text-anchor="middle" font-size="18" font-weight="700" fill="#667788">Patrol / Idle</text>
+<path d="M297 247 H596" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="447.5" y="238" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">순찰점 유 / 무</text>
+<rect x="64" y="278" width="228" height="38" rx="9" fill="#e6f2ff" stroke="#3173a6" stroke-width="1.6"/>
+<text x="178" y="303" text-anchor="middle" font-size="18" font-weight="700" fill="#3173a6">Idle</text>
+<rect x="603" y="278" width="228" height="38" rx="9" fill="#e6f2ff" stroke="#3173a6" stroke-width="1.6"/>
+<text x="717" y="303" text-anchor="middle" font-size="18" font-weight="700" fill="#3173a6">Patrol</text>
+<path d="M297 304 H596" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="447.5" y="295" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">대기 타이머 완료</text>
+<rect x="64" y="335" width="228" height="38" rx="9" fill="#e6f2ff" stroke="#3173a6" stroke-width="1.6"/>
+<text x="178" y="360" text-anchor="middle" font-size="18" font-weight="700" fill="#3173a6">Patrol</text>
+<rect x="603" y="335" width="228" height="38" rx="9" fill="#e6f2ff" stroke="#3173a6" stroke-width="1.6"/>
+<text x="717" y="360" text-anchor="middle" font-size="18" font-weight="700" fill="#3173a6">Idle</text>
+<path d="M297 361 H596" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="447.5" y="352" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">순찰점 없음</text>
+<rect x="64" y="392" width="228" height="38" rx="9" fill="#edf0f4" stroke="#667788" stroke-width="1.6"/>
+<text x="178" y="417" text-anchor="middle" font-size="15" font-weight="700" fill="#667788">Idle / Patrol / TrackBlood</text>
+<rect x="603" y="392" width="228" height="38" rx="9" fill="#e6f2ff" stroke="#3173a6" stroke-width="1.6"/>
+<text x="717" y="417" text-anchor="middle" font-size="18" font-weight="700" fill="#3173a6">Investigate</text>
+<path d="M297 418 H596" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="447.5" y="409" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">미확인 단서 + SP 없음</text>
+<rect x="64" y="449" width="228" height="38" rx="9" fill="#edf0f4" stroke="#667788" stroke-width="1.6"/>
+<text x="178" y="474" text-anchor="middle" font-size="15" font-weight="700" fill="#667788">Idle / Patrol / Investigate</text>
+<rect x="603" y="449" width="228" height="38" rx="9" fill="#e6f2ff" stroke="#3173a6" stroke-width="1.6"/>
+<text x="717" y="474" text-anchor="middle" font-size="18" font-weight="700" fill="#3173a6">TrackBlood</text>
+<path d="M297 475 H596" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="447.5" y="466" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">혈흔 발견 + 조사 우선 없음</text>
+<rect x="64" y="506" width="228" height="38" rx="9" fill="#edf0f4" stroke="#667788" stroke-width="1.6"/>
+<text x="178" y="531" text-anchor="middle" font-size="15" font-weight="700" fill="#667788">Investigate / TrackBlood</text>
+<rect x="603" y="506" width="228" height="38" rx="9" fill="#fff0d8" stroke="#ad741d" stroke-width="1.6"/>
+<text x="717" y="531" text-anchor="middle" font-size="18" font-weight="700" fill="#ad741d">Chase</text>
+<path d="M297 532 H596" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="447.5" y="523" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">SP 확보</text>
+<rect x="64" y="563" width="228" height="38" rx="9" fill="#e6f2ff" stroke="#3173a6" stroke-width="1.6"/>
+<text x="178" y="588" text-anchor="middle" font-size="18" font-weight="700" fill="#3173a6">Investigate</text>
+<rect x="603" y="563" width="228" height="38" rx="9" fill="#edf0f4" stroke="#667788" stroke-width="1.6"/>
+<text x="717" y="588" text-anchor="middle" font-size="18" font-weight="700" fill="#667788">Patrol / Idle</text>
+<path d="M297 589 H596" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="447.5" y="580" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">조사 완료 / 시간 초과</text>
+<rect x="885" y="130" width="815" height="510" rx="18" fill="#ffffff" stroke="#ccd6e1" stroke-width="1.5"/>
+ <rect x="886" y="131" width="813" height="72" rx="17" fill="#fff0d8"/>
+<text x="910" y="162" text-anchor="start" font-size="22" font-weight="700" fill="#ad741d">02  추적 / 공격</text>
+<text x="910" y="187" text-anchor="start" font-size="15" font-weight="400" fill="#52657b">SP = 직접 시야 또는 유효한 마지막 시야 위치 기억</text>
+<rect x="909" y="221" width="228" height="38" rx="9" fill="#edf0f4" stroke="#667788" stroke-width="1.6"/>
+<text x="1023" y="246" text-anchor="middle" font-size="18" font-weight="700" fill="#667788">신규 시야 확인</text>
+<rect x="1448" y="221" width="228" height="38" rx="9" fill="#fff0d8" stroke="#ad741d" stroke-width="1.6"/>
+<text x="1562" y="246" text-anchor="middle" font-size="18" font-weight="700" fill="#ad741d">Chase</text>
+<path d="M1142 247 H1441" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="1292.5" y="238" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">방어·문 파괴 제외</text>
+<rect x="909" y="278" width="228" height="38" rx="9" fill="#fff0d8" stroke="#ad741d" stroke-width="1.6"/>
+<text x="1023" y="303" text-anchor="middle" font-size="18" font-weight="700" fill="#ad741d">Chase</text>
+<rect x="1448" y="278" width="228" height="38" rx="9" fill="#fff0d8" stroke="#ad741d" stroke-width="1.6"/>
+<text x="1562" y="303" text-anchor="middle" font-size="18" font-weight="700" fill="#ad741d">Attack</text>
+<path d="M1142 304 H1441" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="1292.5" y="295" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">근접 범위 + 위험 예외 없음</text>
+<rect x="909" y="335" width="228" height="38" rx="9" fill="#fff0d8" stroke="#ad741d" stroke-width="1.6"/>
+<text x="1023" y="360" text-anchor="middle" font-size="18" font-weight="700" fill="#ad741d">Attack</text>
+<rect x="1448" y="335" width="228" height="38" rx="9" fill="#fff0d8" stroke="#ad741d" stroke-width="1.6"/>
+<text x="1562" y="360" text-anchor="middle" font-size="18" font-weight="700" fill="#ad741d">Chase</text>
+<path d="M1142 361 H1441" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="1292.5" y="352" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">범위 밖 / 기억 / 비용 부족</text>
+<rect x="909" y="392" width="228" height="38" rx="9" fill="#fff0d8" stroke="#ad741d" stroke-width="1.6"/>
+<text x="1023" y="417" text-anchor="middle" font-size="18" font-weight="700" fill="#ad741d">Chase</text>
+<rect x="1448" y="392" width="228" height="38" rx="9" fill="#e6f2ff" stroke="#3173a6" stroke-width="1.6"/>
+<text x="1562" y="417" text-anchor="middle" font-size="18" font-weight="700" fill="#3173a6">Patrol</text>
+<path d="M1142 418 H1441" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="1292.5" y="409" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">추적 비용 부족</text>
+<rect x="909" y="449" width="228" height="38" rx="9" fill="#edf0f4" stroke="#667788" stroke-width="1.6"/>
+<text x="1023" y="474" text-anchor="middle" font-size="18" font-weight="700" fill="#667788">Chase / Attack</text>
+<rect x="1448" y="449" width="228" height="38" rx="9" fill="#e6f2ff" stroke="#3173a6" stroke-width="1.6"/>
+<text x="1562" y="474" text-anchor="middle" font-size="18" font-weight="700" fill="#3173a6">Investigate</text>
+<path d="M1142 475 H1441" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="1292.5" y="466" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">SP 만료 + 조사 단서 있음</text>
+<rect x="909" y="506" width="228" height="38" rx="9" fill="#edf0f4" stroke="#667788" stroke-width="1.6"/>
+<text x="1023" y="531" text-anchor="middle" font-size="18" font-weight="700" fill="#667788">Chase / Attack</text>
+<rect x="1448" y="506" width="228" height="38" rx="9" fill="#edf0f4" stroke="#667788" stroke-width="1.6"/>
+<text x="1562" y="531" text-anchor="middle" font-size="18" font-weight="700" fill="#667788">Patrol / Idle</text>
+<path d="M1142 532 H1441" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="1292.5" y="523" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">SP 만료 + 조사 단서 없음</text>
+<rect x="909" y="563" width="228" height="38" rx="9" fill="#fff0d8" stroke="#ad741d" stroke-width="1.6"/>
+<text x="1023" y="588" text-anchor="middle" font-size="18" font-weight="700" fill="#ad741d">Chase</text>
+<rect x="1448" y="563" width="228" height="38" rx="9" fill="#edf0f4" stroke="#667788" stroke-width="1.6"/>
+<text x="1562" y="588" text-anchor="middle" font-size="18" font-weight="700" fill="#667788">Chase (이동 방식 변경)</text>
+<path d="M1142 589 H1441" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="1292.5" y="580" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">위협 / 시야 / 거리 조건</text>
+<rect x="40" y="667" width="815" height="510" rx="18" fill="#ffffff" stroke="#ccd6e1" stroke-width="1.5"/>
+ <rect x="41" y="668" width="813" height="72" rx="17" fill="#e2f4e9"/>
+<text x="65" y="699" text-anchor="start" font-size="22" font-weight="700" fill="#338052">03  생존 / 방어</text>
+<text x="65" y="724" text-anchor="start" font-size="15" font-weight="400" fill="#52657b">피해 이벤트로 도주 판단 · Recover는 HP 회복</text>
+<rect x="64" y="758" width="228" height="38" rx="9" fill="#edf0f4" stroke="#667788" stroke-width="1.6"/>
+<text x="178" y="783" text-anchor="middle" font-size="18" font-weight="700" fill="#667788">모든 생존 상태</text>
+<rect x="603" y="758" width="228" height="38" rx="9" fill="#e2f4e9" stroke="#338052" stroke-width="1.6"/>
+<text x="717" y="783" text-anchor="middle" font-size="18" font-weight="700" fill="#338052">Flee</text>
+<path d="M297 784 H596" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="447.5" y="775" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">저체력 또는 누적 피해</text>
+<rect x="64" y="815" width="228" height="38" rx="9" fill="#e2f4e9" stroke="#338052" stroke-width="1.6"/>
+<text x="178" y="840" text-anchor="middle" font-size="18" font-weight="700" fill="#338052">Flee</text>
+<rect x="603" y="815" width="228" height="38" rx="9" fill="#e2f4e9" stroke="#338052" stroke-width="1.6"/>
+<text x="717" y="840" text-anchor="middle" font-size="18" font-weight="700" fill="#338052">Hide</text>
+<path d="M297 841 H596" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="447.5" y="832" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">은신점 도달 + 시야 차폐</text>
+<rect x="64" y="872" width="228" height="38" rx="9" fill="#e2f4e9" stroke="#338052" stroke-width="1.6"/>
+<text x="178" y="897" text-anchor="middle" font-size="18" font-weight="700" fill="#338052">Hide</text>
+<rect x="603" y="872" width="228" height="38" rx="9" fill="#e2f4e9" stroke="#338052" stroke-width="1.6"/>
+<text x="717" y="897" text-anchor="middle" font-size="18" font-weight="700" fill="#338052">Recover</text>
+<path d="M297 898 H596" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="447.5" y="889" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">최소 대기 + HP 미달</text>
+<rect x="64" y="929" width="228" height="38" rx="9" fill="#edf0f4" stroke="#667788" stroke-width="1.6"/>
+<text x="178" y="954" text-anchor="middle" font-size="18" font-weight="700" fill="#667788">Hide / Recover</text>
+<rect x="603" y="929" width="228" height="38" rx="9" fill="#e2f4e9" stroke="#338052" stroke-width="1.6"/>
+<text x="717" y="954" text-anchor="middle" font-size="18" font-weight="700" fill="#338052">Flee</text>
+<path d="M297 955 H596" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="447.5" y="946" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">위협에게 노출</text>
+<rect x="64" y="986" width="228" height="38" rx="9" fill="#e2f4e9" stroke="#338052" stroke-width="1.6"/>
+<text x="178" y="1011" text-anchor="middle" font-size="18" font-weight="700" fill="#338052">Hide</text>
+<rect x="603" y="986" width="228" height="38" rx="9" fill="#edf0f4" stroke="#667788" stroke-width="1.6"/>
+<text x="717" y="1011" text-anchor="middle" font-size="18" font-weight="700" fill="#667788">복귀 판단</text>
+<path d="M297 1012 H596" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="447.5" y="1003" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">최소 대기 + HP 충분</text>
+<rect x="64" y="1043" width="228" height="38" rx="9" fill="#e2f4e9" stroke="#338052" stroke-width="1.6"/>
+<text x="178" y="1068" text-anchor="middle" font-size="18" font-weight="700" fill="#338052">Recover</text>
+<rect x="603" y="1043" width="228" height="38" rx="9" fill="#edf0f4" stroke="#667788" stroke-width="1.6"/>
+<text x="717" y="1068" text-anchor="middle" font-size="18" font-weight="700" fill="#667788">복귀 판단</text>
+<path d="M297 1069 H596" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="447.5" y="1060" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">회복 목표 / 최대 은신시간</text>
+<rect x="64" y="1100" width="228" height="38" rx="9" fill="#edf0f4" stroke="#667788" stroke-width="1.6"/>
+<text x="178" y="1125" text-anchor="middle" font-size="18" font-weight="700" fill="#667788">복귀 판단</text>
+<rect x="603" y="1100" width="228" height="38" rx="9" fill="#edf0f4" stroke="#667788" stroke-width="1.6"/>
+<text x="717" y="1125" text-anchor="middle" font-size="18" font-weight="700" fill="#667788">Chase 또는 평상시</text>
+<path d="M297 1126 H596" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="447.5" y="1117" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">SP 우선 / 이전 평상시 상태</text>
+<rect x="885" y="667" width="815" height="510" rx="18" fill="#ffffff" stroke="#ccd6e1" stroke-width="1.5"/>
+ <rect x="886" y="668" width="813" height="72" rx="17" fill="#ede8ff"/>
+<text x="910" y="699" text-anchor="start" font-size="22" font-weight="700" fill="#7155b0">04  위험 회피 / 문 파괴</text>
+<text x="910" y="724" text-anchor="start" font-size="15" font-weight="400" fill="#52657b">방어 상태 보호 · 가까운 확인 타깃은 직접 추적 우선</text>
+<rect x="909" y="758" width="228" height="38" rx="9" fill="#edf0f4" stroke="#667788" stroke-width="1.6"/>
+<text x="1023" y="783" text-anchor="middle" font-size="18" font-weight="700" fill="#667788">비방어 상태</text>
+<rect x="1448" y="758" width="228" height="38" rx="9" fill="#ede8ff" stroke="#7155b0" stroke-width="1.6"/>
+<text x="1562" y="783" text-anchor="middle" font-size="18" font-weight="700" fill="#7155b0">EvadeImpact</text>
+<path d="M1142 784 H1441" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="1292.5" y="775" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">근처 충돌음 + 예외 검사</text>
+<rect x="909" y="815" width="228" height="38" rx="9" fill="#ede8ff" stroke="#7155b0" stroke-width="1.6"/>
+<text x="1023" y="840" text-anchor="middle" font-size="18" font-weight="700" fill="#7155b0">EvadeImpact</text>
+<rect x="1448" y="815" width="228" height="38" rx="9" fill="#fff0d8" stroke="#ad741d" stroke-width="1.6"/>
+<text x="1562" y="840" text-anchor="middle" font-size="18" font-weight="700" fill="#ad741d">Chase</text>
+<path d="M1142 841 H1441" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="1292.5" y="832" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">회피 완료 + SP</text>
+<rect x="909" y="872" width="228" height="38" rx="9" fill="#ede8ff" stroke="#7155b0" stroke-width="1.6"/>
+<text x="1023" y="897" text-anchor="middle" font-size="18" font-weight="700" fill="#7155b0">EvadeImpact</text>
+<rect x="1448" y="872" width="228" height="38" rx="9" fill="#edf0f4" stroke="#667788" stroke-width="1.6"/>
+<text x="1562" y="897" text-anchor="middle" font-size="18" font-weight="700" fill="#667788">Investigate / 평상시</text>
+<path d="M1142 898 H1441" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="1292.5" y="889" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">안전한 단서 / 그 외</text>
+<rect x="909" y="929" width="228" height="38" rx="9" fill="#edf0f4" stroke="#667788" stroke-width="1.6"/>
+<text x="1023" y="954" text-anchor="middle" font-size="18" font-weight="700" fill="#667788">Chase / Attack</text>
+<rect x="1448" y="929" width="228" height="38" rx="9" fill="#ede8ff" stroke="#7155b0" stroke-width="1.6"/>
+<text x="1562" y="954" text-anchor="middle" font-size="18" font-weight="700" fill="#7155b0">BreachDoor</text>
+<path d="M1142 955 H1441" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="1292.5" y="946" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">유효 문 + 경로 장애</text>
+<rect x="909" y="986" width="228" height="38" rx="9" fill="#e6f2ff" stroke="#3173a6" stroke-width="1.6"/>
+<text x="1023" y="1011" text-anchor="middle" font-size="18" font-weight="700" fill="#3173a6">Investigate</text>
+<rect x="1448" y="986" width="228" height="38" rx="9" fill="#ede8ff" stroke="#7155b0" stroke-width="1.6"/>
+<text x="1562" y="1011" text-anchor="middle" font-size="18" font-weight="700" fill="#7155b0">BreachDoor</text>
+<path d="M1142 1012 H1441" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="1292.5" y="1003" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">최근 총성·빛 + 경로 장애</text>
+<rect x="909" y="1043" width="228" height="38" rx="9" fill="#ede8ff" stroke="#7155b0" stroke-width="1.6"/>
+<text x="1023" y="1068" text-anchor="middle" font-size="18" font-weight="700" fill="#7155b0">BreachDoor</text>
+<rect x="1448" y="1043" width="228" height="38" rx="9" fill="#fff0d8" stroke="#ad741d" stroke-width="1.6"/>
+<text x="1562" y="1068" text-anchor="middle" font-size="18" font-weight="700" fill="#ad741d">Chase</text>
+<path d="M1142 1069 H1441" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="1292.5" y="1060" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">종료 + SP</text>
+<rect x="909" y="1100" width="228" height="38" rx="9" fill="#ede8ff" stroke="#7155b0" stroke-width="1.6"/>
+<text x="1023" y="1125" text-anchor="middle" font-size="18" font-weight="700" fill="#7155b0">BreachDoor</text>
+<rect x="1448" y="1100" width="228" height="38" rx="9" fill="#edf0f4" stroke="#667788" stroke-width="1.6"/>
+<text x="1562" y="1125" text-anchor="middle" font-size="18" font-weight="700" fill="#667788">Investigate / 평상시</text>
+<path d="M1142 1126 H1441" stroke="#52657b" stroke-width="1.7" fill="none" marker-end="url(#arr)"/>
+<text x="1292.5" y="1117" text-anchor="middle" font-size="15" font-weight="500" fill="#34495e">종료 + 단서 / 단서 없음</text>
+<rect x="40" y="1200" width="1660" height="74" rx="14" fill="#fbe4e6" stroke="#b94a53" stroke-width="1.5"/>
+<rect x="66" y="1218" width="300" height="38" rx="9" fill="#edf0f4" stroke="#667788" stroke-width="1.6"/>
+<text x="216" y="1243" text-anchor="middle" font-size="18" font-weight="700" fill="#667788">모든 상태</text>
+<path d="M390 1241 H1325" stroke="#52657b" stroke-width="2" marker-end="url(#arr)"/>
+<text x="858" y="1232" text-anchor="middle" font-size="19" font-weight="600" fill="#8e3441">Health 사망 / OnDeath → 이동 정지 · 타깃 해제 · FSM Tick 비활성</text>
+<rect x="1350" y="1218" width="320" height="38" rx="9" fill="#fbe4e6" stroke="#b94a53" stroke-width="1.6"/>
+<text x="1510" y="1243" text-anchor="middle" font-size="18" font-weight="700" fill="#b94a53">Dead</text>
+</g>
+</svg>

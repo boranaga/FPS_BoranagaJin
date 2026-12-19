@@ -4,6 +4,9 @@
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EnhancedInputComponent.h"
+#include "Animation/AnimInstance.h"
+#include "Components/SpotLightComponent.h"
+#include "Camera/CameraComponent.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/WorldSettings.h"
@@ -232,6 +235,84 @@ bool FInventoryOffHandTest::RunTest(const FString& Parameters)
 	Scope.Character->OnInventorySlotDropRequestedDelegate.Broadcast(TEXT("ItemInventory"), 0);
 	Scope.Tick(3.f);
 	TestFalse(TEXT("Dropped light is not equipped"), Light->IsEquipped() || Light->IsEquipping());
+	return true;
+}
+
+INVENTORY_TEST(FInventoryOffHandWeaponTest, "OffHandFlashlightKeepsWeapon")
+bool FInventoryOffHandWeaponTest::RunTest(const FString& Parameters)
+{
+	InventorySystemTests::FScope Scope;
+	UInventorySystemComponent* Inventory = Scope.Inventory;
+	if (!TestNotNull(TEXT("Inventory"), Inventory)) return false;
+	APlayerController* Controller = Scope.World->SpawnActor<APlayerController>();
+	UEnhancedInputComponent* Input = NewObject<UEnhancedInputComponent>(Controller);
+	Controller->InputComponent = Input;
+	Controller->Possess(Scope.Character);
+
+	TestTrue(TEXT("Pistol"), Scope.PickUp(InventorySystemTests::Pistol));
+	TestTrue(TEXT("Flashlight"), Scope.PickUp(InventorySystemTests::Flashlight));
+	USkeletalMeshComponent* Arms = Scope.Character->GetArmMesh();
+	Arms->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+	Scope.Tick(3.f);
+	AWeapon* Weapon = Inventory->GetHeldWeapon();
+	AFlashlightItem* Light = Scope.GetFlashlight();
+	if (!TestTrue(TEXT("Pistol in hand"), Weapon && Light)) return false;
+	const int32 WeaponBindings = Input->GetActionEventBindings().Num();
+	const double HandHeight = Arms->GetSocketLocation(TEXT("hand_r")).Z - Arms->GetComponentLocation().Z;
+
+	const auto HandMoved = [&]() { return FMath::Abs(Arms->GetSocketLocation(TEXT("hand_r")).Z - Arms->GetComponentLocation().Z - HandHeight); };
+	const auto HasMontage = [&]() { return Arms->GetAnimInstance()->IsAnyMontagePlaying() || Arms->GetAnimInstance()->GetCurrentActiveMontage() != nullptr; };
+
+	TestTrue(TEXT("Enabled"), Inventory->SelectQuickSlot(4));
+	TestEqual(TEXT("Left hand from the start"), Light->GetAttachParentSocketName(), FName(TEXT("hand_l")));
+	TestFalse(TEXT("Dark while it is brought out"), Light->IsFlashlightOn());
+	TestFalse(TEXT("No arm montage"), HasMontage());
+	Scope.Tick(1.f);
+	TestTrue(TEXT("Turns on by itself"), Light->IsEquipped() && Light->IsFlashlightOn());
+	TestTrue(TEXT("One-handed grip"), Weapon->GetGripMode() == EWeaponGripMode::OneHanded);
+	TestFalse(TEXT("The weapon stays the main hand item"), Inventory->IsUsingFlashLight());
+	TestEqual(TEXT("The mouse belongs to the weapon"), Input->GetActionEventBindings().Num(), WeaponBindings);
+	TestTrue(TEXT("Smaller than in the right hand"), Light->GetActorScale3D().Equals(FVector(0.06), 0.001));
+	TestTrue(TEXT("The weapon hand only moves by the Harries offset"), HandMoved() < 5.0);
+
+	const USpotLightComponent* Spot = Light->FindComponentByClass<USpotLightComponent>();
+	const FVector Barrel = Weapon->GetWeaponMesh()->GetSocketQuaternion(TEXT("Aim")).GetForwardVector();
+	TestTrue(TEXT("The beam follows the weapon"), (Spot->GetForwardVector() | Barrel) > 0.99);
+
+	Controller->UnPossess();
+	Controller->Possess(Scope.Character);
+	TestEqual(TEXT("Possessing again does not bind the light"), Input->GetActionEventBindings().Num(), WeaponBindings);
+
+	Inventory->ZoomIn(true);
+	Scope.Tick(2.f);
+	const FTransform Camera = Scope.Character->GetCameraComponent()->GetComponentTransform();
+	const FVector Sight = Camera.InverseTransformPosition(Weapon->GetWeaponMesh()->GetSocketLocation(TEXT("Aim")));
+	TestTrue(TEXT("ADS aligns the sight"), FMath::Abs(Sight.Y) < 1.0 && FMath::Abs(Sight.Z) < 1.0);
+	Inventory->ZoomIn(false);
+	Scope.Tick(2.f);
+
+	Light->TurnOffFlashlight();
+	Light->ReplaceBatteryByCharge(40.f);
+	TestTrue(TEXT("A new battery turns it on"), Light->IsFlashlightOn());
+
+	Inventory->SelectQuickSlot(4);
+	TestFalse(TEXT("Off"), Light->IsFlashlightOn());
+	Scope.Tick(2.f);
+	TestFalse(TEXT("No held unequip montage"), HasMontage());
+	TestTrue(TEXT("The weapon hand did not drop"), HandMoved() < 2.0);
+	TestNull(TEXT("Detached"), Light->GetAttachParentActor());
+	TestFalse(TEXT("Two-handed grip again"), Weapon->GetGripMode() == EWeaponGripMode::OneHanded);
+
+	// 총을 버리면 손전등은 주 손에 들리고 마우스 입력을 다시 쓴다.
+	Scope.Drop(TEXT("SecondaryWeaponInventory"), 0);
+	Scope.Tick(3.f);
+	const int32 EmptyHandBindings = Input->GetActionEventBindings().Num();
+	Inventory->SelectQuickSlot(4);
+	Scope.Tick(3.f);
+	TestTrue(TEXT("Main hand flashlight"), Inventory->IsUsingFlashLight() && Light->IsEquipped());
+	TestTrue(TEXT("Full size again"), Light->GetActorScale3D().Equals(FVector(0.1), 0.001));
+	TestFalse(TEXT("Main hand light starts dark"), Light->IsFlashlightOn());
+	TestTrue(TEXT("Mouse input bound"), Input->GetActionEventBindings().Num() > EmptyHandBindings);
 	return true;
 }
 

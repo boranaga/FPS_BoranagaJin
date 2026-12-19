@@ -515,8 +515,6 @@ protected:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<AFlashlightItem> CurrFlashLightItem = nullptr;
 
-	bool bIsUsingFlashLightItem = false;
-
 	/** Off-hand light does not replace CurrItem / CurrentQuickSlotIndex. */
 	UPROPERTY(Transient, VisibleInstanceOnly, BlueprintReadOnly, Category = "Inventory|Flashlight")
 	bool bOffHandFlashlightActive = false;
@@ -525,8 +523,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Inventory|Flashlight")
 	FName OffHandFlashlightSocketName = FName(TEXT("hand_l"));
 
+	/** Flashlight while the left hand is on the weapon (reload, or Harries pose disabled), relative to the socket above.
+	 * The beam is the -X axis. The scale is not used. The normal grip is FHarriesSettings::FlashlightInHand. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Inventory|Flashlight")
-	FTransform OffHandFlashlightRelativeTransform = FTransform::Identity;
+	FTransform OffHandFlashlightRelativeTransform = FTransform(FQuat(-0.06895, 0.97374, -0.09233, -0.19633), FVector(7.67, 5.57, -3.84));
 
 protected:
 	void HandleFlashLightAction();
@@ -534,11 +534,12 @@ protected:
 	bool FindFlashLightInInventory();
 	bool TryEnableOffHandFlashlight();
 	void DisableOffHandFlashlight();
-	void UpdateOffHandFlashlightAttachment();
+	void ValidateOffHandFlashlight();
 
 public:
 	AFlashlightItem* GetCurrFlashLightItem() { return CurrFlashLightItem; }
-	bool IsUsingFlashLight() const { return bIsUsingFlashLightItem; }
+	// The flashlight is the main hand item. False for the off-hand flashlight: the weapon stays the main hand item.
+	bool IsUsingFlashLight() const;
 
 	UFUNCTION(BlueprintPure, Category = "Inventory|Flashlight")
 	bool IsOffHandFlashlightActive() const { return bOffHandFlashlightActive; }

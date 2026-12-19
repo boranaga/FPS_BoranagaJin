@@ -1,6 +1,7 @@
 ﻿#include "Items/FlashlightItem.h"
 #include "Items/BatteryItem.h"
 #include "Items/InventorySystemComponent.h"
+#include "Data/PlayerAnimationData.h"
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/PlayerCameraComponent.h"
 #include "Characters/Enemies/EnemyLightSourceSubsystem.h"
@@ -112,6 +113,52 @@ bool AFlashlightItem::UseItem(ACharacterPlayer* UsingCharacter)
 
 void AFlashlightItem::Equip(ACharacterPlayer* TargetCharacter)
 {
+	bIsOffHand = false;
+	StartEquip(TargetCharacter, SwitchingRate);
+	StartAnimation(AM_Equip_Character, nullptr, SwitchingRate);
+}
+
+void AFlashlightItem::EquipOffHand(ACharacterPlayer* TargetCharacter, FName SocketName, const FTransform& RelativeTransform, const FHarriesSettings& Settings)
+{
+	if (!IsValid(TargetCharacter)) { return; }
+
+	const float Progress = GetOffHandProgress(); // Not 0 when it is still being put away.
+	bIsOffHand = true;
+	OffHandDrawTime = Settings.DrawTime;
+	OffHandStowTime = Settings.StowTime;
+	OffHandGripTransform = RelativeTransform;
+	StartEquip(TargetCharacter, FMath::Max(OffHandDrawTime * (1.f - Progress), 0.01f));
+
+	// The right hand socket carries the scale of the flashlight, the left hand bone does not: keep the world scale.
+	AttachToComponent(TargetCharacter->GetArmMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, SocketName);
+	GetRootComponent()->SetRelativeLocationAndRotation(RelativeTransform.GetLocation(), RelativeTransform.GetRotation());
+	GetRootComponent()->SetRelativeScale3D(GetRootComponent()->GetRelativeScale3D() * Settings.FlashlightScale);
+	ItemMesh->SetVisibility(Progress >= 0.5f);
+}
+
+float AFlashlightItem::GetOffHandProgress() const
+{
+	if (!bIsOffHand) { return 0.f; }
+	if (bIsEquipped) { return 1.f; }
+
+	const UWorld* World = GetWorld();
+	const float Remaining = World ? FMath::Max(World->GetTimerManager().GetTimerRemaining(SwitchingTimer), 0.f) : 0.f;
+	return FMath::Clamp(bIsEquipping ? 1.f - Remaining / OffHandDrawTime : Remaining / OffHandStowTime, 0.f, 1.f);
+}
+
+void AFlashlightItem::UpdateOffHandPose(const FTransform& InHand, float InHandAlpha)
+{
+	if (!bIsOffHand) { return; }
+
+	const float Alpha = FMath::Clamp(InHandAlpha, 0.f, 1.f);
+	GetRootComponent()->SetRelativeLocationAndRotation(
+		FMath::Lerp(OffHandGripTransform.GetLocation(), InHand.GetLocation(), static_cast<double>(Alpha)),
+		FQuat::Slerp(OffHandGripTransform.GetRotation(), InHand.GetRotation(), Alpha));
+	ItemMesh->SetVisibility(GetOffHandProgress() >= 0.5f);
+}
+
+void AFlashlightItem::StartEquip(ACharacterPlayer* TargetCharacter, float Duration)
+{
 	AttachItemToPlayer(TargetCharacter);
 	bIsEquipping = true;
 	TWeakObjectPtr WeakThis = this;
@@ -122,15 +169,14 @@ void AFlashlightItem::Equip(ACharacterPlayer* TargetCharacter)
 				HardThis->OnEquipEnded(TargetCharacter);
 			}
 
-		}), SwitchingRate, false);
-
-	StartAnimation(AM_Equip_Character, nullptr, SwitchingRate);
+		}), Duration, false);
 }
 
 void AFlashlightItem::Unequip(ACharacterPlayer* TargetCharacter)
 {
 	// Unequip 시작과 동시에 손전등 전용 입력 및 Zoom을 해제한다.
 	// 장착 중에 호출되면 아래의 SetTimer가 남아 있는 장착 타이머를 대체한다.
+	const float OffHandProgress = GetOffHandProgress();
 	bIsEquipping = false;
 	bIsEquipped = false;
 	UnregisterLightForEnemyAI();
@@ -149,9 +195,10 @@ void AFlashlightItem::Unequip(ACharacterPlayer* TargetCharacter)
 				HardThis->OnUnequipEnded();
 			}
 
-		}), SwitchingRate, false);
+		}), bIsOffHand ? FMath::Max(OffHandStowTime * OffHandProgress, 0.01f) : SwitchingRate, false);
 
-
+	// 왼손에서 내릴 때 몽타주를 재생하면 총을 든 팔까지 내려가고, 다음 장착이 없어 그대로 남는다.
+	if (bIsOffHand) { return; }
 	StartAnimation(AM_Unequip_Character, nullptr, SwitchingRate);
 	HoldMontageAtEnd(CharacterAnimInstance, AM_Unequip_Character);
 }
@@ -167,12 +214,19 @@ void AFlashlightItem::OnEquipEnded(ACharacterPlayer* UsingCharacter)
 
 	// 장착과 전원 상태는 서로 독립적이다.
 	// 장착 완료 시 자동으로 켜지 않고, 좌클릭에서만 ToggleFlashlight()를 호출한다.
+	// 왼손에 들 때는 좌클릭이 총의 발사이므로 장착 완료와 함께 켠다.
+	if (bIsOffHand)
+	{
+		ItemMesh->SetVisibility(true);
+		TurnOnFlashlight();
+	}
 	SetInputActionBinding();
 }
 
 void AFlashlightItem::OnUnequipEnded()
 {
 	DetachFromPlayer();
+	bIsOffHand = false;
 
 	if (!IsValid(Character)) { return; }
 	if (UInventorySystemComponent* WeaponSystem = Character->GetInventorySystemComponent())
@@ -190,6 +244,7 @@ void AFlashlightItem::OnDeactivateToPool()
 	}
 	bIsEquipping = false;
 	bIsEquipped = false;
+	bIsOffHand = false;
 	ResetInputActionBinding();
 	StopZoom();
 	TurnOffFlashlight();
@@ -293,7 +348,8 @@ void AFlashlightItem::StartAnimation(UAnimMontage* CharacterAnimation, UAnimMont
 #pragma region Input
 void AFlashlightItem::SetInputActionBinding()
 {
-	if (!bIsEquipped || !IsValid(Character))
+	// 왼손에 들 때 마우스 입력은 총이 쓴다.
+	if (!bIsEquipped || bIsOffHand || !IsValid(Character))
 	{
 		return;
 	}
@@ -638,8 +694,9 @@ bool AFlashlightItem::ReplaceBatteryByCharge(float NewBatteryCharge)
 	 * 기본적으로 새 배터리를 넣었다고 자동으로 켜지는 것은 아니다.
 	 *
 	 * 교체 전 켜져 있던 경우만 다시 켜는 정책이다.
+	 * 왼손에 든 손전등은 켜는 입력이 따로 없으므로 바로 켠다.
 	 */
-	if (bWasTurnedOn)
+	if (bWasTurnedOn || (bIsOffHand && bIsEquipped))
 	{
 		TurnOnFlashlight();
 	}

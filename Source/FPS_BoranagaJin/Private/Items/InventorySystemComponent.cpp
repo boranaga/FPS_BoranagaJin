@@ -9,6 +9,7 @@
 #include "Items/Weapons/WeaponAttachmentItem.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
 #include "Items/FlashlightItem.h"
+#include "Animations/PlayerCharacterAnimInstance.h"
 #include "Items/HeadgearItem.h"
 #include "SaveSystem/QuickSlotSaveData.h"
 #include "Misc/EnumRange.h"
@@ -77,7 +78,7 @@ void UInventorySystemComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	UpdateGameplayItemInputRelease();
 	//CalculateScreenCenterWorldPositionAndDirection(ScreenCenterWorldLocation, ScreenCenterWorldDirection);
 	CalculateTargetRightHandPosition();
-	UpdateOffHandFlashlightAttachment();
+	ValidateOffHandFlashlight();
 }
 
 #pragma region PlayerReference
@@ -421,7 +422,7 @@ void UInventorySystemComponent::ReleaseItemReferences(AItem* Item, bool bUnequip
 	{
 		if (bUnequip && (CurrFlashLightItem->IsEquipped() || CurrFlashLightItem->IsEquipping()) && IsValid(PlayerOwner))
 			CurrFlashLightItem->Unequip(PlayerOwner);
-		if (CurrFlashLightItem.Get() == Item) { CurrFlashLightItem = nullptr; bIsUsingFlashLightItem = false; }
+		if (CurrFlashLightItem.Get() == Item) CurrFlashLightItem = nullptr;
 		// 풀로 돌아가면 해제 타이머가 취소되므로 예약된 전환을 여기서 이어 간다.
 		if (bUnequip && bWasCurrent) SwitchToNextItem();
 	}
@@ -1518,7 +1519,6 @@ void UInventorySystemComponent::SwitchToNextItem()
 	if (!IsValid(NextItem) || !IsValid(PlayerOwner)) { return; }
 	AItem* ItemToEquip = NextItem;
 	NextItem = nullptr;
-	bIsUsingFlashLightItem = ItemToEquip->IsA(AFlashlightItem::StaticClass());
 
 	if (AWeapon* Weapon = Cast<AWeapon>(ItemToEquip))
 	{
@@ -1637,10 +1637,6 @@ void UInventorySystemComponent::EquipThrowableWeapon(int32 WeaponIdx)
 	{
 		DisableOffHandFlashlight();
 	}
-	if (CurrFlashLightItem)
-	{
-		bIsUsingFlashLightItem = false;
-	}
 
 	//-------------------------------
 
@@ -1752,51 +1748,6 @@ void UInventorySystemComponent::ToggleFlashLight()
 		return;
 	}
 
-	//------------------------
-
-	//if (CurrFlashLightItem->IsFlashlightOn())
-	//{
-	//	if (CurrWeapon)
-	//	{
-	//		NextItem = CurrWeapon;
-	//		CurrFlashLightItem->Unequip(PlayerOwner);
-	//		bIsUsingFlashLightItem = false; //TODO: Item->Unequip 하면 자동으로 bIsUsingFlashLightItem = false가 되어야함
-	//	}
-	//	else
-	//	{
-	//		CurrFlashLightItem->Unequip(PlayerOwner);
-	//		bIsUsingFlashLightItem = false;
-	//	}
-	//}
-	//else
-	//{
-	//	if (CurrWeapon)
-	//	{
-	//		if (CurrWeapon->GetCurrentState() == EWeaponStateType::WeaponStateType_Switching
-	//			|| CurrWeapon->GetCurrentState() == EWeaponStateType::WeaponStateType_Unequipped) {
-	//			return;
-	//		}
-
-	//		NextItem = CurrFlashLightItem;
-
-	//		if (CurrWeapon->IsTwoHandedWeapon())
-	//		{
-	//			CurrWeapon->Unequip(PlayerOwner);
-	//		}
-	//		else
-	//		{
-
-	//		}
-	//	}
-	//	else
-	//	{
-	//		CurrFlashLightItem->Equip(PlayerOwner);
-	//		bIsUsingFlashLightItem = true;
-	//	}
-	//}
-
-	//------------------------
-
 	if (CurrFlashLightItem->IsEquipped())
 	{
 		if (CurrWeapon)
@@ -1805,7 +1756,6 @@ void UInventorySystemComponent::ToggleFlashLight()
 			if (IsItemInQuickSlots(CurrWeapon, WeaponQuickSlotIdx))
 			{
 				SelectQuickSlot(WeaponQuickSlotIdx);
-				bIsUsingFlashLightItem = false; //TODO: Item->Unequip 하면 자동으로 bIsUsingFlashLightItem = false가 되어야함
 			}
 		}
 		else
@@ -1815,10 +1765,7 @@ void UInventorySystemComponent::ToggleFlashLight()
 	}
 	else
 	{
-		if (SelectQuickSlot(4))
-		{
-			bIsUsingFlashLightItem = true;
-		}
+		SelectQuickSlot(4);
 	}
 }
 bool UInventorySystemComponent::FindFlashLightInInventory()
@@ -1859,15 +1806,10 @@ bool UInventorySystemComponent::TryEnableOffHandFlashlight()
 		return false;
 	}
 
-	// The flashlight's own Equip() still handles its existing light/zoom/audio logic.
-	// The off-hand attachment is enforced after its regular equip completes.
 	bOffHandFlashlightActive = true;
-	bIsUsingFlashLightItem = true;
-	if (!CurrFlashLightItem->IsEquipped() && !CurrFlashLightItem->IsEquipping())
-	{
-		CurrFlashLightItem->Equip(PlayerOwner);
-	}
-	UpdateOffHandFlashlightAttachment();
+	const UPlayerCharacterAnimInstance* PlayerAnim = Cast<UPlayerCharacterAnimInstance>(PlayerOwner->GetArmMesh()->GetAnimInstance());
+	CurrFlashLightItem->EquipOffHand(PlayerOwner, OffHandFlashlightSocketName, OffHandFlashlightRelativeTransform,
+		PlayerAnim ? PlayerAnim->GetAnimSettings().HarriesSettings : FHarriesSettings());
 	return true;
 }
 
@@ -1879,7 +1821,6 @@ void UInventorySystemComponent::DisableOffHandFlashlight()
 	}
 
 	bOffHandFlashlightActive = false;
-	bIsUsingFlashLightItem = false;
 
 	// 장착이 끝나기 전에 취소해도 Unequip을 호출해야 남은 장착 타이머가 대체된다.
 	if (IsValid(CurrFlashLightItem) && (CurrFlashLightItem->IsEquipped() || CurrFlashLightItem->IsEquipping()))
@@ -1893,44 +1834,21 @@ void UInventorySystemComponent::DisableOffHandFlashlight()
 	}
 }
 
-void UInventorySystemComponent::UpdateOffHandFlashlightAttachment()
+void UInventorySystemComponent::ValidateOffHandFlashlight()
 {
-	if (!bOffHandFlashlightActive)
-	{
-		return;
-	}
+	if (!bOffHandFlashlightActive) { return; }
 
+	// The light is only valid next to the one-handed weapon it was brought out with.
 	if (!IsValid(PlayerOwner) || !IsValid(CurrWeapon) || CurrItem != CurrWeapon
 		|| CurrWeapon->IsTwoHandedWeapon() || !IsValid(CurrFlashLightItem))
 	{
 		DisableOffHandFlashlight();
-		return;
 	}
+}
 
-	// Do not override the flashlight's pending equip animation.  Its equip may
-	// be timer/notify-driven, so this check retries after the actor becomes equipped.
-	if (!CurrFlashLightItem->IsEquipped())
-	{
-		return;
-	}
-
-	USkeletalMeshComponent* ArmMesh = PlayerOwner->GetArmMesh();
-	USceneComponent* LightRoot = CurrFlashLightItem->GetRootComponent();
-	if (!IsValid(ArmMesh) || !IsValid(LightRoot))
-	{
-		return;
-	}
-
-	if (LightRoot->GetAttachParent() != ArmMesh
-		|| LightRoot->GetAttachSocketName() != OffHandFlashlightSocketName)
-	{
-		CurrFlashLightItem->AttachToComponent(
-			ArmMesh,
-			FAttachmentTransformRules::SnapToTargetNotIncludingScale,
-			OffHandFlashlightSocketName);
-	}
-
-	LightRoot->SetRelativeTransform(OffHandFlashlightRelativeTransform);
+bool UInventorySystemComponent::IsUsingFlashLight() const
+{
+	return IsValid(CurrFlashLightItem) && CurrItem == CurrFlashLightItem;
 }
 #pragma endregion
 

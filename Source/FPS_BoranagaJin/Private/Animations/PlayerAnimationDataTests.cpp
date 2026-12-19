@@ -1,17 +1,22 @@
 #include "Animations/PlayerCharacterAnimInstance.h"
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/PlayerMovementComponent.h"
+#include "Camera/CameraComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Data/PlayerAnimationData.h"
 #include "Data/WeaponData.h"
 #include "Engine/DataTable.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/WorldSettings.h"
+#include "Items/FlashlightItem.h"
 #include "Items/InventorySystemComponent.h"
 #include "Items/ItemPickUp.h"
 #include "Items/Weapons/Weapon.h"
 #include "Misc/AutomationTest.h"
 #include "ObjectPoolSubsystem.h"
+#include "TimerManager.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -329,6 +334,107 @@ bool FPlayerAnimOneHandedReleaseTest::RunTest(const FString& Parameters)
 	Scope.Tick(5.f);
 	TestTrue(TEXT("Throwable in hand, the pistol is the last gun"), !Scope.Inventory->GetHeldWeapon() && Scope.Inventory->GetCurrentWeapon() == Weapon);
 	TestEqual(TEXT("Throwable"), Animate(Scope, EGait::Sprint, 2.f), 0.f);
+	return true;
+}
+
+PLAYER_ANIM_TEST(FPlayerAnimHarriesTest, "Harries")
+bool FPlayerAnimHarriesTest::RunTest(const FString& Parameters)
+{
+	using namespace PlayerAnimationDataTests;
+	FScope Scope;
+	if (!TestNotNull(TEXT("Anim instance"), Scope.Anim)) return false;
+	TestTrue(TEXT("Pistol"), Scope.PickUp(Pistol));
+	TestTrue(TEXT("Flashlight"), Scope.PickUp(Flashlight));
+	Scope.Tick(3.f);
+	AWeapon* Weapon = Scope.Inventory->GetHeldWeapon();
+	AFlashlightItem* Light = Scope.Inventory->GetCurrFlashLightItem();
+	USkeletalMeshComponent* Arms = Scope.Character->GetArmMesh();
+	if (!TestTrue(TEXT("Items"), Weapon && Light) || !TestTrue(TEXT("Socket"), Arms->DoesSocketExist(TEXT("HarriesLeftHand")))) return false;
+	const USpotLightComponent* Spot = Light->FindComponentByClass<USpotLightComponent>();
+	const UPrimitiveComponent* Mesh = Light->FindComponentByClass<UStaticMeshComponent>();
+
+	// The flashlight runs on a timer, the arms on the animation: both advance by the same frame. Returns the largest step of the left hand.
+	const auto Run = [&](EGait Gait, float Seconds)
+	{
+		double MaxStep = 0.0;
+		FVector Last = Arms->GetSocketTransform(TEXT("hand_l"), RTS_Component).GetLocation();
+		for (float Time = 0.f; Time < Seconds; Time += 1.f / 60.f)
+		{
+			++GFrameCounter;
+			Scope.World->GetTimerManager().Tick(1.f / 60.f);
+			Animate(Scope, Gait, 0.001f);
+			Arms->UpdateChildTransforms();
+			const FVector Now = Arms->GetSocketTransform(TEXT("hand_l"), RTS_Component).GetLocation();
+			MaxStep = FMath::Max(MaxStep, FVector::Dist(Last, Now));
+			Last = Now;
+		}
+		return MaxStep;
+	};
+	const auto Alpha = [&]() { return GetFloat(Scope, TEXT("HarriesAlpha")); };
+	const auto GripGap = [&]() { return FVector::Dist(Arms->GetSocketLocation(TEXT("hand_l")), Weapon->GetWeaponMesh()->GetSocketLocation(TEXT("LeftHand"))); };
+	const auto CheckPose = [&](const TCHAR* What)
+	{
+		TestEqual(What, Alpha(), 1.f);
+		const FTransform Target = Arms->GetSocketTransform(TEXT("HarriesLeftHand")), Hand = Arms->GetSocketTransform(TEXT("hand_l"));
+		TestTrue(FString::Printf(TEXT("%s: left hand under the right wrist"), What), FVector::Dist(Target.GetLocation(), Hand.GetLocation()) < 0.5 && Target.GetRotation().AngularDistance(Hand.GetRotation()) < 0.02);
+		TestTrue(FString::Printf(TEXT("%s: beam along the barrel"), What), (Spot->GetForwardVector() | Weapon->GetWeaponMesh()->GetSocketQuaternion(TEXT("Aim")).GetForwardVector()) > 0.996);
+		TestEqual(FString::Printf(TEXT("%s: the arms do not swing"), What), GetFloat(Scope, TEXT("OffHandReleaseAlpha")), 0.f);
+	};
+
+	Run(EGait::Stand, 1.f);
+	TestEqual(TEXT("No light, no pose"), Alpha(), 0.f);
+	TestTrue(TEXT("Both hands on the weapon"), GripGap() < 1.0);
+
+	// Bring it out: hidden, then visible, then on. The default times are used.
+	TestTrue(TEXT("Enabled"), Scope.Inventory->SelectQuickSlot(4));
+	double MaxStep = Run(EGait::Stand, 0.15f);
+	TestFalse(TEXT("Hidden while the hand goes down"), Mesh->IsVisible());
+	MaxStep = FMath::Max(MaxStep, Run(EGait::Stand, 0.15f));
+	TestTrue(TEXT("Visible on the way up, still dark"), Mesh->IsVisible() && !Light->IsFlashlightOn());
+	const float Halfway = Alpha();
+
+	// Turn back halfway, twice.
+	Scope.Inventory->SelectQuickSlot(4);
+	MaxStep = FMath::Max(MaxStep, Run(EGait::Stand, 0.05f));
+	TestTrue(TEXT("Turns back from where it was"), Alpha() < Halfway && Alpha() > 0.05f);
+	Scope.Inventory->SelectQuickSlot(4);
+	MaxStep = FMath::Max(MaxStep, Run(EGait::Stand, 1.f));
+	TestTrue(TEXT("The left hand never jumps"), MaxStep < 5.0);
+	TestTrue(TEXT("On in the end"), Light->IsFlashlightOn());
+	CheckPose(TEXT("Stand"));
+
+	Run(EGait::Walk, 1.f);
+	CheckPose(TEXT("Walk"));
+	Run(EGait::Crouch, 1.f);
+	CheckPose(TEXT("Crouch"));
+	Run(EGait::Sprint, 2.f);
+	TestTrue(TEXT("Really sprinting"), GetFloat(Scope, TEXT("SprintAlpha")) > 0.9f);
+	CheckPose(TEXT("Sprint"));
+	SetProperty(Weapon, TEXT("CurrentState"), EWeaponStateType::WeaponStateType_Firing);
+	Run(EGait::Stand, 0.5f);
+	CheckPose(TEXT("Fire"));
+
+	SetProperty(Weapon, TEXT("CurrentState"), EWeaponStateType::WeaponStateType_Reloading);
+	Run(EGait::Stand, 0.8f);
+	TestEqual(TEXT("Reload"), Alpha(), 0.f);
+	TestTrue(TEXT("Reload: left hand on the weapon, light still on"), GripGap() < 1.0 && Light->IsFlashlightOn() && Mesh->IsVisible());
+	SetProperty(Weapon, TEXT("CurrentState"), EWeaponStateType::WeaponStateType_Idle);
+	Run(EGait::Stand, 1.5f);
+	CheckPose(TEXT("After reload"));
+
+	Scope.Inventory->ZoomIn(true);
+	Run(EGait::Stand, 2.f);
+	CheckPose(TEXT("Zoom"));
+	const FVector Sight = Scope.Character->GetCameraComponent()->GetComponentTransform().InverseTransformPosition(Weapon->GetWeaponMesh()->GetSocketLocation(TEXT("Aim")));
+	TestTrue(TEXT("Zoom: the sight is centered"), FMath::Abs(Sight.Y) < 0.5 && FMath::Abs(Sight.Z) < 0.5);
+	Scope.Inventory->ZoomIn(false);
+	Run(EGait::Stand, 2.f);
+
+	Scope.Inventory->SelectQuickSlot(4);
+	TestFalse(TEXT("Dark at once"), Light->IsFlashlightOn());
+	TestTrue(TEXT("Put away without a jump"), Run(EGait::Stand, 1.f) < 5.0);
+	TestEqual(TEXT("Put away"), Alpha(), 0.f);
+	TestTrue(TEXT("Both hands on the weapon again"), GripGap() < 1.0 && !Mesh->IsVisible());
 	return true;
 }
 

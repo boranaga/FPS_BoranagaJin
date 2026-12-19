@@ -135,6 +135,9 @@ void UPlayerCharacterAnimInstance::NativeUpdateAnimation(float DeltaTime)
 			UpdateSkillWeaponRecoil(DeltaTime);
 			ConvertSkillWeaponRecoilValueFrame();
 
+			// <Harries> before the sprint pose, which it scales down.
+			UpdateHarriesAlpha(DeltaTime);
+
 			// <Sprint> low-ready pose + footstep cycle on the final hand. Before ADS so ADS overrides it.
 			UpdateSprintPose(DeltaTime);
 
@@ -146,6 +149,9 @@ void UPlayerCharacterAnimInstance::NativeUpdateAnimation(float DeltaTime)
 
 			LeftHandTransform = GetLeftHandTransform();
 			TargetLeftHandSocketTransform = GetTargetLeftHandTransfrom();
+
+			// <Harries> inputs of its own ABP nodes, and the flashlight in the left hand.
+			UpdateHarriesTargets();
 
 			// <One Handed Sprint> writes only its own outputs, for the nodes in front of the bare hand layer.
 			UpdateOneHandedSprint(DeltaTime);
@@ -722,9 +728,11 @@ void UPlayerCharacterAnimInstance::ApplySprintToRightHand(const FWeaponSprintSet
 	// Sprint: low-ready pose (SprintAlpha) + cycle (SprintCycleWeight).
 	if (Settings.bEnableSprintPose)
 	{
-		OffsetLocation += Settings.PoseLocation * SprintAlpha;
-		OffsetRotation += Settings.PoseRotation * SprintAlpha;
-		AddCycle(Settings.BobLocation, Settings.BobRotation, Settings.StepCurve, Settings.StrideCurve, Settings.HandPhaseLag, SprintCycleWeight);
+		// The flashlight follows the weapon: a smaller pose keeps the beam ahead.
+		const float Share = FMath::Lerp(1.f, AnimSettings.HarriesSettings.SprintScale, HarriesAlpha);
+		OffsetLocation += Settings.PoseLocation * (SprintAlpha * Share);
+		OffsetRotation += Settings.PoseRotation * (SprintAlpha * Share);
+		AddCycle(Settings.BobLocation, Settings.BobRotation, Settings.StepCurve, Settings.StrideCurve, Settings.HandPhaseLag, SprintCycleWeight * Share);
 	}
 
 	// Walk / crouch walk: weight = the camera's gait weight x speed ratio, reduced while the weapon is busy.
@@ -841,6 +849,61 @@ void UPlayerCharacterAnimInstance::UpdateOneHandedSprint(float DeltaTime)
 	// Hip hand rotation seen from the camera, turned in camera axes, then back with the bob.
 	const FQuat BaseInCamera = NoBob.GetRotation().Inverse() * OneHandBaseRotation;
 	OneHandRightRotation = (ToComponent.GetRotation() * Right.Wrist.Quaternion() * BaseInCamera).Rotator();
+}
+#pragma endregion
+
+#pragma region Harries
+void UPlayerCharacterAnimInstance::UpdateHarriesAlpha(float DeltaTime)
+{
+	UInventorySystemComponent* Inventory = PlayerCharacter ? PlayerCharacter->GetInventorySystemComponent() : nullptr;
+	if (!IsValid(Inventory)) { return; }
+	const FHarriesSettings& Settings = AnimSettings.HarriesSettings;
+
+	const AFlashlightItem* Light = Inventory->GetCurrFlashLightItem();
+	if (IsValid(Light) && Light->IsOffHand())
+	{
+		HarriesProgress = Light->GetOffHandProgress();
+	}
+	else if (DeltaTime > 0.f)
+	{
+		// The light can disappear at once (dropped, loaded game). The hand still needs its time to come back.
+		HarriesProgress = FMath::Max(0.f, HarriesProgress - DeltaTime / Settings.StowTime);
+	}
+
+	const AWeapon* Weapon = Inventory->GetHeldWeapon();
+	const EWeaponStateType State = Weapon ? Weapon->GetCurrentState() : EWeaponStateType::WeaponStateType_None;
+	const bool bReloading = State == EWeaponStateType::WeaponStateType_Reloading || State == EWeaponStateType::WeaponStateType_PumpActionReloading;
+	UpdateLayerAlpha(HarriesHoldAlpha, HarriesHoldVelocity, !bReloading, Settings.ReloadHalfLife, Settings.ReloadHalfLife, DeltaTime);
+
+	HarriesAlpha = Settings.bEnable ? FMath::SmoothStep(0.f, 1.f, HarriesProgress) * HarriesHoldAlpha : 0.f;
+}
+
+void UPlayerCharacterAnimInstance::UpdateHarriesTargets()
+{
+	UInventorySystemComponent* Inventory = PlayerCharacter ? PlayerCharacter->GetInventorySystemComponent() : nullptr;
+	if (!IsValid(Inventory)) { return; }
+	const FHarriesSettings& Settings = AnimSettings.HarriesSettings;
+
+	AFlashlightItem* Light = Inventory->GetCurrFlashLightItem();
+	if (IsValid(Light) && Light->IsOffHand())
+	{
+		// Only a reload moves the light in the hand. While it is brought out it already sits in the reverse grip.
+		Light->UpdateOffHandPose(Settings.FlashlightInHand, Settings.bEnable ? HarriesHoldAlpha : 0.f);
+	}
+
+	FTransform ToComponent;
+	if (HarriesAlpha <= 0.f || !GetCameraToArmMesh(1.f, ToComponent)) { return; }
+	HarriesLeftElbow = ToComponent.TransformPosition(Settings.LeftElbow);
+
+	// Camera axes -> bone axes with the hand of the last frame. Only directions are converted, so one frame does not matter.
+	static const FName LeftHandSocketName(TEXT("HarriesLeftHand"));
+	const USkeletalMeshComponent* ArmMesh = PlayerCharacter->GetArmMesh();
+	const auto ToSocket = [&](FName SocketName, const FVector& CameraVector)
+	{
+		return ArmMesh->GetSocketTransform(SocketName, RTS_Component).GetRotation().UnrotateVector(ToComponent.GetRotation().RotateVector(CameraVector));
+	};
+	HarriesLeftOffset = ToSocket(LeftHandSocketName, Settings.SwitchArc * FMath::Sin(UE_PI * HarriesProgress));
+	HarriesRightOffset = ToSocket(AnimSettings.AdsHandBoneName, Settings.RightHandOffset * (1.f - AdsAlpha));
 }
 #pragma endregion
 

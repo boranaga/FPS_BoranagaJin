@@ -7,6 +7,64 @@
 #include "PlayerAnimationData.generated.h"
 
 /**
+ * Harries Technique: one-handed weapon in the right hand, flashlight in a reverse grip in the left hand, crossed under the
+ * right wrist. The left hand pose itself is the socket HarriesLeftHand on hand_r. See Docs/HarriesTechnique_Design.md.
+ */
+USTRUCT(BlueprintType)
+struct FPS_BORANAGAJIN_API FHarriesSettings
+{
+	GENERATED_BODY()
+
+	/** false: the left hand stays on the weapon and the flashlight is held next to it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harries")
+	bool bEnable = true;
+
+	/** Moves the weapon hand (cm) toward the crossed arms, camera axes (X forward, Y right, Z up). Fades out while aiming. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harries")
+	FVector RightHandOffset = { 5.f, -7.5f, 3.f };
+
+	/** Point the left elbow is turned to, camera axes. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harries")
+	FVector LeftElbow = { 10.f, -40.f, -60.f };
+
+	/** Time (s) to bring out the flashlight. It turns on at the end. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harries", meta = (ClampMin = "0.05"))
+	float DrawTime = 0.45f;
+
+	/** Time (s) to put it away. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harries", meta = (ClampMin = "0.05"))
+	float StowTime = 0.35f;
+
+	/** Detour (cm) of the left hand halfway between the weapon and the crossed pose, camera axes. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harries")
+	FVector SwitchArc = { -5.f, -8.f, -18.f };
+
+	/** Time (s) to close half of the way to the weapon when reloading starts, and back when it ends. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harries", meta = (ClampMin = "0.01"))
+	float ReloadHalfLife = 0.08f;
+
+	/** Share of the weapon's sprint pose and sprint cycle. 1 = turns the beam as far as the weapon turns without a light. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harries", meta = (ClampMin = "0", ClampMax = "1"))
+	float SprintScale = 0.4f;
+
+	/** Flashlight in the reverse grip, hand_l space. The beam is its -X axis. The scale is not used. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harries")
+	FTransform FlashlightInHand = FTransform(FQuat(0.7179, 0.4425, -0.4087, 0.3490), FVector(5.95, -8.35, 5.60));
+
+	/** Size of the flashlight in the left hand, 1 = as in the right hand. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harries", meta = (ClampMin = "0.1"))
+	float FlashlightScale = 0.6f;
+
+	void Sanitize()
+	{
+		DrawTime = FMath::Max(DrawTime, 0.05f);
+		StowTime = FMath::Max(StowTime, 0.05f);
+		SprintScale = FMath::Clamp(SprintScale, 0.f, 1.f);
+		FlashlightScale = FMath::Max(FlashlightScale, 0.1f);
+	}
+};
+
+/**
  * Row of DT_PlayerAnim: every animation parameter of UPlayerCharacterAnimInstance that does not depend on the held weapon.
  * Per-weapon values (hand sockets, arm recoil, ADS, sprint, walk, crouch) are in FWeaponData (DT_Weapon).
  *
@@ -135,6 +193,12 @@ struct FPS_BORANAGAJIN_API FPlayerAnimationData : public FTableRowBase
 	FWeaponGaitMotionSettings FlashlightCrouchMotion = FWeaponGaitMotionSettings::MakeCrouchDefault();
 
 	//--------------------------------------------------------------
+	// Flashlight held in the left hand next to a one-handed weapon.
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flashlight")
+	FHarriesSettings HarriesSettings;
+
+	//--------------------------------------------------------------
 	// Bare hands
 
 	/** Arm swing while nothing is held. */
@@ -173,5 +237,6 @@ struct FPS_BORANAGAJIN_API FPlayerAnimationData : public FTableRowBase
 		MLSBufferSize = FMath::Clamp(MLSBufferSize, 2, 120);
 		SpringDamperResetDeltaTime = FMath::Max(SpringDamperResetDeltaTime, 0.02f);
 		SprintAlphaMax = FMath::Max(SprintAlphaMax, 1.f);
+		HarriesSettings.Sanitize();
 	}
 };

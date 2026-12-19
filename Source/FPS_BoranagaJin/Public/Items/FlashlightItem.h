@@ -8,6 +8,7 @@ class USpotLightComponent;
 class ABatteryItem;
 class UInputAction;
 class UPlayerCameraComponent;
+struct FHarriesSettings;
 
 UCLASS()
 class FPS_BORANAGAJIN_API AFlashlightItem : public AItem
@@ -32,9 +33,21 @@ public:
 	virtual void OnItemStateRestored() override;
 
 	virtual void Equip(ACharacterPlayer* TargetCharacter) override;
+	/**
+	 * Equip in the left hand while the right hand keeps its weapon: no arm montage (it would move the weapon arm too),
+	 * no mouse input (it belongs to the weapon), and the light turns on by itself. Unequip() undoes either kind.
+	 */
+	void EquipOffHand(ACharacterPlayer* TargetCharacter, FName SocketName, const FTransform& RelativeTransform, const FHarriesSettings& Settings);
+	/** True from EquipOffHand() until the light is put away completely. */
+	bool IsOffHand() const { return bIsOffHand; }
+	/** 0 = put away, 1 = in position. Turning back halfway continues from the same value. */
+	float GetOffHandProgress() const;
+	/** Places the light in the left hand: 0 = next to the weapon grip (EquipOffHand), 1 = InHand. Hides it for the first half of the way. */
+	void UpdateOffHandPose(const FTransform& InHand, float InHandAlpha);
 	virtual void Unequip(ACharacterPlayer* TargetCharacter) override;
 	virtual bool IsEquipFinished() const override { return bIsEquipped; }
 protected:
+	void StartEquip(ACharacterPlayer* TargetCharacter, float Duration);
 	void OnEquipEnded(ACharacterPlayer* UsingCharacter);
 	void OnUnequipEnded();
 	virtual bool AttachItemToPlayer(ACharacterPlayer* TargetCharacter) override;
@@ -233,6 +246,15 @@ private:
 
 	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Flashlight")
 	bool bIsEquipping = false;
+
+	/** Held in the left hand next to a one-handed weapon. Stays set until the unequip ends. */
+	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Flashlight")
+	bool bIsOffHand = false;
+
+	// Copied from FHarriesSettings (DT_PlayerAnim) by EquipOffHand.
+	float OffHandDrawTime = 0.45f;
+	float OffHandStowTime = 0.35f;
+	FTransform OffHandGripTransform = FTransform::Identity;
 
 #pragma region Animation
 protected:

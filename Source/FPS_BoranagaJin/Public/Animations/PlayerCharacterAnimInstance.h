@@ -536,6 +536,40 @@ private:
 	FQuat OneHandBaseRotation = FQuat::Identity;
 #pragma endregion
 
+#pragma region Harries
+protected:
+	// Harries Technique (AnimSettings.HarriesSettings): the output drives the two TwoBoneIK nodes right after the cached pose
+	// "Firing" in ABP_PlayerCharacter. The left hand target is a socket on hand_r, so it follows every motion of the weapon.
+
+	/** 0 = left hand on the weapon (unchanged pose), 1 = flashlight crossed under the right wrist. Stays in [0, 1]. */
+	UPROPERTY(BlueprintReadOnly, Category = "Harries")
+	float HarriesAlpha = 0.f;
+
+	/** Detour of the left hand while the light is brought out or put away, HarriesLeftHand socket space. */
+	UPROPERTY(BlueprintReadOnly, Category = "Harries")
+	FVector HarriesLeftOffset = FVector::ZeroVector;
+
+	/** Left elbow joint target, ArmMesh component space. */
+	UPROPERTY(BlueprintReadOnly, Category = "Harries")
+	FVector HarriesLeftElbow = FVector::ZeroVector;
+
+	/** Offset of the weapon hand, hand_r space. */
+	UPROPERTY(BlueprintReadOnly, Category = "Harries")
+	FVector HarriesRightOffset = FVector::ZeroVector;
+
+	/** Before the sprint pose, which is scaled by HarriesAlpha. */
+	void UpdateHarriesAlpha(float DeltaTime);
+	/** After ADS: node inputs in the spaces above, and the flashlight in the hand. */
+	void UpdateHarriesTargets();
+
+private:
+	/** 0 = light put away, 1 = in position. Follows AFlashlightItem::GetOffHandProgress. */
+	float HarriesProgress = 0.f;
+	/** 1 = pose held, 0 = left hand back on the weapon for a reload. */
+	float HarriesHoldAlpha = 1.f;
+	float HarriesHoldVelocity = 0.f;
+#pragma endregion
+
 #pragma region BareHand
 protected:
 	// Arm swing while nothing is held (AnimSettings.BareHandSettings). The output below drives the bare hand layer in ABP_PlayerCharacter.
