@@ -610,6 +610,72 @@ private:
 	float BareHandAlphaVelocity = 0.f;
 #pragma endregion
 
+#pragma region Throw
+protected:
+	// Code-driven hold, aim and throw (AnimSettings.ThrowSettings). The output drives the throw layer in ABP_PlayerCharacter,
+	// between the bare hand layer and ThrowingSlot.
+
+	/** 0 = other poses, 1 = throw layer. Never leaves [0, 1], so it can be used as a node alpha. */
+	UPROPERTY(BlueprintReadOnly, Category = "Throw")
+	float ThrowAlpha = 0.f;
+
+	/** 1 = fingers closed around the throwable, 0 = open. */
+	UPROPERTY(BlueprintReadOnly, Category = "Throw")
+	float ThrowGripAlpha = 1.f;
+
+	/** TwoBoneIK effectors, hand rotations and joint targets, ArmMesh component space. */
+	UPROPERTY(BlueprintReadOnly, Category = "Throw")
+	FVector ThrowRightLocation = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Throw")
+	FRotator ThrowRightRotation = FRotator::ZeroRotator;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Throw")
+	FVector ThrowRightElbow = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Throw")
+	FVector ThrowLeftLocation = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Throw")
+	FRotator ThrowLeftRotation = FRotator::ZeroRotator;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Throw")
+	FVector ThrowLeftElbow = FVector::ZeroVector;
+
+	/** 0 = the left hand follows its forearm (sprint), 1 = ThrowLeftRotation. */
+	UPROPERTY(BlueprintReadOnly, Category = "Throw")
+	float ThrowLeftRotationAlpha = 1.f;
+
+	/** Moves the left shoulder out of view, ArmMesh component space. */
+	UPROPERTY(BlueprintReadOnly, Category = "Throw")
+	FVector ThrowLeftShoulderOffset = FVector::ZeroVector;
+
+	void UpdateThrowPose(float DeltaTime);
+
+private:
+	/** What is left of the old pose after the target pose changed at once. Decays to zero, so the hand never jumps. */
+	struct FThrowArmBlend
+	{
+		FThrowArmPose Shown; // last frame, camera axes
+		FVector HandVelocity = FVector::ZeroVector;
+		FVector HandOffset = FVector::ZeroVector, HandOffsetVelocity = FVector::ZeroVector;
+		FVector TurnOffset = FVector::ZeroVector, TurnOffsetVelocity = FVector::ZeroVector; // rotation vector (rad)
+		FVector ElbowOffset = FVector::ZeroVector, ElbowOffsetVelocity = FVector::ZeroVector;
+	};
+	void BlendThrowArm(FThrowArmBlend& Arm, const FThrowArmPose& Target, bool bTargetChanged, float DeltaTime);
+
+	FThrowArmBlend ThrowRightArm;
+	FThrowArmBlend ThrowLeftArm;
+	FThrowArmPose ThrowRightTarget;
+	FThrowArmPose ThrowLeftTarget;
+	/** Which pose the arms are in: hold, aim or throw, and the throw mode. INDEX_NONE = the layer just started. */
+	int32 ThrowPoseId = INDEX_NONE;
+	float ThrowAlphaVelocity = 0.f;
+	float ThrowSprintAlpha = 0.f;
+	float ThrowSprintVelocity = 0.f;
+	float ThrowBusyAlpha = 0.f;
+#pragma endregion
+
 #pragma region MLS
 private:
 	FRingBufferFloat SpringDamperPosBuffer;

@@ -213,6 +213,16 @@ struct FPS_BORANAGAJIN_API FWeaponGaitMotionSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gait")
 	TObjectPtr<UCurveFloat> StrideCurve = nullptr;
 
+	/**
+	 * Adds one footstep cycle of a held item to an offset in camera axes. Shared by the sprint, walk and crouch motion.
+	 * @param Phase		stride phase in [0, 1) of UPlayerCameraComponent
+	 */
+	static void AddCycle(FVector& OutLocation, FRotator& OutRotation, const FVector& InBobLocation, const FRotator& InBobRotation,
+		const UCurveFloat* InStepCurve, const UCurveFloat* InStrideCurve, float Phase, float PhaseLag, float Weight);
+
+	/** Adds the pose and the cycle of this gait. */
+	void AddMotion(FVector& OutLocation, FRotator& OutRotation, float Phase, float Weight) const;
+
 	static FWeaponGaitMotionSettings MakeCrouchDefault()
 	{
 		FWeaponGaitMotionSettings S;

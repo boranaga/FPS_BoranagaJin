@@ -358,6 +358,8 @@ public:
 	AWeapon* GetCurrentWeapon() { return CurrWeapon; }
 	// 지금 손에 든 총. 총을 들고 있지 않으면 nullptr. 게임플레이 판단에는 이 함수를 쓴다.
 	AWeapon* GetHeldWeapon() const;
+	// Throwable in the hand, otherwise nullptr.
+	AThrowableWeapon* GetHeldThrowableWeapon() const;
 	// Item in the main hand. An off-hand flashlight is not included.
 	AItem* GetCurrentItem() const { return CurrItem; }
 	// True only when both hands are empty and nothing is about to be equipped. Owning a holstered weapon does not matter.

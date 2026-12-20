@@ -2,6 +2,7 @@
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/PlayerMovementComponent.h"
 #include "Camera/CameraComponent.h"
+#include "Components/BoxComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Data/PlayerAnimationData.h"
@@ -9,10 +10,14 @@
 #include "Engine/DataTable.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/ProjectileMovementComponent.h"
 #include "GameFramework/WorldSettings.h"
 #include "Items/FlashlightItem.h"
 #include "Items/InventorySystemComponent.h"
 #include "Items/ItemPickUp.h"
+#include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
+#include "Items/Weapons/ThrowableWeapon/ThrowableWeaponProjectile.h"
 #include "Items/Weapons/Weapon.h"
 #include "Misc/AutomationTest.h"
 #include "ObjectPoolSubsystem.h"
@@ -133,6 +138,7 @@ namespace PlayerAnimationDataTests
 	const TCHAR* Pistol = TEXT("/Game/BORANAGA/Weapons/PickUp/BP_PickUp_Pistol.BP_PickUp_Pistol_C");
 	const TCHAR* Rifle = TEXT("/Game/BORANAGA/Weapons/PickUp/BP_PickUp_Rifle.BP_PickUp_Rifle_C");
 	const TCHAR* Shotgun = TEXT("/Game/BORANAGA/Weapons/PickUp/BP_PickUp_ShotGun.BP_PickUp_ShotGun_C");
+	const TCHAR* Grenade = TEXT("/Game/BORANAGA/Weapons/PickUp/BP_PickUp_Grenade.BP_PickUp_Grenade_C");
 	const TCHAR* Flashlight = TEXT("/Game/BORANAGA/Items/ItemPickUp/BP_PickUp_FlashLight.BP_PickUp_FlashLight_C");
 }
 
@@ -265,7 +271,7 @@ bool FPlayerAnimOneHandedReleaseTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Rifle"), Scope.PickUp(Rifle));
 	TestTrue(TEXT("Pistol"), Scope.PickUp(Pistol));
 	TestTrue(TEXT("Flashlight"), Scope.PickUp(Flashlight));
-	TestTrue(TEXT("Grenade"), Scope.PickUp(TEXT("/Game/BORANAGA/Weapons/PickUp/BP_PickUp_Grenade.BP_PickUp_Grenade_C")));
+	TestTrue(TEXT("Grenade"), Scope.PickUp(Grenade));
 	Scope.Tick(3.f);
 
 	auto Hold = [&](bool bTwoHanded)
@@ -435,6 +441,277 @@ bool FPlayerAnimHarriesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Put away without a jump"), Run(EGait::Stand, 1.f) < 5.0);
 	TestEqual(TEXT("Put away"), Alpha(), 0.f);
 	TestTrue(TEXT("Both hands on the weapon again"), GripGap() < 1.0 && !Mesh->IsVisible());
+	return true;
+}
+
+PLAYER_ANIM_TEST(FPlayerAnimThrowCurveTest, "ThrowMotion.Curve")
+bool FPlayerAnimThrowCurveTest::RunTest(const FString& Parameters)
+{
+	const FThrowMotionSettings Settings;
+	const FVector RightShoulder(6.35, 16.73, -21.02);
+	for (const bool bOverhand : { true, false })
+	{
+		const TCHAR* Name = bOverhand ? TEXT("Overhand") : TEXT("Underhand");
+		const FVector Direction = FRotator(bOverhand ? 30.f : -10.f, 0.f, 0.f).Vector();
+		const auto GetHand = [&](float Time) { return Settings.EvaluateRight(bOverhand, Time, Direction); };
+		const float Release = Settings.GetRightTrack(bOverhand).Release.Time;
+
+		// The hand throws where the projectile flies.
+		const FVector Speed = (GetHand(Release + 0.001f).Hand - GetHand(Release - 0.001f).Hand) / 0.002;
+		TestTrue(FString::Printf(TEXT("%s: released along the throw"), Name), (Speed.GetSafeNormal() | Direction) > FMath::Cos(FMath::DegreesToRadians(5.0)));
+		TestTrue(FString::Printf(TEXT("%s: release speed"), Name), FMath::IsNearlyEqual(Speed.Size(), static_cast<double>(Settings.ReleaseHandSpeed), 20.0));
+
+		double MaxReach = 0.0, MaxStep = 0.0, MaxTurn = 0.0;
+		FThrowArmPose Last = GetHand(0.f);
+		for (int32 Index = 1; Index <= 1000; ++Index)
+		{
+			const FThrowArmPose Pose = GetHand(Index / 1000.f);
+			MaxReach = FMath::Max(MaxReach, FVector::Dist(Pose.Hand, RightShoulder));
+			MaxStep = FMath::Max(MaxStep, FVector::Dist(Pose.Hand, Last.Hand));
+			MaxTurn = FMath::Max(MaxTurn, FMath::RadiansToDegrees(Pose.Rotation.AngularDistance(Last.Rotation)));
+			Last = Pose;
+		}
+		TestTrue(FString::Printf(TEXT("%s: the arm is long enough (%.1f cm)"), Name, MaxReach), MaxReach < 60.0);
+		TestTrue(FString::Printf(TEXT("%s: no jump (%.2f cm, %.2f deg in 1 ms)"), Name, MaxStep, MaxTurn), MaxStep < 0.6 && MaxTurn < 3.0);
+		TestTrue(FString::Printf(TEXT("%s: ends in the hold pose"), Name), Last.Hand.Equals(Settings.RightHold.Hand, 0.01));
+
+		// The launch and the release pose agree for any times in the DataTable.
+		for (const FVector2f Times : { FVector2f(0.34f, 1.f), FVector2f(0.8f, 2.f), FVector2f(0.1f, 0.3f) })
+		{
+			TestEqual(TEXT("Start"), Settings.GetKeyTime(bOverhand, 0.f, Times.X, Times.Y), 0.f);
+			TestEqual(TEXT("Launch"), Settings.GetKeyTime(bOverhand, Times.X, Times.X, Times.Y), Release);
+			TestEqual(TEXT("End"), Settings.GetKeyTime(bOverhand, Times.Y, Times.X, Times.Y), 1.f);
+		}
+		TestEqual(TEXT("No delay"), Settings.GetKeyTime(bOverhand, 0.f, 0.f, 1.f), Release);
+		TestEqual(TEXT("No time after the launch"), Settings.GetKeyTime(bOverhand, 1.f, 1.f, 1.f), 1.f);
+	}
+
+	FThrowMotionSettings Broken;
+	Broken.Overhand.WindUp.Time = 0.9f;
+	Broken.Overhand.Release.Time = 0.2f;
+	Broken.Overhand.Lower.Time = 0.f;
+	Broken.Sanitize();
+	const FThrowArmTrack& Track = Broken.Overhand;
+	TestTrue(TEXT("Keys in order"), Track.WindUp.Time > 0.f && Track.Release.Time > Track.WindUp.Time && Track.Follow.Time > Track.Release.Time && Track.Lower.Time > Track.Follow.Time && Track.Lower.Time < 1.f);
+	return true;
+}
+
+namespace PlayerAnimationDataTests
+{
+	struct FThrowScope : FScope
+	{
+		AThrowableWeapon* Throwable = nullptr;
+		double MaxStep = 0.0; // largest movement of the right hand in one frame since it was reset
+
+		const USkeletalMeshComponent* GetArms() const { return Character->GetArmMesh(); }
+		FVector GetBone(const TCHAR* Name) const { return GetArms()->GetSocketTransform(Name, RTS_Component).GetLocation(); }
+		float GetAlpha() const { return GetFloat(*this, TEXT("ThrowAlpha")); }
+
+		/** Takes the grenade into the hand. */
+		bool Equip(int32 Ammo)
+		{
+			if (!Anim || !PickUp(Grenade)) return false;
+			Tick(3.f);
+			for (int32 Slot = 0; Slot < 8 && !Inventory->GetHeldThrowableWeapon(); ++Slot)
+			{
+				Inventory->SelectQuickSlot(Slot);
+				Tick(5.f);
+			}
+			Throwable = Inventory->GetHeldThrowableWeapon();
+			if (!Throwable) return false;
+			SetProperty(Throwable, TEXT("TotalAmmo"), Ammo);
+			Run(EGait::Stand, 2.f);
+			return true;
+		}
+
+		/** The throw runs on timers, the arms on the animation: both advance by the same frame. */
+		void Run(EGait Gait, float Seconds)
+		{
+			FVector Last = GetBone(TEXT("hand_r"));
+			for (float Time = 0.f; Time < Seconds - 0.001f; Time += 1.f / 60.f)
+			{
+				++GFrameCounter;
+				World->GetTimerManager().Tick(1.f / 60.f);
+				if (Throwable) static_cast<AActor*>(Throwable)->Tick(1.f / 60.f);
+				Animate(*this, Gait, 0.001f);
+				Character->GetArmMesh()->UpdateChildTransforms();
+				const FVector Now = GetBone(TEXT("hand_r"));
+				MaxStep = FMath::Max(MaxStep, FVector::Dist(Last, Now));
+				Last = Now;
+			}
+		}
+
+		void Throw() const
+		{
+			Throwable->SetState(EThrowableWeaponStateType::Firing);
+			Throwable->Throw(Character->GetCameraComponent()->GetForwardVector());
+		}
+
+		AThrowableWeaponProjectile* GetProjectile() const
+		{
+			for (TActorIterator<AThrowableWeaponProjectile> It(World); It; ++It)
+			{
+				if (!It->IsHidden()) return *It;
+			}
+			return nullptr;
+		}
+	};
+}
+
+PLAYER_ANIM_TEST(FPlayerAnimThrowArmsTest, "ThrowMotion.Arms")
+bool FPlayerAnimThrowArmsTest::RunTest(const FString& Parameters)
+{
+	using namespace PlayerAnimationDataTests;
+	FThrowScope Scope;
+	if (!TestTrue(TEXT("Grenade in hand"), Scope.Equip(5))) return false;
+	AThrowableWeapon* Throwable = Scope.Throwable;
+	const FThrowMotionSettings& Settings = Scope.Anim->GetAnimSettings().ThrowSettings;
+	const UCameraComponent* Camera = Scope.Character->GetCameraComponent();
+	if (!TestNotNull(TEXT("Motion is on"), Throwable->GetThrowMotion())) return false;
+
+	// The ABP puts the hands where the code wants them.
+	const auto CheckHands = [&](const TCHAR* What)
+	{
+		TestTrue(FString::Printf(TEXT("%s: layer"), What), Scope.GetAlpha() > 0.99f);
+		TestTrue(FString::Printf(TEXT("%s: right hand"), What), Scope.GetBone(TEXT("hand_r")).Equals(GetVector(Scope, TEXT("ThrowRightLocation")), 0.7));
+		TestTrue(FString::Printf(TEXT("%s: left hand"), What), Scope.GetBone(TEXT("hand_l")).Equals(GetVector(Scope, TEXT("ThrowLeftLocation")), 0.7));
+	};
+	const auto GetHandInCamera = [&]() { return Camera->GetComponentTransform().InverseTransformPosition(Scope.GetArms()->GetSocketLocation(TEXT("hand_r"))); };
+	CheckHands(TEXT("Hold"));
+	TestTrue(TEXT("Hold pose"), GetHandInCamera().Equals(Settings.RightHold.Hand, 1.5));
+	TestTrue(TEXT("Grenade visible"), Throwable->GetHandMesh()->IsVisible() && Throwable->GetHandMesh()->GetStaticMesh());
+	TestTrue(TEXT("Fist"), GetFloat(Scope, TEXT("ThrowGripAlpha")) == 1.f);
+
+	for (const EGait Gait : { EGait::Walk, EGait::Crouch, EGait::Sprint })
+	{
+		Scope.Run(Gait, 1.5f);
+		CheckHands(Gait == EGait::Walk ? TEXT("Walk") : Gait == EGait::Crouch ? TEXT("Crouch") : TEXT("Sprint"));
+		TestTrue(TEXT("Only a sprint frees the left hand"), (GetFloat(Scope, TEXT("ThrowLeftRotationAlpha")) < 0.01f) == (Gait == EGait::Sprint));
+	}
+	Scope.Run(EGait::Stand, 2.f);
+
+	for (const bool bOverhand : { true, false })
+	{
+		const TCHAR* Name = bOverhand ? TEXT("Overhand") : TEXT("Underhand");
+		const int32 Ammo = Throwable->GetTotalAmmo();
+		Throwable->SetFireMode(bOverhand ? EThrowableWeaponFireMode::Upward : EThrowableWeaponFireMode::Downward);
+		Scope.MaxStep = 0.0;
+		Throwable->SetState(EThrowableWeaponStateType::Aiming);
+		Scope.Run(EGait::Stand, 1.f);
+		CheckHands(Name);
+		TestTrue(FString::Printf(TEXT("%s: aim pose"), Name), GetHandInCamera().Equals(Settings.GetRightTrack(bOverhand).Aim.Hand, 1.5));
+
+		Scope.Throw();
+		TestFalse(TEXT("No montage"), Scope.Anim->IsAnyMontagePlaying());
+		Scope.Run(EGait::Stand, 0.3f);
+		TestTrue(FString::Printf(TEXT("%s: still in the hand"), Name), !Scope.GetProjectile() && Throwable->GetHandMesh()->IsVisible());
+
+		// The player turns during the throw: it goes where they look at the release.
+		Scope.Character->GetCameraComponent()->SetWorldRotation(FRotator(10.f, 25.f, 0.f));
+		const FTransform View = Camera->GetComponentTransform();
+		const FVector Start = View.TransformPosition(Settings.GetReleasePoint(bOverhand));
+		for (int32 Frame = 0; Frame < 6 && !Scope.GetProjectile(); ++Frame) Scope.Run(EGait::Stand, 1.f / 60.f);
+
+		const AThrowableWeaponProjectile* Projectile = Scope.GetProjectile();
+		if (!TestNotNull(FString::Printf(TEXT("%s: launched"), Name), Projectile)) return false;
+		TestTrue(FString::Printf(TEXT("%s: starts where the hand opens"), Name), Projectile->GetActorLocation().Equals(Start, 2.0));
+		const FVector InHand = Scope.GetArms()->GetSocketTransform(TEXT("hand_r")).TransformPositionNoScale(Settings.GrenadeInHand.GetLocation());
+		TestTrue(FString::Printf(TEXT("%s: the hand is there (%.1f cm)"), Name, FVector::Dist(InHand, Start)), FVector::Dist(InHand, Start) < 12.0);
+		TestTrue(FString::Printf(TEXT("%s: flies where the player looks"), Name), FMath::Abs(FRotator::NormalizeAxis(Projectile->FindComponentByClass<UProjectileMovementComponent>()->Velocity.Rotation().Yaw - View.Rotator().Yaw)) < 1.f);
+		TestTrue(FString::Printf(TEXT("%s: gone from the hand"), Name), !Throwable->GetHandMesh()->IsVisible() && Throwable->GetTotalAmmo() == Ammo - 1);
+		Scope.Run(EGait::Stand, 0.1f);
+		TestEqual(FString::Printf(TEXT("%s: the fingers open"), Name), GetFloat(Scope, TEXT("ThrowGripAlpha")), 0.f);
+
+		Scope.Run(EGait::Stand, 0.4f);
+		TestTrue(FString::Printf(TEXT("%s: the next one"), Name), Throwable->GetHandMesh()->IsVisible() && Throwable->IsFiring());
+		Scope.Run(EGait::Stand, 0.6f);
+		TestTrue(FString::Printf(TEXT("%s: finished"), Name), Throwable->GetCurrentState() == EThrowableWeaponStateType::Idle);
+		TestTrue(FString::Printf(TEXT("%s: the hand never jumps (%.1f cm)"), Name, Scope.MaxStep), Scope.MaxStep < 12.0);
+		TestTrue(FString::Printf(TEXT("%s: hold again"), Name), GetHandInCamera().Equals(Settings.RightHold.Hand, 1.5));
+		for (TActorIterator<AThrowableWeaponProjectile> It(Scope.World); It; ++It) It->SetActorHiddenInGame(true);
+	}
+
+	// Cancelled in the middle of the swing.
+	const int32 Ammo = Throwable->GetTotalAmmo();
+	Scope.MaxStep = 0.0;
+	Scope.Throw();
+	Scope.Run(EGait::Stand, 0.25f);
+	Throwable->OnGameplayItemInputBlockChanged(true);
+	Scope.Run(EGait::Stand, 1.f);
+	TestTrue(TEXT("Cancel: nothing is thrown"), !Scope.GetProjectile() && Throwable->GetTotalAmmo() == Ammo && !Throwable->IsFiring());
+	TestTrue(TEXT("Cancel: no jump"), Scope.MaxStep < 12.0);
+	TestTrue(TEXT("Cancel: hold pose with the grenade"), GetHandInCamera().Equals(Settings.RightHold.Hand, 1.5) && Throwable->GetHandMesh()->IsVisible());
+	Throwable->OnGameplayItemInputBlockChanged(false);
+	return true;
+}
+
+PLAYER_ANIM_TEST(FPlayerAnimThrowLaunchTest, "ThrowMotion.Launch")
+bool FPlayerAnimThrowLaunchTest::RunTest(const FString& Parameters)
+{
+	using namespace PlayerAnimationDataTests;
+
+	// Standing at a wall: the projectile starts in front of it. The last one: bare hands afterwards.
+	{
+		FThrowScope Scope;
+		if (!TestTrue(TEXT("Grenade in hand"), Scope.Equip(1))) return false;
+		const FTransform View = Scope.Character->GetCameraComponent()->GetComponentTransform();
+		constexpr double WallDistance = 35.0;
+		AActor* Wall = Scope.World->SpawnActor<AActor>();
+		UBoxComponent* Box = NewObject<UBoxComponent>(Wall);
+		Wall->SetRootComponent(Box);
+		Box->SetBoxExtent(FVector(10.0, 300.0, 300.0));
+		Box->SetCollisionProfileName(TEXT("BlockAll"));
+		Box->RegisterComponent();
+		Box->SetWorldTransform(FTransform(View.GetRotation(), View.TransformPosition(FVector(WallDistance + 10.0, 0.0, 0.0))));
+
+		Scope.Throw();
+		for (int32 Frame = 0; Frame < 30 && !Scope.GetProjectile(); ++Frame) Scope.Run(EGait::Stand, 1.f / 60.f);
+		const AThrowableWeaponProjectile* Projectile = Scope.GetProjectile();
+		if (!TestNotNull(TEXT("Launched"), Projectile)) return false;
+		const double Distance = View.InverseTransformPosition(Projectile->GetActorLocation()).X;
+		TestTrue(FString::Printf(TEXT("In front of the wall (%.1f cm)"), Distance), Distance > 0.0 && Distance < WallDistance);
+
+		Scope.Run(EGait::Stand, 0.2f);
+		TestTrue(TEXT("The empty hand finishes the throw"), Scope.GetAlpha() > 0.99f && !Scope.Throwable->GetHandMesh()->IsVisible());
+		Scope.Run(EGait::Stand, 2.f);
+		TestTrue(TEXT("Nothing left"), Scope.Inventory->GetHeldThrowableWeapon() == nullptr || Scope.Throwable->IsHandEmpty());
+		TestEqual(TEXT("Throw layer off"), Scope.GetAlpha(), 0.f);
+		TestTrue(TEXT("Bare hands"), GetFloat(Scope, TEXT("BareHandAlpha")) > 0.99f);
+	}
+
+	// With a gun before it: the launch does not depend on the last gun, and the gun pose comes back.
+	{
+		FThrowScope Scope;
+		if (!TestNotNull(TEXT("Anim instance"), Scope.Anim) || !TestTrue(TEXT("Pistol"), Scope.PickUp(Pistol))) return false;
+		Scope.Tick(3.f);
+		AWeapon* Gun = Scope.Inventory->GetHeldWeapon();
+		if (!TestNotNull(TEXT("Pistol in hand"), Gun)) return false;
+		Scope.Run(EGait::Stand, 1.f);
+		TestEqual(TEXT("Gun: no throw layer"), Scope.GetAlpha(), 0.f);
+		const FVector GunHand = Scope.GetBone(TEXT("hand_r"));
+		if (!TestTrue(TEXT("Grenade in hand after the pistol"), Scope.Equip(3))) return false;
+
+		const FThrowMotionSettings& Settings = Scope.Anim->GetAnimSettings().ThrowSettings;
+		const FTransform View = Scope.Character->GetCameraComponent()->GetComponentTransform();
+		TestTrue(TEXT("Same hold pose as without a gun"), View.InverseTransformPosition(Scope.GetArms()->GetSocketLocation(TEXT("hand_r"))).Equals(Settings.RightHold.Hand, 1.5));
+		Scope.Throw();
+		for (int32 Frame = 0; Frame < 30 && !Scope.GetProjectile(); ++Frame) Scope.Run(EGait::Stand, 1.f / 60.f);
+		const AThrowableWeaponProjectile* Projectile = Scope.GetProjectile();
+		if (!TestNotNull(TEXT("Launched"), Projectile)) return false;
+		TestTrue(TEXT("Same start as without a gun"), View.InverseTransformPosition(Projectile->GetActorLocation()).Equals(Settings.GetReleasePoint(true), 2.0));
+		Scope.Run(EGait::Stand, 1.f);
+
+		for (int32 Slot = 0; Slot < 8 && !Scope.Inventory->GetHeldWeapon(); ++Slot)
+		{
+			Scope.Inventory->SelectQuickSlot(Slot);
+			Scope.Tick(5.f);
+		}
+		Scope.Throwable = nullptr;
+		Scope.Run(EGait::Stand, 2.f);
+		TestTrue(TEXT("Pistol again"), Scope.Inventory->GetHeldWeapon() == Gun);
+		TestEqual(TEXT("Gun again: no throw layer"), Scope.GetAlpha(), 0.f);
+		TestTrue(TEXT("Gun pose unchanged"), Scope.GetBone(TEXT("hand_r")).Equals(GunHand, 1.0));
+	}
 	return true;
 }
 

@@ -110,6 +110,7 @@ DT_Weapon ────── AWeapon::LoadWeaponAnimationData() ─► 무기의
 | `FlashlightWalkMotion` * | 5.2의 기본값 | 걷기 흔들림 |
 | `FlashlightCrouchMotion` * | 5.2의 기본값 | 앉아 걷기 흔들림 |
 | `HarriesSettings` | [설정 표](HarriesTechnique_Design.md#71-설정-fharriessettings) | 한손 무기와 함께 왼손에 들 때의 자세와 꺼내고 넣는 시간 |
+| `ThrowSettings` | [설정 표](ProceduralThrow_Design.md#8-c-변경) | 모든 투척 무기의 들기, 조준, 투척 자세와 전환 시간 |
 
 ### 3.6 BareHand: 맨손
 

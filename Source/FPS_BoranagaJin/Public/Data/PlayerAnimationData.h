@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
 #include "Characters/Player/BareHandSwingSettings.h"
+#include "Characters/Player/ThrowMotionSettings.h"
 #include "Items/Weapons/WeaponSprintSettings.h"
 #include "PlayerAnimationData.generated.h"
 
@@ -210,6 +211,13 @@ struct FPS_BORANAGAJIN_API FPlayerAnimationData : public FTableRowBase
 	float UnequipMontageBlendOutTime = 0.2f;
 
 	//--------------------------------------------------------------
+	// Throwables
+
+	/** Hold, aim and throw motion of every throwable. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throw")
+	FThrowMotionSettings ThrowSettings;
+
+	//--------------------------------------------------------------
 	// Not read by any code.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Unused")
 	FRotator RotationWhenCrouching_Hand_R = FRotator();
@@ -238,5 +246,6 @@ struct FPS_BORANAGAJIN_API FPlayerAnimationData : public FTableRowBase
 		SpringDamperResetDeltaTime = FMath::Max(SpringDamperResetDeltaTime, 0.02f);
 		SprintAlphaMax = FMath::Max(SprintAlphaMax, 1.f);
 		HarriesSettings.Sanitize();
+		ThrowSettings.Sanitize();
 	}
 };

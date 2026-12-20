@@ -9,6 +9,7 @@
 #include "Items/InventorySystemComponent.h"
 #include "Items/FlashlightItem.h"
 #include "Items/Weapons/Weapon.h"
+#include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
 //#include "Items/WeaponState/WeaponBaseState.h"
 
 #include "KismetAnimationLibrary.h"
@@ -158,6 +159,9 @@ void UPlayerCharacterAnimInstance::NativeUpdateAnimation(float DeltaTime)
 
 			// <Bare Hand> independent of the weapon pipeline: writes only its own outputs for the bare hand ABP layer.
 			UpdateBareHandSwing(DeltaTime);
+
+			// <Throw> same: only its own outputs, for the throw layer.
+			UpdateThrowPose(DeltaTime);
 		}
 
 		// DefalutCameraRelativeTransform = Character->GetCamera()->GetRelativeTransform();
@@ -710,19 +714,10 @@ void UPlayerCharacterAnimInstance::ApplySprintToRightHand(const FWeaponSprintSet
 	FVector OffsetLocation = FVector::ZeroVector;
 	FRotator OffsetRotation = FRotator::ZeroRotator;
 
-	// Waveforms. Step = once per footstep (1 at each foot plant), Stride = once per two footsteps.
-	// The weapon trails the camera bob by HandPhaseLag (inertia). On a foot plant the weapon dips, is pulled back
-	// and its muzzle drops.
 	auto AddCycle = [this, &OffsetLocation, &OffsetRotation](const FVector& BobLocation, const FRotator& BobRotation,
 		const UCurveFloat* StepCurve, const UCurveFloat* StrideCurve, float HandPhaseLag, float Weight)
 	{
-		if (Weight <= 0.f) { return; }
-		const float HandPhase = FMath::Fmod(SprintPhase - FMath::Clamp(HandPhaseLag, 0.f, 0.25f) + 1.f, 1.f);
-		const float StepTime = FMath::Fmod(HandPhase * 2.f, 1.f);
-		const float Step = StepCurve ? StepCurve->GetFloatValue(StepTime) : FMath::Cos(UE_TWO_PI * StepTime);
-		const float Stride = StrideCurve ? StrideCurve->GetFloatValue(HandPhase) : FMath::Sin(UE_TWO_PI * HandPhase);
-		OffsetLocation += FVector(-BobLocation.X * Step, BobLocation.Y * Stride, -BobLocation.Z * Step) * Weight;
-		OffsetRotation += FRotator(-BobRotation.Pitch * Step, BobRotation.Yaw * Stride, BobRotation.Roll * Stride) * Weight;
+		FWeaponGaitMotionSettings::AddCycle(OffsetLocation, OffsetRotation, BobLocation, BobRotation, StepCurve, StrideCurve, SprintPhase, HandPhaseLag, Weight);
 	};
 
 	// Sprint: low-ready pose (SprintAlpha) + cycle (SprintCycleWeight).
@@ -736,13 +731,11 @@ void UPlayerCharacterAnimInstance::ApplySprintToRightHand(const FWeaponSprintSet
 	}
 
 	// Walk / crouch walk: weight = the camera's gait weight x speed ratio, reduced while the weapon is busy.
-	auto AddGait = [this, &OffsetLocation, &OffsetRotation, &AddCycle](const FWeaponGaitMotionSettings* Motion, float GaitWeight)
+	auto AddGait = [this, &OffsetLocation, &OffsetRotation](const FWeaponGaitMotionSettings* Motion, float GaitWeight)
 	{
-		if (!Motion || !Motion->bEnable || GaitWeight <= 0.f) { return; }
+		if (!Motion) { return; }
 		const float Weight = GaitWeight * FMath::Lerp(1.f, FMath::Clamp(Motion->FiringMotionScale, 0.f, 1.f), LocomotionBusyAlpha);
-		OffsetLocation += Motion->PoseLocation * Weight;
-		OffsetRotation += Motion->PoseRotation * Weight;
-		AddCycle(Motion->BobLocation, Motion->BobRotation, Motion->StepCurve, Motion->StrideCurve, Motion->HandPhaseLag, Weight);
+		Motion->AddMotion(OffsetLocation, OffsetRotation, SprintPhase, Weight);
 	};
 	AddGait(GetGaitMotionSettings(false), WalkMotionWeight);
 	AddGait(GetGaitMotionSettings(true), CrouchMotionWeight);
@@ -912,7 +905,10 @@ void UPlayerCharacterAnimInstance::UpdateBareHandSwing(float DeltaTime)
 {
 	if (!PlayerCharacter) { return; }
 	const UInventorySystemComponent* Inventory = PlayerCharacter->GetInventorySystemComponent();
-	const bool bWantBareHand = AnimSettings.BareHandSettings.bEnable && IsValid(Inventory) && Inventory->IsBareHanded()
+	// After the last throw the weapon stays selected, but nothing is in the hand.
+	const AThrowableWeapon* Throwable = IsValid(Inventory) ? Inventory->GetHeldThrowableWeapon() : nullptr;
+	const bool bThrewLast = Throwable && AnimSettings.ThrowSettings.bEnable && Throwable->IsHandEmpty();
+	const bool bWantBareHand = AnimSettings.BareHandSettings.bEnable && IsValid(Inventory) && (Inventory->IsBareHanded() || bThrewLast)
 		&& MovementState != EMovementState::EMS_Downed && MovementState != EMovementState::EMS_Dead;
 
 	if (bWantBareHand) { ReleaseHeldUnequipMontage(); }
@@ -986,6 +982,127 @@ void UPlayerCharacterAnimInstance::ReleaseHeldUnequipMontage()
 			Instance->Stop(FAlphaBlend(AnimSettings.UnequipMontageBlendOutTime));
 		}
 	}
+}
+#pragma endregion
+
+#pragma region Throw
+void UPlayerCharacterAnimInstance::UpdateThrowPose(float DeltaTime)
+{
+	const UInventorySystemComponent* Inventory = PlayerCharacter ? PlayerCharacter->GetInventorySystemComponent() : nullptr;
+	if (!IsValid(Inventory) || DeltaTime <= 0.f || !FMath::IsFinite(DeltaTime)) { return; }
+	const FThrowMotionSettings& Settings = AnimSettings.ThrowSettings;
+
+	const AThrowableWeapon* Throwable = Inventory->GetHeldThrowableWeapon();
+	const bool bWantThrow = Settings.bEnable && Throwable && !Throwable->IsHandEmpty()
+		&& MovementState != EMovementState::EMS_Downed && MovementState != EMovementState::EMS_Dead;
+	if (ThrowAlpha <= 0.f) { ThrowPoseId = INDEX_NONE; }
+	UpdateLayerAlpha(ThrowAlpha, ThrowAlphaVelocity, bWantThrow, Settings.EnterHalfLife, Settings.ExitHalfLife, DeltaTime);
+	if (ThrowAlpha <= 0.f) { return; }
+
+	// --- Target pose. Once the throwable is gone the last one stays while the layer fades out.
+	bool bFree = false, bThrowing = false;
+	int32 PoseId = ThrowPoseId;
+	if (Throwable)
+	{
+		const bool bOverhand = Throwable->IsOverhand();
+		bThrowing = Throwable->IsFiring();
+		bFree = !bThrowing && !Throwable->IsAiming();
+		const float KeyTime = bFree ? 1.f : Throwable->GetThrowKeyTime(); // 0 = aim, 1 = hold
+		PoseId = bFree ? 0 : (bThrowing ? 3 : 1) + (bOverhand ? 1 : 0);
+		ThrowRightTarget = Settings.EvaluateRight(bOverhand, KeyTime, Throwable->GetThrowDirectionInCamera());
+		ThrowLeftTarget = Settings.EvaluateLeft(KeyTime);
+		ThrowGripAlpha = ThrowPoseId == INDEX_NONE ? 1.f
+			: FMath::FInterpConstantTo(ThrowGripAlpha, Throwable->IsHandMeshShown() ? 1.f : 0.f, DeltaTime, 1.f / Settings.GripOpenTime);
+	}
+	if (ThrowPoseId == INDEX_NONE)
+	{
+		ThrowRightArm = FThrowArmBlend();
+		ThrowLeftArm = FThrowArmBlend();
+		ThrowRightArm.Shown = ThrowRightTarget;
+		ThrowLeftArm.Shown = ThrowLeftTarget;
+		ThrowSprintAlpha = ThrowSprintVelocity = ThrowBusyAlpha = 0.f;
+	}
+	const bool bTargetChanged = ThrowPoseId != INDEX_NONE && PoseId != ThrowPoseId;
+	ThrowPoseId = PoseId;
+	BlendThrowArm(ThrowRightArm, ThrowRightTarget, bTargetChanged, DeltaTime);
+	BlendThrowArm(ThrowLeftArm, ThrowLeftTarget, bTargetChanged, DeltaTime);
+	FThrowArmPose Right = ThrowRightArm.Shown, Left = ThrowLeftArm.Shown;
+
+	FTransform ToComponent;
+	const FBareHandSwingSettings& Arms = AnimSettings.BareHandSettings;
+	if (!GetCameraToArmMesh(Arms.CameraBobFollow, ToComponent)) { return; }
+
+	// --- Locomotion, with the phase and weights shared with the camera bob.
+	UPlayerCameraComponent* CameraMovement = PlayerCharacter->GetPlayerCameraComponent();
+	const float Phase = CameraMovement->GetStridePhase();
+	float WalkWeight = 0.f, CrouchWeight = 0.f, SprintWeight = 0.f;
+	CameraMovement->GetGaitMotionWeights(WalkWeight, CrouchWeight, SprintWeight);
+
+	const bool bWantSprint = bFree && Settings.SprintMotion.bEnable && bIsRunning && MovementState == EMovementState::EMS_Move
+		&& Velocity.Size2D() >= AnimSettings.FlashlightSprintSettings.SprintMinSpeed;
+	UpdateLayerAlpha(ThrowSprintAlpha, ThrowSprintVelocity, bWantSprint, Settings.SprintMotion.ReleaseHalfLife, Settings.SprintMotion.RegripHalfLife, DeltaTime);
+	if (ThrowSprintAlpha > 0.f)
+	{
+		const FBareHandArmPose SprintLeft = Arms.EvaluateArm(-1.f, Phase, FVector(WalkWeight, CrouchWeight, SprintWeight));
+		const FBareHandArmPose SprintRight = Settings.SprintMotion.EvaluateRightArm(Arms, Phase, SprintWeight);
+		Right.Hand = FMath::Lerp(Right.Hand, SprintRight.Hand, ThrowSprintAlpha);
+		Right.Elbow = FMath::Lerp(Right.Elbow, SprintRight.ElbowTarget, ThrowSprintAlpha);
+		Right.Rotation = FQuat::Slerp(Right.Rotation, SprintRight.Wrist.Quaternion() * Settings.RightHold.Rotation.Quaternion(), ThrowSprintAlpha);
+		Left.Hand = FMath::Lerp(Left.Hand, SprintLeft.Hand, ThrowSprintAlpha);
+		Left.Elbow = FMath::Lerp(Left.Elbow, SprintLeft.ElbowTarget, ThrowSprintAlpha);
+	}
+	ThrowLeftRotationAlpha = 1.f - ThrowSprintAlpha;
+
+	ThrowBusyAlpha = FMath::FInterpTo(ThrowBusyAlpha, bThrowing ? 1.f : 0.f, DeltaTime, AnimSettings.WeaponBusyBlendSpeed);
+	FVector BobLocation = FVector::ZeroVector;
+	FRotator BobRotation = FRotator::ZeroRotator;
+	Settings.WalkMotion.AddMotion(BobLocation, BobRotation, Phase, WalkWeight * FMath::Lerp(1.f, Settings.WalkMotion.FiringMotionScale, ThrowBusyAlpha));
+	Settings.CrouchMotion.AddMotion(BobLocation, BobRotation, Phase, CrouchWeight * FMath::Lerp(1.f, Settings.CrouchMotion.FiringMotionScale, ThrowBusyAlpha));
+	Right.Hand += BobLocation;
+	Right.Rotation = BobRotation.Quaternion() * Right.Rotation;
+
+	// --- ABP inputs.
+	ThrowRightLocation = ToComponent.TransformPosition(Right.Hand);
+	ThrowRightElbow = ToComponent.TransformPosition(Right.Elbow);
+	ThrowRightRotation = (ToComponent.GetRotation() * Right.Rotation).Rotator();
+	ThrowLeftLocation = ToComponent.TransformPosition(Left.Hand);
+	ThrowLeftElbow = ToComponent.TransformPosition(Left.Elbow);
+	ThrowLeftRotation = (ToComponent.GetRotation() * Left.Rotation).Rotator();
+	ThrowLeftShoulderOffset = ToComponent.TransformVector(Settings.LeftShoulderOffset);
+}
+
+void UPlayerCharacterAnimInstance::BlendThrowArm(FThrowArmBlend& Arm, const FThrowArmPose& Target, bool bTargetChanged, float DeltaTime)
+{
+	if (bTargetChanged)
+	{
+		Arm.HandOffset = Arm.Shown.Hand - Target.Hand;
+		Arm.HandOffsetVelocity = Arm.HandVelocity; // A cancelled swing runs out instead of stopping dead.
+		FQuat Turn = Arm.Shown.Rotation * Target.Rotation.Inverse();
+		Turn.EnforceShortestArcWith(FQuat::Identity);
+		Arm.TurnOffset = Turn.ToRotationVector();
+		Arm.TurnOffsetVelocity = FVector::ZeroVector;
+		Arm.ElbowOffset = Arm.Shown.Elbow - Target.Elbow;
+		Arm.ElbowOffsetVelocity = FVector::ZeroVector;
+	}
+
+	// Critically damped spring towards zero, same half life convention as SpringDamper_f.
+	const double Damping = halflife_to_damping(AnimSettings.ThrowSettings.TransitionHalfLife) * 0.5;
+	const double Fade = FMath::Exp(-Damping * DeltaTime);
+	const auto Decay = [Damping, Fade, DeltaTime](FVector& Offset, FVector& OffsetVelocity)
+	{
+		const FVector Slope = OffsetVelocity + Offset * Damping;
+		Offset = (Offset + Slope * DeltaTime) * Fade;
+		OffsetVelocity = (OffsetVelocity - Slope * (Damping * DeltaTime)) * Fade;
+	};
+	Decay(Arm.HandOffset, Arm.HandOffsetVelocity);
+	Decay(Arm.TurnOffset, Arm.TurnOffsetVelocity);
+	Decay(Arm.ElbowOffset, Arm.ElbowOffsetVelocity);
+
+	const FVector LastHand = Arm.Shown.Hand;
+	Arm.Shown.Hand = Target.Hand + Arm.HandOffset;
+	Arm.Shown.Rotation = FQuat::MakeFromRotationVector(Arm.TurnOffset) * Target.Rotation;
+	Arm.Shown.Elbow = Target.Elbow + Arm.ElbowOffset;
+	Arm.HandVelocity = (Arm.Shown.Hand - LastHand) / FMath::Max(DeltaTime, 0.001f);
 }
 #pragma endregion
 

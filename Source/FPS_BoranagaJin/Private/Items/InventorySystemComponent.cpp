@@ -1427,6 +1427,11 @@ AWeapon* UInventorySystemComponent::GetHeldWeapon() const
 	return IsValid(CurrWeapon) && CurrItem == CurrWeapon ? CurrWeapon : nullptr;
 }
 
+AThrowableWeapon* UInventorySystemComponent::GetHeldThrowableWeapon() const
+{
+	return IsValid(CurrThrowableWeapon) && CurrItem == CurrThrowableWeapon ? CurrThrowableWeapon : nullptr;
+}
+
 #pragma region Aiming
 
 void UInventorySystemComponent::SetRightHandToAimSocketOffset(FVector offset)
