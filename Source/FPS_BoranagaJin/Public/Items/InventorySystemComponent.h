@@ -293,7 +293,22 @@ public:
 	 * Does NOT search the world, handle input, show UI, or deactivate the pickup actor.
 	 * UInteractionComponent finalizes a successful world pickup.
 	 */
-	EPickupResult TryStorePickup(AItemPickUp* Pickup);
+	/** @param AutoEquipDelay	with empty hands a weapon, throwable or first flashlight is equipped this many seconds later */
+	EPickupResult TryStorePickup(AItemPickUp* Pickup, float AutoEquipDelay = 0.f);
+
+	/** A picked up item is about to be equipped. It already is in the inventory and in a quick slot. */
+	bool IsPickupEquipPending() const { return PendingPickupEquip.IsValid(); }
+
+private:
+	void AutoEquipPickup(int32 QuickSlotIndex);
+	void EquipPendingPickup();
+	void ClearPendingPickupEquip();
+
+	TWeakObjectPtr<AItem> PendingPickupEquip;
+	FTimerHandle PendingPickupEquipTimer;
+	float PickupAutoEquipDelay = 0.f;
+
+public:
 
 	/** Commits ammunition to an owned weapon without deactivating the world pickup. */
 	EPickupResult TryStoreMagazineAmmo(AItemPickUp* MagazinePickup);

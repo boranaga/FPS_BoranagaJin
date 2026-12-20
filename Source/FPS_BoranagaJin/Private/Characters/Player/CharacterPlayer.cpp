@@ -7,6 +7,7 @@
 #include "Characters/StaminaComponent.h"
 #include "Characters/BloodTrailComponent.h"
 #include "SaveSystem/SaveDataTypes.h"
+#include "Characters/Player/PickupMotionComponent.h"
 #include "Characters/Player/PlayerCameraComponent.h"
 #include "Characters/InteractionComponent.h"
 #include "Characters/Enemies/EnemyBase.h"
@@ -66,6 +67,8 @@ ACharacterPlayer::ACharacterPlayer()
 	HandsMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Hands Mesh"));
 	HandsMesh->SetupAttachment(ArmMesh);
 	HandsMesh->SetLeaderPoseComponent(ArmMesh);
+	// Its own bounds do not follow the arms: a hand reaching forward would be culled.
+	HandsMesh->bUseAttachParentBound = true;
 
 	// Rendering meshes must not contribute navigation geometry either.
 	ArmMesh->SetCanEverAffectNavigation(false);
@@ -104,6 +107,7 @@ ACharacterPlayer::ACharacterPlayer()
 
 	// <InteractionComponent>
 	InteractionComponent = CreateDefaultSubobject<UInteractionComponent>(TEXT("InteractionComponent"));
+	PickupMotionComponent = CreateDefaultSubobject<UPickupMotionComponent>(TEXT("PickupMotionComponent"));
 	// for damage interactions with enemies
 	//AttackTokensComponent = CreateDefaultSubobject<UACPlayerAttackTokens>(TEXT("Attack Tokens Component"));
 	//DamageSystemComponent = CreateDefaultSubobject<UACDamageSystem>(TEXT("Damage System Component"));

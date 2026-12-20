@@ -1,6 +1,7 @@
 #include "Animations/PlayerCharacterAnimInstance.h"
 
 #include "Characters/Player/CharacterPlayer.h"
+#include "Characters/Player/PickupMotionComponent.h"
 #include "Characters/Player/PlayerCameraComponent.h"
 
 #include "Items/InventorySystemComponent.h"
@@ -143,6 +144,9 @@ void UPlayerCharacterAnimInstance::NativeUpdateAnimation(float DeltaTime)
 
 			// <Throw> same: only its own outputs, for the throw layer.
 			UpdateThrowPose(DeltaTime);
+
+			// <Pickup> same, for the pick-up layer. Reads the shoulders of the last pose.
+			UpdatePickupPose(DeltaTime);
 		}
 	}
 }
@@ -1536,6 +1540,79 @@ void UPlayerCharacterAnimInstance::BlendThrowArm(FThrowArmBlend& Arm, const FThr
 	Arm.Shown.Rotation = FQuat::MakeFromRotationVector(Arm.TurnOffset) * Target.Rotation;
 	Arm.Shown.Elbow = Target.Elbow + Arm.ElbowOffset;
 	Arm.HandVelocity = (Arm.Shown.Hand - LastHand) / FMath::Max(DeltaTime, 0.001f);
+}
+#pragma endregion
+
+#pragma region Pickup
+void UPlayerCharacterAnimInstance::UpdatePickupPose(float DeltaTime)
+{
+	const UPickupMotionComponent* Motion = PlayerCharacter ? PlayerCharacter->GetPickupMotionComponent() : nullptr;
+	if (!IsValid(Motion) || DeltaTime <= 0.f || !FMath::IsFinite(DeltaTime)) { return; }
+	const FPickupMotionSettings& Settings = AnimSettings.PickupSettings;
+
+	const bool bPlaying = Motion->IsPlaying();
+	if (bPlaying)
+	{
+		const USkeletalMeshComponent* ArmMesh = PlayerCharacter->GetArmMesh();
+		const UCameraComponent* Camera = PlayerCharacter->GetCameraComponent();
+		if (!IsValid(ArmMesh) || !IsValid(Camera)) { return; }
+
+		const bool bRight = Motion->IsRightHand();
+		const float Time = Motion->GetTime();
+		FPickupArmState& Arm = bRight ? PickupRightArm : PickupLeftArm;
+		const bool bStarted = PickupPlayId != Motion->GetPlayId();
+		if (bStarted)
+		{
+			PickupPlayId = Motion->GetPlayId();
+			bPickupWithFlashlight = Motion->IsHandOccupied();
+			Arm.StartAlpha = Arm.Alpha;
+		}
+
+		const FTransform& View = Camera->GetComponentTransform();
+		const FVector Item = View.InverseTransformPosition(Motion->GetItemLocation());
+		// An item that went behind the player keeps its last direction.
+		if (bStarted || (Time < Settings.GrabTime && Item.X > Settings.MinForward)) { PickupItem = Item; }
+		const FVector Shoulder = View.InverseTransformPosition(ArmMesh->GetSocketLocation(bRight ? TEXT("upperarm_r") : TEXT("upperarm_l")));
+		Arm.Target = Settings.Evaluate(bRight, Time, Shoulder, PickupItem);
+
+		const bool bFromOldMotion = bStarted && Arm.Alpha > 0.f;
+		if (bStarted && !bFromOldMotion)
+		{
+			Arm.Blend = FThrowArmBlend();
+			Arm.Blend.Shown = Arm.Target;
+		}
+		BlendThrowArm(Arm.Blend, Arm.Target, bFromOldMotion, DeltaTime);
+		const float Alpha = Settings.GetAlpha(Time);
+		Arm.Alpha = Time < Settings.ReachTime ? FMath::Lerp(Arm.StartAlpha, 1.f, Alpha) : Alpha;
+		Arm.AlphaVelocity = 0.f;
+		Arm.Grip = Settings.GetGrip(Time);
+	}
+
+	// Interrupted, or the other hand took over: the arm stays at its last target while it fades out.
+	for (FPickupArmState* Arm : { &PickupLeftArm, &PickupRightArm })
+	{
+		const bool bInUse = bPlaying && (Arm == &PickupRightArm) == Motion->IsRightHand();
+		if (bInUse || Arm->Alpha <= 0.f) { continue; }
+		UpdateLayerAlpha(Arm->Alpha, Arm->AlphaVelocity, false, Settings.CancelHalfLife, Settings.CancelHalfLife, DeltaTime);
+		BlendThrowArm(Arm->Blend, Arm->Target, false, DeltaTime);
+	}
+
+	// --- ABP inputs.
+	PickupLeftAlpha = PickupLeftArm.Alpha;
+	PickupRightAlpha = PickupRightArm.Alpha;
+	PickupLeftGripAlpha = bPickupWithFlashlight ? 0.f : PickupLeftArm.Alpha * PickupLeftArm.Grip;
+	PickupRightGripAlpha = PickupRightArm.Alpha * PickupRightArm.Grip;
+	PickupLeftRotationAlpha = bPickupWithFlashlight ? 0.f : PickupLeftAlpha;
+	if (PickupLeftAlpha <= 0.f && PickupRightAlpha <= 0.f) { return; }
+
+	FTransform ToComponent;
+	if (!GetCameraToArmMesh(AnimSettings.BareHandSettings.CameraBobFollow, ToComponent)) { return; }
+	PickupLeftLocation = ToComponent.TransformPosition(PickupLeftArm.Blend.Shown.Hand);
+	PickupLeftRotation = (ToComponent.GetRotation() * PickupLeftArm.Blend.Shown.Rotation).Rotator();
+	PickupLeftElbow = ToComponent.TransformPosition(PickupLeftArm.Blend.Shown.Elbow);
+	PickupRightLocation = ToComponent.TransformPosition(PickupRightArm.Blend.Shown.Hand);
+	PickupRightRotation = (ToComponent.GetRotation() * PickupRightArm.Blend.Shown.Rotation).Rotator();
+	PickupRightElbow = ToComponent.TransformPosition(PickupRightArm.Blend.Shown.Elbow);
 }
 #pragma endregion
 

@@ -106,7 +106,7 @@ public:
  *
  * Right hand: one transform (ConvertedCurrentRecoil_Rot/Vec, ArmMesh component space) goes through these steps every frame:
  *   RightHandSocket -> Spring Damper -> ArmRecoil -> Sprint (gait motion) -> ADS -> camera bob
- * Other layers (OneHandedSprint, Harries, BareHand, Throw) write only their own outputs, for their own ABP nodes.
+ * Other layers (OneHandedSprint, Harries, BareHand, Throw, Pickup) write only their own outputs, for their own ABP nodes.
  *
  * The regions below and in the .cpp file have the same order. Tuning values are in DT_PlayerAnim and DT_Weapon.
  */
@@ -419,7 +419,7 @@ public:
 
 #pragma region LayerHelpers
 protected:
-	// Shared by the layers below (OneHandedSprint, Harries, BareHand, Throw).
+	// Shared by the layers below (OneHandedSprint, Harries, BareHand, Throw, Pickup).
 
 	/** Critically damped 0..1 blend, safe to use as a node alpha. */
 	void UpdateLayerAlpha(float& Alpha, float& AlphaVelocity, bool bWantLayer, float EnterHalfLife, float ExitHalfLife, float DeltaTime);
@@ -598,6 +598,7 @@ private:
 		FVector TurnOffset = FVector::ZeroVector, TurnOffsetVelocity = FVector::ZeroVector; // rotation vector (rad)
 		FVector ElbowOffset = FVector::ZeroVector, ElbowOffsetVelocity = FVector::ZeroVector;
 	};
+	/** Also used by the pick-up layer. */
 	void BlendThrowArm(FThrowArmBlend& Arm, const FThrowArmPose& Target, bool bTargetChanged, float DeltaTime);
 
 	FThrowArmBlend ThrowRightArm;
@@ -610,6 +611,70 @@ private:
 	float ThrowSprintAlpha = 0.f;
 	float ThrowSprintVelocity = 0.f;
 	float ThrowBusyAlpha = 0.f;
+#pragma endregion
+
+#pragma region Pickup
+protected:
+	// One hand takes an item from the world (AnimSettings.PickupSettings). The time comes from UPickupMotionComponent. The output
+	// drives the pick-up layer in ABP_PlayerCharacter, between the throw layer and ThrowingSlot. At most one arm is in use,
+	// the other one only fades out.
+
+	/** 0 = other poses, 1 = pick-up layer. Never leaves [0, 1], so it can be used as a node alpha. */
+	UPROPERTY(BlueprintReadOnly, Category = "Pickup")
+	float PickupLeftAlpha = 0.f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Pickup")
+	float PickupRightAlpha = 0.f;
+
+	/** 1 = fingers closed around the item. */
+	UPROPERTY(BlueprintReadOnly, Category = "Pickup")
+	float PickupLeftGripAlpha = 0.f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Pickup")
+	float PickupRightGripAlpha = 0.f;
+
+	/** Hand bones, ArmMesh component space. */
+	UPROPERTY(BlueprintReadOnly, Category = "Pickup")
+	FVector PickupLeftLocation = FVector::ZeroVector;
+
+	/** 0 = the hand keeps its rotation, because it holds the flashlight. */
+	UPROPERTY(BlueprintReadOnly, Category = "Pickup")
+	float PickupLeftRotationAlpha = 0.f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Pickup")
+	FRotator PickupLeftRotation = FRotator::ZeroRotator;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Pickup")
+	FVector PickupLeftElbow = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Pickup")
+	FVector PickupRightLocation = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Pickup")
+	FRotator PickupRightRotation = FRotator::ZeroRotator;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Pickup")
+	FVector PickupRightElbow = FVector::ZeroVector;
+
+	void UpdatePickupPose(float DeltaTime);
+
+private:
+	struct FPickupArmState
+	{
+		FThrowArmBlend Blend;
+		FThrowArmPose Target;
+		float Alpha = 0.f;
+		float AlphaVelocity = 0.f;
+		float Grip = 0.f;
+		/** Alpha at the start of the motion, not 0 when the last one was still running. */
+		float StartAlpha = 0.f;
+	};
+	FPickupArmState PickupLeftArm;
+	FPickupArmState PickupRightArm;
+	int32 PickupPlayId = 0;
+	/** Camera axes. Follows the view until the item is in the hand. */
+	FVector PickupItem = FVector::ForwardVector;
+	bool bPickupWithFlashlight = false;
 #pragma endregion
 
 #pragma region SkillWeapon

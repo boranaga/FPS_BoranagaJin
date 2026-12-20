@@ -1,5 +1,6 @@
 #include "Animations/PlayerCharacterAnimInstance.h"
 #include "Characters/Player/CharacterPlayer.h"
+#include "Characters/Player/PickupMotionComponent.h"
 #include "Characters/Player/PlayerMovementComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
@@ -22,6 +23,7 @@
 #include "Items/Weapons/Weapon.h"
 #include "Misc/AutomationTest.h"
 #include "ObjectPoolSubsystem.h"
+#include "SaveSystem/QuickSlotSaveData.h"
 #include "TimerManager.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -837,6 +839,338 @@ bool FPlayerAnimThrowLaunchTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Pistol again"), Scope.Inventory->GetHeldWeapon() == Gun);
 		TestEqual(TEXT("Gun again: no throw layer"), Scope.GetAlpha(), 0.f);
 		TestTrue(TEXT("Gun pose unchanged"), Scope.GetBone(TEXT("hand_r")).Equals(GunHand, 1.0));
+	}
+	return true;
+}
+
+namespace PlayerAnimationDataTests
+{
+	struct FPickupScope : FScope
+	{
+		UPickupMotionComponent* Motion = nullptr;
+
+		FPickupScope()
+		{
+			Motion = Character ? Character->GetPickupMotionComponent() : nullptr;
+
+			// Scripted movement only starts on the ground.
+			AActor* Floor = World->SpawnActor<AActor>();
+			UBoxComponent* Box = NewObject<UBoxComponent>(Floor);
+			Floor->SetRootComponent(Box);
+			Box->SetBoxExtent(FVector(500.0, 500.0, 10.0));
+			Box->SetCollisionProfileName(TEXT("BlockAll"));
+			Box->RegisterComponent();
+			Box->SetWorldLocation(FVector(0.0, 0.0, -102.0));
+		}
+
+		const FPickupMotionSettings& GetSettings() const { return Anim->GetAnimSettings().PickupSettings; }
+		FTransform GetView() const { return Character->GetCameraComponent()->GetComponentTransform(); }
+		FVector GetHand(const TCHAR* Bone) const { return GetView().InverseTransformPosition(Character->GetArmMesh()->GetSocketLocation(Bone)); }
+
+		/** The same order as UInteractionComponent::TryPickUpItem, which needs a viewport. */
+		bool Take(const TCHAR* Path, const FVector& InView = FVector(90.0, 0.0, -40.0)) const
+		{
+			UClass* Class = LoadClass<AItemPickUp>(nullptr, Path);
+			AItemPickUp* Item = Class ? World->GetSubsystem<UObjectPoolSubsystem>()->SpawnFromPool<AItemPickUp>(Class, GetView().TransformPosition(InView), FRotator::ZeroRotator, true) : nullptr;
+			if (!Item || !Motion->CanPlay()) { return false; }
+			const bool bRight = Motion->ShouldUseRightHand();
+			const bool bWasPending = Inventory->IsPickupEquipPending();
+			if (Inventory->TryStorePickup(Item, Motion->GetGrabTime()) != EPickupResult::Stored) { return false; }
+			Motion->Play(*Item, bRight, true, !bWasPending && Inventory->IsPickupEquipPending());
+			Item->DeactivateItemPickUp();
+			return true;
+		}
+
+		/** Animate() with running world time and timers. Returns the longest step of both hands in one frame (cm). */
+		double Run(float Seconds) const
+		{
+			constexpr float Step = 1.f / 60.f;
+			double Longest = 0.0;
+			FVector Left = GetHand(TEXT("hand_l")), Right = GetHand(TEXT("hand_r"));
+			for (int32 Frame = 0; Frame < FMath::RoundToInt32(Seconds / Step); ++Frame)
+			{
+				World->TimeSeconds += Step;
+				Animate(*this, EGait::Stand, Step * 0.5f);
+				World->GetTimerManager().Tick(Step);
+				if (Motion->IsPlaying()) { Motion->TickComponent(Step, LEVELTICK_All, nullptr); }
+				const FVector NewLeft = GetHand(TEXT("hand_l")), NewRight = GetHand(TEXT("hand_r"));
+				Longest = FMath::Max3(Longest, FVector::Dist(Left, NewLeft), FVector::Dist(Right, NewRight));
+				Left = NewLeft;
+				Right = NewRight;
+			}
+			return Longest;
+		}
+
+		int32 CountMeshes() const
+		{
+			TInlineComponentArray<UMeshComponent*> Meshes(Character);
+			return Meshes.Num();
+		}
+	};
+
+	const TCHAR* Battery = TEXT("/Game/BORANAGA/Items/ItemPickUp/BP_PickUp_Battery.BP_PickUp_Battery_C");
+}
+
+PLAYER_ANIM_TEST(FPlayerAnimPickupCurveTest, "PickupMotion.Curve")
+bool FPlayerAnimPickupCurveTest::RunTest(const FString& Parameters)
+{
+	const FPickupMotionSettings Settings;
+	TestEqual(TEXT("Alpha at the start"), Settings.GetAlpha(0.f), 0.f);
+	TestEqual(TEXT("Alpha at the end"), Settings.GetAlpha(Settings.TotalTime), 0.f);
+	TestEqual(TEXT("Alpha at the grab"), Settings.GetAlpha(Settings.GrabTime), 1.f);
+	TestEqual(TEXT("Item still in the world"), Settings.GetPull(0.f), 0.f);
+	TestEqual(TEXT("Item in the hand"), Settings.GetPull(Settings.GrabTime), 1.f);
+
+	// Near, far, sideways, behind and exactly in the shoulder: always within reach, never a jump.
+	const FVector Items[] = { FVector(90, 0, -40), FVector(300, 100, -150), FVector(30, -90, 0), FVector(-50, 0, -100), FVector(6, 17, -21), FVector(40, 10, 60) };
+	for (const bool bRight : { false, true })
+	{
+		const FVector Shoulder(6.0, bRight ? 17.0 : -17.0, -21.0);
+		for (const FVector& Item : Items)
+		{
+			double Farthest = 0.0, Fastest = 0.0;
+			bool bFinite = true;
+			FVector Last = Settings.Evaluate(bRight, 0.f, Shoulder, Item).Hand;
+			for (float Time = 0.f; Time <= Settings.TotalTime; Time += 0.001f)
+			{
+				const FThrowArmPose Pose = Settings.Evaluate(bRight, Time, Shoulder, Item);
+				bFinite &= !Pose.Hand.ContainsNaN() && !Pose.Rotation.ContainsNaN() && Pose.Rotation.IsNormalized();
+				Farthest = FMath::Max(Farthest, FVector::Dist(Shoulder, Pose.Hand));
+				Fastest = FMath::Max(Fastest, FVector::Dist(Last, Pose.Hand));
+				Last = Pose.Hand;
+			}
+			TestTrue(TEXT("Finite"), bFinite);
+			TestTrue(FString::Printf(TEXT("Within reach (%.1f cm)"), Farthest), Farthest < 60.0);
+			TestTrue(FString::Printf(TEXT("No jump (%.2f cm per ms)"), Fastest), Fastest < 1.0);
+		}
+	}
+
+	FPickupMotionSettings Broken;
+	Broken.ReachTime = Broken.GrabTime = Broken.StowTime = Broken.TotalTime = 0.f;
+	Broken.PullDelay = 1.f;
+	Broken.Sanitize();
+	TestTrue(TEXT("Times in order"), Broken.ReachTime > 0.f && Broken.GrabTime > Broken.ReachTime && Broken.GrabTime > Broken.PullDelay && Broken.StowTime > Broken.GrabTime && Broken.TotalTime > Broken.StowTime);
+	return true;
+}
+
+PLAYER_ANIM_TEST(FPlayerAnimPickupHandsTest, "PickupMotion.Hands")
+bool FPlayerAnimPickupHandsTest::RunTest(const FString& Parameters)
+{
+	using namespace PlayerAnimationDataTests;
+	struct FCase { const TCHAR* Name; const TCHAR* Held; bool bOffHandLight; bool bRight; };
+	const FCase Cases[] = { { TEXT("Rifle"), Rifle, false, false }, { TEXT("Pistol"), Pistol, false, false }, { TEXT("Flashlight"), Flashlight, false, false },
+		{ TEXT("Grenade"), Grenade, false, false }, { TEXT("Pistol and flashlight"), Pistol, true, false }, { TEXT("Bare hands"), nullptr, false, true } };
+
+	for (const FCase& Case : Cases)
+	{
+		FPickupScope Scope;
+		if (!TestNotNull(TEXT("Anim instance"), Scope.Anim) || !TestNotNull(TEXT("Motion"), Scope.Motion)) return false;
+		if (Case.Held && !TestTrue(TEXT("Stored"), Scope.PickUp(Case.Held))) return false;
+		Scope.Tick(4.f);
+		if (Case.bOffHandLight)
+		{
+			Scope.PickUp(Flashlight);
+			Scope.Inventory->SelectQuickSlot(4);
+			Scope.Tick(2.f);
+			if (!TestTrue(TEXT("Flashlight in the left hand"), Scope.Inventory->IsOffHandFlashlightActive())) return false;
+		}
+		Scope.Run(1.5f);
+
+		const TCHAR* UsedBone = Case.bRight ? TEXT("hand_r") : TEXT("hand_l");
+		const TCHAR* OtherBone = Case.bRight ? TEXT("hand_l") : TEXT("hand_r");
+		const FVector Used = Scope.GetHand(UsedBone), Other = Scope.GetHand(OtherBone);
+		const int32 Meshes = Scope.CountMeshes();
+		const AItem* Held = Scope.Inventory->GetCurrentItem();
+
+		if (!TestTrue(FString(Case.Name) + TEXT(": taken"), Scope.Take(Battery))) return false;
+		TestEqual(FString(Case.Name) + TEXT(": hand"), Scope.Motion->IsRightHand(), Case.bRight);
+		TestNotNull(FString(Case.Name) + TEXT(": item shown"), Scope.Motion->GetShownItem());
+
+		Scope.Run(Scope.GetSettings().ReachTime);
+		TestTrue(FString::Printf(TEXT("%s: hand reaches out (%s)"), Case.Name, *Scope.GetHand(UsedBone).ToCompactString()), Scope.GetHand(UsedBone).X > 50.0 && FVector::Dist(Scope.GetHand(UsedBone), Used) > 10.0);
+		TestTrue(FString(Case.Name) + TEXT(": other hand stays"), Scope.GetHand(OtherBone).Equals(Other, 1.5));
+		// Its own bounds stay at the body, 30 cm and more behind the hand, and the hand would be culled.
+		const double OutOfBounds = FMath::Sqrt(Scope.Character->GetHandsMesh()->Bounds.GetBox().ComputeSquaredDistanceToPoint(Scope.Character->GetArmMesh()->GetSocketLocation(UsedBone)));
+		TestTrue(FString::Printf(TEXT("%s: bounds of the hands follow the arm (%.1f cm)"), Case.Name, OutOfBounds), OutOfBounds < 20.0);
+
+		Scope.Run(Scope.GetSettings().GrabTime - Scope.GetSettings().ReachTime + 0.05f);
+		if (const USceneComponent* Item = Scope.Motion->GetShownItem())
+		{
+			const double Distance = FVector::Dist(Item->GetComponentLocation(), Scope.Character->GetArmMesh()->GetSocketLocation(UsedBone));
+			TestTrue(FString::Printf(TEXT("%s: item in the hand (%.1f cm)"), Case.Name, Distance), Distance < 15.0);
+		}
+		else { AddError(FString(Case.Name) + TEXT(": item lost before the hand is out of view")); }
+		if (Case.bOffHandLight) { TestTrue(TEXT("The flashlight stays in the hand"), Scope.Inventory->IsOffHandFlashlightActive() && GetFloat(Scope, TEXT("PickupLeftGripAlpha")) == 0.f); }
+
+		Scope.Run(1.f);
+		TestFalse(FString(Case.Name) + TEXT(": finished"), Scope.Motion->IsPlaying());
+		TestTrue(FString(Case.Name) + TEXT(": layer off"), GetFloat(Scope, TEXT("PickupLeftAlpha")) == 0.f && GetFloat(Scope, TEXT("PickupRightAlpha")) == 0.f);
+		TestTrue(FString(Case.Name) + TEXT(": hand is back"), Scope.GetHand(UsedBone).Equals(Used, 1.5));
+		TestEqual(FString(Case.Name) + TEXT(": nothing left"), Scope.CountMeshes(), Meshes);
+		TestTrue(FString(Case.Name) + TEXT(": same item in hand"), Scope.Inventory->GetCurrentItem() == Held);
+	}
+	return true;
+}
+
+PLAYER_ANIM_TEST(FPlayerAnimPickupInterruptTest, "PickupMotion.Interrupt")
+bool FPlayerAnimPickupInterruptTest::RunTest(const FString& Parameters)
+{
+	using namespace PlayerAnimationDataTests;
+	FPickupScope Scope;
+	if (!TestNotNull(TEXT("Anim instance"), Scope.Anim) || !TestTrue(TEXT("Pistol"), Scope.PickUp(Pistol)) || !TestTrue(TEXT("Rifle"), Scope.PickUp(Rifle))) return false;
+	Scope.Tick(4.f);
+	Scope.Run(1.5f);
+	const int32 Meshes = Scope.CountMeshes();
+
+	// How far the hand moves in one frame without any interruption.
+	if (!TestTrue(TEXT("Taken"), Scope.Take(Battery))) return false;
+	const double Normal = Scope.Run(1.5f);
+
+	// A second item while the hand is still at the first one.
+	for (const float Delay : { 0.1f, 0.2f, 0.3f, 0.5f })
+	{
+		if (!TestTrue(TEXT("First"), Scope.Take(Battery))) return false;
+		Scope.Run(Delay);
+		if (!TestTrue(TEXT("Second"), Scope.Take(Battery, FVector(90.0, -30.0, 0.0)))) return false;
+		TestEqual(TEXT("Only one item is shown"), Scope.CountMeshes(), Meshes + 1);
+		const double Step = Scope.Run(1.5f);
+		TestTrue(FString::Printf(TEXT("Second item after %.1f s: no jump (%.1f cm, normal %.1f cm)"), Delay, Step, Normal), Step < Normal * 1.5);
+		TestEqual(TEXT("Nothing left"), Scope.CountMeshes(), Meshes);
+	}
+
+	// Cancelled, as by firing: the arm returns quickly and without a jump.
+	if (!TestTrue(TEXT("Taken"), Scope.Take(Battery))) return false;
+	Scope.Run(0.16f);
+	Scope.Motion->Cancel();
+	TestEqual(TEXT("Item gone at once"), Scope.CountMeshes(), Meshes);
+	const double Step = Scope.Run(0.4f);
+	TestTrue(FString::Printf(TEXT("Cancel: no jump (%.1f cm, normal %.1f cm)"), Step, Normal), Step < Normal * 1.5);
+	TestTrue(TEXT("Cancel: arm is back"), GetFloat(Scope, TEXT("PickupLeftAlpha")) < 0.01f);
+
+	// A shot: the state every fire mode sets first.
+	Scope.Run(1.f);
+	if (!TestTrue(TEXT("Taken"), Scope.Take(Battery))) return false;
+	Scope.Run(0.1f);
+	Scope.Inventory->GetHeldWeapon()->SetState(EWeaponStateType::WeaponStateType_Firing);
+	Scope.Run(0.05f);
+	TestFalse(TEXT("Firing ends the motion"), Scope.Motion->IsPlaying());
+	Scope.Inventory->GetHeldWeapon()->SetState(EWeaponStateType::WeaponStateType_Idle);
+
+	// Reload and switch make the item busy or replace it.
+	Scope.Tick(1.f);
+	Scope.Run(1.f);
+	if (!TestTrue(TEXT("Taken"), Scope.Take(Battery))) return false;
+	Scope.Run(0.1f);
+	const AItem* Held = Scope.Inventory->GetCurrentItem();
+	for (int32 Slot = 0; Slot < 3 && !(IsValid(Held) && Held->IsBusy()); ++Slot) { Scope.Inventory->SelectQuickSlot(Slot); }
+	if (TestTrue(TEXT("Switching"), Held->IsBusy() || Scope.Inventory->GetCurrentItem() != Held))
+	{
+		Scope.Run(0.05f);
+		TestFalse(TEXT("Switching ends the motion"), Scope.Motion->IsPlaying());
+		TestEqual(TEXT("Nothing left after switching"), Scope.CountMeshes(), Meshes);
+	}
+
+	// Scripted movement, e.g. climbing into a cabinet.
+	Scope.Tick(5.f);
+	Scope.Run(1.f);
+	if (!TestTrue(TEXT("Taken"), Scope.Take(Battery))) return false;
+	AActor* Driver = Scope.World->SpawnActor<AActor>();
+	if (TestTrue(TEXT("Scripted movement"), Scope.Character->GetPlayerMovementComponent()->BeginScriptedMovement(Driver)))
+	{
+		TestFalse(TEXT("No motion while a script moves the player"), Scope.Motion->CanPlay());
+		Scope.Run(0.05f);
+		TestFalse(TEXT("A script ends the motion"), Scope.Motion->IsPlaying());
+	}
+	return true;
+}
+
+PLAYER_ANIM_TEST(FPlayerAnimPickupEquipTest, "PickupMotion.Equip")
+bool FPlayerAnimPickupEquipTest::RunTest(const FString& Parameters)
+{
+	using namespace PlayerAnimationDataTests;
+
+	// Bare hands: the gun is stored at once and equipped when the hand has reached it.
+	{
+		FPickupScope Scope;
+		if (!TestNotNull(TEXT("Anim instance"), Scope.Anim)) return false;
+		Scope.Tick(1.f);
+		Scope.Run(1.f);
+		if (!TestTrue(TEXT("Taken"), Scope.Take(Pistol))) return false;
+		TestTrue(TEXT("Right hand"), Scope.Motion->IsRightHand());
+		TestTrue(TEXT("Waits for the hand"), Scope.Inventory->IsPickupEquipPending() && Scope.Inventory->IsBareHanded());
+
+		// A save in between must not lose the selection.
+		TArray<FQuickSlotSaveData> Slots;
+		int32 Selected = INDEX_NONE;
+		Scope.Inventory->WriteQuickSlotSaveData(Slots, Selected);
+		TestTrue(TEXT("Saved as selected"), Selected != INDEX_NONE);
+
+		Scope.Run(0.15f);
+		TestTrue(TEXT("Still waiting"), Scope.Inventory->IsPickupEquipPending());
+		Scope.Run(0.15f);
+		TestFalse(TEXT("Not waiting any more"), Scope.Inventory->IsPickupEquipPending());
+		TestFalse(TEXT("Motion over"), Scope.Motion->IsPlaying());
+		Scope.Tick(4.f);
+		TestNotNull(TEXT("Pistol in hand"), Scope.Inventory->GetHeldWeapon());
+	}
+
+	// Two guns in a row: the first one is equipped, as without the motion.
+	{
+		FPickupScope Scope;
+		Scope.Tick(1.f);
+		Scope.Run(1.f);
+		if (!TestTrue(TEXT("Pistol"), Scope.Take(Pistol))) return false;
+		Scope.Run(0.1f);
+		if (!TestTrue(TEXT("Rifle"), Scope.Take(Rifle))) return false;
+		Scope.Run(1.f);
+		Scope.Tick(4.f);
+		const AWeapon* Gun = Scope.Inventory->GetHeldWeapon();
+		TestTrue(FString::Printf(TEXT("First gun in hand (%s)"), *GetNameSafe(Gun)), Gun && Gun->GetName().Contains(TEXT("Pistol")));
+	}
+
+	// The player picks another slot while the hand is on its way: that one wins.
+	{
+		FPickupScope Scope;
+		Scope.Tick(1.f);
+		Scope.Run(1.f);
+		if (!TestTrue(TEXT("Pistol"), Scope.Take(Pistol)) || !TestTrue(TEXT("Rifle"), Scope.Take(Rifle))) return false;
+		TArray<FQuickSlotSaveData> Slots;
+		int32 Waiting = INDEX_NONE;
+		Scope.Inventory->WriteQuickSlotSaveData(Slots, Waiting);
+		const FQuickSlotSaveData* Other = Slots.FindByPredicate([Waiting](const FQuickSlotSaveData& Slot) { return Slot.QuickSlotIndex != Waiting; });
+		if (!TestNotNull(TEXT("Slot of the rifle"), Other)) return false;
+		TestTrue(TEXT("Selected"), Scope.Inventory->SelectQuickSlot(Other->QuickSlotIndex));
+		TestFalse(TEXT("The pistol does not wait any more"), Scope.Inventory->IsPickupEquipPending());
+		Scope.Run(1.f);
+		Scope.Tick(4.f);
+		const AWeapon* Gun = Scope.Inventory->GetHeldWeapon();
+		TestTrue(FString::Printf(TEXT("Chosen gun in hand (%s)"), *GetNameSafe(Gun)), Gun && Gun->GetName().Contains(TEXT("Rifle")));
+	}
+
+	// Blocked in between: equipped afterwards.
+	{
+		FPickupScope Scope;
+		Scope.Tick(1.f);
+		Scope.Run(1.f);
+		if (!TestTrue(TEXT("Pistol"), Scope.Take(Pistol))) return false;
+		AActor* Driver = Scope.World->SpawnActor<AActor>();
+		UPlayerMovementComponent* Movement = Scope.Character->GetPlayerMovementComponent();
+		if (!TestTrue(TEXT("Scripted movement"), Movement->BeginScriptedMovement(Driver))) return false;
+		Scope.Run(0.6f);
+		TestTrue(TEXT("Not equipped while blocked"), Scope.Inventory->IsPickupEquipPending() && !Scope.Inventory->GetHeldWeapon());
+		Movement->EndScriptedMovement(Driver);
+		Scope.Run(0.3f);
+		Scope.Tick(4.f);
+		TestNotNull(TEXT("Equipped afterwards"), Scope.Inventory->GetHeldWeapon());
+	}
+
+	// Without the motion nothing changes: equipped at once.
+	{
+		FPickupScope Scope;
+		Scope.Tick(1.f);
+		if (!TestTrue(TEXT("Pistol"), Scope.PickUp(Pistol))) return false;
+		TestFalse(TEXT("No delay"), Scope.Inventory->IsPickupEquipPending() || Scope.Motion->IsPlaying());
+		TestFalse(TEXT("Not bare-handed"), Scope.Inventory->IsBareHanded());
 	}
 	return true;
 }

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
 #include "Characters/Player/BareHandSwingSettings.h"
+#include "Characters/Player/PickupMotionSettings.h"
 #include "Characters/Player/ThrowMotionSettings.h"
 #include "Items/Weapons/WeaponSprintSettings.h"
 #include "PlayerAnimationData.generated.h"
@@ -225,6 +226,13 @@ struct FPS_BORANAGAJIN_API FPlayerAnimationData : public FTableRowBase
 	FThrowMotionSettings ThrowSettings;
 
 	//--------------------------------------------------------------
+	// Item pick-up
+
+	/** One hand reaches for the item and puts it away. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pickup")
+	FPickupMotionSettings PickupSettings;
+
+	//--------------------------------------------------------------
 	// Not read by any code.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Unused")
 	FRotator RotationWhenCrouching_Hand_R = FRotator();
@@ -254,5 +262,6 @@ struct FPS_BORANAGAJIN_API FPlayerAnimationData : public FTableRowBase
 		SprintAlphaMax = FMath::Max(SprintAlphaMax, 1.f);
 		HarriesSettings.Sanitize();
 		ThrowSettings.Sanitize();
+		PickupSettings.Sanitize();
 	}
 };

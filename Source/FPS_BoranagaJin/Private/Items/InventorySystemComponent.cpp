@@ -68,6 +68,7 @@ void UInventorySystemComponent::BeginPlay()
 void UInventorySystemComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	UnbindPlayerInput();
+	ClearPendingPickupEquip();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -477,6 +478,7 @@ void UInventorySystemComponent::WriteQuickSlotSaveData(TArray<FQuickSlotSaveData
 	}
 
 	const AItem* HeldItem = IsValid(NextItem) ? NextItem : CurrItem;
+	if (!IsValid(HeldItem)) HeldItem = PendingPickupEquip.Get();
 	if (!IsItemInQuickSlots(HeldItem, OutSelectedIndex)) OutSelectedIndex = CurrentQuickSlotIndex;
 }
 
@@ -484,6 +486,7 @@ void UInventorySystemComponent::RestoreQuickSlots(const TArray<FQuickSlotSaveDat
 {
 	if (!bInventoryRestoreSucceeded || !IsValid(PlayerOwner)) return;
 
+	ClearPendingPickupEquip();
 	for (FQuickSlot& Slot : QuickSlotInventory) { Slot.Clear(); }
 	CurrentQuickSlotIndex = INDEX_NONE;
 
@@ -758,8 +761,8 @@ EPickupResult UInventorySystemComponent::AddItemFromPickUp(AItemPickUp* Pickup, 
 		{
 			CurrFlashLightItem = Light;
 			const int32 QuickIndex = FindEmptyQuickSlot(EQuickSlotType::Flashlight);
-			if (QuickIndex != INDEX_NONE && RegisterQuickSlot(QuickIndex, EInventoryName::Item, FreeIndex) && !IsValid(CurrItem))
-				SelectQuickSlot(QuickIndex);
+			if (QuickIndex != INDEX_NONE && RegisterQuickSlot(QuickIndex, EInventoryName::Item, FreeIndex))
+				AutoEquipPickup(QuickIndex);
 		}
 	}
 	return EPickupResult::Stored;
@@ -824,10 +827,7 @@ EPickupResult UInventorySystemComponent::AddWeaponFromPickUp(AItemPickUp* NewIte
 	const int32 QuickIndex = FindEmptyQuickSlot(WeaponType);
 	if (QuickIndex != INDEX_NONE && RegisterQuickSlot(QuickIndex, SourceName, FreeIndex))
 	{
-		if (!IsValid(CurrItem))
-		{
-			SelectQuickSlot(QuickIndex);
-		}
+		AutoEquipPickup(QuickIndex);
 	}
 
 	// The pickup inventory transaction publishes the updated inventory snapshots.
@@ -863,8 +863,8 @@ EPickupResult UInventorySystemComponent::AddThrowableWeaponFromPickUp(AItemPickU
 		return EPickupResult::Failed;
 	}
 	const int32 QuickIndex = FindEmptyQuickSlot(EQuickSlotType::ThrowableWeapon);
-	if (QuickIndex != INDEX_NONE && RegisterQuickSlot(QuickIndex, EInventoryName::ThrowableWeapon, FreeIndex) && !IsValid(CurrItem))
-		SelectQuickSlot(QuickIndex);
+	if (QuickIndex != INDEX_NONE && RegisterQuickSlot(QuickIndex, EInventoryName::ThrowableWeapon, FreeIndex))
+		AutoEquipPickup(QuickIndex);
 	return EPickupResult::Stored;
 }
 
@@ -1321,8 +1321,42 @@ bool UInventorySystemComponent::TryUseItemInventorySlot(FName InventoryName, int
 	return true;
 }
 
-EPickupResult UInventorySystemComponent::TryStorePickup(AItemPickUp* Pickup)
+void UInventorySystemComponent::AutoEquipPickup(int32 QuickSlotIndex)
 {
+	// 먼저 주운 아이템의 장착이 예약되어 있으면 그대로 둔다.
+	if (IsValid(CurrItem) || IsPickupEquipPending()) return;
+	if (PickupAutoEquipDelay <= 0.f || !GetWorld())
+	{
+		SelectQuickSlot(QuickSlotIndex);
+		return;
+	}
+	PendingPickupEquip = QuickSlotInventory[QuickSlotIndex].GetItem();
+	GetWorld()->GetTimerManager().SetTimer(PendingPickupEquipTimer, this, &UInventorySystemComponent::EquipPendingPickup, PickupAutoEquipDelay, false);
+}
+
+void UInventorySystemComponent::EquipPendingPickup()
+{
+	if (IsMovementInputBlockedNow() && GetWorld())
+	{
+		// 다운이나 강제 이동이 끝날 때까지 기다린다.
+		GetWorld()->GetTimerManager().SetTimer(PendingPickupEquipTimer, this, &UInventorySystemComponent::EquipPendingPickup, 0.1f, false);
+		return;
+	}
+	const AItem* Item = PendingPickupEquip.Get();
+	ClearPendingPickupEquip();
+	int32 QuickSlotIndex = INDEX_NONE;
+	if (!IsValid(CurrItem) && IsValid(Item) && IsItemInQuickSlots(Item, QuickSlotIndex)) SelectQuickSlot(QuickSlotIndex);
+}
+
+void UInventorySystemComponent::ClearPendingPickupEquip()
+{
+	PendingPickupEquip.Reset();
+	if (GetWorld()) GetWorld()->GetTimerManager().ClearTimer(PendingPickupEquipTimer);
+}
+
+EPickupResult UInventorySystemComponent::TryStorePickup(AItemPickUp* Pickup, float AutoEquipDelay)
+{
+	TGuardValue<float> DelayGuard(PickupAutoEquipDelay, AutoEquipDelay);
 	if (bEquipmentTransactionInProgress) return EPickupResult::Failed;
 	// Only inventory mutations belong here. Detection/input/world actor lifetime
 	// are handled by UInteractionComponent.
@@ -2032,6 +2066,8 @@ bool UInventorySystemComponent::IsOffHandToggleSlot(int32 QuickSlotIndex) const
 bool UInventorySystemComponent::RequestQuickSlotEquip(AItem* Item)
 {
 	if (!IsValid(Item) || !IsValid(PlayerOwner)) { return false; }
+	// 플레이어가 고른 아이템이 주운 아이템의 자동 장착보다 우선한다.
+	ClearPendingPickupEquip();
 
 	// 들고 있던 아이템을 내리는 중이면 마지막 요청으로 다음 아이템만 바꾼다.
 	// 해제가 끝나면 SwitchToNextItem이 이 아이템을 장착한다. 원래 들던 아이템도 다시 선택할 수 있다.
