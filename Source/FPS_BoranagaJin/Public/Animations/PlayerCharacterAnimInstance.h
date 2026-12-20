@@ -578,6 +578,17 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "Bare Hand")
 	float BareHandAlpha = 0.f;
 
+	/**
+	 * Same for the left arm. Also 1 while the flashlight is alone in the right hand, otherwise equal to BareHandAlpha.
+	 * Alpha of the left arm IK in the bare hand layer.
+	 */
+	UPROPERTY(BlueprintReadOnly, Category = "Bare Hand")
+	float LeftArmSwingAlpha = 0.f;
+
+	/** The part of LeftArmSwingAlpha that BareHandAlpha does not cover: weight of the relaxed left arm pose in front of the bare hand layer. */
+	UPROPERTY(BlueprintReadOnly, Category = "Bare Hand")
+	float FreeLeftArmAlpha = 0.f;
+
 	/** TwoBoneIK effectors and joint targets, ArmMesh component space. */
 	UPROPERTY(BlueprintReadOnly, Category = "Bare Hand")
 	FVector BareLeftHandLocation = FVector::ZeroVector;
@@ -591,7 +602,7 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "Bare Hand")
 	FVector BareRightElbowTarget = FVector::ZeroVector;
 
-	/** Additive wrist rotation, hand bone space. */
+	/** Additive wrist rotation, hand bone space. Already scaled by the alphas: the ABP nodes always apply it. */
 	UPROPERTY(BlueprintReadOnly, Category = "Bare Hand")
 	FRotator BareLeftWristRotation = FRotator::ZeroRotator;
 
@@ -608,6 +619,7 @@ protected:
 
 private:
 	float BareHandAlphaVelocity = 0.f;
+	float LeftArmSwingVelocity = 0.f;
 #pragma endregion
 
 #pragma region Throw

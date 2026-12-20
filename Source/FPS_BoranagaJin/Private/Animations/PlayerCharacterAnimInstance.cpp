@@ -908,12 +908,24 @@ void UPlayerCharacterAnimInstance::UpdateBareHandSwing(float DeltaTime)
 	// After the last throw the weapon stays selected, but nothing is in the hand.
 	const AThrowableWeapon* Throwable = IsValid(Inventory) ? Inventory->GetHeldThrowableWeapon() : nullptr;
 	const bool bThrewLast = Throwable && AnimSettings.ThrowSettings.bEnable && Throwable->IsHandEmpty();
-	const bool bWantBareHand = AnimSettings.BareHandSettings.bEnable && IsValid(Inventory) && (Inventory->IsBareHanded() || bThrewLast)
+	const bool bCanSwing = AnimSettings.BareHandSettings.bEnable && IsValid(Inventory)
 		&& MovementState != EMovementState::EMS_Downed && MovementState != EMovementState::EMS_Dead;
+	const bool bWantBareHand = bCanSwing && (Inventory->IsBareHanded() || bThrewLast);
+	// The flashlight is held in the right hand only. Next to a one-handed weapon it is in the left hand, and this is false.
+	const bool bWantLeftArm = bWantBareHand || (bCanSwing && Inventory->IsUsingFlashLight());
 
 	if (bWantBareHand) { ReleaseHeldUnequipMontage(); }
 	UpdateLayerAlpha(BareHandAlpha, BareHandAlphaVelocity, bWantBareHand, AnimSettings.BareHandSettings.EnterHalfLife, AnimSettings.BareHandSettings.ExitHalfLife, DeltaTime);
-	if (BareHandAlpha <= 0.f) { return; }
+	UpdateLayerAlpha(LeftArmSwingAlpha, LeftArmSwingVelocity, bWantLeftArm, AnimSettings.BareHandSettings.EnterHalfLife, AnimSettings.BareHandSettings.ExitHalfLife, DeltaTime);
+
+	// The bare hand blend comes after the left arm blend in the ABP and covers it. Ask the left arm blend only for what is
+	// missing, so the left arm keeps swinging when the flashlight is dropped or taken out with bare hands.
+	FreeLeftArmAlpha = BareHandAlpha < 1.f ? FMath::Clamp((LeftArmSwingAlpha - BareHandAlpha) / (1.f - BareHandAlpha), 0.f, 1.f) : 0.f;
+	if (BareHandAlpha <= 0.f && LeftArmSwingAlpha <= 0.f)
+	{
+		BareLeftWristRotation = BareRightWristRotation = FRotator::ZeroRotator;
+		return;
+	}
 
 	FTransform ToComponent;
 	UPlayerCameraComponent* CameraMovement = PlayerCharacter->GetPlayerCameraComponent();
@@ -925,15 +937,17 @@ void UPlayerCharacterAnimInstance::UpdateBareHandSwing(float DeltaTime)
 	float WalkWeight = 0.f, CrouchWeight = 0.f, SprintWeight = 0.f;
 	CameraMovement->GetGaitMotionWeights(WalkWeight, CrouchWeight, SprintWeight);
 	const FVector GaitWeights(WalkWeight, CrouchWeight, SprintWeight);
-	const FBareHandArmPose Left = AnimSettings.BareHandSettings.EvaluateArm(-1.f, Phase, GaitWeights);
+	// The flashlight is where the bare left hand would go at the front end of the swing.
+	const float LeftInward = FMath::Lerp(1.f, AnimSettings.FlashlightLeftHandInwardScale, FMath::Clamp(LeftArmSwingAlpha - BareHandAlpha, 0.f, 1.f));
+	const FBareHandArmPose Left = AnimSettings.BareHandSettings.EvaluateArm(-1.f, Phase, GaitWeights, LeftInward);
 	const FBareHandArmPose Right = AnimSettings.BareHandSettings.EvaluateArm(1.f, Phase, GaitWeights);
 
 	BareLeftHandLocation = ToComponent.TransformPosition(Left.Hand);
 	BareRightHandLocation = ToComponent.TransformPosition(Right.Hand);
 	BareLeftElbowTarget = ToComponent.TransformPosition(Left.ElbowTarget);
 	BareRightElbowTarget = ToComponent.TransformPosition(Right.ElbowTarget);
-	BareLeftWristRotation = Left.Wrist;
-	BareRightWristRotation = Right.Wrist;
+	BareLeftWristRotation = Left.Wrist * LeftArmSwingAlpha;
+	BareRightWristRotation = Right.Wrist * BareHandAlpha;
 }
 
 bool UPlayerCharacterAnimInstance::GetCameraToArmMesh(float BobFollow, FTransform& OutTransform) const

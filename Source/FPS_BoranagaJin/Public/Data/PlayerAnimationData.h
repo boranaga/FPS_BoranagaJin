@@ -193,6 +193,13 @@ struct FPS_BORANAGAJIN_API FPlayerAnimationData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flashlight")
 	FWeaponGaitMotionSettings FlashlightCrouchMotion = FWeaponGaitMotionSettings::MakeCrouchDefault();
 
+	/**
+	 * The empty left hand swings like a bare hand (BareHandSettings). This multiplies its FrontInward, so it does not go through
+	 * the flashlight. 1 = same as bare hands, 0 = swings straight, < 0 = away from the flashlight.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flashlight")
+	float FlashlightLeftHandInwardScale = -0.5f;
+
 	//--------------------------------------------------------------
 	// Flashlight held in the left hand next to a one-handed weapon.
 

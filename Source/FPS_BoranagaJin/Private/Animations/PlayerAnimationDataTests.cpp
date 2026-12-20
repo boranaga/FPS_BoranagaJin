@@ -9,6 +9,7 @@
 #include "Data/WeaponData.h"
 #include "Engine/DataTable.h"
 #include "Engine/Engine.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/ProjectileMovementComponent.h"
@@ -343,6 +344,130 @@ bool FPlayerAnimOneHandedReleaseTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+PLAYER_ANIM_TEST(FPlayerAnimFlashlightLeftArmTest, "Flashlight.FreeLeftArm")
+bool FPlayerAnimFlashlightLeftArmTest::RunTest(const FString& Parameters)
+{
+	using namespace PlayerAnimationDataTests;
+	// Bare: nothing held. Light: flashlight only. Rifle: flashlight taken instead of a rifle. Still: the motion is switched off.
+	FScope Bare, Light, WithRifle, Still;
+	if (!TestTrue(TEXT("Anim instances"), Bare.Anim && Light.Anim && WithRifle.Anim && Still.Anim)) return false;
+	TestTrue(TEXT("Rifle"), WithRifle.PickUp(Rifle));
+	WithRifle.Tick(3.f);
+	for (FScope* Scope : { &Light, &WithRifle, &Still })
+	{
+		// Extra wrist motion must reach the left hand only.
+		const_cast<FPlayerAnimationData&>(Scope->Anim->GetAnimSettings()).BareHandSettings.Walk.WristSwing = FRotator(20.f, 0.f, 0.f);
+		const_cast<FPlayerAnimationData&>(Scope->Anim->GetAnimSettings()).FlashlightLeftHandInwardScale = 1.f; // Exactly the bare hand path.
+		TestTrue(TEXT("Flashlight"), Scope->PickUp(Flashlight));
+		Scope->Tick(3.f);
+	}
+	const_cast<FPlayerAnimationData&>(Bare.Anim->GetAnimSettings()).BareHandSettings.Walk.WristSwing = FRotator(20.f, 0.f, 0.f);
+	const_cast<FPlayerAnimationData&>(Still.Anim->GetAnimSettings()).BareHandSettings.bEnable = false;
+	WithRifle.Inventory->SelectQuickSlot(4);
+	for (FScope* Scope : { &Bare, &Light, &WithRifle, &Still }) Scope->Tick(5.f);
+	if (!TestTrue(TEXT("Flashlight in the right hand"), Light.Inventory->IsUsingFlashLight() && WithRifle.Inventory->IsUsingFlashLight() && Still.Inventory->IsUsingFlashLight())) return false;
+
+	const auto Bone = [](const FScope& Scope, const TCHAR* Name) { return Scope.Character->GetArmMesh()->GetSocketTransform(Name, RTS_Component); };
+	const auto Finger = [](const FScope& Scope) { return Scope.Character->GetArmMesh()->GetSocketTransform(TEXT("index_02_l"), RTS_ParentBoneSpace); };
+	const auto Left = [](const FScope& Scope) { return GetFloat(Scope, TEXT("FreeLeftArmAlpha")); };
+	const auto Full = [](const FScope& Scope) { return GetFloat(Scope, TEXT("BareHandAlpha")); };
+
+	for (const EGait Gait : { EGait::Stand, EGait::Walk, EGait::Crouch, EGait::Sprint })
+	{
+		const FString Name = FString::Printf(TEXT("Gait %d: "), static_cast<int32>(Gait));
+		for (FScope* Scope : { &Bare, &Light, &WithRifle, &Still }) Animate(*Scope, Gait, 2.f);
+		TestTrue(Name + TEXT("alphas"), Left(Light) == 1.f && Full(Light) == 0.f && Left(WithRifle) == 1.f && Left(Still) == 0.f && Left(Bare) == 0.f && Full(Bare) == 1.f);
+
+		FBox Swing(ForceInit);
+		bool bSameAsBare = true, bSameWithRifle = true, bOnTarget = true, bRightUnchanged = true;
+		for (int32 Frame = 0; Frame < 60; ++Frame)
+		{
+			for (FScope* Scope : { &Bare, &Light, &WithRifle, &Still }) Animate(*Scope, Gait, 0.001f);
+			for (const TCHAR* Joint : { TEXT("upperarm_l"), TEXT("lowerarm_l"), TEXT("hand_l"), TEXT("index_02_l") })
+			{
+				bSameAsBare &= Bone(Light, Joint).Equals(Bone(Bare, Joint), 0.1);
+				bSameWithRifle &= Bone(WithRifle, Joint).Equals(Bone(Light, Joint), 0.1);
+			}
+			bSameAsBare &= Finger(Light).Equals(Finger(Bare), 0.1);
+			bOnTarget &= Bone(Light, TEXT("hand_l")).GetLocation().Equals(GetVector(Light, TEXT("BareLeftHandLocation")), 0.1);
+			bRightUnchanged &= Bone(Light, TEXT("hand_r")).Equals(Bone(Still, TEXT("hand_r")), 0.1) && Bone(Light, TEXT("index_02_r")).Equals(Bone(Still, TEXT("index_02_r")), 0.1);
+			Swing += Bone(Light, TEXT("hand_l")).GetLocation();
+		}
+		TestTrue(Name + TEXT("left arm and fingers are the bare hand ones"), bSameAsBare);
+		TestTrue(Name + TEXT("a holstered rifle changes nothing"), bSameWithRifle);
+		TestTrue(Name + TEXT("left hand on the computed place"), bOnTarget);
+		TestTrue(Name + TEXT("right hand keeps its flashlight motion"), bRightUnchanged);
+		TestTrue(Name + TEXT("swing"), Gait == EGait::Stand ? Swing.GetSize().Size() < 1.0 : Swing.GetSize().Size() > 30.0);
+	}
+
+	// With the default settings the left hand passes next to the flashlight, not through it.
+	const_cast<FPlayerAnimationData&>(Light.Anim->GetAnimSettings()).FlashlightLeftHandInwardScale = FPlayerAnimationData().FlashlightLeftHandInwardScale;
+	const UStaticMeshComponent* Mesh = Light.Inventory->GetCurrFlashLightItem()->FindComponentByClass<UStaticMeshComponent>();
+	const FBox Box = Mesh->GetStaticMesh()->GetBoundingBox();
+	USkeletalMeshComponent* LightArms = Light.Character->GetArmMesh();
+	for (const EGait Gait : { EGait::Walk, EGait::Crouch, EGait::Sprint })
+	{
+		double Gap = UE_BIG_NUMBER;
+		Animate(Light, Gait, 2.f);
+		for (int32 Frame = 0; Frame < 120; ++Frame)
+		{
+			Animate(Light, Gait, 0.001f);
+			LightArms->UpdateChildTransforms();
+			const FTransform InWorld = Mesh->GetComponentTransform();
+			for (const TCHAR* Joint : { TEXT("hand_l"), TEXT("thumb_03_l"), TEXT("index_03_l"), TEXT("middle_03_l"), TEXT("pinky_03_l") })
+			{
+				const FVector Point = InWorld.InverseTransformPosition(LightArms->GetSocketLocation(Joint));
+				Gap = FMath::Min(Gap, ((Point - Box.GetClosestPointTo(Point)) * InWorld.GetScale3D()).Size());
+			}
+		}
+		TestTrue(FString::Printf(TEXT("Gait %d: clear of the flashlight (%.1f cm)"), static_cast<int32>(Gait), Gap), Gap > 2.0);
+	}
+
+	// Largest step of the left hand, the share of the bare hand motion and the final alphas while standing.
+	double MaxStep = 0.0;
+	float MinShare = 1.f;
+	const auto Run = [&](FScope& Scope, float Seconds)
+	{
+		MaxStep = 0.0;
+		MinShare = 1.f;
+		FVector Last = Bone(Scope, TEXT("hand_l")).GetLocation();
+		for (float Time = 0.f; Time < Seconds; Time += 1.f / 60.f)
+		{
+			Animate(Scope, EGait::Stand, 0.001f);
+			const FVector Now = Bone(Scope, TEXT("hand_l")).GetLocation();
+			MaxStep = FMath::Max(MaxStep, FVector::Dist(Last, Now));
+			MinShare = FMath::Min(MinShare, 1.f - (1.f - Left(Scope)) * (1.f - Full(Scope)));
+			Last = Now;
+		}
+	};
+
+	// Flashlight -> nothing -> flashlight: only the right arm changes.
+	for (FScope* Scope : { &Light, &WithRifle }) Animate(*Scope, EGait::Stand, 3.f);
+	AItem* Item = Light.Inventory->GetCurrentItem();
+	SetProperty<AItem*>(Light.Inventory, TEXT("CurrItem"), nullptr);
+	Run(Light, 2.f);
+	TestTrue(FString::Printf(TEXT("Emptied: the left arm goes on (%.2f cm, %.3f)"), MaxStep, MinShare), Full(Light) == 1.f && MinShare > 0.999f && MaxStep < 0.5);
+	SetProperty(Light.Inventory, TEXT("CurrItem"), Item);
+	Run(Light, 0.1f);
+	const double FirstStep = MaxStep;
+	const float FirstShare = MinShare;
+	Run(Light, 2.f);
+	TestTrue(FString::Printf(TEXT("Taken again: the left arm goes on (%.2f cm, %.3f)"), FMath::Max(FirstStep, MaxStep), MinShare), Full(Light) == 0.f && Left(Light) == 1.f && FMath::Min(FirstShare, MinShare) > 0.999f && FMath::Max(FirstStep, MaxStep) < 0.5);
+
+	// Back to the rifle: the left hand returns to it.
+	for (int32 Slot = 0; Slot < 8 && !WithRifle.Inventory->GetHeldWeapon(); ++Slot)
+	{
+		WithRifle.Inventory->SelectQuickSlot(Slot);
+		WithRifle.Tick(5.f);
+	}
+	AWeapon* Gun = WithRifle.Inventory->GetHeldWeapon();
+	if (!TestNotNull(TEXT("Rifle again"), Gun)) return false;
+	Animate(WithRifle, EGait::Stand, 2.f);
+	TestTrue(TEXT("Rifle: no free left arm"), Left(WithRifle) == 0.f && Full(WithRifle) == 0.f);
+	TestTrue(TEXT("Rifle: left hand on it"), FVector::Dist(WithRifle.Character->GetArmMesh()->GetSocketLocation(TEXT("hand_l")), Gun->GetWeaponMesh()->GetSocketLocation(TEXT("LeftHand"))) < 1.0);
+	return true;
+}
+
 PLAYER_ANIM_TEST(FPlayerAnimHarriesTest, "Harries")
 bool FPlayerAnimHarriesTest::RunTest(const FString& Parameters)
 {
@@ -385,6 +510,7 @@ bool FPlayerAnimHarriesTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("%s: left hand under the right wrist"), What), FVector::Dist(Target.GetLocation(), Hand.GetLocation()) < 0.5 && Target.GetRotation().AngularDistance(Hand.GetRotation()) < 0.02);
 		TestTrue(FString::Printf(TEXT("%s: beam along the barrel"), What), (Spot->GetForwardVector() | Weapon->GetWeaponMesh()->GetSocketQuaternion(TEXT("Aim")).GetForwardVector()) > 0.996);
 		TestEqual(FString::Printf(TEXT("%s: the arms do not swing"), What), GetFloat(Scope, TEXT("OffHandReleaseAlpha")), 0.f);
+		TestEqual(FString::Printf(TEXT("%s: the left hand is not free"), What), GetFloat(Scope, TEXT("FreeLeftArmAlpha")), 0.f);
 	};
 
 	Run(EGait::Stand, 1.f);
