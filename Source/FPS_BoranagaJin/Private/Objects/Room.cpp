@@ -9,6 +9,7 @@
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Engine/OverlapResult.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -100,6 +101,101 @@ bool ARoom::ContainsObjectPoint(const FVector& WorldPoint) const
     const FVector Extent = RoomObjectBounds->GetUnscaledBoxExtent();
     return FMath::Abs(Local.X) <= Extent.X && FMath::Abs(Local.Y) <= Extent.Y
         && FMath::Abs(Local.Z) <= Extent.Z;
+}
+void ARoom::AutoAssignRoomObjects()
+{
+#if WITH_EDITOR
+    UWorld* World = GetWorld();
+    ULevel* Level = GetLevel();
+    if (!World || !Level || World->IsGameWorld() || !RoomObjectBounds)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("[Room] %s: Auto Assign works only on a placed room in the editor."), *GetName());
+        return;
+    }
+
+    const FTransform BoxTransform = RoomObjectBounds->GetComponentTransform();
+    const FVector Scale = BoxTransform.GetScale3D().GetAbs();
+    const FVector Extent = RoomObjectBounds->GetUnscaledBoxExtent() * Scale;
+    // Tolerance is in world cm, so compare in scaled local space.
+    auto IsInside = [&](const AActor* Actor, float Tolerance)
+    {
+        const FBox Box = Actor->GetComponentsBoundingBox(true);
+        const FVector Point = Box.IsValid ? Box.GetCenter() : Actor->GetActorLocation();
+        const FVector Local = BoxTransform.InverseTransformPosition(Point) * Scale;
+        return FMath::Abs(Local.X) <= Extent.X + Tolerance && FMath::Abs(Local.Y) <= Extent.Y + Tolerance
+            && FMath::Abs(Local.Z) <= Extent.Z + Tolerance;
+    };
+    // Only actors of this room's own level: cross-level hard references are not saved.
+    auto IsCandidate = [&](const AActor* Actor)
+    {
+        return IsValid(Actor) && Actor->GetLevel() == Level && !Actor->IsTemplate();
+    };
+
+    TArray<ARoom*> OtherRooms;
+    for (TActorIterator<ARoom> It(World); It; ++It)
+        if (*It != this && IsCandidate(*It)) OtherRooms.Add(*It);
+    auto FindWindowOwner = [&](const ADestructibleWindow* Window) -> const ARoom*
+    {
+        if (const ARoom* Target = Cast<ARoom>(Window->GetTargetVolume()); Target && Target != this) return Target;
+        for (const ARoom* Room : OtherRooms)
+            if (Room->RoomWindows.Contains(Window)) return Room;
+        return nullptr;
+    };
+    auto FindPipeOwner = [&](const AGasPipe* Pipe) -> const ARoom*
+    {
+        for (const ARoom* Room : OtherRooms)
+            if (Room->GasPipes.Contains(Pipe)) return Room;
+        return nullptr;
+    };
+
+    Modify();
+    if (bAutoAssignReplacesExisting)
+    {
+        Sirens.Reset(); Doors.Reset(); RoomWindows.Reset(); GasPipes.Reset();
+    }
+    else
+    {
+        Sirens.RemoveAll([](const TObjectPtr<ASiren>& E) { return !IsValid(E); });
+        Doors.RemoveAll([](const TObjectPtr<ADestructibleDoor>& E) { return !IsValid(E); });
+        RoomWindows.RemoveAll([](const TObjectPtr<ADestructibleWindow>& E) { return !IsValid(E); });
+        GasPipes.RemoveAll([](const TObjectPtr<AGasPipe>& E) { return !IsValid(E); });
+    }
+
+    int32 AddedSirens = 0, AddedDoors = 0, AddedWindows = 0, AddedPipes = 0, Skipped = 0;
+    for (TActorIterator<ASiren> It(World); It; ++It)
+        if (IsCandidate(*It) && IsInside(*It, 0.f) && !Sirens.Contains(*It)) { Sirens.Add(*It); ++AddedSirens; }
+    // Doors may be shared by both rooms of a wall; the propagation code links rooms through them.
+    for (TActorIterator<ADestructibleDoor> It(World); It; ++It)
+        if (IsCandidate(*It) && IsInside(*It, FMath::Max(0.f, AutoAssignDoorTolerance)) && !Doors.Contains(*It))
+        { Doors.Add(*It); ++AddedDoors; }
+    for (TActorIterator<ADestructibleWindow> It(World); It; ++It)
+    {
+        if (!IsCandidate(*It) || !IsInside(*It, 0.f) || RoomWindows.Contains(*It)) continue;
+        if (const ARoom* OwnerRoom = FindWindowOwner(*It))
+        {
+            UE_LOG(LogTemp, Warning, TEXT("[Room] %s: skipped %s, already assigned to %s."), *GetName(), *It->GetName(), *OwnerRoom->GetName());
+            ++Skipped; continue;
+        }
+        RoomWindows.Add(*It); ++AddedWindows;
+    }
+    for (TActorIterator<AGasPipe> It(World); It; ++It)
+    {
+        if (!IsCandidate(*It) || !IsInside(*It, 0.f) || GasPipes.Contains(*It)) continue;
+        if (const ARoom* OwnerRoom = FindPipeOwner(*It))
+        {
+            UE_LOG(LogTemp, Warning, TEXT("[Room] %s: skipped %s, already assigned to %s."), *GetName(), *It->GetName(), *OwnerRoom->GetName());
+            ++Skipped; continue;
+        }
+        GasPipes.Add(*It); ++AddedPipes;
+    }
+
+    UE_LOG(LogTemp, Log, TEXT("[Room] %s Auto Assign: +%d sirens, +%d doors, +%d windows, +%d gas pipes, %d skipped (total %d/%d/%d/%d)."),
+        *GetName(), AddedSirens, AddedDoors, AddedWindows, AddedPipes, Skipped,
+        Sirens.Num(), Doors.Num(), RoomWindows.Num(), GasPipes.Num());
+    PostEditChange();
+    MarkPackageDirty();
+    if (auto* System = World->GetSubsystem<UGasSystemSubsystem>()) System->InvalidateRoomLinks();
+#endif
 }
 void ARoom::SetVentilationRate(float NewRate) { if (HasAuthority() && FMath::IsFinite(NewRate)) VentilationRate = FMath::Max(0.f, NewRate); }
 void ARoom::PurgeGas() { if (HasAuthority()) { Concentration=0.f; PendingGas=0.f; ExposureSeconds.Reset(); UpdateVisuals(); } }
