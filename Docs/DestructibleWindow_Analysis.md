@@ -524,6 +524,8 @@ Content 폴더의 5,775개 .uasset 앞 256 KiB(일반적인 패키지 이름 테
 
 이는 바이너리 문자열 확인이며 전체 바이너리 디코딩, Unreal Editor 머티리얼/Blueprint 그래프, 레벨 오버라이드 및 렌더링 결과를 검사한 것은 아니다. 에디터에서 실제 장착 Material, 옵션, 노드 연결 및 PIE 결과를 확인해야 한다.
 
+> **2026-12-21 갱신:** 위 파라미터를 소비하는 전용 머티리얼 M_GlassHole과 인스턴스 MI_GlassHole을 추가했다. 구현 내용은 [14절](#14-hole-머티리얼-구현-m_glasshole--mi_glasshole)을 참고한다.
+
 ## 6. 완전 파괴와 복구
 
 ### 6.1 BreakObject()
@@ -864,8 +866,545 @@ Docs 디렉터리 기준 상대 경로:
 | GetExteriorQueryMargin | 253 |
 | GetPullAcceleration | 258 |
 
+## 14. Hole 머티리얼 구현 (M_GlassHole / MI_GlassHole)
+
+- 작업일: 2026-12-21 (1차: 원형 구멍, 2차: 총알 관통 형태의 불규칙한 구멍 + 금, 3차: 유리 두께가 느껴지는 구멍 안쪽 단면 벽)
+- 목적: RefreshHoleVisuals가 MID로 넘기는 `WindowHoleCount`, `WindowHole0~15`를 실제로 읽어 유리에 구멍을 그리는 머티리얼을 만든다.
+- 작업 방식: 에디터 Python(`MaterialEditingLibrary`)을 헤드리스 커맨드릿으로 실행해 M_Glass를 복제하고 노드를 추가했다. C++ 코드와 원본 M_Glass는 수정하지 않았다.
+- 1차 결과: 원형 구멍이 PIE에서 정상 동작하는 것을 사용자가 확인했다. 다만 모양이 단조로워 2차에서 실제 총알 자국처럼 바꿨다. 2차 테스트 후 구멍이 종이처럼 평면으로 보인다는 피드백이 있어 3차에서 유리 단면 벽을 추가했다. 아래는 3차 기준이다.
+
+### 14.1 생성한 애셋
+
+| 애셋 | 경로 | 내용 |
+| --- | --- | --- |
+| M_GlassHole | `/Game/BORANAGA/Objects/Window/Materials/M_GlassHole` | M_Glass 복제본 + Hole/Crack 그래프 |
+| MI_GlassHole | `/Game/BORANAGA/Objects/Window/Materials/MI_GlassHole` | 부모 M_GlassHole인 Material Instance Constant. BP_DestructibleWindow IntactMesh 슬롯 3에 지정됨 |
+
+원본 M_Glass의 설정은 그대로 유지된다: Blend Mode Translucent, Two Sided, Translucency Lighting Mode Surface(Forward Shading), Refraction Method Index Of Refraction, 기존 파라미터 ColorGlass, Opacity(0.05), Specular(10), Roughness, FresnelFalloff, Refraction.
+
+2·3차 작업에서는 M_GlassHole을 같은 경로에 다시 생성하고 MI_GlassHole은 지우지 않고 부모만 다시 연결했다. 따라서 BP_DestructibleWindow에 지정된 MI_GlassHole 참조와 MI의 오버라이드(HoleDepthLimit = 20)는 그대로 유지된다.
+
+### 14.2 결과 미리보기
+
+![Hole crack preview](Images/GlassHoleCrack_Preview.png)
+
+위 이미지는 아래 HLSL과 같은 식을 Python(numpy)으로 옮겨 평면 위 구멍 4개(반경 3, 기본 파라미터)를 그린 것이다. 시선은 유리 노멀에서 약 45° 기울어진 방향(오른쪽 위에서 내려다봄)으로 두었고, 구멍 아래·왼쪽에 보이는 청록색 띠가 3차에서 추가한 단면 벽이다. 엔진 화면 캡처가 아니다. 해시 함수의 부동소수점 정밀도가 GPU(float)와 numpy(double)에서 달라 같은 위치라도 무늬가 정확히 같지는 않지만, 모양의 성격(불규칙한 구멍, 깨진 테두리, 방사형 금, 거미줄 금, 가지 금)은 같다.
+
+### 14.3 구멍 모양을 만드는 원리
+
+모든 계산은 픽셀 셰이더의 Custom 노드 `WindowHoleCrack` 하나에서 한다. 텍스처는 쓰지 않는다. 구멍마다 무늬가 다르도록 **구멍 중심 좌표로 만든 시드(seed)** 로 난수를 뽑는다. 같은 구멍은 항상 같은 무늬이므로 저장/로드 후에도 모양이 바뀌지 않는다.
+
+```mermaid
+flowchart TD
+    A[픽셀 로컬 위치 P, 로컬 노멀 N] --> B[유리 평면 2D 좌표계 T, B]
+    H[WindowHole i: 중심 C, 반경 R] --> S[시드 S = hash 중심 + CrackSeed]
+    B --> P2["p = (dot(P-C, T), dot(P-C, B))<br/>극좌표 ρ, θ"]
+    S --> O1[불규칙한 구멍 외곽선]
+    S --> O2[깨진 테두리 Chip]
+    S --> O3[방사형 금 N개]
+    S --> O4[거미줄 금: 이웃 금 사이 현]
+    S --> O5[가지 금]
+    P2 --> O1 & O2 & O3 & O4 & O5
+    S --> O6[단면 벽: 시선 방향 시차]
+    V[로컬 카메라 벡터, GlassThickness] --> O6
+    O1 --> R1[R: Hole]
+    O6 --> R4[A: Wall]
+    O3 & O4 & O5 --> R2[G: Crack]
+    O2 --> R3[B: Chip]
+```
+
+1. **유리 평면 좌표계.** 1차 버전은 3D 구 거리라서 원형만 가능했다. 금을 그리려면 각도가 필요하므로, 픽셀의 로컬 노멀 N으로 평면 위 두 축 T, B를 만들고 구멍 중심까지의 벡터를 2D 좌표 p로 바꾼다. Two Sided 유리의 앞면과 뒷면에서 무늬가 뒤집히지 않도록 N의 부호를 가장 큰 성분이 양수가 되게 맞춘다.
+   - 노멀 방향 거리 `|dot(P-C, N)|`가 `HoleDepthLimit + 0.25R`보다 크면 그 구멍을 건너뛴다. 같은 메시의 다른 유리판에 무늬가 번지는 것을 막는다. 두께 방향으로는 원통처럼 동작하므로 두꺼운 유리도 앞뒤가 함께 뚫린다(5.3절의 두께 문제 해결).
+2. **불규칙한 구멍.** 반경을 각도의 함수로 만든다. `R(θ) = R × (1 + Irregularity × (노이즈7 × 0.9 + 노이즈19 × 0.45))`. 노이즈7, 노이즈19는 원을 7칸, 19칸으로 나눠 칸마다 난수를 두고 직선 보간한 값이라 외곽선이 둥글지 않고 각진 파편 모양이 된다.
+3. **깨진 테두리(Chip).** 구멍 바깥쪽 `HoleChipWidth × R` 정도의 띠를 반투명하게 만든다. 원을 13칸으로 나눈 계단형 난수로 칸마다 폭이 달라 조각이 떨어져 나간 느낌을 준다.
+4. **방사형 금.** `CrackCount`개의 금을 거의 균등한 각도로 뿌리고 각도에 ±40% 난수를 준다. 금마다 길이는 `CrackLength × R`의 35~100%다. 금을 따라 `0.8R` 간격으로 좌우 오프셋 난수를 두고 직선 보간해 지그재그 꺾은선을 만든다. 끝으로 갈수록 가늘어지고 흐려진다.
+5. **거미줄 금.** 이웃한 두 방사형 금 사이를 같은 반지름의 직선(현)으로 잇는다. 원이 아닌 다각형 고리가 되어 실제 유리의 동심원 균열과 비슷하다. 두 금이 그 반지름까지 닿을 때만, 70% 확률로 그린다. `CrackRingCount`가 고리 수다.
+6. **가지 금.** `CrackBranchChance` 확률로 금 중간(25~65% 지점)에서 17~43° 꺾인 짧은 금이 갈라진다.
+7. **단면 벽(유리 두께).** 메시의 유리는 두께가 없는 한 장의 면이다. 그래서 두께가 `GlassThickness`인 유리판이 있다고 가정하고 시차(parallax)로 안쪽 벽을 흉내 낸다.
+   - 앞면에서 구멍 안으로 들어간 시선은 뒷면에 닿을 때까지 평면 방향으로 `Shift = -V₂ × GlassThickness / |V·N|`만큼 이동한다. V는 로컬 카메라 벡터, V₂는 그 평면 성분이다. 정면에서 보면 0이고 비스듬할수록 커진다.
+   - 그 경로를 6단계로 나눠 각 점이 **같은 불규칙 외곽선** 밖으로 나가는지 검사한다. 나간다면 시선이 뒷면에 닿기 전에 깨진 유리의 단면에 부딪힌 것이므로 그 픽셀을 벽으로 칠한다.
+   - 일찍 부딪힐수록(얕은 곳일수록) 밝게, 깊을수록 최대 40% 어둡게 해서 깊이감을 준다.
+   - 결과적으로 시선 반대편 가장자리에 초승달 모양의 벽이 보이고, 카메라가 움직이면 벽의 폭과 위치가 따라 바뀐다. 실제 판유리 단면처럼 약간 청록색으로 칠한다.
+   - 비용은 구멍 안 픽셀에서만 외곽선 계산 6번이다.
+8. **안티앨리어싱.** 픽셀 크기 `Px = max(|ddx(P)|, |ddy(P)|)`를 루프 밖에서 구한다. 선 폭이 픽셀보다 가늘면 굵기를 픽셀 크기로 두고 진하기를 `CrackWidth / Px`만큼 낮춘다. 멀리서 보면 금이 깜빡이지 않고 자연스럽게 옅어진다.
+
+출력은 float4이다.
+
+| 채널 | 의미 | 사용처 |
+| --- | --- | --- |
+| R = Hole | 1이면 유리가 없는 구멍 | Opacity·Specular 제거, Refraction 1 |
+| G = Crack | 금 선 | Opacity·Base Color를 Crack 값으로 |
+| B = Chip | 깨진 테두리 | Opacity·Base Color·Roughness를 Rim 값으로 |
+| A = Wall | 구멍 안쪽 단면 벽(0.6~1, 깊을수록 어두움) | 구멍이어도 Opacity·Base Color·Specular를 Wall 값으로 되살림 |
+
+Crack과 Chip은 마지막에 `× (1 - Hole)`을 해서 구멍 안에는 그리지 않는다.
+
+### 14.4 그래프 연결
+
+```mermaid
+flowchart LR
+    WP[Absolute World Position] --> TP[Transform Position<br/>World → Local]
+    VN[VertexNormalWS] --> TV[Transform Vector<br/>World → Local]
+    CV[CameraVectorWS] --> TC[Transform Vector<br/>World → Local]
+    TC --> CU
+    TP --> CU[Custom: WindowHoleCrack]
+    TV --> CU
+    HD[WindowHoleCount, WindowHole0..15] --> CU
+    PR[Hole / Hole Rim / Crack 파라미터] --> CU
+    CU --> MH[R: Hole] --> K[OneMinus: Keep]
+    CU --> MC[G: Crack]
+    CU --> MB[B: Chip]
+    CU --> MW[A: Wall]
+```
+
+| 출력 | 원본 M_Glass | M_GlassHole |
+| --- | --- | --- |
+| Opacity | Opacity | `Lerp(Lerp(Lerp(Opacity, HoleEdgeOpacity, Chip), CrackOpacity, Crack) × (1 - Hole), HoleWallOpacity, Wall)` |
+| Base Color | ColorGlass | `Lerp(Lerp(Lerp(ColorGlass, HoleEdgeColor, Chip), CrackColor, Crack), HoleWallColor × Wall, Wall)` |
+| Roughness | Roughness | `Lerp(Roughness, HoleEdgeRoughness, Chip)` |
+| Specular | Specular | `Specular × Lerp(1 - Hole, 1, Wall)` |
+| Refraction | FeatureLevelSwitch(Fresnel Lerp) | `Lerp(기존 값, 1.0, Hole)` |
+
+**Opacity만 0으로 만들지 않은 이유:** Translucent + Surface 조명 모드에서는 Opacity가 0이어도 Specular 반사가 남고, Refraction(IOR)이 1이 아니면 배경이 굴절되어 보인다. 원본 Opacity가 0.05로 낮고 Specular가 10으로 높아서 이 유리의 "보이는 성분"은 사실상 반사와 굴절이다. 그래서 구멍 영역에서는 Opacity, Specular를 0으로, Refraction을 IOR 1로 함께 보낸다.
+
+**금과 테두리를 밝게 칠하는 이유:** 원본 유리가 거의 투명해서 구멍만 뚫으면 잘 보이지 않는다. 실제로도 깨진 유리의 금은 빛을 산란시켜 하얗게 보이므로 Opacity를 올리고 밝은 색을 준다.
+
+### 14.5 Custom 노드 HLSL
+
+입력: `LocalPos`, `LocalNormal`, `LocalCameraVector`, `GlassThickness`, `HoleCount`, `RadiusScale`, `EdgeSoftness`, `HoleIrregularity`, `DepthLimit`, `ChipWidth`, `CrackLength`, `CrackCount`, `CrackWidth`, `CrackJitter`, `BranchChance`, `RingCount`, `CrackSeed`, `H0`~`H15`. 출력 타입 Float4. Vector Parameter는 **RGBA 핀**을 연결해야 반경(A)까지 전달된다.
+
+```hlsl
+// WindowHoleCrack: R = Hole (glass removed), G = Crack lines, B = Chipped/frosted rim, A = Hole wall (fake glass thickness).
+// Hole data follows ADestructibleWindow::RefreshHoleVisuals: WindowHoleN.rgb = IntactMesh local center, .a = local radius.
+// The pattern is built in a 2D frame on the glass plane (from the pixel normal), seeded per hole by its center.
+#define WH_HASH(x) frac(sin((x) * 12.9898) * 43758.5453)
+#define WH_LINE(W, Dist) (saturate((0.5 * max((W), Px) - (Dist)) / Px + 0.5) * saturate((W) / Px))
+float4 H[16];
+H[0] = H0;  H[1] = H1;  H[2] = H2;  H[3] = H3;
+H[4] = H4;  H[5] = H5;  H[6] = H6;  H[7] = H7;
+H[8] = H8;  H[9] = H9;  H[10] = H10; H[11] = H11;
+H[12] = H12; H[13] = H13; H[14] = H14; H[15] = H15;
+const float TAU = 6.28318530718;
+
+// Plane frame. Canonical normal sign so both faces of the two-sided glass get the same pattern.
+float3 N = normalize(LocalNormal);
+float3 AN = abs(N);
+float Dom = (AN.x >= AN.y && AN.x >= AN.z) ? N.x : ((AN.y >= AN.z) ? N.y : N.z);
+N *= (Dom < 0.0) ? -1.0 : 1.0;
+float3 Up = (abs(N.z) < 0.99) ? float3(0, 0, 1) : float3(1, 0, 0);
+float3 T = normalize(cross(Up, N));
+float3 B = cross(N, T);
+
+// Pixel footprint in local units (computed outside the loops for valid derivatives).
+float Px = max(max(length(ddx(LocalPos)), length(ddy(LocalPos))), 1e-4);
+
+// Parallax for the fake glass thickness: the view ray that passes the front surface inside the
+// hole travels this far across the plane before reaching the back surface.
+float3 V = normalize(LocalCameraVector);
+float2 V2 = float2(dot(V, T), dot(V, B));
+float2 Shift = -V2 * (max(GlassThickness, 0.0) / max(abs(dot(V, N)), 0.15));
+
+float Count = min(HoleCount, 16.0);
+int Rays = (int)clamp(CrackCount, 0.0, 16.0);
+int Rings = (int)clamp(RingCount, 0.0, 4.0);
+float RaysF = max((float)Rays, 1.0);
+float Reach0 = max(CrackLength, 1.0);
+float HoleM = 0.0;
+float Crack = 0.0;
+float Chip = 0.0;
+float Wall = 0.0;
+
+[loop]
+for (int i = 0; i < 16; ++i)
+{
+    if ((float)i >= Count) break;
+    float R = H[i].w * max(RadiusScale, 0.0);
+    if (R <= 0.0) continue;
+    float3 D = LocalPos - H[i].xyz;
+    if (abs(dot(D, N)) > max(DepthLimit, 0.0) + R * 0.25) continue;   // other panes of the same mesh
+    float2 P = float2(dot(D, T), dot(D, B));
+    float Rho = length(P);
+    float Reach = R * Reach0;
+    if (Rho > Reach + R) continue;
+
+    float S = frac(dot(H[i].xyz, float3(0.1031, 0.1030, 0.0973)) + CrackSeed * 0.618034 + (float)i * 0.137);
+    float Theta = atan2(P.y, P.x);
+    float A = Theta / TAU + 0.5;
+
+    // Jagged hole outline: two octaves of piecewise-linear noise around the circle.
+    float L1 = A * 7.0;  float K1 = floor(L1);
+    float J1 = lerp(WH_HASH(S * 31.0 + fmod(K1, 7.0)), WH_HASH(S * 31.0 + fmod(K1 + 1.0, 7.0)), frac(L1));
+    float L2 = A * 19.0; float K2 = floor(L2);
+    float J2 = lerp(WH_HASH(S * 47.0 + fmod(K2, 19.0)), WH_HASH(S * 47.0 + fmod(K2 + 1.0, 19.0)), frac(L2));
+    float HoleR = R * (1.0 + HoleIrregularity * ((J1 - 0.5) * 0.9 + (J2 - 0.5) * 0.45));
+    float Aa = max(Px, EdgeSoftness);
+    float Hm = 1.0 - saturate((Rho - HoleR) / Aa + 0.5);
+    HoleM = max(HoleM, Hm);
+
+    // Hole wall: march the view ray through the thickness. If it leaves the (same) jagged outline
+    // before the back surface, the ray hits the broken edge of the glass. Earlier exit = brighter.
+    if (Hm > 0.0 && GlassThickness > 0.0)
+    {
+        [unroll]
+        for (int k = 1; k <= 6; ++k)
+        {
+            float Fk = (float)k / 6.0;
+            float2 Q = P + Shift * Fk;
+            float Aq = atan2(Q.y, Q.x) / TAU + 0.5;
+            float Lq1 = Aq * 7.0;  float Kq1 = floor(Lq1);
+            float Jq1 = lerp(WH_HASH(S * 31.0 + fmod(Kq1, 7.0)), WH_HASH(S * 31.0 + fmod(Kq1 + 1.0, 7.0)), frac(Lq1));
+            float Lq2 = Aq * 19.0; float Kq2 = floor(Lq2);
+            float Jq2 = lerp(WH_HASH(S * 47.0 + fmod(Kq2, 19.0)), WH_HASH(S * 47.0 + fmod(Kq2 + 1.0, 19.0)), frac(Lq2));
+            float Rq = R * (1.0 + HoleIrregularity * ((Jq1 - 0.5) * 0.9 + (Jq2 - 0.5) * 0.45));
+            float Out = saturate((length(Q) - Rq) / Aa + 0.5);
+            Wall = max(Wall, Out * Hm * (1.0 - 0.4 * Fk));
+        }
+    }
+
+    // Chipped (frosted) rim: stepped noise gives flake-like chunks.
+    float L3 = A * 13.0; float K3 = floor(L3);
+    float J3 = WH_HASH(S * 59.0 + fmod(K3, 13.0));
+    float ChipR = HoleR + R * ChipWidth * (0.35 + 0.9 * J3);
+    Chip = max(Chip, saturate((ChipR - Rho) / max(ChipR - HoleR, 1e-3)) * (0.55 + 0.45 * J2));
+
+    float Base = WH_HASH(S * 71.0) * TAU;
+    float Seg = R * 0.8;
+    [loop]
+    for (int j = 0; j < Rays; ++j)
+    {
+        float Fj = (float)j;
+        float Ang = Base + (Fj + (WH_HASH(S * 83.0 + Fj * 1.37) - 0.5) * 0.8) * TAU / RaysF;
+        float2 Dir = float2(cos(Ang), sin(Ang));
+        float2 Nor = float2(-Dir.y, Dir.x);
+        float Len = Reach * (0.35 + 0.65 * WH_HASH(S * 97.0 + Fj * 2.71));
+        float Along = dot(P, Dir);
+
+        // Radial crack: zig-zag polyline that tapers and fades at the tip.
+        if (Along > R * 0.5 && Along < Len)
+        {
+            float Tt = Along / Seg; float Kk = floor(Tt);
+            float Off = lerp(WH_HASH(S * 101.0 + Fj * 3.3 + Kk * 0.71), WH_HASH(S * 101.0 + Fj * 3.3 + (Kk + 1.0) * 0.71), frac(Tt)) - 0.5;
+            Off *= CrackJitter * R * saturate(Along / (R * 2.0));
+            float W = CrackWidth * (1.0 - 0.6 * saturate(Along / Len));
+            float Line = WH_LINE(W, abs(dot(P, Nor) - Off)) * saturate((Len - Along) / (R * 0.75));
+            Crack = max(Crack, Line);
+        }
+
+        // Concentric (spider-web) chords between this crack and the next one.
+        float Fn = (float)((j + 1) % Rays);
+        float AngN = Base + (Fj + 1.0 + (WH_HASH(S * 83.0 + Fn * 1.37) - 0.5) * 0.8) * TAU / RaysF;
+        float LenN = Reach * (0.35 + 0.65 * WH_HASH(S * 97.0 + Fn * 2.71));
+        float2 DirN = float2(cos(AngN), sin(AngN));
+        [loop]
+        for (int m = 0; m < Rings; ++m)
+        {
+            float Fm = (float)m;
+            float Rs = R * (1.7 + Fm * 1.5 + WH_HASH(S * 151.0 + Fm) * 0.8) * (1.0 + (WH_HASH(S * 157.0 + Fm * 7.3 + Fj * 0.37) - 0.5) * 0.3);
+            if (Rs < min(Len, LenN) * 0.9 && WH_HASH(S * 163.0 + Fm * 3.7 + Fj * 0.91) >= 0.3)
+            {
+                float2 E1 = Dir * Rs;
+                float2 E = DirN * Rs - E1;
+                float Tc = saturate(dot(P - E1, E) / max(dot(E, E), 1e-6));
+                Crack = max(Crack, WH_LINE(CrackWidth * 0.6, length(P - E1 - E * Tc)));
+            }
+        }
+
+        // Optional side branch splitting off the crack.
+        if (WH_HASH(S * 113.0 + Fj * 5.9) < BranchChance)
+        {
+            float Ba = (0.25 + 0.4 * WH_HASH(S * 127.0 + Fj * 1.1)) * Len;
+            float Tb = Ba / Seg; float Kb = floor(Tb);
+            float OffB = (lerp(WH_HASH(S * 101.0 + Fj * 3.3 + Kb * 0.71), WH_HASH(S * 101.0 + Fj * 3.3 + (Kb + 1.0) * 0.71), frac(Tb)) - 0.5) * CrackJitter * R * saturate(Ba / (R * 2.0));
+            float2 O = Dir * Ba + Nor * OffB;
+            float Side = (WH_HASH(S * 131.0 + Fj * 2.3) < 0.5) ? -1.0 : 1.0;
+            float BAng = Ang + Side * (0.3 + 0.45 * WH_HASH(S * 137.0 + Fj * 4.1));
+            float2 BD = float2(cos(BAng), sin(BAng));
+            float2 BN = float2(-BD.y, BD.x);
+            float BLen = (Len - Ba) * (0.35 + 0.45 * WH_HASH(S * 139.0 + Fj * 0.7));
+            float2 Q = P - O;
+            float BAl = dot(Q, BD);
+            if (BAl > 0.0 && BAl < BLen)
+            {
+                float Tq = BAl / (Seg * 0.6); float Kq = floor(Tq);
+                float OffQ = (lerp(WH_HASH(S * 149.0 + Fj * 1.9 + Kq * 0.53), WH_HASH(S * 149.0 + Fj * 1.9 + (Kq + 1.0) * 0.53), frac(Tq)) - 0.5) * CrackJitter * R * 0.6 * saturate(BAl / R);
+                float W = CrackWidth * 0.7 * (1.0 - 0.6 * saturate(BAl / BLen));
+                Crack = max(Crack, WH_LINE(W, abs(dot(Q, BN) - OffQ)) * saturate((BLen - BAl) / (R * 0.5)));
+            }
+        }
+    }
+}
+Crack *= 1.0 - HoleM;
+Chip *= 1.0 - HoleM;
+#undef WH_LINE
+#undef WH_HASH
+return float4(HoleM, Crack, Chip, Wall);
+```
+
+### 14.6 파라미터
+
+| 그룹 | 이름 | 기본값 | 설명 |
+| --- | --- | --- | --- |
+| Hole Data (C++) | WindowHoleCount | 0 | C++이 설정. 직접 수정하지 않는다 |
+| Hole Data (C++) | WindowHole0~15 | (0,0,0,0) | C++이 설정. RGB = 로컬 중심, A = 로컬 반경 |
+| Hole | HoleRadiusScale | 1.0 | 저장된 반경에 곱하는 시각 배율. 금 길이 등 모든 크기가 함께 커진다. 게임플레이(누출, 병합)에는 영향 없음 |
+| Hole | HoleIrregularity | 0.6 | 구멍 외곽선의 울퉁불퉁함. 0이면 원 |
+| Hole | HoleEdgeSoftness | 0.15 | 구멍 경계 페이드 폭(로컬 단위) |
+| Hole | HoleDepthLimit | 5.0 | 노멀 방향으로 이 거리(+0.25R)를 넘는 픽셀은 무시. 유리 두께보다 크게, 다른 유리판까지 거리보다 작게 |
+| Hole Wall | GlassThickness | 1.2 | 가정한 유리 두께(로컬 단위). 0이면 단면 벽 없음. 클수록 비스듬히 볼 때 벽이 넓다 |
+| Hole Wall | HoleWallOpacity | 0.85 | 단면 벽 Opacity |
+| Hole Wall | HoleWallColor | (0.45, 0.62, 0.58) | 단면 벽 색. 판유리 단면의 청록빛 |
+| Hole Rim | HoleChipWidth | 0.6 | 깨진 테두리 폭(R 배수) |
+| Hole Rim | HoleEdgeOpacity | 0.6 | 깨진 테두리 Opacity |
+| Hole Rim | HoleEdgeColor | (0.6, 0.65, 0.7) | 깨진 테두리 색 |
+| Hole Rim | HoleEdgeRoughness | 0.4 | 깨진 테두리 Roughness(젖빛 유리 느낌) |
+| Crack | CrackCount | 9 | 방사형 금 개수(0~16) |
+| Crack | CrackLength | 6.0 | 금 최대 길이(R 배수). 금마다 35~100% 범위에서 무작위 |
+| Crack | CrackWidth | 0.12 | 금 선 굵기(로컬 단위) |
+| Crack | CrackJitter | 0.35 | 금이 지그재그로 꺾이는 정도 |
+| Crack | CrackBranchChance | 0.5 | 금마다 가지가 생길 확률 |
+| Crack | CrackRingCount | 2 | 거미줄 고리 수(0~4) |
+| Crack | CrackSeed | 0 | 무늬를 다시 뽑고 싶을 때 바꾸는 값. 모든 구멍 무늬가 함께 바뀐다 |
+| Crack | CrackOpacity | 0.85 | 금 선 Opacity |
+| Crack | CrackColor | (0.85, 0.9, 0.95) | 금 선 색 |
+
+C++ 이름(`WindowHoleCount`, `WindowHole%d`)과 정확히 일치한다. 이름을 바꾸면 MID 갱신이 조용히 무시되므로 바꾸지 않는다.
+
+1차 버전의 `HoleEdgeWidth`(로컬 단위 링 폭)는 2차에서 `HoleChipWidth`(R 배수)로 바뀌었다. MI_GlassHole에는 오버라이드가 없었으므로 영향은 없다.
+
+### 14.7 검증 결과
+
+| 항목 | 1차 (원형) | 2차 (금 간 구멍) | 3차 (단면 벽) |
+| --- | --- | --- | --- |
+| 셰이더 컴파일 (PCD3D_SM6) | 성공 | 성공 | 성공 |
+| 명령어 수 (M_Glass VS 344 / PS 1178 기준) | VS 344 / PS 1353 | VS 344 / PS 1550 | VS 344 / PS 1820 |
+| 파라미터 조회 (MI_GlassHole) | Scalar 10 / Vector 18 | Scalar 21 / Vector 19 | Scalar 23 / Vector 20 |
+| PIE 동작 | 사용자 확인 완료 | 사용자 테스트(14.10 문제 발견) | **미검증** — 에디터에서 확인 필요 |
+| 무늬 형태 | — | numpy 이식본으로 확인 | numpy 이식본으로 확인(14.2) |
+
+PS 명령어 수는 정적 수치다. 실제 비용은 루프 반복 수에 비례한다. 구멍 하나당 `CrackCount × (1 + CrackRingCount + 가지)`번 정도 선 거리를 계산하고, 금이 닿는 범위(`(CrackLength + 1) × R`) 밖의 픽셀은 해당 구멍을 바로 건너뛴다. 유리가 화면을 크게 차지하고 구멍이 많을 때만 의미 있는 비용이다.
+
+셰이더 검증 방법: `UnrealEditor-Cmd <uproject> -run=pythonscript -script=<py> -AllowCommandletRendering`에서 `MaterialEditingLibrary.get_statistics()`를 호출하면 셰이더가 실제로 컴파일되고, 실패하면 로그에 `Failed to compile Material`과 HLSL 오류가 찍힌다. `-AllowCommandletRendering` 없이는 커맨드릿에서 셰이더가 컴파일되지 않아 오류를 잡을 수 없다.
+
+작업 중 겪은 컴파일 오류:
+
+1. `float4 H[16] = { H0, ... }` 형태의 배열 초기화는 DXC에서 스칼라 원소 개수로 세어 실패했다. 원소별 대입으로 바꿨다.
+2. Vector Parameter의 기본 출력(첫 번째 핀)은 RGB(float3)이다. Custom 입력을 float4로 쓰려면 RGBA 핀을 연결해야 한다.
+3. 3차에서 Specular 계산에 Max 노드를 Python으로 연결했더니 `(Node Max) Invalid input types: float2, float2`로 실패했다. Lerp(Keep, 1, Wall)로 대체했다.
+
+### 14.8 창에 적용하는 방법
+
+사용자가 이미 적용했다. 다른 창 BP에 쓸 때의 순서:
+
+1. IntactMesh 컴포넌트의 유리 슬롯을 MI_GlassHole로 바꾼다. SM_Win_Frame_A는 **슬롯 3 (M_Glass)** 이 유리다(0 Trims_B, 1 Trims_B_2, 2 Pipes_A_Dark).
+2. **Use Hole Material Parameters**(`bUseHoleMaterialParameters`)를 켠다. C++ 기본값은 false다.
+
+RefreshHoleVisuals는 모든 슬롯에 MID를 만들고 같은 파라미터를 설정하지만, 프레임 머티리얼에는 해당 파라미터가 없으므로 값이 무시될 뿐 문제는 없다.
+
+### 14.9 튜닝 및 주의점
+
+- **크기:** BP의 HoleRadius가 3(로컬 cm)이라 기본값으로는 구멍 지름이 약 6cm, 금은 최대 약 18cm까지 뻗는다. 보이는 크기만 키우려면 HoleRadiusScale을, 금만 길게 하려면 CrackLength를 올린다. HoleMergeDistance(3)는 원래 반경 기준이므로 시각 배율을 크게 올리면 구멍끼리 겹칠 수 있다. 겹치면 금이 서로 교차할 뿐 오류는 아니다.
+- **무늬 바꾸기:** 특정 창의 무늬가 마음에 들지 않으면 CrackSeed를 바꾼다. 창마다 다르게 하려면 창별 MI를 만들거나 MID에서 CrackSeed를 설정하면 된다(현재 C++은 설정하지 않음).
+- **비균일 스케일:** 금 길이와 굵기는 로컬 단위라서 메시를 비균일 스케일하면 무늬도 늘어난다.
+- **기울어진 노멀:** 평면 좌표계를 픽셀의 버텍스 노멀로 만든다. 유리가 곡면이면 노멀이 바뀌는 곳에서 무늬가 약간 휘지만, 평평한 유리판에서는 문제가 없다.
+- **충돌은 그대로:** 화면에서 구멍이 보여도 IntactMesh 충돌은 완전 파괴 전까지 유지된다(5.4절).
+- **단면 벽의 한계:** 벽은 구멍 외곽선을 두께 방향으로 그대로 밀어낸 원기둥으로 가정한다. 실제 총알 구멍은 출구 쪽이 더 넓은 원뿔(크레이터) 모양이고, 금(Crack) 선에는 두께 표현이 없다. 정면에서 보면 Shift가 0이라 벽이 보이지 않는 것이 정상이다.
+- **HoleDepthLimit = 20 임시 설정과의 관계:** 구멍 중심이 유리면에서 15cm 떨어져 기록되더라도 평면 좌표로 투영해서 계산하므로 단면 벽도 정상적으로 그려진다. 다만 14.10의 탄착점 어긋남은 그대로다.
+- **확장 후보:** 출구 쪽이 넓어지는 원뿔형 벽(구간별 반경 증가), 금 선의 뒷면 잔상(시차로 한 번 더 그리기), 금 주변 Normal 왜곡, 탄흔 주변 그을음.
+
+### 14.10 알려진 문제: 피격 지점이 유리면이 아닌 충돌 상자 표면에 기록됨
+
+**증상 (2026-12-21 PIE):** 총알이 창에 맞으면 Hole 데이터는 늘어나고 공기도 새지만, 구멍 그림은 거의 나오지 않고 가끔만 보인다.
+
+**원인:** SM_Win_Frame_A의 Simple Collision은 볼록 다면체(Convex) 1개뿐이고, 이것이 창 전체를 감싸는 **두께 30cm의 기울어진 판**이다. 유리면은 그 판의 정확히 가운데에 있다.
+
+| 면 | 로컬 평면 식 (n = (0.75, 0, -0.66)) | 유리면까지 거리 |
+| --- | --- | --- |
+| Convex 앞면 | n·p = 0 | 15cm |
+| 유리 (폴리곤 그룹 3, 슬롯 M_Glass) | n·p = 15 | 0 |
+| Convex 뒷면 | n·p = 30 | 15cm |
+
+Collision Trace Flag는 Use Default다. 그래서 Projectile의 이동 Sweep은 Simple Collision과 부딪히고, `ResolveBreachSurfaceImpact`는 `bHasSweep`이면 그 Sweep 결과를 그대로 쓴다. Window의 `ResolvePuncture`도 ExactHit이 유효하면 다시 추적하지 않는다. 결과적으로 AddHole에 저장되는 중심은 유리에서 노멀 방향으로 15cm 떨어진 상자 표면의 점이다.
+
+머티리얼은 노멀 방향 거리가 `HoleDepthLimit(5) + 0.25R`보다 크면 다른 유리판으로 보고 그 구멍을 건너뛴다(1차 원형 버전은 3D 거리 < 반경 3이라 더 엄격했다). 15cm는 이 범위를 넘으므로 구멍이 그려지지 않는다.
+
+**가끔 보이는 이유:** Sweep이 없는 Overlap 경로에서는 `ResolveBreachSurfaceImpact`가 Complex Trace를 먼저 시도한다. 이때는 실제 유리 삼각형(또는 유리 바로 옆 프레임 안쪽 면, n·p = 14~16)에 맞아 중심이 유리면 위에 기록되므로 구멍이 보인다.
+
+**수정 방향:**
+
+1. **(권장) C++: 피격 후 유리면 재추적.** ResolvePuncture에서 받은 Hit의 진행 방향으로 IntactMesh에 Complex `LineTraceComponent`를 다시 쏘아, 유리 슬롯 삼각형과 만나는 점을 Hole 중심으로 쓴다. 비스듬히 쏴도 총알이 실제로 유리를 통과한 위치가 기록되고, 프레임에 맞은 경우는 구멍을 만들지 않게 걸러낼 수 있다.
+2. Collision 수정: 메시 Collision을 유리 판 두께에 맞게 다시 만들거나 Use Complex As Simple로 바꾼다. 다른 BP/레벨에도 영향을 주므로 신중해야 한다.
+3. **(현재 적용)** 임시: MI_GlassHole의 HoleDepthLimit을 20 이상으로 올린다. 사용자가 이 방법으로 임시 해결하기로 했고 MI에 20으로 설정되어 있다. 구멍은 그려지지만 중심을 노멀로 투영할 뿐이라 비스듬한 사격에서는 실제 탄착점과 최대 15cm × tan(입사각)만큼 어긋난다.
+
+## 15. Hole 공기 유출 Niagara 이펙트 (NS_WindowAirLeak)
+
+- 작업일: 2026-12-21
+- 목적: 유리창 Hole을 통해 우주선 내부 공기가 빠른 속도로 빠져나가는 모습을 보여준다.
+- 결과: Niagara System `NS_WindowAirLeak`을 새로 만들고, DestructibleWindow가 Hole마다 이 이펙트를 생성·갱신·정리하도록 C++을 수정했다. 에디터 빌드는 성공했고 Niagara 스크립트 4개가 모두 `NCS_UpToDate`로 컴파일되었다. **PIE 화면은 아직 확인하지 않았다.**
+
+### 15.1 생성·수정한 파일
+
+| 파일 | 내용 |
+| --- | --- |
+| `Content/BORANAGA/Effect/Window/NS_WindowAirLeak.uasset` | 새 Niagara System. NS_GasJet 복제 후 스크래치 모듈 HLSL 2개 교체, Sprite Alignment = Velocity Aligned |
+| `Tools/Python/create_window_air_leak_niagara.py` | 위 애셋을 다시 만드는 스크립트(HLSL 포함). 수정할 때는 이 파일의 HLSL을 고치고 다시 실행 |
+| `Source/.../Public/Objects/DestructibleWindow.h` | Leak 이펙트 파라미터 7개, 이펙트 배열·타이머, 함수 4개 추가 |
+| `Source/.../Private/Objects/DestructibleWindow.cpp` | 기본 애셋 지정, RefreshLeakEffects / ClearLeakEffects / UpdateLeakEffectIntensity / ResolveLeakEffectLocation 구현 |
+| `Docs/Images/WindowAirLeak_Preview.png` | 궤적 미리보기(아래) |
+
+BP_DestructibleWindow는 수정하지 않았다. `HoleLeakEffect`의 기본값을 C++ 생성자에서 `ConstructorHelpers`로 지정하므로 BP는 자동으로 NS_WindowAirLeak을 사용한다(헤드리스로 BP CDO 값 확인).
+
+### 15.2 왜 NS_GasJet을 복제했나
+
+NS_GasJet(가스 파이프 분출, 2026-11-27 커밋)은 이미 필요한 뼈대를 갖고 있다.
+
+- SpawnRate 240/s, Local Space, CPU 시뮬레이션
+- Particle Spawn의 Custom HLSL 스크래치 모듈 `GasJetSpawn` → SpawnPosition, SpawnVelocity, Lifetime
+- Particle Update의 Custom HLSL 스크래치 모듈 `GasJetUpdate` → Color, SpriteSize
+- User 파라미터 `JetSpeed`, `JetLength`, `JetHalfAngle`, `HoleRadius`
+
+모듈의 입출력 핀은 그대로 두고 HLSL만 바꿔 궤적과 모양을 새로 정의했다. 엔진 Python에는 Niagara 그래프 편집 API가 없어서 새 모듈을 붙이는 것보다 이 방법이 안전하다. 원본 NS_GasJet은 수정하지 않았다.
+
+### 15.3 이펙트 원리
+
+![Window air leak preview](Images/WindowAirLeak_Preview.png)
+
+위 이미지는 아래 HLSL과 같은 식을 numpy로 옮겨 그린 옆모습이다(엔진 캡처 아님, 기본 파라미터). 왼쪽이 방, 가운데 세로선이 유리, 오른쪽이 우주다.
+
+이펙트의 로컬 좌표계에서 구멍은 원점의 YZ 원판이고 **+X가 우주, -X가 방**이다. C++이 컴포넌트를 BreachPoint의 +X 방향으로 회전시켜 붙인다.
+
+```mermaid
+flowchart LR
+    A["스폰: 방 안쪽 -X<br/>(구멍에서 30~100% × JetLength)"] -->|"직선, JetSpeed"| B["수명 40%: 구멍 원판 통과"]
+    B -->|"같은 직선 계속"| C["수명 100%: 우주 쪽 1.5배 거리<br/>퍼지며 사라짐"]
+```
+
+1. **깔때기 모양의 흡입.** 파티클마다 원뿔(반각 `JetHalfAngle`) 안의 방향 Dir과 구멍 원판 위 통과점 Cross를 뽑는다. 시작 위치는 `Cross - Dir × InDist`(방 안쪽), 속도는 `Dir × JetSpeed`다. 모든 파티클이 구멍의 작은 원판을 지나가는 직선 위를 움직이므로, 방 쪽에서는 사방에서 구멍으로 **빨려 들어가는** 깔때기가, 우주 쪽에서는 **뿜어져 나가는** 원뿔이 생긴다.
+2. **같은 시점에 구멍 통과.** 수명을 `2.5 × InDist / JetSpeed`로 두면 모든 파티클이 수명의 40% 지점에서 구멍을 지나고, 우주 쪽으로 InDist의 1.5배를 더 간다. 파티클마다 거리가 달라도 Update 모듈이 나이(NormalizedAge)만 보고 "구멍 전/후"를 구분할 수 있다.
+3. **빠른 기류처럼 보이게.** 스프라이트를 Velocity Aligned로 바꾸고 SpriteSize.y(진행 방향 길이)를 폭보다 훨씬 크게 해서 가는 줄무늬(streak)로 만든다. 모션 블러처럼 보여 속도감이 난다.
+4. **구간별 모양.**
+
+| 구간 (NormalizedAge) | 폭 | 길이 | 불투명도 | 의미 |
+| --- | --- | --- | --- | --- |
+| 0 ~ 0.4 (방 쪽) | 0.3R | 0.2L × (0.3 → 1.0) | 0 → 0.55 (구멍에 가까울수록 진함) | 방 공기가 가속하며 구멍으로 몰림 |
+| 0.4 ~ 1 (우주 쪽) | 0.3R → 1.1R + 0.15L·tan(반각) | 0.3L → 0.15L | 0.45 → 0 (제곱 감쇠) | 진공에서 팽창하며 얼어붙는 기체 |
+
+R = HoleRadius, L = JetLength. 색은 방 쪽 (0.80, 0.86, 0.92), 우주 쪽 (0.88, 0.94, 1.0)으로 약간 푸른 흰색이다. 머티리얼은 NS_GasJet과 같은 MI_GasJet(부드러운 스프라이트)을 쓴다.
+
+5. **CPU VM 호환.** NS_GasJet 작업 때 CPU Vector VM에서 smoothstep 등이 문제가 되었으므로, 분기 없이 사칙연산·saturate·lerp·삼각함수만 쓴다. "구멍 전/후" 선택도 `isOut = saturate((t - 0.4) × 1000)`으로 섞는다.
+
+Spawn HLSL:
+
+```hlsl
+// Window air leak spawn. Inputs: JetSpeed, JetLength, JetHalfAngle, HoleRadius, R0..R3 (uniform [0,1]).
+// Outputs: SpawnPosition (float3), SpawnVelocity (float3), Lifetime (float).
+// Local space: the hole is the YZ disc at the origin, +X points to space, -X is the room.
+// Each particle flies a straight line that starts in the room, crosses the hole disc and leaves toward space,
+// so streaks converge into the hole and fan out behind it. It crosses the hole at 40% of its life.
+float a = radians(clamp(JetHalfAngle, 1.0, 80.0));
+float ct = lerp(cos(a), 1.0, saturate(R0));
+float st = sqrt(max(0.0, 1.0 - ct * ct));
+float phi = 6.28318530718 * R1;
+float3 Dir = float3(ct, st * cos(phi), st * sin(phi));
+float r = max(0.0, HoleRadius) * 0.8 * sqrt(saturate(R2));
+float psi = 6.28318530718 * R3;
+float3 Cross = float3(0.0, r * cos(psi), r * sin(psi));
+float L = clamp(JetLength, 1.0, 150.0);
+float InDist = L * lerp(0.3, 1.0, saturate(R0));
+float Speed = max(1.0, JetSpeed);
+SpawnPosition = Cross - Dir * InDist;
+SpawnVelocity = Dir * Speed;
+Lifetime = max(0.001, 2.5 * InDist / Speed);
+```
+
+Update HLSL:
+
+```hlsl
+// Window air leak look. Inputs: NormalizedAge, HoleRadius, JetLength, JetHalfAngle (float).
+// Outputs: GasColor (float4), SpriteSize (float2). Sprites are velocity aligned: SpriteSize.y is the streak length.
+// Age 0..0.4: room air rushing toward the hole (thin streaks, faint -> bright). The player sees this side.
+// Age 0.4..1: expanding, freezing plume outside the hole (wider, fading).
+// CPU VM compatible: arithmetic only, no branches.
+float t = saturate(NormalizedAge);
+float L = clamp(JetLength, 1.0, 150.0);
+float R = max(0.5, HoleRadius);
+float inT = saturate(t / 0.4);
+float outT = saturate((t - 0.4) / 0.6);
+float isOut = saturate((t - 0.4) * 1000.0);
+float inS = inT * inT * (3.0 - 2.0 * inT);
+float outF = (1.0 - outT) * (1.0 - outT);
+float alpha = lerp(0.55 * inS, 0.45 * outF, isOut);
+float spread = tan(clamp(JetHalfAngle, 1.0, 80.0) * 0.0174532925199433);
+float width = lerp(0.3 * R, 0.3 * R + outT * (0.8 * R + 0.15 * L * spread), isOut);
+float len = lerp(0.2 * L * (0.3 + 0.7 * inS), 0.3 * L * (1.0 - 0.5 * outT), isOut);
+SpriteSize = float2(max(0.2, width), max(0.5, len));
+float3 tint = lerp(float3(0.80, 0.86, 0.92), float3(0.88, 0.94, 1.0), isOut);
+GasColor = float4(tint.x, tint.y, tint.z, alpha);
+```
+
+### 15.4 DestructibleWindow 연동
+
+```mermaid
+flowchart TD
+    A[AddHole 성공 / BreakObject / Restore / OnAfterLoad / BeginPlay] --> B[RefreshHoleVisuals]
+    B --> C[RefreshLeakEffects]
+    C -->|"Hole 수만큼"| D[UNiagaraComponent<br/>IntactMesh에 부착]
+    D --> E["위치: ResolveLeakEffectLocation<br/>회전: BreachPoint +X"]
+    C --> F[0.25초 타이머]
+    F --> G[UpdateLeakEffectIntensity]
+    G -->|"방 압력비 p"| H["JetSpeed = LeakJetSpeed × √p<br/>JetLength = LeakJetLength × (0.4 + 0.6p)"]
+    G -->|"p ≤ LeakEffectMinPressure"| I[Deactivate: 남은 줄무늬만 사라짐]
+```
+
+- **생성 시점:** RefreshHoleVisuals 마지막(BP 이벤트 직전)에 RefreshLeakEffects를 호출한다. Hole은 추가되거나 전부 초기화되기만 하므로, 기존 이펙트는 인덱스를 유지한 채 계속 재생되고 새 Hole 몫만 만든다. 새 구멍이 생겨도 기존 구멍의 이펙트가 다시 시작되지 않는다.
+- **정리:** 완전 파괴(`bDestroyed`), 복구(Holes 비움), EndPlay에서 모든 이펙트를 Destroy하고 타이머를 멈춘다. 완전 파괴 후 큰 개구부의 유출 이펙트는 이번 범위에 포함하지 않았다.
+- **Dedicated Server:** RefreshHoleVisuals가 이미 서버에서 반환하므로 이펙트를 만들지 않는다. 클라이언트 동기화 한계는 12절과 같다(Holes 복제 없음).
+- **압력 연동:** `TargetVolume->GetPressureRatio()`(0~1)를 읽는다. 압력이 떨어질수록 속도와 길이가 줄고, `LeakEffectMinPressure`(0.03) 이하가 되면 Deactivate해서 진공이 된 방에서는 유출이 멈춘다. 다시 압력이 오르면 Activate한다. **TargetVolume이 없으면 압력 1로 취급**해 이펙트를 계속 보여 준다. 공기 시뮬레이션은 없는데 이펙트만 보이는 셈이므로, 이 경우는 창 설정 누락(2.2절)을 눈으로 찾는 용도다.
+- **위치 보정 (`bSnapLeakEffectToPane`):** 14.10의 문제 때문에 저장된 Hole 중심은 유리에서 15cm 떨어진 충돌 상자 표면에 있을 수 있다. 이펙트는 그 점에서 BreachPoint X축 양쪽으로 `LeakEffectSnapDistance`(40cm)씩 Complex Trace를 쏘아, 가장 가까운 실제 렌더 삼각형 위치로 옮겨 붙인다. 그래서 줄무늬가 화면에 보이는 구멍을 지나간다. 맞는 삼각형이 없으면 저장된 점을 그대로 쓴다.
+- **Bounds:** NS_GasJet의 고정 Bounds(-100 ~ 600)는 방 쪽 흡입(최대 -150cm)을 담지 못한다. 컴포넌트 생성 시 `SetSystemFixedBounds((-170, -250, -250) ~ (400, 250, 250))`로 덮어쓴다.
+- **HoleRadius:** `LocalRadius × IntactMesh 최대 축 스케일`을 넘긴다. 머티리얼의 HoleRadiusScale(시각 배율)은 반영하지 않는다.
+
+### 15.5 파라미터 (Window | Visual | Leak)
+
+| 이름 | 기본값 | 설명 |
+| --- | --- | --- |
+| HoleLeakEffect | NS_WindowAirLeak | 비우면 이펙트를 만들지 않는다 |
+| LeakJetSpeed | 900 | 방 압력 1일 때 파티클 속도(cm/s). √압력비로 줄어듦 |
+| LeakJetLength | 120 | 방 쪽 흡입 거리(cm, 파티클마다 30~100%). 우주 쪽은 1.5배. 이펙트 안에서 150으로 제한 |
+| LeakJetHalfAngle | 40 | 흡입 깔때기와 분출 원뿔의 반각(°) |
+| LeakEffectMinPressure | 0.03 | 이 압력비 이하에서 이펙트 정지 |
+| bSnapLeakEffectToPane | true | 이펙트 위치를 렌더 유리면으로 보정 |
+| LeakEffectSnapDistance | 40 | 보정 탐색 거리(cm). 충돌 상자와 유리면 거리보다 커야 함 |
+
+수명과 개수 관계: 기본값에서 한 파티클 수명은 2.5 × (36~120) / 900 ≈ 0.1 ~ 0.33초, SpawnRate 240/s라 구멍 하나에 동시에 약 50개 안팎의 줄무늬가 보인다. Spawn Rate는 NS_GasJet 모듈 상수라 C++에서 바꿀 수 없다.
+
+### 15.6 검증 결과
+
+| 항목 | 결과 |
+| --- | --- |
+| NS_WindowAirLeak 컴파일 | 스크립트 4개 모두 `NCS_UpToDate`, Niagara 컴파일 오류 로그 없음. 컴파일된 해시가 NS_GasJet과 다름(새 HLSL 반영 확인) |
+| Tools 스크립트 재실행 | 같은 결과로 애셋 재생성 확인 |
+| C++ 빌드 (FPS_BoranagaJinEditor Development) | 성공. DestructibleWindow 관련 경고 없음 |
+| BP 기본값 | BP_DestructibleWindow CDO의 HoleLeakEffect = NS_WindowAirLeak, 속도 900, 길이 120, 반각 40 |
+| PIE 화면 | **미검증** |
+
+작업 중 겪은 문제:
+
+1. `UNiagaraNodeCustomHlsl::CustomHlsl`은 private이라 Python `set_editor_property`로 접근할 수 없다. `set <객체 경로> CustomHlsl <값>` 콘솔 명령(ImportText + PostEditChangeProperty)으로 넣었다.
+2. 이 명령은 줄의 나머지를 따옴표·이스케이프 처리 없이 그대로 넣는다. 처음에는 따옴표와 `\n`이 코드에 그대로 들어가 컴파일 오류가 났다. HLSL을 한 줄로 합치고 `//` 주석을 `/* */`로 바꿔 해결했다.
+3. 커맨드릿에서도 `EditorAssetLibrary.save_asset`이 `UNiagaraSystem::PreSave → WaitForCompilationComplete`를 거쳐 동기 컴파일한다. 별도 컴파일 API는 필요 없었다.
+
+### 15.7 PIE 확인 포인트와 튜닝
+
+- 방 안에서 구멍을 비스듬히 볼 때 줄무늬가 구멍으로 빨려 들어가는지, 창 밖으로 뿜어지는 원뿔이 유리 너머로 보이는지 확인한다.
+- 방향이 반대로 보이면 BP의 BreachPoint +X가 우주를 향하는지 확인한다. 이펙트 방향은 유리 노멀이 아니라 BreachPoint를 따른다.
+- 너무 빠르면 줄무늬가 거의 안 보인다. 이때는 LeakJetSpeed를 낮추거나(500 안팎) LeakJetLength를 올린다.
+- 너무 진하거나 약하면 Update HLSL의 alpha 계수(0.55 / 0.45)를 Tools 스크립트에서 고친 뒤 다시 실행한다.
+- **확장 후보:** 구멍 근처에서 가속하는 속도 곡선(지금은 직선 등속), 완전 파괴 시 BreachPoint의 대형 유출 이펙트, 압력에 따른 Spawn Rate(User 파라미터 바인딩 필요), 유출 소리(GasPipe의 LeakLoopSound와 같은 방식).
+
 ## 결론
 
 DestructibleWindow는 부모 내구도/파괴 시스템에 **피격 위치 기반 Hole 데이터, 압력 경계, Room 등록 및 가속도 계산**을 결합한 클래스다.
 
 RefreshHoleVisuals는 최대 16개 RGBA 벡터와 활성 개수를 창별 MID로 전달해 위치 기반 시각화를 할 수 있게 한다. 실제로 메시를 뚫는 코드는 아니며, 화면의 구멍을 나타내려면 머티리얼 또는 BP가 이 데이터를 소비해야 한다. 이 시각화 구현을 확인/완성하는 작업이 창의 부분 파괴 표현에서 우선적으로 필요하다.
+
+2026-12-21에 이 데이터를 소비하는 M_GlassHole / MI_GlassHole을 추가했다(14절). 원형 구멍은 PIE에서 동작이 확인되었고, 이후 총알이 관통한 듯한 불규칙한 구멍과 방사형·거미줄 금을 절차적으로 그리도록 바꿨다. 금 간 버전의 PIE 화면 확인이 남아 있다. 같은 날 Hole을 통해 공기가 빠져나가는 Niagara 이펙트(NS_WindowAirLeak)를 추가하고 창이 Hole마다 이펙트를 만들고 방 압력에 따라 세기를 바꾸도록 연동했다(15절).

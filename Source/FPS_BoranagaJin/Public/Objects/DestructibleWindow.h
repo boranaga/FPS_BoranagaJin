@@ -7,6 +7,8 @@
 class AOxygenVolume;
 class UArrowComponent;
 class UMaterialInstanceDynamic;
+class UNiagaraComponent;
+class UNiagaraSystem;
 
 /** Coordinates are relative to IntactMesh, so holes follow the pane. */
 USTRUCT(BlueprintType)
@@ -95,6 +97,34 @@ protected:
     UFUNCTION(BlueprintImplementableEvent, Category="Window|Visual")
     void BP_OnWindowDamageStateChanged();
 
+    /** Air rushing out through each hole. Spawned per hole; +X of the effect points toward space (BreachPoint +X). */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Window|Visual|Leak")
+    TObjectPtr<UNiagaraSystem> HoleLeakEffect;
+
+    /** Particle speed (cm/s) at full room pressure. Scaled by sqrt(pressure ratio). */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Window|Visual|Leak", meta=(ClampMin="1.0"))
+    float LeakJetSpeed = 900.f;
+
+    /** Room-side intake reach (cm, 30-100% per particle); the space-side plume is 1.5x longer. Clamped to 150 in the effect. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Window|Visual|Leak", meta=(ClampMin="1.0", ClampMax="150.0"))
+    float LeakJetLength = 120.f;
+
+    /** Half angle (deg) of the intake funnel and the outside plume. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Window|Visual|Leak", meta=(ClampMin="1.0", ClampMax="80.0"))
+    float LeakJetHalfAngle = 40.f;
+
+    /** Below this room pressure ratio the leak effect stops (nothing left to vent). */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Window|Visual|Leak", meta=(ClampMin="0.0", ClampMax="1.0"))
+    float LeakEffectMinPressure = 0.03f;
+
+    /** Move the effect from the stored hole point onto the rendered pane along BreachPoint X (complex trace). */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Window|Visual|Leak")
+    bool bSnapLeakEffectToPane = true;
+
+    /** Search distance (cm) on each side of the stored hole point for bSnapLeakEffectToPane. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Window|Visual|Leak", meta=(ClampMin="0.0"))
+    float LeakEffectSnapDistance = 40.f;
+
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Window|Pull", meta=(ClampMin="1.0"))
     float PullRange = 1800.f;
 
@@ -119,6 +149,9 @@ protected:
 private:
     UPROPERTY(Transient)
     TArray<TObjectPtr<UMaterialInstanceDynamic>> HoleMaterials;
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UNiagaraComponent>> HoleLeakEffects;
+    FTimerHandle LeakEffectTimer;
     TWeakObjectPtr<AOxygenVolume> RegisteredVolume;
 
     void RegisterWithVolume();
@@ -127,5 +160,9 @@ private:
     bool ResolvePuncture(const FDamageParams& DamageData, const FHitResult* ExactHit, FHitResult& OutHit) const;
     bool AddHole(const FVector& ImpactPoint);
     void RefreshHoleVisuals();
+    void RefreshLeakEffects();
+    void ClearLeakEffects();
+    void UpdateLeakEffectIntensity();
+    FVector ResolveLeakEffectLocation(const FVector& HoleWorld, const FVector& OutDirection) const;
     void ConfigurePersistentBoundary();
 };
