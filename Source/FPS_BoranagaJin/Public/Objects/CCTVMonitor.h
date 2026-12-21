@@ -58,6 +58,11 @@ protected:
 	float MaxViewDistance = 3000.f;
 
 private:
+	friend class UCCTVMonitorSchedulerSubsystem;
+
+	bool HasSignal() const;
+	float GetDisplayBrightness() const;
+	bool NeedsRefresh() const;
 	void RefreshScreen();
 	void UpdateScreenLayout();
 	bool IsBeingWatched() const;
@@ -73,6 +78,4 @@ private:
 	float BaseBrightness = 1.f;
 	bool bUseBrightnessScalar = false;
 	FLinearColor BaseTint = FLinearColor::White;
-
-	FTimerHandle RefreshTimer;
 };

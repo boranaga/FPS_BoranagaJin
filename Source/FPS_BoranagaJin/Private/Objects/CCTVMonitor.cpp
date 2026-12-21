@@ -8,7 +8,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Objects/CCTVCamera.h"
-#include "TimerManager.h"
+#include "Objects/CCTVMonitorSchedulerSubsystem.h"
 #include "UObject/ConstructorHelpers.h"
 
 ACCTVMonitor::ACCTVMonitor()
@@ -82,20 +82,19 @@ void ACCTVMonitor::BeginPlay()
 	Screen->SetVisibility(false);
 	if (GetNetMode() != NM_DedicatedServer)
 	{
-		// Keep checking while offline so a save restore or camera change reconnects.
-		// A looping timer otherwise repeats missed captures within one slow frame.
-		FTimerManagerTimerParameters Parameters;
-		Parameters.bLoop = true;
-		Parameters.bMaxOncePerFrame = true;
-		Parameters.FirstDelay = 0.f;
-		GetWorldTimerManager().SetTimer(RefreshTimer, this, &ACCTVMonitor::RefreshScreen,
-			1.f / FMath::Clamp(FramesPerSecond, 1, 60), Parameters);
+		if (auto* Scheduler = GetWorld()->GetSubsystem<UCCTVMonitorSchedulerSubsystem>())
+		{
+			Scheduler->RegisterMonitor(*this, 1.0 / FMath::Clamp(FramesPerSecond, 1, 60));
+		}
 	}
 }
 
 void ACCTVMonitor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	GetWorldTimerManager().ClearTimer(RefreshTimer);
+	if (auto* Scheduler = GetWorld()->GetSubsystem<UCCTVMonitorSchedulerSubsystem>())
+	{
+		Scheduler->UnregisterMonitor(*this);
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -153,10 +152,29 @@ bool ACCTVMonitor::IsBeingWatched() const
 	return false;
 }
 
+bool ACCTVMonitor::HasSignal() const
+{
+	return !IsDead() && IsValid(TargetCamera) && !TargetCamera->IsDead()
+		&& TargetCamera->HasActorBegunPlay() && Screen->GetStaticMesh();
+}
+
+float ACCTVMonitor::GetDisplayBrightness() const
+{
+	return FMath::Max(0.f, TargetCamera->CameraBrightness) * FMath::Max(0.f, MonitorBrightness);
+}
+
+bool ACCTVMonitor::NeedsRefresh() const
+{
+	if (!HasSignal())
+	{
+		return Screen->IsVisible();
+	}
+	return !Screen->IsVisible() || AppliedBrightness != GetDisplayBrightness() || IsBeingWatched();
+}
+
 void ACCTVMonitor::RefreshScreen()
 {
-	if (IsDead() || !IsValid(TargetCamera) || TargetCamera->IsDead()
-		|| !TargetCamera->HasActorBegunPlay() || !Screen->GetStaticMesh())
+	if (!HasSignal())
 	{
 		Screen->SetVisibility(false);
 		return;
@@ -176,7 +194,7 @@ void ACCTVMonitor::RefreshScreen()
 		}
 	}
 
-	const float Brightness = FMath::Max(0.f, TargetCamera->CameraBrightness) * FMath::Max(0.f, MonitorBrightness);
+	const float Brightness = GetDisplayBrightness();
 	if (AppliedBrightness != Brightness)
 	{
 		// Also update the frozen image when the camera is outside the capture budget.
