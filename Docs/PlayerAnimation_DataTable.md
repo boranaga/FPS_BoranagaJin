@@ -109,7 +109,9 @@ DT_Weapon ────── AWeapon::LoadWeaponAnimationData() ─► 무기의
 | `FlashlightSprintSettings` * | 5.1의 기본값 | 달리기 자세와 흔들림 |
 | `FlashlightWalkMotion` * | 5.2의 기본값 | 걷기 흔들림 |
 | `FlashlightCrouchMotion` * | 5.2의 기본값 | 앉아 걷기 흔들림 |
+| `FlashlightLeftHandInwardScale` | -0.5 | 빈 왼손이 앞으로 나올 때 안쪽으로 모이는 폭의 배율. 1이면 맨손과 같고, 작을수록 손전등에서 멀어진다. [설명](Flashlight_LeftHand.md) |
 | `HarriesSettings` | [설정 표](HarriesTechnique_Design.md#71-설정-fharriessettings) | 한손 무기와 함께 왼손에 들 때의 자세와 꺼내고 넣는 시간 |
+| `ThrowSettings` | [설정 표](ProceduralThrow_Design.md#8-c-변경) | 모든 투척 무기의 들기, 조준, 투척 자세와 전환 시간 |
 
 ### 3.6 BareHand: 맨손
 

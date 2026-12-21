@@ -299,6 +299,71 @@ struct FPlayerMovementSimulationSettings
 	int32 MaxSimulationIterations = 8;
 };
 
+/** Camera-only peek (Lean). Read by UPlayerCameraComponent. See Docs/Lean_System.md. Distances are cm, angles degrees. */
+USTRUCT(BlueprintType)
+struct FPlayerLeanSettings
+{
+	GENERATED_BODY()
+
+	/** False = the lean input does nothing. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lean")
+	bool bEnableLean = true;
+
+	/** Sideways camera move at full lean. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lean", meta = (ClampMin = "0.0", ClampMax = "100.0", Units = "cm"))
+	float LeanDistance = 45.f;
+
+	/** Camera roll at full lean. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lean", meta = (ClampMin = "0.0", ClampMax = "45.0", Units = "deg"))
+	float LeanRollAngle = 15.f;
+
+	/** Camera drop at full lean, like bending the upper body sideways. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lean", meta = (ClampMin = "0.0", ClampMax = "30.0", Units = "cm"))
+	float LeanDownOffset = 4.f;
+
+	/** Time from upright to full lean. Also used when switching sides. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lean", meta = (ClampMin = "0.01", ClampMax = "2.0", Units = "s"))
+	float LeanInTime = 0.18f;
+
+	/** Time from full lean back to upright. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lean", meta = (ClampMin = "0.01", ClampMax = "2.0", Units = "s"))
+	float LeanOutTime = 0.15f;
+
+	/** True = the lean speeds up and slows down at both ends (SmoothStep). False = constant speed. The time stays LeanInTime / LeanOutTime. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lean")
+	bool bSmoothLean = true;
+
+	/** False = the camera leans through walls. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lean|Collision")
+	bool bCheckLeanCollision = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lean|Collision", meta = (ClampMin = "1.0", ClampMax = "40.0", Units = "cm"))
+	float LeanCollisionRadius = 10.f;
+
+	/** Gap kept between the camera sphere and the wall. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lean|Collision", meta = (ClampMin = "0.0", ClampMax = "10.0", Units = "cm"))
+	float LeanCollisionPadding = 2.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lean|Collision")
+	TEnumAsByte<ECollisionChannel> LeanCollisionChannel = ECC_Camera;
+
+	/** Replaces values outside the editor ranges (or NaN) with the defaults. */
+	void Validate()
+	{
+		auto Fix = [](float& Value, float Fallback, float Min, float Max)
+		{
+			if (!FMath::IsFinite(Value) || Value < Min || Value > Max) Value = Fallback;
+		};
+		Fix(LeanDistance, 45.f, 0.f, 100.f);
+		Fix(LeanRollAngle, 15.f, 0.f, 45.f);
+		Fix(LeanDownOffset, 4.f, 0.f, 30.f);
+		Fix(LeanInTime, 0.18f, 0.01f, 2.f);
+		Fix(LeanOutTime, 0.15f, 0.01f, 2.f);
+		Fix(LeanCollisionRadius, 10.f, 1.f, 40.f);
+		Fix(LeanCollisionPadding, 2.f, 0.f, 10.f);
+	}
+};
+
 USTRUCT(BlueprintType)
 struct FPS_BORANAGAJIN_API FPlayerMovementRow : public FTableRowBase
 {
@@ -339,9 +404,6 @@ struct FPS_BORANAGAJIN_API FPlayerMovementRow : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, Category = "Movement|Firing", meta = (ClampMin = "0.0", Units = "s"))
 	float FiringRecoveryBlendTime = 0.20f;
-
-	UPROPERTY(EditAnywhere, Category = "Movement|Crouch")
-	float CrouchHeightScale = 0.5f;
 
 	UPROPERTY(EditAnywhere, Category = "Movement|Jump")
 	float PrimaryJumpHeight = 200.f;
@@ -490,6 +552,10 @@ struct FPS_BORANAGAJIN_API FPlayerMovementRow : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, Category = "Grouped Settings", meta = (EditCondition = "bUseGroupedSettings"))
 	FPlayerMovementSimulationSettings Simulation;
+
+	// Always applied, with or without bUseGroupedSettings: there is no legacy copy of these.
+	UPROPERTY(EditAnywhere, Category = "Lean")
+	FPlayerLeanSettings Lean;
 
 	// Explicit migration helper for editor tooling. Does not enable grouped settings automatically.
 	// Phase 2-4 component-only values must be copied from the actual BP instance separately.

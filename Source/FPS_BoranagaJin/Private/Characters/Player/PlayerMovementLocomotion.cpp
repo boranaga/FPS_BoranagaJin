@@ -207,6 +207,16 @@ void UPlayerMovementComponent::UnCrouchCapsule(float DeltaTime)
 	bIsCrouching = Capsule->GetUnscaledCapsuleHalfHeight() < Target - 0.01f;
 }
 
+float UPlayerMovementComponent::GetCrouchAlpha() const
+{
+	const UCapsuleComponent* Capsule = IsValid(CharacterPlayer) ? CharacterPlayer->GetCapsuleComponent() : nullptr;
+	if (!IsValid(Capsule)) return bIsCrouching ? 1.f : 0.f;
+	const float Crouched = FMath::Max(Capsule->GetUnscaledCapsuleRadius(), CrouchCapsuleHalfHeight);
+	const float Range = DefaultCapsuleHalfHeight - Crouched;
+	if (Range <= KINDA_SMALL_NUMBER) return bIsCrouching ? 1.f : 0.f;
+	return FMath::Clamp((DefaultCapsuleHalfHeight - Capsule->GetUnscaledCapsuleHalfHeight()) / Range, 0.f, 1.f);
+}
+
 float UPlayerMovementComponent::GetGroundWishSpeed() const
 {
 	const float Gait = bIsCrouching ? CrouchSpeed : (bIsRunning ? RunSpeed : WalkSpeed);

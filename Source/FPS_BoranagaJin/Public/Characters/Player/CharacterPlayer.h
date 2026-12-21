@@ -31,6 +31,7 @@ class UBloodTrailComponent;
 class UPlayerCameraComponent;
 class UInventorySystemComponent;
 class UInteractionComponent;
+class UPickupMotionComponent;
 class UPlayerSound_DataAsset;
 class UCustomGameInstance;
 struct FPlayerSoundData;
@@ -384,6 +385,9 @@ protected:
 	)
 	TObjectPtr<UInteractionComponent> InteractionComponent;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Component")
+	TObjectPtr<UPickupMotionComponent> PickupMotionComponent;
+
 	UPROPERTY(
 		EditDefaultsOnly,
 		BlueprintReadOnly,
@@ -409,5 +413,7 @@ public:
 	{
 		return InteractionComponent;
 	}
+
+	UPickupMotionComponent* GetPickupMotionComponent() const { return PickupMotionComponent; }
 #pragma endregion
 };

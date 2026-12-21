@@ -5,6 +5,7 @@
 #include "Room.generated.h"
 
 class ADestructibleDoor;
+class ADestructibleWindow;
 class AGasPipe;
 class ASiren;
 class UGasSystemSubsystem;
@@ -49,6 +50,14 @@ public:
     bool ContainsObjectPoint(const FVector& WorldPoint) const;
 
     const UBoxComponent* GetRoomObjectBounds() const { return RoomObjectBounds; }
+
+    /**
+     * Editor only: finds ASiren, ADestructibleDoor, ADestructibleWindow and AGasPipe actors in this
+     * room's level whose bounds center lies inside RoomObjectBounds, and adds them to Sirens, Doors,
+     * RoomWindows and GasPipes. Windows and pipes already claimed by another room are skipped.
+     */
+    UFUNCTION(CallInEditor, Category="Room|Equipment")
+    void AutoAssignRoomObjects();
 
     UFUNCTION(BlueprintCallable, Category="Room|Propagation")
     void SetManualNeighbors(const TArray<ARoom*>& Neighbors);
@@ -96,6 +105,14 @@ protected:
     TArray<TObjectPtr<ADestructibleWindow>> RoomWindows;
     UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Room|Equipment")
     TArray<TObjectPtr<AGasPipe>> GasPipes;
+#if WITH_EDITORONLY_DATA
+    // Auto Assign clears all four lists first instead of only adding new entries.
+    UPROPERTY(EditInstanceOnly, Category="Room|Equipment|Auto Assign")
+    bool bAutoAssignReplacesExisting = false;
+    // Doors sit on the wall between rooms, so they may lie this far outside RoomObjectBounds.
+    UPROPERTY(EditInstanceOnly, Category="Room|Equipment|Auto Assign", meta=(ClampMin="0.0", Units="cm"))
+    float AutoAssignDoorTolerance = 50.f;
+#endif
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Room|Emergency")
     bool bEnableEmergencyResponse = true;

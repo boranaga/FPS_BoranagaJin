@@ -23,6 +23,8 @@ class UWeaponAimUIWidget;
 class UAmmoCounterWidget;
 class UWeaponCamShakeBase;
 struct FInputBindingHandle;
+struct FThrowMotionSettings;
+struct FThrowableProjectileTrajectoryPhysics;
 struct FStreamableHandle;
 
 UCLASS()
@@ -138,6 +140,20 @@ public:
 	void ToggleFireMode();
 	void SetFireMode(EThrowableWeaponFireMode NewFireMode);
 	EThrowableWeaponFireMode GetFireMode() const { return CurrentFireMode; }
+	bool IsOverhand() const { return CurrentFireMode != EThrowableWeaponFireMode::Downward; }
+
+	// Code-driven throw motion (Docs/ProceduralThrow_Design.md). The arms read their time from here, so the weapon's timers are the only clock.
+	/** nullptr when the motion is switched off: the throw montages are played instead. */
+	const FThrowMotionSettings* GetThrowMotion() const;
+	/** Progress of the running throw as a key time of the throw motion. 0 when nothing is thrown. */
+	float GetThrowKeyTime() const;
+	/** Throw direction in camera axes. */
+	FVector GetThrowDirectionInCamera() const;
+	/** A throwable is in the hand: not launched yet, or the next one was taken out of view. */
+	bool IsHandMeshShown() const;
+	/** The last one was thrown and the arm is out of view. */
+	bool IsHandEmpty() const;
+	const UStaticMeshComponent* GetHandMesh() const { return HandMesh; }
 protected:
 	void ExecuteThrow();
 	void FinishThrowSequence();
@@ -148,6 +164,12 @@ protected:
 
 	FVector CalculateThrowDirection(const FVector& BaseDirection, EThrowableWeaponFireMode FireMode) const;
 	float GetThrowStrength(EThrowableWeaponFireMode FireMode) const;
+	/** Start of the trajectory preview and of the projectile: where the hand opens, pulled back in front of a wall. */
+	FVector GetLaunchLocation(const FThrowableProjectileTrajectoryPhysics& Physics) const;
+	/** The projectile left the hand and the arm is not out of view yet. */
+	bool IsHandOpen() const;
+	void InitHandMesh();
+	void UpdateHandMesh();
 
 	// 3D trajectory preview (separate from UMG WeaponAimUIWidget).
 	void StartTrajectoryPreview();
@@ -255,6 +277,10 @@ protected:
 	// ProjectileStartPoint
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = Gameplay)
 	UStaticMeshComponent* MuzzlePoint;
+
+	/** Throwable in the hand. Without a mesh of its own it shows a small copy of the projectile mesh. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = Gameplay)
+	TObjectPtr<UStaticMeshComponent> HandMesh;
 
 	// Animation
 	UPROPERTY() TObjectPtr<UAnimInstance> CharacterAnimInstance = nullptr;

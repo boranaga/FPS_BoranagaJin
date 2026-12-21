@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
 #include "Characters/Player/BareHandSwingSettings.h"
+#include "Characters/Player/PickupMotionSettings.h"
+#include "Characters/Player/ThrowMotionSettings.h"
 #include "Items/Weapons/WeaponSprintSettings.h"
 #include "PlayerAnimationData.generated.h"
 
@@ -192,6 +194,13 @@ struct FPS_BORANAGAJIN_API FPlayerAnimationData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flashlight")
 	FWeaponGaitMotionSettings FlashlightCrouchMotion = FWeaponGaitMotionSettings::MakeCrouchDefault();
 
+	/**
+	 * The empty left hand swings like a bare hand (BareHandSettings). This multiplies its FrontInward, so it does not go through
+	 * the flashlight. 1 = same as bare hands, 0 = swings straight, < 0 = away from the flashlight.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flashlight")
+	float FlashlightLeftHandInwardScale = -0.5f;
+
 	//--------------------------------------------------------------
 	// Flashlight held in the left hand next to a one-handed weapon.
 
@@ -208,6 +217,20 @@ struct FPS_BORANAGAJIN_API FPlayerAnimationData : public FTableRowBase
 	/** Blend out (s) of an unequip montage that holds its last frame, when nothing is equipped after it. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BareHand", meta = (ClampMin = "0"))
 	float UnequipMontageBlendOutTime = 0.2f;
+
+	//--------------------------------------------------------------
+	// Throwables
+
+	/** Hold, aim and throw motion of every throwable. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throw")
+	FThrowMotionSettings ThrowSettings;
+
+	//--------------------------------------------------------------
+	// Item pick-up
+
+	/** One hand reaches for the item and puts it away. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pickup")
+	FPickupMotionSettings PickupSettings;
 
 	//--------------------------------------------------------------
 	// Not read by any code.
@@ -238,5 +261,7 @@ struct FPS_BORANAGAJIN_API FPlayerAnimationData : public FTableRowBase
 		SpringDamperResetDeltaTime = FMath::Max(SpringDamperResetDeltaTime, 0.02f);
 		SprintAlphaMax = FMath::Max(SprintAlphaMax, 1.f);
 		HarriesSettings.Sanitize();
+		ThrowSettings.Sanitize();
+		PickupSettings.Sanitize();
 	}
 };

@@ -1,9 +1,9 @@
-# 투척 모션을 코드로 만들기: 분석과 설계
+# 투척 모션을 코드로 만들기
 
-- 작성일: 2026-12-20 (커밋 `edffd55` 기준)
-- 상태: **분석과 설계만 했고 구현하지 않았다.** 게임 코드와 에셋은 바꾸지 않았다.
+- 분석과 설계: 2026-12-20 (커밋 `edffd55` 기준). 구현: 2026-12-20 (커밋 `c8bae36` 기준)
+- 상태: **C++, ABP, 데이터 구현 완료. PIE 확인과 값 조정, 실제 수류탄 메시가 남았다.**
 - 대상: `AThrowableWeapon` (`BP_Grenade`, `BP_SmokeGrenade`)
-- 확인 방법: 에디터를 명령줄로 실행해 실제 ABP로 투척 몽타주를 재생하며 본 위치를 기록했다. 새 모션은 같은 팔 메시에 시제품 값을 직접 적용해 정지 화면을 찍었다. PIE에서 움직임을 본 것은 아니다.
+- 확인 방법: 에디터를 명령줄로 실행해 실제 캐릭터와 ABP로 던지면서 본 위치를 측정하고 정지 화면을 찍었다. **PIE에서 움직임을 본 것은 아니다.**
 
 함께 볼 문서: [Harries Technique](HarriesTechnique_Design.md), [한손 무기의 왼손 동작](OneHandedWeapon_OffHand_Design.md), [맨손 팔 흔들기](BareHandArmSwing_Design.md), [DT_PlayerAnim](PlayerAnimation_DataTable.md)
 
@@ -23,7 +23,46 @@
 
 장착과 해제 몽타주(`AM_Weapon_Equip`, `AM_Weapon_UnEquip`)는 총과 함께 쓰므로 이번 범위에서 제외한다.
 
-## 2. 현재 구조
+### 구현 결과
+
+![구현 결과](Images/ThrowMotion_Result.png)
+
+실제 ABP로 던지면서 찍은 화면이다. 색은 표면 방향을 나타내고, 손에 든 원통은 투사체 메시를 작게 만든 임시 메시다.
+
+| 확인 | 결과 |
+|---|---|
+| 에디터 빌드, Shipping 컴파일 | 성공 |
+| 자동 테스트 | 44개 중 43개 통과. 실패한 `FPS.Audio.UI.Assets`는 UI 사운드 일부(`UI_Hover`, `UI_Open`, `UI_Close`)가 지정되지 않은 것으로, 이 작업과 관련이 없다 |
+| ABP 컴파일 | 오류와 경고 없음 |
+| 손 위치 | 조준과 각 키에서 5장의 값과 일치 |
+| 발사 위치 | 궤적 표시와 실제 발사가 같은 함수를 쓴다. 투사체가 `Release` 지점에서 나오고, 권총을 가지고 있을 때와 없을 때 같다 |
+| 중단 | 던지는 도중 취소해도 손이 튀지 않고, 던져지지 않으며, 수량이 줄지 않는다 |
+| 벽 앞 35cm에서 던지기 | 투사체가 벽 앞에서 생긴다 |
+| 마지막 하나를 던진 뒤 | 맨손 자세로 넘어간다 |
+| PIE에서 본 움직임 | **미확인** |
+
+### 게임플레이에서 달라진 점
+
+- 던지는 간격이 2.0초에서 1.0초로, 클릭에서 발사까지가 0.8초에서 0.34초로 줄었다.
+- 투척 방향이 클릭한 순간이 아니라 **손을 놓는 순간의 시점**을 따른다.
+- 투사체와 궤적이 가지고 있는 총과 상관없이 항상 같은 위치에서 시작한다.
+
+### 설계에서 바꾼 점
+
+| 항목 | 설계 | 구현 |
+|---|---|---|
+| 설정 구조체의 위치 | `PlayerAnimationData.h` | 별도 파일 `ThrowMotionSettings.h/.cpp` |
+| 발사 위치 함수 | 무기의 `GetReleasePoint()` | 설정의 `GetReleasePoint()`가 카메라 기준 위치를, 무기의 `GetLaunchLocation()`이 벽 보정까지 한 월드 위치를 계산 |
+| 왼쪽 어깨 | `clavicle_l`을 뒤로 옮긴다 | `LeftShoulderOffset` (-12, 0, -4). 정지 화면에서 왼쪽 위팔이 더는 크게 보이지 않는다 |
+| 발걸음 흔들림 계산 | 손전등 값을 다시 사용 | 총과 투척이 함께 쓰는 `FWeaponGaitMotionSettings::AddMotion()`으로 분리. 총의 계산식은 그대로다 |
+
+### 남은 작업
+
+1. PIE에서 9장의 표를 확인하고 값을 조정한다.
+2. 실제 수류탄 메시가 준비되면 `BP_Grenade`, `BP_SmokeGrenade`의 `HandMesh`에 메시를 지정하고 위치와 크기를 맞춘다. 메시를 지정하면 임시 메시는 쓰이지 않는다.
+3. 문제가 없으면 투척 몽타주 두 개를 제거한다. 지금은 `ThrowSettings.bEnable`을 끄면 몽타주와 이전 발사 방식으로 돌아간다. 이때는 `DT_ThrowableWeapon`의 시간도 0.8초, 2.0초로 되돌려야 몽타주와 맞는다.
+
+## 2. 구현 전 구조
 
 ```text
 우클릭: Idle ↔ Aiming (궤적 표시)
@@ -56,7 +95,7 @@
 4. **던진 뒤에도 손의 메시를 숨기지 않는다.** 실제 메시를 넣으면 투사체와 손에 동시에 보인다.
 5. **마지막 하나를 던져도 투척 무기를 계속 든 상태다.** 빈손인데 맨손 자세로 넘어가지 않는다.
 
-1, 2, 4, 5번은 이 설계로 해결된다. 3번에는 메시가 필요하다.
+1, 2, 4, 5번은 해결했다. 3번은 투사체 메시를 작게 만들어 임시로 표시하며, 실제 메시가 필요하다. `BP_Grenade`의 시험용 구는 지우지 않고 보이지 않게만 했다.
 
 ## 3. 방식 선택
 
@@ -99,7 +138,7 @@ t < ThrowReleaseDelay :  k = t / ThrowReleaseDelay × ReleaseKey
 
 `ReleaseKey`는 `Release` 키의 시각(0.34)이다. `DT_ThrowableWeapon`의 두 시간 값을 바꿔도 **손을 놓는 자세와 발사는 항상 같은 순간**이다.
 
-현재 값(0.8초, 2.0초)은 긴 몽타주에 맞춘 값이다. **0.34초, 1.0초를 권장한다.** 시제품도 이 시간으로 만들었다. 던지는 간격이 2초에서 1초로 줄어드는 게임플레이 변화이므로 원하지 않으면 `ThrowAnimationDuration`만 늘린다.
+이전 값(0.8초, 2.0초)은 긴 몽타주에 맞춘 값이어서 두 행 모두 **0.34초, 1.0초로 바꿨다.** 던지는 간격을 다시 늘리고 싶으면 `ThrowAnimationDuration`만 늘린다.
 
 ### 4.3 키 사이를 잇는 방법
 
@@ -150,7 +189,7 @@ P(u) = (2u³ - 3u² + 1)·P0 + (u³ - 2u² + u)·h·M0 + (-2u³ + 3u²)·P1 + (u
 
 ## 5. 시작 값
 
-시제품에 쓴 값이다. 회전은 카메라 축 기준 `hand_r`, `hand_l` 본의 회전이다. 시각은 0~1로 정규화한 값이다.
+`FThrowMotionSettings`의 기본값이며 `DT_PlayerAnim`의 `ThrowSettings`에서 조정한다. 표의 회전은 반올림한 값이다. 회전은 카메라 축 기준 `hand_r`, `hand_l` 본의 회전이다. 시각은 0~1로 정규화한 값이다.
 
 **오른손, 오버핸드 (Upward)**
 
@@ -196,7 +235,7 @@ Firing 상태머신 → ... → BareHand 상태머신 → [투척 레이어] →
 A: 기존 포즈 ─────────────────────────────────────────────┐
 B: AS_BareHand_Base                                        ├ Two Way Blend (ThrowAlpha)
    → Layered blend per bone (손가락, 쥐는 포즈, ThrowGripAlpha)  │
-   → Local To Component                                    │
+   → Local To Component → Transform Bone (clavicle_l 이동)    │
    → Two Bone IK (hand_r) → Transform Bone (hand_r 회전)      │
    → Two Bone IK (hand_l) → Transform Bone (hand_l 회전)      │
    → Component To Local ───────────────────────────────────┘
@@ -206,13 +245,13 @@ B: AS_BareHand_Base                                        ├ Two Way Blend (Th
 - `ThrowingSlot`은 남겨 둔다. 설정으로 기존 몽타주로 되돌릴 수 있게 하기 위해서다.
 - `ThrowAlpha`가 0이면 기존 출력과 같다. 총과 맨손 자세는 바뀌지 않는다.
 
-**손가락**: `ThrowGripAlpha`는 수류탄을 쥐고 있을 때 1이고, 손을 놓은 뒤 0.05초 동안 0이 된다. 쥐는 포즈는 권총을 잡은 손에서 검지를 중지처럼 구부려 만들 수 있다. 시제품도 이렇게 했다.
+**손가락**: `ThrowGripAlpha`는 수류탄을 쥐고 있을 때 1이고, 손을 놓은 뒤 0.05초 동안 0이 된다. 쥐는 포즈는 `AS_ThrowGrip`이다. `AS_BareHand_Base`를 복제하고 오른손 손가락에 권총을 잡은 포즈를 넣은 뒤, 검지를 중지처럼 구부렸다.
 
-**왼쪽 어깨**: `AS_BareHand_Base`는 왼쪽 어깨(X 20)가 오른쪽(X 6)보다 앞에 있다. 그래서 화면 왼쪽 아래에 위팔이 크게 보인다. 구현할 때 투척 레이어에서 `clavicle_l`을 뒤로 옮겨 줄인다. 이 조정은 시제품에 넣지 않았다.
+**왼쪽 어깨**: `AS_BareHand_Base`는 왼쪽 어깨(X 20)가 오른쪽(X 6)보다 앞에 있다. 그래서 화면 왼쪽 아래에 위팔이 크게 보인다. 그래서 투척 레이어에서 `clavicle_l`을 `LeftShoulderOffset`만큼 옮긴다.
 
 ## 7. 발사 위치와 방향
 
-지금은 클릭한 순간의 손 위치에서 발사한다. 새 조준 자세에서는 손이 얼굴 옆에 있어서 이 방식을 그대로 쓸 수 없다. 대신 **`Release` 키의 손 위치를 카메라 기준 고정점으로 쓴다.**
+이전에는 클릭한 순간의 손 위치에서 발사했다. 새 조준 자세에서는 손이 얼굴 옆에 있어서 이 방식을 그대로 쓸 수 없다. 대신 **`Release` 키의 손 위치를 카메라 기준 고정점으로 쓴다.**
 
 ```text
 ReleasePoint = 카메라 Transform × (Release 키의 손목 위치 + 손 회전 × 수류탄 위치)
@@ -221,59 +260,55 @@ ReleasePoint = 카메라 Transform × (Release 키의 손목 위치 + 손 회전
 - 궤적 표시와 실제 발사가 같은 함수를 쓰므로 계속 일치한다.
 - 가진 총에 따라 궤적이 달라지는 문제가 없어진다.
 - 투사체가 손을 놓는 위치에서 나온다. 손의 위치는 타이머와 화면 갱신 순서 때문에 최대 한 프레임(60fps에서 약 7cm) 어긋날 수 있다.
-- **벽 앞에서는 보정이 필요하다.** 이 점은 카메라보다 약 50cm 앞이라 벽 안쪽일 수 있다. 카메라에서 이 점까지 투사체 반지름으로 Sweep을 해서, 막히면 막힌 위치 바로 앞에서 발사한다.
+- **벽 앞에서는 보정한다.** 이 점은 카메라보다 약 50cm 앞이라 벽 안쪽일 수 있다. 카메라에서 이 점까지 투사체 반지름으로 Sweep을 해서, 막히면 막힌 위치 바로 앞에서 발사한다.
 
-**방향**: 지금은 클릭한 순간의 방향으로 날아간다. 그 뒤 시점을 돌려도 반영되지 않는다. 위치가 카메라를 따라가므로 방향도 **손을 놓는 순간의 카메라 방향으로 다시 계산하는 것을 권장한다.**
+**방향**: 이전에는 클릭한 순간의 방향으로 날아갔고, 그 뒤 시점을 돌려도 반영되지 않았다. 이제는 위치와 방향을 모두 손을 놓는 순간의 카메라로 계산한다.
 
 ## 8. C++ 변경
 
 | 파일 | 변경 |
 |---|---|
-| `PlayerAnimationData.h` | `FThrowPoseKey`(시각, 위치, 회전, 팔꿈치), `FThrowMotionSettings`. 곡선 계산은 이 구조체의 함수로 두고 테스트한다 |
-| `PlayerCharacterAnimInstance` | `UpdateThrowPose()`. 출력은 `ThrowAlpha`, `ThrowGripAlpha`, 두 손의 위치, 회전, 팔꿈치 |
-| `ThrowableWeapon` | `GetThrowKeyTime()`, `GetReleasePoint()`, 손의 메시 표시와 숨기기. `PlayThrowAnimation()`은 코드 모션이 꺼져 있을 때만 몽타주를 재생 |
-| `InventorySystemComponent` | 지금 손에 든 투척 무기를 반환하는 함수, 수량이 0일 때의 맨손 판정 |
-| `DT_PlayerAnim` | `ThrowSettings`. 모든 투척 무기가 함께 쓴다 |
-| `DT_ThrowableWeapon` | 기존 시간과 세기 값을 그대로 사용 |
+| `ThrowMotionSettings.h/.cpp` (새 파일) | `FThrowPoseKey`, `FThrowArmTrack`, `FThrowMotionSettings`. 곡선(`EvaluateRight`, `EvaluateLeft`)과 시간(`GetKeyTime`) 계산 |
+| `PlayerAnimationData.h` | `ThrowSettings` |
+| `PlayerCharacterAnimInstance` | `UpdateThrowPose()`, `BlendThrowArm()`. 출력은 `ThrowAlpha`, `ThrowGripAlpha`, 두 손의 위치, 회전, 팔꿈치, 왼손 회전 비율, 왼쪽 어깨 이동량 |
+| `ThrowableWeapon` | `GetThrowKeyTime()`, `GetLaunchLocation()`, `IsHandEmpty()`, 손의 메시 `HandMesh`. `PlayThrowAnimation()`은 코드 모션이 꺼져 있을 때만 몽타주를 재생 |
+| `InventorySystemComponent` | `GetHeldThrowableWeapon()` |
+| `WeaponSprintSettings` | 발걸음 흔들림 계산을 `AddCycle()`, `AddMotion()`으로 분리 |
+| `GameSettingsRuntimeTests.cpp` | 상수 `Flags`를 `RuntimeTestFlags`로 변경. 새 파일 때문에 함께 컴파일되는 파일 묶음이 바뀌면서 엔진 헤더의 이름과 충돌해 빌드가 실패했다 |
+| `ABP_PlayerCharacter`, `AS_ThrowGrip` (새 에셋) | 투척 레이어와 쥐는 포즈 (6장) |
+| `DT_ThrowableWeapon` | 두 행의 `ThrowReleaseDelay` 0.34, `ThrowAnimationDuration` 1.0. 세기와 각도는 그대로 |
+| `BP_Grenade` | 시험용 구 `TestSphere`를 보이지 않게 변경 |
 
 `FThrowMotionSettings`의 주요 항목은 다음과 같다.
 
 | 이름 | 기본값 | 설명 |
 |---|---|---|
 | `bEnable` | true | 끄면 기존 몽타주를 재생한다 |
-| `Hold`, `Overhand`, `Underhand`, `LeftHand` | 5장 | 키 포즈 |
+| `RightHold`, `LeftHold`, `Overhand`, `Underhand`, `LeftHand` | 5장 | 키 포즈 |
+| `LeftShoulderOffset` | (-12, 0, -4) | 왼쪽 어깨 이동량 |
 | `ReleaseHandSpeed` | 430cm/s | 손을 놓는 순간의 손 속도 |
 | `TransitionHalfLife` | 0.06초 | 자세가 바뀔 때 `Offset`이 줄어드는 시간 |
 | `EnterHalfLife`, `ExitHalfLife` | 0.10초, 0.06초 | `ThrowAlpha` |
 | `GripOpenTime` | 0.05초 | 손가락이 펴지는 시간 |
-| `GrenadeInHand` | 위치 (-10.5, 5.5, 1.5) | `hand_r` 기준 수류탄 위치. 실제 메시에 맞춰 조정한다 |
-| `WalkMotion`, `CrouchMotion` | 손전등과 같은 값 | 이동할 때의 흔들림 |
+| `GrenadeInHand` | 위치 (-10.5, 5.5, 1.5), 크기 (0.75, 0.75, 0.95) | `hand_r` 기준 수류탄 위치. 발사 위치도 여기서 정해진다. 회전과 크기는 임시 메시에만 쓰인다 |
+| `WalkMotion`, `CrouchMotion`, `SprintMotion` | 다른 무기의 C++ 기본값과 같다 | 이동할 때의 흔들림 |
 
-전환 시간들은 시험하지 않은 시작 값이다.
+전환 시간들은 PIE에서 확인하지 않은 시작 값이다.
 
-## 9. 작업 순서
+## 9. 검증
 
-1. 설정 구조체와 곡선 계산, 단위 테스트
-2. `GetReleasePoint()`로 궤적과 발사 통일, 벽 보정
-3. `UpdateThrowPose()`와 중단 처리
-4. 쥐는 포즈와 ABP 노드
-5. 손의 메시 표시, 마지막 수량 처리
-6. 걷기와 달리기
-7. PIE에서 값 조정. 문제가 없으면 투척 몽타주 두 개 제거
-
-3번까지는 ABP를 고치지 않으므로 화면에서는 궤적의 시작점과 발사 위치만 바뀐다.
-
-## 10. 검증
-
-**자동 테스트**
+**자동 테스트** (`FPS.PlayerAnim.ThrowMotion.Curve`, `.Arms`, `.Launch`)
 
 - `Release`에서 손 속도와 투척 방향의 차이가 5° 이내다.
-- 모든 시각에서 두 팔이 닿는 거리 안에 있다.
+- 모든 시각에서 오른팔이 닿는 거리 안에 있다.
 - 시간 값을 바꿔도 발사 순간의 키가 `Release`다.
-- 궤적의 시작점과 투사체의 시작점이 같다. 총이 있을 때와 없을 때도 같다.
-- 던지는 도중 아무 때나 취소해도 손이 한 프레임에 크게 움직이지 않는다.
+- 투사체가 `Release` 지점에서 시작한다. 총이 있을 때와 없을 때도 같다.
+- 걷기, 앉기, 달리기, 조준에서 ABP의 두 손이 C++이 계산한 위치에 있다.
+- 투사체가 나가면 손의 메시가 사라지고, 손이 내려간 뒤 다음 수류탄이 나타난다.
+- 마지막 하나를 던지면 맨손 자세가 된다.
+- 던지는 도중 취소해도 손이 한 프레임에 크게 움직이지 않는다.
 - 벽에 붙어 던져도 투사체가 벽 안에서 생기지 않는다.
-- 총과 맨손 자세가 바뀌지 않는다.
+- 투척 무기를 쓰고 권총으로 돌아와도 권총 자세가 그대로다.
 
 **PIE**
 
@@ -284,10 +319,10 @@ ReleasePoint = 카메라 Transform × (Release 키의 손목 위치 + 손 회전
 | 왼쪽 어깨가 많이 보이는가 | `clavicle_l` 이동량, 왼손 `Aim` |
 | 언더핸드에서 손을 놓는 순간이 잘 보이는가 | `Underhand`의 `Release` 높이 |
 
-## 11. 결정할 사항
+## 10. 결정한 사항
 
-| 항목 | 권장 |
+| 항목 | 결정 |
 |---|---|
-| 투척 시간 | 발사 0.34초, 전체 1.0초 (현재 0.8초, 2.0초) |
-| 투척 방향 | 손을 놓는 순간의 시점 (현재는 클릭한 순간) |
+| 투척 시간 | 발사 0.34초, 전체 1.0초 (이전 0.8초, 2.0초) |
+| 투척 방향 | 손을 놓는 순간의 시점 (이전에는 클릭한 순간) |
 | 손에 드는 수류탄 메시 | 실제 메시가 준비될 때까지 투사체 메시를 작게 사용 |

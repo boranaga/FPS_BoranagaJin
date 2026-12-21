@@ -7,6 +7,7 @@
 class AController;
 class ACharacterPlayer;
 class UArrowComponent;
+class UPickupMotionComponent;
 
 UENUM(BlueprintType)
 enum class ECabinetSequence : uint8
@@ -22,6 +23,7 @@ enum class ECabinetSequence : uint8
  * 상호작용 한 번으로 이어지는 동작:
  *   들어가기: 문 열기 -> 안으로 이동 -> 문 쪽으로 회전 -> 문 닫기
  *   나오기  : 문 열기 -> 안쪽으로 회전 -> 뒷걸음으로 나오기 -> 문 닫기 (들어가기의 역순)
+ * 문을 열고 닫기 전에 손잡이 앞으로 다가가 손으로 잡는다. 손의 모션은 UPickupMotionComponent가 재생한다.
  * 동작이 끝나면 캐비넷 안에서도 이동과 시점 회전이 자유롭다.
  *
  * 배치 기준: 액터 원점은 문턱 중앙의 바닥, +X는 캐비넷 바깥(정면)이다.
@@ -35,6 +37,8 @@ class FPS_BORANAGAJIN_API ADestructibleCabinet : public ADestructibleDoor
 public:
 	ADestructibleCabinet();
 
+	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaTime) override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void OnAfterLoad() override;
@@ -55,6 +59,7 @@ public:
 
 protected:
 	virtual void BreakObject(const FVector& HitLocation, const FVector& HitDirection) override;
+	virtual float GetDoorInterpSpeed() const override;
 
 	/** 캐비넷 몸체. 문이 부서져도 남는다. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cabinet|Component")
@@ -71,6 +76,42 @@ protected:
 	/** 들어가기 직전과 나온 뒤 서는 위치(발 기준). 문이 열리는 반경보다 멀리 둔다. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cabinet|Component")
 	TObjectPtr<UArrowComponent> OutsidePoint;
+
+	/** 바깥에서 잡는 지점. 문과 함께 움직인다. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cabinet|Component")
+	TObjectPtr<USceneComponent> OutsideHandle;
+
+	/** 안에서 잡는 지점. 열린 문은 멀리 있으므로 경첩에 가까울수록 손이 잘 닿는다. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cabinet|Component")
+	TObjectPtr<USceneComponent> InsideHandle;
+
+	/** 손이 실제로 잡는 지점. 동작 중에 손잡이와 문 끝 사이를 옮겨 다닌다. */
+	UPROPERTY()
+	TObjectPtr<USceneComponent> HandPoint;
+
+	/** false: 문이 저절로 열리고 닫힌다. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cabinet|Hand")
+	bool bUseHandMotion = true;
+
+	/** 두 손잡이의 위치를 문 메시의 크기에서 계산한다. 직접 배치하려면 끈다. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cabinet|Hand")
+	bool bAutoPlaceHandles = true;
+
+	/** 액터 원점에서 잰 손잡이 높이 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cabinet|Hand", meta = (EditCondition = "bAutoPlaceHandles", Units = "cm"))
+	float HandleHeight = 115.f;
+
+	/** 손잡이를 잡을 때 손잡이와 플레이어 중심의 수평 거리. 팔이 닿으려면 60 이하여야 한다. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cabinet|Hand", meta = (ClampMin = "30.0", ClampMax = "60.0", Units = "cm"))
+	float HandleStandDistance = 45.f;
+
+	/** 손으로 움직이는 문이 제 속도에 도달하는 시간. 0이면 처음부터 가장 빠르다. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cabinet|Hand", meta = (ClampMin = "0.0", Units = "s"))
+	float DoorRampTime = 0.9f;
+
+	/** 앞으로 걸어 나온 뒤(bBackOutOnExit=false) 돌아서서 손으로 문을 닫는다. false: 등 뒤에서 문이 저절로 닫힌다. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cabinet|Hand", meta = (EditCondition = "bUseHandMotion && !bBackOutOnExit"))
+	bool bTurnBackToCloseDoor = true;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cabinet", meta = (ClampMin = "1.0", Units = "cm/s"))
 	float SequenceMoveSpeed = 180.f;
@@ -94,7 +135,7 @@ protected:
 	FText ExitInteractionText = NSLOCTEXT("Cabinet", "Exit", "나오기");
 
 private:
-	enum class EStep : uint8 { OpenDoor, Move, Turn, CloseDoor };
+	enum class EStep : uint8 { ReachToOpen, OpenDoor, Move, Turn, ReachToClose, CloseDoor };
 
 	bool StartSequence(ACharacterPlayer* Player, ECabinetSequence NewSequence);
 	/** 조작을 플레이어에게 돌려준다. 정상 종료와 중단에 공통으로 쓴다. */
@@ -110,7 +151,21 @@ private:
 	/** 안쪽에서 바깥쪽을 향하는 수평 방향 */
 	FVector GetOutwardDirection() const;
 	/** 지점 아래의 바닥에 플레이어를 세웠을 때의 캡슐 중심 */
-	FVector GetStandingLocation(ACharacterPlayer* Player, const USceneComponent* Point) const;
+	FVector GetStandingLocation(ACharacterPlayer* Player, const USceneComponent* Point) const { return GetStandingLocation(Player, Point->GetComponentLocation()); }
+	FVector GetStandingLocation(ACharacterPlayer* Player, const FVector& Location) const;
+
+	void PlaceHandles();
+	/** 이번 동작에서 손을 쓸 수 있으면 플레이어의 모션 컴포넌트 */
+	UPickupMotionComponent* GetHandMotion() const;
+	bool IsPlayerInside() const;
+	/** 바깥 면이 플레이어에게서 돌아서면 손잡이 대신 문 끝을 잡게 한다. 그러지 않으면 손이 문을 뚫는다. */
+	void UpdateHandPoint();
+	/** 손잡이에 손이 닿고 움직이는 문에 닿지 않는 위치 */
+	FVector GetHandleStandLocation() const;
+	/** 손잡이가 화면에 보이도록 조금 돌린 시선 */
+	FRotator GetHandleView(const FRotator& Base) const;
+	/** 손을 쓰는 단계의 이동과 회전 */
+	bool UpdateHandPose(float DeltaTime);
 	bool CanStandAt(ACharacterPlayer* Player, const FVector& Location) const;
 	/** 캐비넷 자신을 제외한 장애물이 경로를 막는지 검사한다. */
 	bool IsPathClear(ACharacterPlayer* Player, const FVector& Start, const FVector& End) const;
@@ -123,6 +178,12 @@ private:
 	TWeakObjectPtr<AController> SequenceController;
 
 	float StepElapsed = 0.f;
+	/** 이번 단계의 문을 손으로 움직인다. */
+	bool bHandStep = false;
+	bool bHandInside = false;
+	/** DoorPivot 기준으로 잰 문 끝(경첩 반대쪽) */
+	FVector DoorEdge = FVector::ZeroVector;
+	float DoorElapsed = 0.f;
 	FVector MoveStart = FVector::ZeroVector;
 	FVector MoveTarget = FVector::ZeroVector;
 	FRotator TurnStart = FRotator::ZeroRotator;

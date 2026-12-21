@@ -48,7 +48,7 @@
 
 ### 2.3 투척 무기
 
-`AThrowableWeapon`은 `AWeapon`과 별개 클래스다. `bIsTwoHandedWeapon`을 테이블에서 읽어 저장하지만 **그 값을 사용하는 코드가 없다.** 파지 방식과 한 손 페널티도 없다. 투척 무기를 장착하면 왼손 손전등은 꺼진다.
+`AThrowableWeapon`은 `AWeapon`과 별개 클래스다. `bIsTwoHandedWeapon`을 테이블에서 읽어 저장하지만 **그 값을 사용하는 코드가 없다.** 파지 방식과 한 손 페널티도 없다. 투척 무기를 장착하면 왼손 손전등은 꺼진다. 두 손의 자세는 총과 별개인 [투척 레이어](ProceduralThrow_Design.md)가 정한다.
 
 ## 3. 파지 방식 전환
 

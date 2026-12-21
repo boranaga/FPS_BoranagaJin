@@ -454,8 +454,7 @@ void ADestructibleDoor::UpdateSlidingDoor(float DeltaTime)
 	const FVector CurrentLocation = DoorPivot->GetRelativeLocation();
 	const FVector TargetLocation = GetTargetLocation();
 
-	const float InterpSpeed =
-		bIsOpen ? OpenInterpSpeed : CloseInterpSpeed;
+	const float InterpSpeed = GetDoorInterpSpeed();
 
 	const FVector NewLocation = FMath::VInterpTo(
 		CurrentLocation,
@@ -479,8 +478,7 @@ void ADestructibleDoor::UpdateRotatingDoor(float DeltaTime)
 	const FRotator CurrentRotation = DoorPivot->GetRelativeRotation();
 	const FRotator TargetRotation = GetTargetRotation();
 
-	const float InterpSpeed =
-		bIsOpen ? OpenInterpSpeed : CloseInterpSpeed;
+	const float InterpSpeed = GetDoorInterpSpeed();
 
 	const FRotator NewRotation = FMath::RInterpTo(
 		CurrentRotation,

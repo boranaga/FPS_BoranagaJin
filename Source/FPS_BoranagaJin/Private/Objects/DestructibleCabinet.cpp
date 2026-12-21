@@ -1,13 +1,16 @@
 ﻿#include "Objects/DestructibleCabinet.h"
 
 #include "Characters/Player/CharacterPlayer.h"
+#include "Characters/Player/PickupMotionComponent.h"
 #include "Characters/Player/PlayerMovementComponent.h"
 #include "Components/ArrowComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InteractionPointComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/OverlapResult.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
 #include "Items/ItemPickUp.h"
@@ -54,9 +57,29 @@ ADestructibleCabinet::ADestructibleCabinet()
 	OutsidePoint->SetupAttachment(SceneRoot);
 	OutsidePoint->SetRelativeLocation(FVector(120.f, 0.f, 0.f));
 
+	OutsideHandle = CreateDefaultSubobject<USceneComponent>(TEXT("OutsideHandle"));
+	OutsideHandle->SetupAttachment(DoorPivot);
+	InsideHandle = CreateDefaultSubobject<USceneComponent>(TEXT("InsideHandle"));
+	InsideHandle->SetupAttachment(DoorPivot);
+	HandPoint = CreateDefaultSubobject<USceneComponent>(TEXT("HandPoint"));
+	HandPoint->SetupAttachment(DoorPivot);
+
 	InteractionVolume->SetBoxExtent(FVector(5.f, 50.f, 100.f));
 	// 열린 문틈이 AI 시야를 막지 않게 한다. 열린 상태의 상호작용은 몸체 메시로 받는다.
 	bInteractionVolumeActiveWhenOpen = false;
+}
+
+void ADestructibleCabinet::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	PlaceHandles();
+}
+
+void ADestructibleCabinet::BeginPlay()
+{
+	// 레벨에 이미 배치된 액터는 실행 중에 OnConstruction이 다시 불리지 않는다. 부모가 문을 열어 두기 전에 계산한다.
+	PlaceHandles();
+	Super::BeginPlay();
 }
 
 void ADestructibleCabinet::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -81,6 +104,10 @@ void ADestructibleCabinet::SetDoorOpen(bool bOpen)
 void ADestructibleCabinet::BreakObject(const FVector& HitLocation, const FVector& HitDirection)
 {
 	Super::BreakObject(HitLocation, HitDirection);
+	if (const ACharacterPlayer* Player = SequencePlayer.Get())
+	{
+		if (UPickupMotionComponent* Motion = Player->GetPickupMotionComponent()) Motion->ReleaseHandle();
+	}
 	// 부모는 파괴 시 Tick을 끄지만, 진행 중인 동작은 문 없이 끝까지 이어 간다.
 	if (Sequence != ECabinetSequence::None) SetActorTickEnabled(true);
 }
@@ -152,7 +179,9 @@ bool ADestructibleCabinet::StartSequence(ACharacterPlayer* Player, ECabinetSeque
 	SequencePlayer = Player;
 	SequenceController = Player->GetController();
 	if (AController* Controller = SequenceController.Get()) Controller->SetIgnoreLookInput(true);
-	StartStep(EStep::OpenDoor);
+	// 손이 이번 프레임의 문 위치를 따라가게 한다.
+	Player->GetArmMesh()->AddTickPrerequisiteActor(this);
+	StartStep(EStep::ReachToOpen);
 	SetActorTickEnabled(true);
 	RefreshDoorInteraction(true);
 	return true;
@@ -166,6 +195,8 @@ void ADestructibleCabinet::StopSequence()
 	if (ACharacterPlayer* Player = SequencePlayer.Get())
 	{
 		if (UPlayerMovementComponent* Movement = Player->GetPlayerMovementComponent()) Movement->EndScriptedMovement(this);
+		if (UPickupMotionComponent* Motion = Player->GetPickupMotionComponent()) Motion->ReleaseHandle();
+		if (USkeletalMeshComponent* Arms = Player->GetArmMesh()) Arms->RemoveTickPrerequisiteActor(this);
 	}
 	SequenceController.Reset();
 	SequencePlayer.Reset();
@@ -191,8 +222,15 @@ void ADestructibleCabinet::Tick(float DeltaTime)
 		return;
 	}
 
-	const bool bPoseDone = UpdatePlayerPose(DeltaTime);
-	const bool bDoorDone = DriveDoor(Step != EStep::CloseDoor);
+	const bool bPoseDone = bHandStep ? UpdateHandPose(DeltaTime) : UpdatePlayerPose(DeltaTime);
+	// 손잡이를 잡으러 가는 동안에는 문을 그대로 둔다.
+	const bool bReaching = Step == EStep::ReachToOpen || Step == EStep::ReachToClose;
+	if (!bReaching && bIsMoving) DoorElapsed += DeltaTime;
+	const bool bDoorDone = bReaching || DriveDoor(Step != EStep::CloseDoor);
+	if (bHandStep && !bReaching && bDoorDone)
+	{
+		if (UPickupMotionComponent* Motion = SequencePlayer->GetPickupMotionComponent()) Motion->ReleaseHandle();
+	}
 	if (bPoseDone && bDoorDone) AdvanceStep();
 
 	// 부모는 문이 멈추면 Tick을 끈다.
@@ -204,9 +242,11 @@ void ADestructibleCabinet::AdvanceStep()
 	const bool bEntering = Sequence == ECabinetSequence::Entering;
 	switch (Step)
 	{
+	case EStep::ReachToOpen: StartStep(EStep::OpenDoor); break;
 	case EStep::OpenDoor: StartStep(bEntering ? EStep::Move : EStep::Turn); break;
-	case EStep::Move: StartStep(bEntering ? EStep::Turn : EStep::CloseDoor); break;
-	case EStep::Turn: StartStep(bEntering ? EStep::CloseDoor : EStep::Move); break;
+	case EStep::Move: StartStep(bEntering ? EStep::Turn : EStep::ReachToClose); break;
+	case EStep::Turn: StartStep(bEntering ? EStep::ReachToClose : EStep::Move); break;
+	case EStep::ReachToClose: StartStep(EStep::CloseDoor); break;
 	case EStep::CloseDoor: StopSequence(); break;
 	}
 }
@@ -218,26 +258,53 @@ void ADestructibleCabinet::StartStep(EStep NewStep)
 	const FRotator Outward = GetOutwardDirection().Rotation();
 	const FRotator Inward = (-GetOutwardDirection()).Rotation();
 
+	// 잡기와 여닫기는 이어진 동작이다. 잡지 못했으면 문이 저절로 움직인다.
+	const bool bDoorStep = NewStep == EStep::OpenDoor || NewStep == EStep::CloseDoor;
+	bHandStep = bDoorStep && bHandStep && (Step == EStep::ReachToOpen || Step == EStep::ReachToClose);
 	Step = NewStep;
 	StepElapsed = 0.f;
+	DoorElapsed = 0.f;
 	MoveStart = MoveTarget = Player->GetActorLocation();
 	TurnStart = TurnTarget = Player->GetControlRotation().GetNormalized();
 
 	switch (Step)
 	{
+	case EStep::ReachToOpen:
+	case EStep::ReachToClose:
+	{
+		const bool bOpening = Step == EStep::ReachToOpen;
+		bHandInside = IsPlayerInside();
+		const bool bStaysTurned = !bOpening && !bEntering && !bBackOutOnExit && !bTurnBackToCloseDoor && !bHandInside;
+		UpdateHandPoint();
+		MoveTarget = GetHandleStandLocation();
+		if (!GetHandMotion() || bDestroyed || bIsOpen == bOpening || bStaysTurned || !IsPathClear(Player, MoveStart, MoveTarget))
+		{
+			StartStep(bOpening ? EStep::OpenDoor : EStep::CloseDoor);
+			break;
+		}
+		TurnTarget = bHandInside ? Outward : Inward;
+		bHandStep = true;
+		break;
+	}
 	case EStep::OpenDoor: // 문이 열리는 동안 시작 자세를 잡는다.
 		MoveTarget = GetStandingLocation(Player, bEntering ? OutsidePoint : InsidePoint);
 		TurnTarget = bEntering ? Inward : Outward;
 		break;
 	case EStep::Move:
 		MoveTarget = GetStandingLocation(Player, bEntering ? InsidePoint : OutsidePoint);
+		TurnTarget = bEntering || bBackOutOnExit ? Inward : Outward; // 손잡이를 보던 시선이 걸으면서 돌아온다.
 		// 문이 열리는 사이에 적 등이 길을 막았으면 움직이지 않고 문만 닫는다.
-		if (!IsPathClear(Player, MoveStart, MoveTarget)) StartStep(EStep::CloseDoor);
+		if (!IsPathClear(Player, MoveStart, MoveTarget)) StartStep(EStep::ReachToClose);
 		break;
 	case EStep::Turn:
 		TurnTarget = bEntering || !bBackOutOnExit ? Outward : Inward;
 		break;
 	case EStep::CloseDoor:
+		if (bHandStep)
+		{
+			MoveTarget = GetStandingLocation(Player, bHandInside ? InsidePoint : OutsidePoint);
+			TurnTarget = bHandInside ? Outward : Inward;
+		}
 		break;
 	}
 }
@@ -261,6 +328,193 @@ bool ADestructibleCabinet::UpdatePlayerPose(float DeltaTime)
 	return MoveAlpha >= 1.0 && TurnAlpha >= 1.0;
 }
 
+#pragma endregion
+
+#pragma region Hand
+
+void ADestructibleCabinet::PlaceHandles()
+{
+	const UStaticMesh* Door = IsValid(IntactMesh) ? IntactMesh->GetStaticMesh() : nullptr;
+	if (!IsValid(DoorPivot)) return;
+	DoorEdge = OutsideHandle->GetRelativeLocation();
+	if (!Door) return;
+
+	// 문 메시를 DoorPivot 기준의 바깥(Out), 옆(Side), 위로 나누어 본다.
+	const FTransform Pivot = DoorPivot->GetComponentTransform();
+	const FVector Out = GetOutwardDirection();
+	const FVector Side = FVector::CrossProduct(FVector::UpVector, Out);
+	FBox Box(ForceInit);
+	for (int32 Corner = 0; Corner < 8; ++Corner)
+	{
+		const FBox Local = Door->GetBoundingBox();
+		const FVector Point((Corner & 1) ? Local.Max.X : Local.Min.X, (Corner & 2) ? Local.Max.Y : Local.Min.Y, (Corner & 4) ? Local.Max.Z : Local.Min.Z);
+		const FVector Offset = IntactMesh->GetComponentTransform().TransformPosition(Point) - Pivot.GetLocation();
+		Box += FVector(Offset | Out, Offset | Side, Offset.Z);
+	}
+
+	constexpr double Margin = 12.0;	// 문 끝에서 손잡이까지
+	constexpr double Gap = 4.0;		// 문 표면에서 손잡이까지
+	const bool bFreeEndIsMax = FMath::Abs(Box.Max.Y) > FMath::Abs(Box.Min.Y);
+	const double FreeEnd = bFreeEndIsMax ? Box.Max.Y - Margin : Box.Min.Y + Margin;
+	const double HingeEnd = bFreeEndIsMax ? Box.Min.Y : Box.Max.Y;
+	const double Height = FMath::Clamp(GetActorLocation().Z + HandleHeight - Pivot.GetLocation().Z, Box.Min.Z, Box.Max.Z);
+	const auto Place = [&](USceneComponent* Handle, double OutOffset, double SideOffset)
+	{
+		Handle->SetWorldLocation(Pivot.GetLocation() + Out * OutOffset + Side * SideOffset + FVector(0.0, 0.0, Height));
+	};
+	const double EdgeSide = bFreeEndIsMax ? Box.Max.Y + 3.0 : Box.Min.Y - 3.0;
+	if (!bAutoPlaceHandles)
+	{
+		// 직접 놓은 손잡이와 같은 높이에서 문 끝을 잡는다.
+		Place(HandPoint, (Box.Min.X + Box.Max.X) * 0.5, EdgeSide);
+		DoorEdge = HandPoint->GetRelativeLocation();
+		DoorEdge.Z = OutsideHandle->GetRelativeLocation().Z;
+		return;
+	}
+	Place(HandPoint, (Box.Min.X + Box.Max.X) * 0.5, EdgeSide);
+	DoorEdge = HandPoint->GetRelativeLocation();
+	Place(OutsideHandle, Box.Max.X + Gap, FreeEnd);
+	// 열린 문의 끝은 안에서 손이 닿지 않는다.
+	Place(InsideHandle, Box.Min.X - Gap, FMath::Lerp(HingeEnd, FreeEnd, 0.45));
+}
+
+UPickupMotionComponent* ADestructibleCabinet::GetHandMotion() const
+{
+	const ACharacterPlayer* Player = SequencePlayer.Get();
+	UPickupMotionComponent* Motion = bUseHandMotion && Player ? Player->GetPickupMotionComponent() : nullptr;
+	return Motion && Motion->CanHoldHandle() ? Motion : nullptr;
+}
+
+bool ADestructibleCabinet::IsPlayerInside() const
+{
+	const FVector Location = SequencePlayer->GetActorLocation();
+	return FVector::DistSquared2D(Location, InsidePoint->GetComponentLocation()) < FVector::DistSquared2D(Location, OutsidePoint->GetComponentLocation());
+}
+
+void ADestructibleCabinet::UpdateHandPoint()
+{
+	if (bHandInside)
+	{
+		HandPoint->SetRelativeLocation(InsideHandle->GetRelativeLocation());
+		return;
+	}
+	const FVector Handle = OutsideHandle->GetRelativeLocation();
+	// 문이 닫혀 있을 때의 바깥 방향은 문과 함께 돈다.
+	const FTransform Closed = FTransform(FQuat::Identity, DoorPivot->GetRelativeLocation()) * DoorPivot->GetAttachParent()->GetComponentTransform();
+	const FVector Out = DoorPivot->GetComponentQuat().RotateVector(Closed.InverseTransformVectorNoScale(GetOutwardDirection()));
+	const double Side = (SequencePlayer->GetPawnViewLocation() - OutsideHandle->GetComponentLocation()) | Out;
+	const double Edge = 1.0 - FMath::SmoothStep(5.0, 35.0, Side);
+	// 문 모서리를 돌아서 넘어간다.
+	const FVector Corner = (OutsideHandle->GetRelativeLocation() - InsideHandle->GetRelativeLocation()).GetSafeNormal2D() * 6.0 * FMath::Sin(UE_DOUBLE_PI * Edge);
+	HandPoint->SetRelativeLocation(FMath::Lerp(Handle, DoorEdge, Edge) + Corner);
+}
+
+FVector ADestructibleCabinet::GetHandleStandLocation() const
+{
+	ACharacterPlayer* Player = SequencePlayer.Get();
+	const USceneComponent* HomePoint = bHandInside ? InsidePoint : OutsidePoint;
+	const FVector Handle = HandPoint->GetComponentLocation();
+	const FVector Out = GetOutwardDirection();
+	FVector Home = HomePoint->GetComponentLocation();
+	if (!bHandInside && Step == EStep::ReachToOpen)
+	{
+		// 닫힌 문은 바깥쪽으로 열리므로 손잡이 정면에서 조금 옆, 경첩에서 먼 쪽에 선다.
+		const FVector FromHinge = FVector::VectorPlaneProject(Handle - DoorPivot->GetComponentLocation(), Out).GetSafeNormal2D();
+		Home = Handle + (Out * 4.0 + FromHinge) * 100.0;
+	}
+	const FVector Offset = FVector(Home.X - Handle.X, Home.Y - Handle.Y, 0.0).GetClampedToMaxSize(HandleStandDistance);
+	FVector Location(Handle.X + Offset.X, Handle.Y + Offset.Y, HomePoint->GetComponentLocation().Z);
+	if (bHandInside)
+	{
+		// 열린 문 쪽으로 다가가도 옆벽에 몸이 닿지 않는다.
+		const FVector Side = FVector::CrossProduct(FVector::UpVector, Out);
+		const FVector Extent = InteriorVolume->GetScaledBoxExtent();
+		const double HalfWidth = FMath::Abs(InteriorVolume->GetForwardVector() | Side) * Extent.X + FMath::Abs(InteriorVolume->GetRightVector() | Side) * Extent.Y;
+		const double Limit = FMath::Max(HalfWidth - Player->GetCapsuleComponent()->GetScaledCapsuleRadius() - 2.0, 0.0);
+		const double Lateral = (Location - InteriorVolume->GetComponentLocation()) | Side;
+		Location += Side * (FMath::Clamp(Lateral, -Limit, Limit) - Lateral);
+	}
+	else
+	{
+		// 안쪽으로 열리는 문을 따라 들어가지 않는다. 손은 닿지 않게 되면 스스로 놓는다.
+		constexpr double MinDistance = 45.0;
+		Location += Out * FMath::Max(MinDistance - ((Location - DoorPivot->GetComponentLocation()) | Out), 0.0);
+	}
+	return GetStandingLocation(Player, Location);
+}
+
+FRotator ADestructibleCabinet::GetHandleView(const FRotator& Base) const
+{
+	// 손잡이를 화면 가운데에 두지 않는다. 시선은 손보다 덜 움직인다.
+	const FRotator ToHandle = (HandPoint->GetComponentLocation() - SequencePlayer->GetPawnViewLocation()).Rotation();
+	const double Yaw = FMath::Clamp(FMath::FindDeltaAngleDegrees(Base.Yaw, ToHandle.Yaw) * 0.6, -45.0, 45.0);
+	return FRotator(FMath::Clamp(ToHandle.Pitch + 18.0, -35.0, 10.0), Base.Yaw + Yaw, 0.0);
+}
+
+bool ADestructibleCabinet::UpdateHandPose(float DeltaTime)
+{
+	ACharacterPlayer* Player = SequencePlayer.Get();
+	UPickupMotionComponent* Motion = GetHandMotion();
+	const bool bReaching = Step == EStep::ReachToOpen || Step == EStep::ReachToClose;
+	StepElapsed += DeltaTime;
+
+	UpdateHandPoint();
+
+	// 손잡이를 놓으면 시선이 정면으로, 몸이 InsidePoint나 OutsidePoint로 돌아온다.
+	const bool bHolding = !bDestroyed && Motion && Motion->IsHoldingHandle();
+	const bool bLookAtHandle = !bDestroyed && (bReaching || bHolding);
+	double MoveAlpha = 1.0;
+	if (bReaching)
+	{
+		const double Duration = FVector::Dist(MoveStart, MoveTarget) / FMath::Max(SequenceMoveSpeed, 1.f);
+		if (Duration > KINDA_SMALL_NUMBER) MoveAlpha = FMath::Clamp(StepElapsed / Duration, 0.0, 1.0);
+		Player->SetActorLocation(FMath::Lerp(MoveStart, MoveTarget, FMath::SmoothStep(0.0, 1.0, MoveAlpha)));
+	}
+	else
+	{
+		// 문을 잡고 있는 동안에는 손이 닿는 거리를 유지하며 문을 따라 움직인다.
+		const FVector Target = bHolding ? GetHandleStandLocation() : MoveTarget;
+		const FVector Location = Player->GetActorLocation();
+		const FVector Delta = (Target - Location) * FMath::Min(15.0 * DeltaTime, 1.0);
+		const bool bArrived = FVector::DistSquared(Target, Location) < 1.0;
+		Player->SetActorLocation(bArrived ? Target : Location + Delta.GetClampedToMaxSize(SequenceMoveSpeed * DeltaTime));
+		if (!bArrived) MoveAlpha = 0.0;
+	}
+	bool bTurned = true;
+	if (AController* Controller = SequenceController.Get())
+	{
+		const FRotator View = Controller->GetControlRotation().GetNormalized();
+		const FRotator Target = bLookAtHandle ? GetHandleView(TurnTarget) : TurnTarget;
+		const FRotator Delta = (Target - View).GetNormalized();
+		const double Angle = FMath::Max(FMath::Abs(Delta.Yaw), FMath::Abs(Delta.Pitch));
+		const double Turn = FMath::Min(Angle * FMath::Min(8.0 * DeltaTime, 1.0), static_cast<double>(SequenceTurnSpeed) * DeltaTime);
+		bTurned = Angle < 0.5;
+		Controller->SetControlRotation(bTurned ? Target : View + Delta * (Turn / Angle));
+		if (bReaching) bTurned = Angle < 10.0; // 손을 뻗는 동안 마저 돌아본다.
+	}
+
+	// 열린 뒤에는 다음 단계가 지금 위치와 시선에서 이어진다.
+	if (!bReaching) return Step == EStep::OpenDoor || (!bHolding && MoveAlpha >= 1.0 && bTurned);
+	if (!Motion || bDestroyed) return true;
+	if (!Motion->IsHoldingHandle())
+	{
+		if (MoveAlpha < 0.6 || !bTurned) return false;
+		Motion->HoldHandle(HandPoint);
+	}
+	return MoveAlpha >= 1.0 && Motion->IsHandleGripped();
+}
+
+float ADestructibleCabinet::GetDoorInterpSpeed() const
+{
+	const float Speed = Super::GetDoorInterpSpeed();
+	// 손이 움직이는 문은 천천히 출발하고, 끝에서 오래 끌지 않도록 계속 빨라진다.
+	return bHandStep && DoorRampTime > 0.f ? Speed * FMath::Min((DoorElapsed + 0.02f) / DoorRampTime, 2.f) : Speed;
+}
+
+#pragma endregion
+
+#pragma region Door
+
 bool ADestructibleCabinet::DriveDoor(bool bOpen)
 {
 	if (bDestroyed) return true;
@@ -280,10 +534,9 @@ FVector ADestructibleCabinet::GetOutwardDirection() const
 	return Direction.IsNearlyZero() ? GetActorForwardVector() : Direction;
 }
 
-FVector ADestructibleCabinet::GetStandingLocation(ACharacterPlayer* Player, const USceneComponent* Point) const
+FVector ADestructibleCabinet::GetStandingLocation(ACharacterPlayer* Player, const FVector& Location) const
 {
 	const UCapsuleComponent* Capsule = Player->GetCapsuleComponent();
-	const FVector Location = Point->GetComponentLocation();
 	FCollisionQueryParams Params = MakePlayerQueryParams(Player);
 	FVector Floor = Location;
 	for (int32 Try = 0; Try < 8; ++Try)

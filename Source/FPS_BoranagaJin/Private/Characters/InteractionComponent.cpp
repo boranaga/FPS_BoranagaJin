@@ -1,5 +1,6 @@
 ﻿#include "Characters/InteractionComponent.h"
 #include "Characters/Player/CharacterPlayer.h"
+#include "Characters/Player/PickupMotionComponent.h"
 #include "PlayerUISubsystem.h"
 #include "Items/InventorySystemComponent.h"
 #include "Items/ItemPickUp.h"
@@ -127,8 +128,20 @@ bool UInteractionComponent::TryPickUpItem(AItemPickUp* Pickup)
         return false;
     }
 
+    // The motion is only for show: the item is stored right now. Only an item that goes straight into the empty hand waits
+    // until the hand has reached it.
+    UPickupMotionComponent* Motion = OwnerCharacter->GetPickupMotionComponent();
+    const bool bPlayMotion = IsValid(Motion) && Motion->CanPlay();
+    const bool bRightHand = bPlayMotion && Motion->ShouldUseRightHand();
+    const bool bWasEquipPending = Inventory->IsPickupEquipPending();
+
     // Inventory mutates its slots and publishes inventory delegates only.
-    const EPickupResult Result = Inventory->TryStorePickup(Pickup);
+    const EPickupResult Result = Inventory->TryStorePickup(Pickup, bPlayMotion ? Motion->GetGrabTime() : 0.f);
+    if (bPlayMotion && (Result == EPickupResult::Stored || Result == EPickupResult::AmmoRecovered))
+    {
+        // Before the pickup goes back to the pool: its meshes are copied.
+        Motion->Play(*Pickup, bRightHand, Result == EPickupResult::Stored, !bWasEquipPending && Inventory->IsPickupEquipPending());
+    }
     if (Result != EPickupResult::Stored)
     {
         ShowPickupNotice(Result);

@@ -8,7 +8,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Objects/CCTVCamera.h"
-#include "TimerManager.h"
+#include "Objects/CCTVMonitorSchedulerSubsystem.h"
 #include "UObject/ConstructorHelpers.h"
 
 ACCTVMonitor::ACCTVMonitor()
@@ -82,20 +82,19 @@ void ACCTVMonitor::BeginPlay()
 	Screen->SetVisibility(false);
 	if (GetNetMode() != NM_DedicatedServer)
 	{
-		// Keep checking while offline so a save restore or camera change reconnects.
-		// A looping timer otherwise repeats missed captures within one slow frame.
-		FTimerManagerTimerParameters Parameters;
-		Parameters.bLoop = true;
-		Parameters.bMaxOncePerFrame = true;
-		Parameters.FirstDelay = 0.f;
-		GetWorldTimerManager().SetTimer(RefreshTimer, this, &ACCTVMonitor::RefreshScreen,
-			1.f / FMath::Clamp(FramesPerSecond, 1, 60), Parameters);
+		if (auto* Scheduler = GetWorld()->GetSubsystem<UCCTVMonitorSchedulerSubsystem>())
+		{
+			Scheduler->RegisterMonitor(*this, 1.0 / FMath::Clamp(FramesPerSecond, 1, 60));
+		}
 	}
 }
 
 void ACCTVMonitor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	GetWorldTimerManager().ClearTimer(RefreshTimer);
+	if (auto* Scheduler = GetWorld()->GetSubsystem<UCCTVMonitorSchedulerSubsystem>())
+	{
+		Scheduler->UnregisterMonitor(*this);
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -153,13 +152,63 @@ bool ACCTVMonitor::IsBeingWatched() const
 	return false;
 }
 
+bool ACCTVMonitor::HasSignal() const
+{
+	return !IsDead() && IsValid(TargetCamera) && !TargetCamera->IsDead()
+		&& TargetCamera->HasActorBegunPlay() && Screen->GetStaticMesh();
+}
+
+float ACCTVMonitor::GetDisplayBrightness() const
+{
+	return FMath::Max(0.f, TargetCamera->CameraBrightness) * FMath::Max(0.f, MonitorBrightness);
+}
+
+bool ACCTVMonitor::NeedsRefresh() const
+{
+	if (!HasSignal())
+	{
+		return Screen->IsVisible();
+	}
+	return !Screen->IsVisible() || AppliedBrightness != GetDisplayBrightness() || IsBeingWatched();
+}
+
 void ACCTVMonitor::RefreshScreen()
 {
-	if (IsDead() || !IsValid(TargetCamera) || TargetCamera->IsDead()
-		|| !TargetCamera->HasActorBegunPlay() || !Screen->GetStaticMesh())
+	if (!HasSignal())
 	{
 		Screen->SetVisibility(false);
 		return;
+	}
+
+	if (!DisplayMaterial)
+	{
+		DisplayMaterial = Screen->CreateDynamicMaterialInstance(0);
+		if (!DisplayMaterial)
+		{
+			return;
+		}
+		bUseBrightnessScalar = DisplayMaterial->GetScalarParameterValue(FMaterialParameterInfo(TEXT("Brightness")), BaseBrightness);
+		if (!bUseBrightnessScalar)
+		{
+			DisplayMaterial->GetVectorParameterValue(FMaterialParameterInfo(TEXT("TintColorAndOpacity")), BaseTint);
+		}
+	}
+
+	const float Brightness = GetDisplayBrightness();
+	if (AppliedBrightness != Brightness)
+	{
+		// Also update the frozen image when the camera is outside the capture budget.
+		if (bUseBrightnessScalar)
+		{
+			DisplayMaterial->SetScalarParameterValue(TEXT("Brightness"), BaseBrightness * Brightness);
+		}
+		else
+		{
+			FLinearColor Tint = BaseTint * Brightness;
+			Tint.A = BaseTint.A;
+			DisplayMaterial->SetVectorParameterValue(TEXT("TintColorAndOpacity"), Tint);
+		}
+		AppliedBrightness = Brightness;
 	}
 
 	// Keep the last image while unwatched. A hidden screen always captures once first,
@@ -178,16 +227,11 @@ void ACCTVMonitor::RefreshScreen()
 
 	if (!Video)
 	{
-		UMaterialInstanceDynamic* Material = Screen->CreateDynamicMaterialInstance(0);
-		if (!Material)
-		{
-			return;
-		}
 		Video = NewObject<UTextureRenderTarget2D>(this);
 		Video->RenderTargetFormat = RTF_RGBA8_SRGB;
 		Video->ClearColor = FLinearColor::Black;
 		Video->InitAutoFormat(Size.X, Size.Y);
-		Material->SetTextureParameterValue(TEXT("SlateUI"), Video);
+		DisplayMaterial->SetTextureParameterValue(TEXT("SlateUI"), Video);
 	}
 	else if (Video->SizeX != Size.X || Video->SizeY != Size.Y)
 	{
