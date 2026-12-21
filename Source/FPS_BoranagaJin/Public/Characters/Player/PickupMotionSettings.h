@@ -39,6 +39,10 @@ struct FPS_BORANAGAJIN_API FPickupArmSettings
 	/** Center of the item in the closed hand, hand bone space. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pickup")
 	FVector ItemInHand = FVector::ZeroVector;
+
+	/** Rotation of the hand bone around a door handle straight ahead. It is turned towards the real handle. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pickup")
+	FRotator HandleRotation = FRotator::ZeroRotator;
 };
 
 /**
@@ -98,6 +102,22 @@ struct FPS_BORANAGAJIN_API FPickupMotionSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pickup|Item", meta = (ClampMin = "1"))
 	float MaxHeldSize = 35.f;
 
+	/** Door handles: the hand has reached the handle. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pickup|Handle", meta = (ClampMin = "0.02"))
+	float HandleReachTime = 0.3f;
+
+	/** The fingers close around the handle. The door starts to move afterwards. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pickup|Handle", meta = (ClampMin = "0.01"))
+	float HandleGripTime = 0.1f;
+
+	/** Half life (s) of the layer after letting go. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pickup|Handle", meta = (ClampMin = "0.01"))
+	float HandleReleaseHalfLife = 0.1f;
+
+	/** Farthest distance between shoulder and wrist while holding a handle. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pickup|Handle", meta = (ClampMin = "10", ClampMax = "62"))
+	float HandleMaxReach = 60.f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pickup|Pose")
 	FPickupArmSettings LeftArm;
 
@@ -121,6 +141,12 @@ struct FPS_BORANAGAJIN_API FPickupMotionSettings
 	 * @param Item		center of the item, camera axes
 	 */
 	FThrowArmPose Evaluate(bool bRight, float Time, const FVector& Shoulder, const FVector& Item) const;
+
+	/**
+	 * The hand around a door handle, not farther away than HandleMaxReach.
+	 * @param bOccupied		the hand holds the flashlight and only touches the handle
+	 */
+	FThrowArmPose EvaluateHandle(bool bRight, const FVector& Shoulder, const FVector& Handle, bool bOccupied) const;
 
 	void Sanitize();
 };

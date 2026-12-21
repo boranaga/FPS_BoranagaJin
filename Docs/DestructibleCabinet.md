@@ -2,22 +2,46 @@
 
 `ADestructibleDoor`를 상속한 캐비넷이다. 플레이어가 상호작용 버튼 한 번으로 안에 들어가고, 다시 한 번으로 나온다.
 
-C++ 구현과 자동화 테스트까지 끝났다. **캐비넷 메시를 넣은 Blueprint는 아직 없으므로 2장의 순서대로 만들어야 하며, 실제 플레이(PIE) 확인도 남아 있다.**
+문을 열고 닫을 때 손이 손잡이를 잡고 문과 함께 움직인다 (2026-12-21 추가, 1.1절).
+
+C++ 구현, 자동화 테스트, 정지 화면 확인까지 끝났다. **실제 플레이(PIE) 확인은 남아 있다.** `BP_DestructibleCabinet`은 아직 임시 큐브 메시이고 손잡이 메시가 없다.
 
 ## 1. 동작
 
 | 단계 | 들어가기 | 나오기 (역순) |
 | --- | --- | --- |
-| 1 | 문이 열리는 동안 `OutsidePoint`로 이동하며 캐비넷을 바라본다 | 문이 열리는 동안 `InsidePoint`로 이동하며 문을 바라본다 |
-| 2 | `InsidePoint`로 걸어 들어간다 | 안쪽으로 돌아선다 |
-| 3 | 문 쪽으로 돌아선다 | 뒷걸음으로 `OutsidePoint`까지 나온다 |
-| 4 | 문이 닫히면 조작이 돌아온다 | 문이 닫히면 조작이 돌아온다 |
+| 1 | 바깥 손잡이 앞으로 다가가 잡는다 | 안쪽 손잡이를 잡는다 |
+| 2 | 문을 당기며 뒤로 물러선다 | 문을 밀며 앞으로 따라간다 |
+| 3 | 손을 놓고 `InsidePoint`로 걸어 들어간다 | 손을 놓고 안쪽으로 돌아선다 |
+| 4 | 문 쪽으로 돌아선다 | 뒷걸음으로 `OutsidePoint`까지 나온다 |
+| 5 | 안쪽 손잡이를 잡고 당겨 닫는다 | 문 끝을 잡고 밀어 닫는다 |
+| 6 | 손을 놓고 `InsidePoint`로 돌아오면 조작이 돌아온다 | 손을 놓고 `OutsidePoint`로 돌아오면 조작이 돌아온다 |
 
 - 동작 중에는 이동, 시점, 무기와 아이템 입력이 막힌다. 장전 중이었다면 장전이 취소된다.
 - 들어간 뒤에는 일반 이동 상태이므로 캐비넷 안에서 걷기, 앉기, 시점 회전이 자유롭다. 닫힌 문과 몸체의 콜리전이 플레이어를 막는다.
 - 안에서는 문 쪽(좌우 60도 이내)을 볼 때만 "나오기"가 뜬다. 다른 방향을 볼 때는 캐비넷 안의 아이템을 주울 수 있다.
 
-나오기는 요청대로 들어가기의 정확한 역순이라 **뒷걸음으로 나오고, 끝나면 캐비넷을 바라본다.** 문을 본 채 앞으로 걸어 나오게 하려면 `Back Out On Exit`을 끈다.
+나오기의 기본값은 들어가기의 역순이라 **뒷걸음으로 나오고, 끝나면 캐비넷을 바라본다.** `Back Out On Exit`을 끄면 앞으로 걸어 나온다. 현재 `BP_DestructibleCabinet`은 꺼져 있다.
+
+앞으로 걸어 나오면 문이 등 뒤에 있으므로, **나온 뒤 돌아서서 손으로 문을 닫는다.** 끝나면 캐비넷을 바라본다. 예전처럼 앞을 본 채 문이 저절로 닫히게 하려면 `Turn Back To Close Door`를 끈다.
+
+### 1.1 손 모션
+
+![손 모션](Images/CabinetHandMotion_Result.png)
+
+실제 `BP_DestructibleCabinet`과 `ABP_PlayerCharacter`로 찍은 정지 화면이다. 위는 1인칭, 아래는 밖에서 본 모습이다. 색은 표면 방향이고, 세로 막대는 잡는 지점을 보여 주려고 촬영할 때만 붙인 것이다.
+
+| 손에 든 것 | 문을 잡는 손 |
+| --- | --- |
+| 소총, 권총 등 무기, 손전등, 투척 무기 | 왼손. 무기는 오른손에 그대로 있다 |
+| 권총 + 왼손 손전등 | 왼손. 손전등을 쥔 채 손잡이에 댄다 |
+| 맨손 | 오른손 |
+
+- 문은 **손이 손잡이를 쥔 뒤에** 움직이기 시작한다. 처음에는 천천히, 점점 빠르게 움직인다.
+- 플레이어는 손잡이에서 `Handle Stand Distance`만큼 떨어져 문을 따라 움직인다. 멀리 있는 문에는 팔(약 63cm)이 닿지 않기 때문이다. 안에서는 옆벽에 몸이 닿지 않는 범위에서만 움직인다.
+- 시선은 손잡이 쪽으로 조금 돌아가고, 손을 놓으면 정면으로 돌아온다.
+- 바깥 손잡이는 문이 열리면 문 뒤쪽으로 돌아간다. 이때 손이 문을 뚫지 않도록 **문 끝(경첩 반대쪽 모서리)으로 잡는 곳을 옮긴다.** 닫을 때는 반대로 문 끝에서 손잡이로 옮긴다.
+- 손잡이가 손에서 너무 멀어지면 손을 놓고 문은 혼자 마저 움직인다. 안쪽으로 열리는 문이 여기에 해당한다.
 
 ### 들어갈 수 없는 경우
 
@@ -31,9 +55,10 @@ C++ 구현과 자동화 테스트까지 끝났다. **캐비넷 메시를 넣은 
 
 | 상황 | 결과 |
 | --- | --- |
-| 문이 부서짐 | 문 없이 남은 동작을 끝까지 진행한다 |
+| 문이 부서짐 | 손을 놓고 문 없이 남은 동작을 끝까지 진행한다 |
 | 문이 열리는 사이에 길이 막힘 | 이동하지 않고 문만 닫는다 |
-| 플레이어 사망, 다운, 텔레포트, 로드 | 동작을 즉시 취소하고 조작을 돌려준다 |
+| 플레이어 사망, 다운, 텔레포트, 로드 | 동작을 즉시 취소하고 손을 놓고 조작을 돌려준다 |
+| 손잡이 앞이 막혀 있음, 모션이 꺼져 있음 | 손 없이 예전처럼 문이 저절로 움직인다 |
 
 ## 2. Blueprint 만들기
 
@@ -45,6 +70,10 @@ C++ 구현과 자동화 테스트까지 끝났다. **캐비넷 메시를 넣은 
    - `OutsidePoint`: 문이 열리는 반경 밖. 문 너비 + 플레이어 반지름(40cm) 이상을 권장한다
 5. `InteriorVolume`을 내부 공간에 맞춘다. 안에 있는지 판정하는 데만 쓰며, `OutsidePoint`가 포함되면 안 된다.
 6. `InteractionVolume`을 문 크기에, `DefaultDoorInteractionPoint`를 안내 문구가 뜰 위치(문 가운데)에 맞춘다.
+7. 손잡이 위치를 정한다. 기본값은 자동이라 그대로 두어도 된다.
+   - `Auto Place Handles`가 켜져 있으면 문 메시의 크기로 계산한다. 바깥은 문 끝에서 12cm 안쪽, 안쪽은 경첩에서 문 너비의 약 40% 지점이다. 높이는 `Handle Height`다.
+   - 손잡이가 있는 문 메시를 넣으면 `Auto Place Handles`를 끄고 `OutsideHandle`과 `InsideHandle`을 **문이 닫힌 상태에서** 손잡이 위치로 옮긴다.
+   - `InsideHandle`을 문 끝에 두면 열린 문까지 팔이 닿지 않을 수 있다. 경첩 쪽에 가까울수록 안전하다.
 
 **몸체 콜리전은 속이 비어 있어야 한다.** 자동 생성된 박스나 convex 콜리전은 내부를 채우므로 들어갈 수 없다. Static Mesh에 벽마다 박스 콜리전을 만들거나, Collision Complexity를 `Use Complex Collision As Simple`로 바꾼다.
 
@@ -57,9 +86,17 @@ C++ 구현과 자동화 테스트까지 끝났다. **캐비넷 메시를 넣은 
 | `Sequence Move Speed` | 180 cm/s | 자동으로 걷는 속도 |
 | `Sequence Turn Speed` | 240 도/초 | 자동으로 도는 속도 |
 | `Back Out On Exit` | 켜짐 | 켜면 뒷걸음으로, 끄면 앞으로 걸어 나온다 |
+| `Use Hand Motion` | 켜짐 | 끄면 손 없이 문이 저절로 열리고 닫힌다 |
+| `Turn Back To Close Door` | 켜짐 | 앞으로 걸어 나온 뒤 돌아서서 손으로 닫는다. `Back Out On Exit`이 꺼져 있을 때만 쓴다 |
+| `Auto Place Handles` | 켜짐 | 손잡이 위치를 문 메시에서 계산한다 |
+| `Handle Height` | 115 cm | 자동으로 놓는 손잡이 높이 (액터 원점 기준) |
+| `Handle Stand Distance` | 45 cm | 손잡이와 플레이어 중심의 수평 거리 |
+| `Door Ramp Time` | 0.9초 | 손으로 움직이는 문이 원래 속도에 도달하는 시간. 줄이면 문이 빨라진다 |
 | `Exit View Half Angle` | 60도 | 안에서 나오기가 가능한 시선 각도 |
 | `Enter/Exit Interaction Text` | 들어가기 / 나오기 | 안내 문구 |
 | `Open/Close Interp Speed` (부모) | 4 | 문 속도. 전체 동작 시간에 가장 크게 영향을 준다 |
+
+손을 뻗고 쥐는 시간과 손목 각도는 모든 문에 공통이며 `DT_PlayerAnim`의 `PickupSettings`에 있다 ([줍기 모션 6장](ItemPickupMotion_Design.md)).
 
 Blueprint나 AI에서는 `Is Actor Inside`와 `Get Current Sequence`를 쓸 수 있다.
 
@@ -71,7 +108,16 @@ Blueprint나 AI에서는 `Is Actor Inside`와 `Get Current Sequence`를 쓸 수 
 | `Objects/DestructibleCabinetTests.cpp` (신규) | 자동화 테스트 `FPS.Cabinet` |
 | `PlayerMovementComponent.h/.cpp`, `PlayerMovementExternal.cpp` | 스크립트 이동 API 추가 |
 
-`ADestructibleDoor`, 인벤토리, `PlayerMovementCollision.cpp`는 수정하지 않았다.
+인벤토리와 `PlayerMovementCollision.cpp`는 수정하지 않았다.
+
+손 모션을 추가하면서 바꾼 파일이다. ABP와 다른 에셋은 바꾸지 않았다.
+
+| 파일 | 내용 |
+| --- | --- |
+| `DestructibleCabinet.h/.cpp` | 손잡이 두 개, 잡는 단계 `ReachToOpen`과 `ReachToClose`, 문을 따라 움직이는 플레이어 |
+| `DestructibleDoor.h/.cpp` | 문 속도를 자식이 바꿀 수 있게 `GetDoorInterpSpeed()`로 분리. 일반 문의 동작은 같다 |
+| `PickupMotionComponent`, `PickupMotionSettings` | `HoldHandle()`, `ReleaseHandle()`, `IsHandleGripped()`와 손잡이 자세 |
+| `PlayerCharacterAnimInstance` | `UpdatePickupPose()`가 손잡이 자세도 계산한다 |
 
 ### 스크립트 이동
 
@@ -94,14 +140,22 @@ Blueprint나 AI에서는 `Is Actor Inside`와 `Get Current Sequence`를 쓸 수 
 ## 5. 검증
 
 - `FPS_BoranagaJinEditor` Win64 Development 빌드 성공
-- `FPS.Cabinet` 3개와 기존 `FPS.Inventory` 전체 통과. 실제 플레이어 Blueprint와 상자로 만든 캐비넷으로 다음을 확인했다.
+- Win64 Shipping 빌드 성공 (프로젝트 사본에서 확인)
+- `FPS.Cabinet` 4개 통과. 전체 `FPS` 50개 중 49개 통과. 실패한 `FPS.Audio.UI.Assets`는 UI 사운드가 지정되지 않아 이전부터 실패하던 테스트다. 실제 플레이어 Blueprint와 상자로 만든 캐비넷으로 다음을 확인했다.
   - 들어가기, 안에서 이동, 닫힌 문에 막힘, 나오기, 다시 들어가기 가능
   - 뒤쪽, 막힌 경로, 속이 찬 몸체에서는 거부
-  - 문 파괴, 텔레포트, 캐비넷 제거 시 조작 복구
+  - 문 파괴, 텔레포트, 캐비넷 제거 시 조작 복구. 문을 잡고 있을 때도 손을 놓는다
+  - 손이 쥐기 전에는 문이 움직이지 않고, 문이 멈출 때까지 손이 잡고 있다 (뒷걸음과 앞걸음 나오기 모두)
+  - 손 모션을 끄면 예전처럼 문이 바로 열린다
+- 실제 `BP_DestructibleCabinet`으로 여섯 가지 손 상태에서 들어가고 나오며, 0.12초 간격으로 손바닥과 잡는 지점의 거리를 쟀다. 손전등, 투척 무기, 맨손은 0.3cm 이내, 소총과 권총은 최대 4cm였다. 왼손에 손전등이 있으면 손가락으로 쥐지 않고 대기만 하므로 이 값으로 판단하지 않았다.
+- 들어가기는 약 7초, 나오기는 약 6초 걸린다 (2m 앞에서 시작할 때).
 
 ### PIE에서 확인할 것
 
 - [ ] 실제 메시로 들어가고 나올 때 카메라가 문이나 벽을 뚫고 보이지 않는지
+- [ ] 손을 뻗고 쥐는 동작이 자연스러운지 (`HandleReachTime`, `HandleGripTime`)
+- [ ] 전체 시간이 길게 느껴지지 않는지 (`Door Ramp Time`, `Sequence Move Speed`)
+- [ ] 안에서 문을 닫을 때 소총 총구가 문을 뚫는 것이 거슬리지 않는지 (밖에서 본 정지 화면에서는 뚫고 나온다)
 - [ ] 안내 문구가 안과 밖에서 모두 보이는지
 - [ ] 이동, 회전, 문 속도의 느낌
 - [ ] 앉은 상태로 들어가고 나오기

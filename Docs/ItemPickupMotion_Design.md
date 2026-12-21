@@ -1,11 +1,12 @@
 # 아이템 줍기 모션을 코드로 만들기
 
-- 설계와 구현: 2026-12-20 (커밋 `9157350` 기준, 아직 커밋하지 않음)
+- 설계와 구현: 2026-12-20 (커밋 `ca2d407`)
+- 추가: 2026-12-21, 같은 레이어로 캐비닛 문의 손잡이를 잡는다 (11장)
 - 상태: **권장안 그대로 구현했다. 자동 테스트와 정지 화면으로 확인했고, PIE에서 직접 움직여 보지는 않았다.** 시간과 위치 값은 PIE에서 조정할 시작 값이다.
-- 대상: `AItemPickUp`을 줍는 동작
+- 대상: `AItemPickUp`을 줍는 동작, `ADestructibleCabinet`의 문을 잡는 동작
 - 조정하는 곳: `DT_PlayerAnim`의 `Default` 행 → `PickupSettings`
 
-함께 볼 문서: [투척 모션](ProceduralThrow_Design.md), [Harries Technique](HarriesTechnique_Design.md), [손전등의 왼손](Flashlight_LeftHand.md), [맨손 팔 흔들기](BareHandArmSwing_Design.md), [DT_PlayerAnim](PlayerAnimation_DataTable.md)
+함께 볼 문서: [투척 모션](ProceduralThrow_Design.md), [Harries Technique](HarriesTechnique_Design.md), [손전등의 왼손](Flashlight_LeftHand.md), [맨손 팔 흔들기](BareHandArmSwing_Design.md), [DT_PlayerAnim](PlayerAnimation_DataTable.md), [캐비넷](DestructibleCabinet.md)
 
 좌표는 카메라 기준이며 X는 앞, Y는 오른쪽, Z는 위, 단위는 cm다.
 
@@ -38,7 +39,7 @@
 | 4 | **큰 무기를 주울 때** (로켓 런처 112cm, 샷건 71cm, 소총 67cm) | **A.** 한 손으로 줍고, 끌려오면서 작아진다 | **B.** 원래 크기로 한 손에 든다. 화면을 크게 가린다<br>**C.** 맨손일 때만 두 손으로 줍는다. 자세가 하나 더 필요하다 |
 | 5 | **모션 도중 사격, 재장전, 무기 교체, 투척** | **A.** 바로 실행하고 모션을 중단한다 | **B.** 모션이 끝날 때까지 막는다. 전투 중에 답답할 수 있다 |
 | 6 | **Zoom, 달리기, 공중, 슬라이드 중 줍기** | **A.** 지금처럼 허용하고 모션도 재생한다. Zoom은 유지한다 | **B.** 허용하되 모션을 생략한다<br>**C.** 줍기를 막는다 |
-| 7 | **문, 사물함, 캐비닛 상호작용** | **A.** 이번에는 아이템만 | **B.** 같은 레이어로 손을 뻗는 모션을 추가한다 |
+| 7 | **문, 사물함, 캐비닛 상호작용** | **A.** 처음에는 아이템만. 이후 캐비닛 문만 **B**로 추가했다 (11장) | **B.** 같은 레이어로 손을 뻗는 모션을 추가한다 |
 
 ## 3. 줍기 흐름
 
@@ -180,6 +181,9 @@ Reach = S + normalize(I - S) × min(|I - S| - PalmLength, MaxReach) + ReachOffse
 | `MaxReach` / `PalmLength` | 54 / 9 | 어깨에서 손목까지의 최대 거리 / 손목에서 손바닥까지 |
 | `MinForward` | 25 | 손 목표의 최소 앞 거리 |
 | `MaxHeldSize` | 35 | 손에 든 아이템의 최대 크기 |
+| `HandleReachTime` / `HandleGripTime` | 0.30 / 0.10 | 손잡이까지 뻗는 시간 / 손가락을 쥐는 시간. 문은 그 뒤에 움직인다 |
+| `HandleReleaseHalfLife` | 0.10 | 손잡이를 놓고 원래 자세로 돌아가는 속도 |
+| `HandleMaxReach` | 60 | 손잡이를 잡을 때 어깨에서 손목까지의 최대 거리 |
 
 | `LeftArm`, `RightArm` | 왼손 | 오른손 |
 |---|---|---|
@@ -189,6 +193,7 @@ Reach = S + normalize(I - S) × min(|I - S| - PalmLength, MaxReach) + ReachOffse
 | `GrabRotation` | (10.2, 12.8, -80.3) | (-10.2, 167.2, 99.7) |
 | `Stow` | (20, -20, -46) | (20, 20, -46) |
 | `StowRotation` | (-15.1, 14.7, -84.5) | (15.1, 165.3, 95.5) |
+| `HandleRotation` | (0, 0, 0) | (0, 180, 180) |
 | `Elbow` | (5, -60, -70) | (5, 60, -70) |
 | `ItemInHand` (손 뼈 기준) | (10.5, -5.5, -1.5) | (-10.5, 5.5, 1.5) |
 
@@ -287,3 +292,22 @@ Firing → ... → BareHand → 투척 레이어 → [줍기 레이어] → Thro
 - 아이템 모양에 맞춰 손가락을 다르게 쥐지 않는다.
 - 왼손에 손전등이 있으면 아이템이 손에 쥐어지지 않고 손 옆에 붙어 움직인다.
 - `BP_PickUp_RifleAmmo`에 메시를 지정해야 탄약이 손으로 끌려오는 모습이 보인다.
+
+## 11. 손잡이 잡기
+
+`PickupMotionComponent`에 손잡이 모드를 더했다. 손 선택, 애니메이션 레이어, 쥐는 포즈는 줍기와 같은 것을 쓰므로 ABP는 바꾸지 않았다. 캐비닛 쪽의 순서와 설정은 [캐비넷 문서](DestructibleCabinet.md)의 1.1절에 있다.
+
+```text
+HoldHandle(지점)   손을 뻗는다 (HandleReachTime) → 쥔다 (HandleGripTime) → 지점을 매 프레임 따라간다
+IsHandleGripped()  true가 되면 문을 움직여도 된다
+ReleaseHandle()    HandleReleaseHalfLife로 원래 자세로 돌아간다
+```
+
+| 항목 | 줍기 | 손잡이 |
+|---|---|---|
+| 끝나는 때 | 0.6초 뒤 | 놓으라고 할 때까지 |
+| 손의 목표 | 시간에 따른 곡선 | 손잡이의 현재 위치 |
+| 강제 이동 중 | 재생하지 않는다 | 재생한다. 캐비닛이 플레이어를 옮기는 동안 쓰기 때문이다 |
+| 스스로 끝나는 조건 | 무기 사용, 교체, 강제 이동, 다운, 사망 | 손이 닿지 않는 거리, 든 아이템 변경, 다운, 사망 |
+
+일반 문과 사물함은 아직 연결하지 않았다. 플레이어가 자유롭게 움직이는 동안 열리므로, 손이 닿는 위치에 서 있지 않은 경우를 따로 정해야 한다.

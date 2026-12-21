@@ -14,6 +14,8 @@ struct FPickupMotionSettings;
  * Runs the pick-up motion: which hand, how long, and a copy of the item's meshes that flies into the hand. The arm itself is
  * posed by UPlayerCharacterAnimInstance::UpdatePickupPose, which reads the time from here.
  *
+ * The same arm layer also takes a door handle (HoldHandle). The door moves by itself and the hand follows it.
+ *
  * Only for show. The item is in the inventory before Play() is called, so the motion can be dropped at any moment.
  * See Docs/ItemPickupMotion_Design.md.
  */
@@ -45,13 +47,27 @@ public:
 	void Play(const AItemPickUp& Pickup, bool bRightHand, bool bTakeItem, bool bEquipsItem);
 	void Cancel();
 
+	/** false: switched off in DT_PlayerAnim, or the player is downed or dead. Allowed while a script moves the player. */
+	bool CanHoldHandle() const;
+
+	/**
+	 * One hand reaches for the handle, closes around it and follows it until ReleaseHandle(). It lets go by itself when the
+	 * handle gets out of reach. Uses the same hand as picking up an item.
+	 */
+	void HoldHandle(const USceneComponent* Handle);
+	void ReleaseHandle();
+	/** Also true while the hand is still on its way. */
+	bool IsHoldingHandle() const { return bPlaying && bHandle; }
+	/** The fingers are closed, the door may move. */
+	bool IsHandleGripped() const;
+
 	bool IsPlaying() const { return bPlaying; }
 	float GetTime() const;
 	bool IsRightHand() const { return bRight; }
 	/** The left hand keeps its flashlight, so it must not change its grip. */
 	bool IsHandOccupied() const { return bWithFlashlight; }
-	/** Where the item was in the world. */
-	const FVector& GetItemLocation() const { return ItemStart; }
+	/** Where the item was in the world, or where the handle is now. */
+	FVector GetItemLocation() const;
 	/** Changes with every Play(). */
 	int32 GetPlayId() const { return PlayId; }
 	/** Root of the copied meshes, nullptr when nothing is shown. */
@@ -60,6 +76,9 @@ public:
 private:
 	const FPickupMotionSettings& GetSettings() const;
 	bool IsInterrupted() const;
+	bool IsHandleOutOfReach() const;
+	/** Common part of Play() and HoldHandle(). */
+	void Start(bool bRightHand);
 	void ShowItem(const AItemPickUp& Pickup, bool bCopyMeshes);
 	void HideItem();
 	void UpdateItem(float Time);
@@ -72,6 +91,7 @@ private:
 
 	/** Item in the main hand when the motion started. Another one means that the player switched. */
 	TWeakObjectPtr<AItem> HeldItem;
+	TWeakObjectPtr<const USceneComponent> HandleComponent;
 
 	FVector ItemStart = FVector::ZeroVector;
 	/** Size of the item in the hand, 1 = as in the world. */
@@ -83,4 +103,6 @@ private:
 	bool bEquips = false;
 	bool bWithFlashlight = false;
 	bool bInHand = false;
+	/** Holding a door handle instead of picking up an item. */
+	bool bHandle = false;
 };

@@ -615,7 +615,7 @@ private:
 
 #pragma region Pickup
 protected:
-	// One hand takes an item from the world (AnimSettings.PickupSettings). The time comes from UPickupMotionComponent. The output
+	// One hand takes an item from the world or a door handle (AnimSettings.PickupSettings). The time comes from UPickupMotionComponent. The output
 	// drives the pick-up layer in ABP_PlayerCharacter, between the throw layer and ThrowingSlot. At most one arm is in use,
 	// the other one only fades out.
 
@@ -675,6 +675,8 @@ private:
 	/** Camera axes. Follows the view until the item is in the hand. */
 	FVector PickupItem = FVector::ForwardVector;
 	bool bPickupWithFlashlight = false;
+	/** The last motion was a door handle. It is let go more slowly than an interrupted pick-up. */
+	bool bPickupHandle = false;
 #pragma endregion
 
 #pragma region SkillWeapon

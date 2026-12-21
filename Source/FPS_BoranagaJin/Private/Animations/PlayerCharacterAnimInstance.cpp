@@ -1565,15 +1565,17 @@ void UPlayerCharacterAnimInstance::UpdatePickupPose(float DeltaTime)
 		{
 			PickupPlayId = Motion->GetPlayId();
 			bPickupWithFlashlight = Motion->IsHandOccupied();
+			bPickupHandle = Motion->IsHoldingHandle();
 			Arm.StartAlpha = Arm.Alpha;
 		}
 
 		const FTransform& View = Camera->GetComponentTransform();
 		const FVector Item = View.InverseTransformPosition(Motion->GetItemLocation());
 		// An item that went behind the player keeps its last direction.
-		if (bStarted || (Time < Settings.GrabTime && Item.X > Settings.MinForward)) { PickupItem = Item; }
+		if (bStarted || bPickupHandle || (Time < Settings.GrabTime && Item.X > Settings.MinForward)) { PickupItem = Item; }
 		const FVector Shoulder = View.InverseTransformPosition(ArmMesh->GetSocketLocation(bRight ? TEXT("upperarm_r") : TEXT("upperarm_l")));
-		Arm.Target = Settings.Evaluate(bRight, Time, Shoulder, PickupItem);
+		Arm.Target = bPickupHandle ? Settings.EvaluateHandle(bRight, Shoulder, PickupItem, bPickupWithFlashlight)
+			: Settings.Evaluate(bRight, Time, Shoulder, PickupItem);
 
 		const bool bFromOldMotion = bStarted && Arm.Alpha > 0.f;
 		if (bStarted && !bFromOldMotion)
@@ -1582,18 +1584,20 @@ void UPlayerCharacterAnimInstance::UpdatePickupPose(float DeltaTime)
 			Arm.Blend.Shown = Arm.Target;
 		}
 		BlendThrowArm(Arm.Blend, Arm.Target, bFromOldMotion, DeltaTime);
-		const float Alpha = Settings.GetAlpha(Time);
-		Arm.Alpha = Time < Settings.ReachTime ? FMath::Lerp(Arm.StartAlpha, 1.f, Alpha) : Alpha;
+		const float ReachTime = bPickupHandle ? Settings.HandleReachTime : Settings.ReachTime;
+		const float Alpha = bPickupHandle ? FMath::SmoothStep(0.f, ReachTime, Time) : Settings.GetAlpha(Time);
+		Arm.Alpha = Time < ReachTime ? FMath::Lerp(Arm.StartAlpha, 1.f, Alpha) : Alpha;
 		Arm.AlphaVelocity = 0.f;
-		Arm.Grip = Settings.GetGrip(Time);
+		Arm.Grip = bPickupHandle ? FMath::SmoothStep(ReachTime, ReachTime + Settings.HandleGripTime, Time) : Settings.GetGrip(Time);
 	}
 
 	// Interrupted, or the other hand took over: the arm stays at its last target while it fades out.
+	const float FadeHalfLife = bPickupHandle ? Settings.HandleReleaseHalfLife : Settings.CancelHalfLife;
 	for (FPickupArmState* Arm : { &PickupLeftArm, &PickupRightArm })
 	{
 		const bool bInUse = bPlaying && (Arm == &PickupRightArm) == Motion->IsRightHand();
 		if (bInUse || Arm->Alpha <= 0.f) { continue; }
-		UpdateLayerAlpha(Arm->Alpha, Arm->AlphaVelocity, false, Settings.CancelHalfLife, Settings.CancelHalfLife, DeltaTime);
+		UpdateLayerAlpha(Arm->Alpha, Arm->AlphaVelocity, false, FadeHalfLife, FadeHalfLife, DeltaTime);
 		BlendThrowArm(Arm->Blend, Arm->Target, false, DeltaTime);
 	}
 

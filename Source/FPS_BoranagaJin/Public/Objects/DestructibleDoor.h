@@ -128,6 +128,9 @@ protected:
 	/** Re-evaluate local interaction targets after movement/destruction changes. */
 	void RefreshDoorInteraction(bool bOnlyCurrentTarget);
 
+	/** Speed of the current movement. Children can start it gently. */
+	virtual float GetDoorInterpSpeed() const { return bIsOpen ? OpenInterpSpeed : CloseInterpSpeed; }
+
 	void UpdateSlidingDoor(float DeltaTime);
 	void UpdateRotatingDoor(float DeltaTime);
 

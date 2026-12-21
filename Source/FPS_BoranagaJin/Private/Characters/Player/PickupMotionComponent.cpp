@@ -4,6 +4,7 @@
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/PickupMotionSettings.h"
 #include "Characters/Player/PlayerMovementComponent.h"
+#include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
@@ -37,9 +38,16 @@ const FPickupMotionSettings& UPickupMotionComponent::GetSettings() const
 bool UPickupMotionComponent::CanPlay() const
 {
 	ACharacterPlayer* Character = Cast<ACharacterPlayer>(GetOwner());
+	const UPlayerMovementComponent* Movement = Character ? Character->GetPlayerMovementComponent() : nullptr;
+	return CanHoldHandle() && (!Movement || !Movement->IsScriptedMovementActive());
+}
+
+bool UPickupMotionComponent::CanHoldHandle() const
+{
+	ACharacterPlayer* Character = Cast<ACharacterPlayer>(GetOwner());
 	if (!GetSettings().bEnable || !Character || !Character->GetArmMesh() || !Character->GetInventorySystemComponent() || Character->IsDead()) { return false; }
 	const UPlayerMovementComponent* Movement = Character->GetPlayerMovementComponent();
-	return !Movement || !Movement->IsGameplayActionBlocked();
+	return !Movement || !Movement->IsIncapacitated();
 }
 
 bool UPickupMotionComponent::ShouldUseRightHand() const
@@ -65,21 +73,62 @@ float UPickupMotionComponent::GetTime() const
 void UPickupMotionComponent::Play(const AItemPickUp& Pickup, bool bRightHand, bool bTakeItem, bool bEquipsItem)
 {
 	Cancel();
-	Player = Cast<ACharacterPlayer>(GetOwner());
-	if (!Player || !GetWorld() || !CanPlay()) { return; }
+	if (!GetWorld() || !CanPlay()) { return; }
+	Start(bRightHand);
+	bEquips = bEquipsItem;
+	ShowItem(Pickup, bTakeItem);
+}
 
+void UPickupMotionComponent::HoldHandle(const USceneComponent* Handle)
+{
+	Cancel();
+	if (!IsValid(Handle) || !GetWorld() || !CanHoldHandle()) { return; }
+	Start(ShouldUseRightHand());
+	bHandle = true;
+	HandleComponent = Handle;
+}
+
+void UPickupMotionComponent::ReleaseHandle()
+{
+	if (IsHoldingHandle()) { Cancel(); }
+}
+
+void UPickupMotionComponent::Start(bool bRightHand)
+{
+	Player = CastChecked<ACharacterPlayer>(GetOwner());
 	const UInventorySystemComponent* Inventory = Player->GetInventorySystemComponent();
 	HeldItem = Inventory->GetCurrentItem();
 	bWithFlashlight = Inventory->IsOffHandFlashlightActive();
 	bRight = bRightHand;
-	bEquips = bEquipsItem;
+	bEquips = false;
 	bInHand = false;
+	bHandle = false;
 	StartTime = GetWorld()->GetTimeSeconds();
 	bPlaying = true;
 	++PlayId;
-
-	ShowItem(Pickup, bTakeItem);
 	SetComponentTickEnabled(true);
+}
+
+bool UPickupMotionComponent::IsHandleGripped() const
+{
+	return IsHoldingHandle() && GetTime() >= GetSettings().HandleReachTime + GetSettings().HandleGripTime;
+}
+
+FVector UPickupMotionComponent::GetItemLocation() const
+{
+	const USceneComponent* Handle = bHandle ? HandleComponent.Get() : nullptr;
+	return Handle ? Handle->GetComponentLocation() : ItemStart;
+}
+
+bool UPickupMotionComponent::IsHandleOutOfReach() const
+{
+	// Beyond this gap between palm and handle the hand would visibly hold nothing.
+	constexpr double MaxGap = 8.0;
+	const FPickupMotionSettings& Settings = GetSettings();
+	const FVector Handle = GetItemLocation();
+	const FVector Shoulder = Player->GetArmMesh()->GetSocketLocation(bRight ? TEXT("upperarm_r") : TEXT("upperarm_l"));
+	const double Forward = Player->GetCameraComponent()->GetComponentTransform().InverseTransformPosition(Handle).X;
+	return FVector::Dist(Shoulder, Handle) > Settings.HandleMaxReach + Settings.PalmLength + MaxGap || Forward < 10.0;
 }
 
 void UPickupMotionComponent::Cancel()
@@ -91,9 +140,13 @@ void UPickupMotionComponent::Cancel()
 
 bool UPickupMotionComponent::IsInterrupted() const
 {
-	if (!CanPlay()) { return true; }
 	const UInventorySystemComponent* Inventory = Player->GetInventorySystemComponent();
 	const AItem* Item = Inventory->GetCurrentItem();
+	if (bHandle)
+	{
+		return !CanHoldHandle() || !HandleComponent.IsValid() || Item != HeldItem.Get() || (IsHandleGripped() && IsHandleOutOfReach());
+	}
+	if (!CanPlay()) { return true; }
 	// Fire, reload, switch and aiming a throwable all make the item busy.
 	return Item != HeldItem.Get() || (IsValid(Item) && Item->IsBusy()) || Inventory->IsOffHandFlashlightActive() != bWithFlashlight;
 }
@@ -102,6 +155,12 @@ void UPickupMotionComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	if (!bPlaying) { return; }
+
+	if (bHandle)
+	{
+		if (IsInterrupted()) { Cancel(); }
+		return;
+	}
 
 	const FPickupMotionSettings& Settings = GetSettings();
 	const float Time = GetTime();

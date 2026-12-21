@@ -1,5 +1,17 @@
 #include "Characters/Player/PickupMotionSettings.h"
 
+namespace
+{
+	/** Turns the view direction towards Aim, at most 60 degrees: the wrist has to stay believable. */
+	FQuat TurnTowards(const FVector& Aim)
+	{
+		const double Angle = FMath::Acos(FMath::Clamp(Aim.X, -1.0, 1.0));
+		const double MaxAngle = FMath::DegreesToRadians(60.0);
+		const FQuat Turn = FQuat::FindBetweenNormals(FVector::ForwardVector, Aim);
+		return Angle > MaxAngle ? FQuat::Slerp(FQuat::Identity, Turn, MaxAngle / Angle) : Turn;
+	}
+}
+
 FPickupMotionSettings::FPickupMotionSettings()
 {
 	LeftArm.ReachOffset = FVector(0, 0, -3);
@@ -10,6 +22,7 @@ FPickupMotionSettings::FPickupMotionSettings()
 	LeftArm.StowRotation = FRotator(-15.1f, 14.7f, -84.5f);
 	LeftArm.Elbow = FVector(5, -60, -70);
 	LeftArm.ItemInHand = FVector(10.5, -5.5, -1.5);
+	LeftArm.HandleRotation = FRotator(0.f, 0.f, 0.f);
 
 	// Mirror image of the left arm. The bones of the right one point the other way, hence the rotations.
 	RightArm.ReachOffset = FVector(0, 0, -3);
@@ -20,6 +33,7 @@ FPickupMotionSettings::FPickupMotionSettings()
 	RightArm.StowRotation = FRotator(15.1f, 165.3f, 95.5f);
 	RightArm.Elbow = FVector(5, 60, -70);
 	RightArm.ItemInHand = FVector(-10.5, 5.5, 1.5);
+	RightArm.HandleRotation = FRotator(0.f, 180.f, 180.f);
 }
 
 float FPickupMotionSettings::GetAlpha(float Time) const
@@ -47,12 +61,8 @@ FThrowArmPose FPickupMotionSettings::Evaluate(bool bRight, float Time, const FVe
 	Reach.X = FMath::Max(Reach.X, static_cast<double>(MinForward));
 	Reach = Shoulder + (Reach - Shoulder).GetClampedToMaxSize(MaxReach);
 
-	// The fingers point at the item, at most 60 degrees away from the view direction: the wrist has to stay believable.
-	const FVector Aim = (Item - Reach).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
-	const double Angle = FMath::Acos(FMath::Clamp(Aim.X, -1.0, 1.0));
-	const double MaxAngle = FMath::DegreesToRadians(60.0);
-	FQuat Turn = FQuat::FindBetweenNormals(FVector::ForwardVector, Aim);
-	if (Angle > MaxAngle) { Turn = FQuat::Slerp(FQuat::Identity, Turn, MaxAngle / Angle); }
+	// The fingers point at the item.
+	const FQuat Turn = TurnTowards((Item - Reach).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector));
 
 	const FVector Hands[3] = { Reach, (Reach + Arm.Grab) * 0.5, Arm.Stow };
 	const FQuat Turns[3] = { Turn * Arm.ReachRotation.Quaternion(), Arm.GrabRotation.Quaternion(), Arm.StowRotation.Quaternion() };
@@ -78,6 +88,19 @@ FThrowArmPose FPickupMotionSettings::Evaluate(bool bRight, float Time, const FVe
 	return Pose;
 }
 
+FThrowArmPose FPickupMotionSettings::EvaluateHandle(bool bRight, const FVector& Shoulder, const FVector& Handle, bool bOccupied) const
+{
+	const FPickupArmSettings& Arm = GetArm(bRight);
+	const FVector Aim = (Handle - Shoulder).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+
+	FThrowArmPose Pose;
+	Pose.Rotation = TurnTowards(Aim) * Arm.HandleRotation.Quaternion();
+	const FVector Hand = Handle - (bOccupied ? Aim * PalmLength : Pose.Rotation.RotateVector(Arm.ItemInHand));
+	Pose.Hand = Shoulder + (Hand - Shoulder).GetClampedToMaxSize(HandleMaxReach);
+	Pose.Elbow = Arm.Elbow;
+	return Pose;
+}
+
 void FPickupMotionSettings::Sanitize()
 {
 	// The curves divide by the time between two steps.
@@ -88,6 +111,10 @@ void FPickupMotionSettings::Sanitize()
 	StowTime = FMath::Max(StowTime, GrabTime + MinStep);
 	TotalTime = FMath::Max(TotalTime, StowTime + MinStep);
 	CancelHalfLife = FMath::Max(CancelHalfLife, 0.01f);
+	HandleReachTime = FMath::Max(HandleReachTime, MinStep);
+	HandleGripTime = FMath::Max(HandleGripTime, MinStep);
+	HandleReleaseHalfLife = FMath::Max(HandleReleaseHalfLife, 0.01f);
+	HandleMaxReach = FMath::Clamp(HandleMaxReach, 10.f, 62.f);
 	MaxReach = FMath::Clamp(MaxReach, 10.f, 62.f);
 	PalmLength = FMath::Max(PalmLength, 0.f);
 	MaxHeldSize = FMath::Max(MaxHeldSize, 1.f);
