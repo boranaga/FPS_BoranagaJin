@@ -162,6 +162,37 @@ void ACCTVMonitor::RefreshScreen()
 		return;
 	}
 
+	if (!DisplayMaterial)
+	{
+		DisplayMaterial = Screen->CreateDynamicMaterialInstance(0);
+		if (!DisplayMaterial)
+		{
+			return;
+		}
+		bUseBrightnessScalar = DisplayMaterial->GetScalarParameterValue(FMaterialParameterInfo(TEXT("Brightness")), BaseBrightness);
+		if (!bUseBrightnessScalar)
+		{
+			DisplayMaterial->GetVectorParameterValue(FMaterialParameterInfo(TEXT("TintColorAndOpacity")), BaseTint);
+		}
+	}
+
+	const float Brightness = FMath::Max(0.f, TargetCamera->CameraBrightness) * FMath::Max(0.f, MonitorBrightness);
+	if (AppliedBrightness != Brightness)
+	{
+		// Also update the frozen image when the camera is outside the capture budget.
+		if (bUseBrightnessScalar)
+		{
+			DisplayMaterial->SetScalarParameterValue(TEXT("Brightness"), BaseBrightness * Brightness);
+		}
+		else
+		{
+			FLinearColor Tint = BaseTint * Brightness;
+			Tint.A = BaseTint.A;
+			DisplayMaterial->SetVectorParameterValue(TEXT("TintColorAndOpacity"), Tint);
+		}
+		AppliedBrightness = Brightness;
+	}
+
 	// Keep the last image while unwatched. A hidden screen always captures once first,
 	// because it cannot be rendered (and so detected as watched) until it is visible.
 	if (Screen->IsVisible() && !IsBeingWatched())
@@ -178,16 +209,11 @@ void ACCTVMonitor::RefreshScreen()
 
 	if (!Video)
 	{
-		UMaterialInstanceDynamic* Material = Screen->CreateDynamicMaterialInstance(0);
-		if (!Material)
-		{
-			return;
-		}
 		Video = NewObject<UTextureRenderTarget2D>(this);
 		Video->RenderTargetFormat = RTF_RGBA8_SRGB;
 		Video->ClearColor = FLinearColor::Black;
 		Video->InitAutoFormat(Size.X, Size.Y);
-		Material->SetTextureParameterValue(TEXT("SlateUI"), Video);
+		DisplayMaterial->SetTextureParameterValue(TEXT("SlateUI"), Video);
 	}
 	else if (Video->SizeX != Size.X || Video->SizeY != Size.Y)
 	{

@@ -4,8 +4,9 @@
 | --- | --- |
 | 프로젝트 | Unreal Engine FPS (`FPS_BORANAGAJIN`) |
 | 목표 엔진 | Unreal Engine 5.7 / C++ 중심 |
-| 문서 버전 | 1.0 (설계 초안) |
-| 작성일 | 2026-12-21 |
+| 문서 버전 | 1.1 (실제 코드 대조 + 단계별 구현 계획) |
+| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정) |
+| 코드 기준 | Git `c5a5159` (Enemy 관련 소스는 `8af2420` 이후 변경 없음) |
 | 대상 | 우주선 내부의 고지능 괴물 크리쳐 Enemy AI |
 | 권장 경로 | `Docs/EnemyAI_Design.md` |
 
@@ -13,33 +14,75 @@
 
 ## 0. 문서 범위와 기존 시스템 확인
 
-이 문서는 이전에 논의한 행동 패턴을 실제 개발 가능한 아키텍처, 데이터, State 전환, 알고리즘, 작업 단위 및 검증 기준으로 구체화한다. 실제 C++ 수정은 포함하지 않는다. 현재 작업 환경에는 원본 게임 저장소가 없으므로, 저장된 **2026-11-22 스냅샷**과 이후 대화에서 확인된 기능을 바탕으로 설계한다. 최신 소스의 함수명, 상태 전환, 에셋, 위치는 구현 Phase 0에서 대조해야 한다.
+이 문서는 행동 패턴을 실제 개발 가능한 아키텍처, 데이터, State 전환, 알고리즘, 작업 단위 및 검증 기준으로 구체화한다. 실제 C++ 수정은 포함하지 않는다.
 
-### 0.1. 확인한 기존 코드 (Library 스냅샷)
+v1.0은 저장소 없이 2026-11-22 스냅샷으로 작성했다. **v1.1에서는 실제 저장소(`c5a5159`)의 Enemy 소스와 [EnemyStateMachine_Analysis.md](EnemyStateMachine_Analysis.md)(2026-12-19, `8af2420` 기준)를 대조했다.** 분석서 작성 이후 Enemy 관련 C++ 파일은 변경되지 않았으므로 분석서의 상태 전환표, 수치, 잠재 문제 목록을 그대로 기준선으로 사용한다. 대조 결과 바뀐 가정은 §0.3, 구현 전에 정리해야 할 문제는 §0.4, 기존 FSM에 새 계층을 붙이는 구체적인 방법은 §2.5, 단계별 구현 계획은 §12에 정리했다.
 
-- `EnemyStateMachineComponent(20261122-082132).h`: `EEnemyStateType`, `SetState`, `EnterState`, `ExitState`, `UpdateState`, 기존 이동/방어/수색 로직, 시야 및 위치 기억, 혈흔 추적 관련 선언 확인.
-- `EnemyStateMachineComponent(20261122-082139).cpp`: 초기부와 `ReloadSettingsFromDataTable()`의 설정 적용 방식 확인. 전체 CPP의 재분석은 수행하지 않았다.
-- `EnemyStateMachineSettings(9).h`: `FEnemyStateMachineSettings : FTableRowBase`와 기존 State별 이동 속도, 기억 기간과 스태미나 관련 설정 확인.
+### 0.1. 대조한 실제 코드
 
-### 0.2. 재사용할 기능
+| 영역 | 파일 (`Source/FPS_BoranagaJin/` 기준) | 확인 내용 |
+| --- | --- | --- |
+| State enum | `Public/Characters/Enemies/EnemyStateType.h` | 12개 상태 `Idle, Patrol, Chase, Attack, Investigate, TrackBlood, Flee, Hide, Recover, Dead, EvadeImpact, BreachDoor` (이 순서로 uint8 값 고정) |
+| FSM | `Public·Private/Characters/Enemies/EnemyStateMachineComponent.h/.cpp` (847줄 / 3,979줄) | `SetState` 호출 62곳, `EnterState/ExitState/UpdateState` switch, 시야 기억·총성·빛·혈흔·문 파괴·지그재그·Flee 전부 한 컴포넌트 |
+| Controller | `.../AIControllers/EnemyBaseAIController.h/.cpp` | Sight 콜백이 `SM->OnTargetFound()` 후 `SM->SetState(Chase)` 직접 호출(228–235행), 일반 Hearing이 `SetState(Investigate)` 직접 호출(381행). 위치 이동 API `MoveToLocationPoint_Upgrade`, `MoveToTarget`, `StopAIMovement` |
+| Enemy | `EnemyBase.h/.cpp`, `EnemyMonsterA` | `OnDeath`/`Die`/`OnDamagedBy`에서 `SetState` 3곳. `AttackRange 200`, `AttackCooldown 1.5`, `LoseTargetDistance` |
+| 설정 | `EnemyStateMachineSettings.h`, `EnemyAIControllerSettings.h` | `FTableRowBase` Row, `ReloadSettingsFromDataTable()`로 BeginPlay에 복사 |
+| 표현 | `SoundSystem/EnemyAudioComponent.cpp`, `EnemyAudioEvent.h`, `Animations/EnemyAnimInstance` | 상태별 switch 2곳(349행, 507행). `EEnemyAudioEvent`에 Investigate/Alert/ChaseStart/Attack/Flee/Hide/Recover 등 15개 |
+| 구 BT 자산 | `BTT_MoveToTarget`, `BTS_CalculateDistanceToAttackTarget`, `BTD_IsWithinIdealRadius`, `BT_Enemy/BB_Enemy` | C++ FSM에서 `RunBehaviorTree` 호출 없음. 신규 설계에서 사용하지 않음 |
+| 테스트 | `Private/**/**Tests.cpp` | `IMPLEMENT_SIMPLE_AUTOMATION_TEST(..., "FPS.<Area>.<Name>", ...)` 패턴 사용 중 (Lean, ItemSpawn, Inventory 등) |
 
-| 기존 기능 | 설계 방향 |
-| --- | --- |
-| `AEnemyBaseAIController`, Sight/Hearing | 실제로 획득한 자극을 정규화하여 AI 기억으로 전달. 기존 소리 위치 추정 존중 |
-| `UEnemyStateMachineComponent` | 기존 전투·방어·이동 State의 실행 책임 유지. 상위 전략 결정 계층과 분리 |
-| `Idle`, `Patrol`, `Investigate`, `TrackBlood` | 불확실한 단서를 조사하고 탐색·추적하는 기본 행동 |
-| `Chase`, `Attack` | 시각 확인과 확인된 시야 기억 규칙 유지, 지그재그 및 피격 반응 유지 |
-| `EvadeImpact`, `Flee`, `Hide`, `Recover`, `Dead` | 위협 대응, 실제 후퇴·은폐·회복·사망의 기존 기능 유지 |
-| `BreachDoor` | 실제 이동 장애물 처리. 전략적 환경 조작과 분리 |
-| `FEnemyStateMachineSettings` | 기존 이동과 실행 파라미터의 기준. 전략 및 학습 파라미터는 별도 설정 |
-| `UEnemyLightSourceSubsystem`, 손전등, `ADestructibleLight`, `AGenerator` | 광원 단서, 조명 위험도와 은폐, 제한적 환경 상호작용 |
-| `ABloodStainActor` 및 혈흔 시스템 | 관찰 가능한 추적 단서와 위치 믿음 갱신 |
-| Room, Door, Window, GasPipe, Siren, 산소/가스 | 공간 그래프, 통행 변화, 위험도, 제한적 환경 행동 |
-| Spherical/RectangularScanDetector, 홀로그램 | 탐지기 신호 인지 및 회피 (관찰 가능한 신호에 한정) |
-| 사운드 시스템, `UEnemyAudioComponent` | Enemy 존재감, 공간적으로 일관된 단서, 행동 사운드 |
-| SaveGameSubsystem | 안정적인 기억/학습 저장 및 복원 (후반 Phase) |
+### 0.2. 재사용할 기능 (실제 API)
 
-마지막 5개 시스템의 상세 API는 최신 코드에서 검증되지 않았다. 이 문서의 신규 이름·인터페이스·수치는 **설계 제안**이며 기존 코드에 이미 존재한다고 가정하지 않는다.
+| 기존 기능 | 실제 API / 위치 | 설계 방향 |
+| --- | --- | --- |
+| Sight + 가스 필터 | `AEnemyBaseAIController::ApplyGasFilteredSight` → `SM::OnTargetFound/OnTargetMissed` | Evidence `SightConfirmed/SightLost`로 이중 기록. 전략 모드에서는 Sight 직후 Chase 강제를 결정 계층으로 위임 (§2.5.3) |
+| 일반 Hearing | `HandleHearingStimulus` → `SM::SetLastHeardLocation` + `SetState(Investigate)` | Evidence `Hearing`. 전환은 `RequestStateTransition` 경유 |
+| 전투 소음 | `UEnemyCombatNoiseSubsystem` 태그 → `NotifyGunshotHeard`, `NotifyProjectileImpactHeard` | 가청도·오차 반경이 이미 계산되므로 Evidence의 `Confidence`, `ErrorRadiusCm`에 그대로 사용 |
+| 플레이어 조명 | `UEnemyLightSourceSubsystem` → Controller 빔 샘플링 → `NotifyPlayerLightObserved` | Evidence `LightCue`. 직접 발광원(0.5)/간접 패치(0.25) 보간 계수를 신뢰도 차등에 사용 |
+| 혈흔 | `ABloodStainActor`(`TrailOwner`, `SequenceIndex`), `SM::TryAcquireBloodTrail` | Evidence `BloodTrace`. 현재 `TActorIterator` 전역 순회는 Phase 0/2에서 비용 개선 |
+| 시야 기억 | `HasPriorityPlayerPositionMemory()`, `GetPriorityPlayerMemoryLocation()`, `TargetMemoryDuration 3s` | 의미 유지. Room belief의 초기값으로 사용 |
+| 문 파괴 | `TryBeginDoorBreach`, `ADestructibleDoor::CanEnemyBreachDoor`, `IsEmergencyLocked` | 이동 장애 처리 그대로 유지. 신규 State 이동 중에도 같은 함수 호출 |
+| 방어 | `Flee/Hide/Recover`, `FindHideLocation_Upgrade`, `IsLocationHiddenFromActor` | `GenuineRetreat` 전략의 실행부. 단 §0.4의 라이브 위치 누출부터 수정 |
+| Room | `ARoom`(= `AOxygenVolume`): `Doors`, `ManualNeighbors`, `AutomaticNeighborDistance`, `OnEmergencyPhaseChanged()`, `ContainsObjectPoint()` / `UGasSystemSubsystem::FindRoomAt(Point)` | 공간 그래프의 노드와 Door 간선. 읽기 전용 getter만 추가 (§12 Step 2-1) |
+| 조명 | `ADestructibleLight::TurnOffLight/SetLightEnabled/IsLightOn`, `ADestructibleObject` 피해 경로 | 환경 조작(Phase 5)은 피해 또는 공개 API에 위임 |
+| 경보 | `ASiren::IsSirenActive`, `SetTriggerActive` | 경보는 실제 재생되는 소리를 Hearing으로만 인지 |
+| 오디오 | `UEnemyAudioComponent::NotifyStateChanged`, `EEnemyAudioEvent` | 신규 State용 이벤트 추가 (§12 Step 3-9) |
+| 저장 | `USaveGameSubsystem`, `Public/Interface/SaveableActorInterface.h` | **Enemy는 현재 저장 대상이 아님.** AI 기억 저장은 Enemy 저장 도입 이후로 미룸 (§0.3) |
+
+### 0.3. v1.0 가정 중 실제 코드와 다른 점
+
+| v1.0 가정 | 실제 확인 결과 | 설계 수정 |
+| --- | --- | --- |
+| `AGenerator`가 존재 | 발전기 클래스 없음. `ADestructibleLight::SetExternalPowerAvailable`은 있으나 호출하는 곳 없음 | `DisruptGenerator` 행동 삭제. 전력 조작은 전력 시스템이 생긴 뒤 별도 검토 |
+| ScanDetector가 Enemy가 감지할 신호를 줄 수 있음 | `ASphericalScanDetector`는 Pawn을 스캔할 뿐 AI 자극(Noise/Visual)을 발생시키지 않음 | Detector 회피는 **탐지기에 관찰 가능한 신호(스캔 펄스 소음 등)를 먼저 추가**해야 가능. Phase 7로 유지 |
+| SaveGameSubsystem으로 AI 기억 저장 | `AEnemyBase`가 `ISaveableActorInterface`를 구현하지 않음. Enemy 위치·HP도 저장되지 않음 | AI 기억 저장은 "Enemy 저장 도입" 이후. Phase 0~6에서는 저장을 고려하지 않음 |
+| Room 그래프는 새로 정의 | `ARoom`이 이미 `Doors`, `ManualNeighbors`, 자동 인접 거리(100cm)를 가스 전파용으로 보유 | 새 그래프를 만들지 않고 Room 데이터를 읽어 구축. Room이 없는 복도용으로만 `AEnemySearchZone` 추가 |
+| 소스 경로 `Source/FPS_BORANAGAJIN/Characters/...` | 실제 경로는 `Source/FPS_BoranagaJin/Public·Private/Characters/Enemies/...` | §10.1 파일 배치 수정 |
+| `EvadeImpact` 후 혈흔 복귀 가능 | `ExitState(TrackBlood)`가 혈흔 정보를 지워 사실상 도달 불가 | 신규 설계에서는 혈흔 복귀를 `Search`가 대신함 |
+
+### 0.4. Phase 0 감사 결과: 신규 계층 전에 정리할 문제
+
+#### 0.4.1. 정보 공정성 위반 (Sight 없이 라이브 위치 사용)
+
+| 위치 (SM.cpp 행) | 현재 동작 | 문제 | 수정 방향 |
+| --- | --- | --- | --- |
+| `BeginFlee` 1148, 1163 / `UpdateFlee` 1861–1887 / `UpdateHide` 1909–1916 / `UpdateRecover` 1948–1955 | 피해 Instigator를 `TargetActor`에 넣고 `FindHideLocation_Upgrade(TargetActor)`, `IsLocationHiddenFromActor(..., TargetActor)`로 **매 Tick 실제 플레이어 위치**에서 Trace | 보이지 않는 플레이어 위치를 따라 은신점이 계속 갱신됨. 벽 너머 플레이어 이동을 아는 것과 같음 | `ThreatActor`(약참조)와 `LastKnownThreatLocation`(스냅샷)을 분리. Sight가 없으면 스냅샷 위치 기준으로 가림 검사. 단, Enemy가 **실제로 다시 보이는지**(플레이어가 Enemy를 보고 있는지)는 Sight 이벤트로만 판정 |
+| `ShouldLoseTarget` 2018–2027 | 시야 없을 때 `TargetActor->GetActorLocation()`과의 거리로 포기 판단 | 라이브 거리 사용 | `LastSeenTargetLocation` 기준으로 변경 (현재 visible이면 false 유지) |
+| `EnemyBase::OnDamagedBy` 170 | 즉시 `SetState(Chase)` (현재 `ReceiveDamage`에서는 주석 처리) | 재활성화되면 Instigator 기반 전지적 추적 | 삭제 또는 `RequestStateTransition` + Damage Evidence로 대체 |
+
+`RotateToTarget`(2813), `IsTargetInAttackRange`(1998), `BreachDoor`(1597), 지그재그(3392–3607)는 `bTargetCurrentlyVisible`이 참일 때만 실제 위치를 사용하므로 유지한다.
+
+#### 0.4.2. 선행 버그 (분석서 §9 중 신규 계층에 직접 영향)
+
+| ID | 문제 | 영향 | 처리 Step |
+| --- | --- | --- | --- |
+| B1 | 최초 Idle의 `EnterState` 누락 (CurrentState 기본값 Idle, `SetState(Idle)`은 같은 상태라 무시) | 첫 전략 평가 시 Idle 타이머/회전 상태가 비어 있음 | 0-3 |
+| B2 | `OnDeath`는 `SetState(Dead)`만, `Die()`(감지·충돌·Ragdoll·LifeSpan)는 별도 | 사망 후 Decision 타이머/예약 정리 경로가 둘로 갈림 | 0-4 |
+| B3 | Chase 스태미나 부족 → Patrol → 다음 Tick SP로 Chase 반복 | 전략 평가가 진동하는 상태를 입력으로 받음 | 0-6 |
+| B4 | `TargetActor`가 시각 타깃과 위협 대상을 겸함 | §0.4.1 누출의 원인. Context의 `bSightConfirmed`가 오염됨 | 0-5 |
+| B5 | `FindNextBloodStain` 루프 안 `UE_LOG(LogTemp, Error, ...)` (3874행) | 혈흔 탐색마다 Error 로그 폭주, 프로파일 왜곡 | 0-2 |
+| B6 | `SetState`에 허용 전환/사망 가드 없음, 전환 사유 기록 없음 | 신규 State 추가 시 디버깅 불가 | 0-3 |
+| B7 | Dead 진입 시 `TargetDurationTimerHandle` 등 타이머 일괄 정리 없음 | 사망 후 `StopChase` 콜백이 상태 변경 시도 가능 | 0-4 |
 
 ## 1. 디자인 원칙 및 요구사항
 
@@ -211,6 +254,160 @@ sequenceDiagram
 - 이동 실패는 `Unreachable`, `Blocked`, `Interrupted`, `Timeout`, `InvalidGoal` 등으로 구분하고, 동일 목표에는 실패 Cooldown을 둔다.
 - 전략과 FSM 양쪽에서 `MoveTo`를 호출하지 않는다. 이동 소유자는 오직 FSM 또는 기존 Controller의 실행 어댑터이다.
 - 예외 발생 시 예약과 Focus를 해제하고, 기존 `Investigate/Patrol` 등 유효한 행동으로 복귀한다.
+
+### 2.5. 기존 FSM 통합 방식 (v1.1 구체화)
+
+§0.1의 실제 코드 구조를 기준으로, 신규 계층을 **기존 FSM을 갈아엎지 않고** 붙이는 방법을 정한다. 핵심은 (1) 모든 상태 변경을 한 진입점으로 모으고, (2) Sight 직후 Chase로 직행하는 두 경로만 전략 모드에서 결정 계층에 위임하며, (3) 기억 만료 후 복귀 경로를 한 함수로 합치는 것이다.
+
+#### 2.5.1. 두 실행 모드
+
+| 모드 | 조건 | 동작 |
+| --- | --- | --- |
+| Legacy | `bEnableStrategicAI == false` (기본값) 또는 `UEnemyDecisionComponent` 없음 | 현재 FSM과 100% 동일. Evidence/Memory는 기록만 한다(관찰·디버그용) |
+| Strategic | 플래그 true + Decision 컴포넌트 유효 | P0~P4 전환은 기존 FSM 규칙 그대로, P5(전략) 전환만 Decision이 결정 |
+
+모드 판정은 `UEnemyStateMachineComponent::IsStrategicModeActive()` 하나로 통일하고, 콘솔 변수 `ai.Enemy.StrategicAI`(0=강제 Legacy, 1=설정 따름)로 PIE 중 즉시 비교할 수 있게 한다.
+
+#### 2.5.2. 단일 전환 진입점 `RequestStateTransition`
+
+```cpp
+// 설계 스케치. 실제 UENUM/UFUNCTION 매크로는 구현 시 추가.
+enum class EEnemyTransitionPriority : uint8
+{
+    Death = 0,        // P0: 사망/정리
+    Emergency = 1,    // P1: EvadeImpact 등 즉각 위험
+    Survival = 2,     // P2: Flee/Hide/Recover
+    Invalidation = 3, // P3: 목표 무효, 이동 실패, 시간 초과, 기억 만료
+    ForcedCombat = 4, // P4: 근접 확인 타깃, 공격 범위, 피격 중 교전
+    Strategy = 5      // P5: Decision이 제출한 계획
+};
+
+enum class EEnemyTransitionReason : uint8
+{
+    Initial, SightAcquired, SightMemoryExpired, HearingClue, CombatNoiseClue, LightClue,
+    BloodFound, BloodLost, ImpactHazard, DamageFlee, HideReached, RecoveryDone,
+    AttackRange, AttackRangeLost, StaminaExhausted, DoorBlocked, DoorFinished,
+    PatrolTimer, InvestigateFinished, PlanIntent, PlanFinished, PlanFailed, Death
+};
+
+bool RequestStateTransition(EEnemyStateType NewState,
+                            EEnemyTransitionReason Reason,
+                            EEnemyTransitionPriority Priority,
+                            int32 PlanId = INDEX_NONE);
+```
+
+- **처리 순서:** `Dead`이면 거부(종료 상태) → 커밋 구간(공격 판정 직전 0.2초, 환경 상호작용 실행 중)이면 P0~P2만 허용 → 현재 계획의 `MinimumPlanCommitTime` 안이면 P5 거부 → `SetState` 호출(private로 내림) → 전환 기록.
+- **전환 기록:** 최근 32개를 링 버퍼(`FEnemyTransitionRecord { Time, From, To, Reason, Priority, PlanId }`)로 보관하고 `ai.Enemy.LogTransitions 1`일 때만 `LogEnemyAI`로 출력한다.
+- **기존 67곳(SM 62, Controller 2, EnemyBase 3)의 `SetState` 호출은 Step 0-3에서 기계적으로 치환**한다. 이 단계에서는 사유와 우선순위만 붙이고 동작은 바꾸지 않는다. Controller(228–235, 381행)와 `EnemyBase`(157, 170, 231행)도 포함한다.
+- `SetState`의 BlueprintCallable 공개는 하지 않는다. 디버그용 강제 전환이 필요하면 `DebugForceState(NewState)`를 별도로 둔다(`!UE_BUILD_SHIPPING`).
+
+#### 2.5.3. Sight 획득 경로 (전략 모드에서 바뀌는 유일한 감각 경로)
+
+현재 `AEnemyBaseAIController::ApplyGasFilteredSight`는 Sight를 얻으면 `OnTargetFound()` 후 방어 상태와 `BreachDoor`를 제외하고 곧바로 `SetState(Chase)`를 호출한다. 또 `TickComponent`(306행)와 `UpdateIdle/UpdatePatrol`(1338–1365행)은 SP가 있으면 Chase로 바꾼다. 전략 모드에서는 이 세 경로를 다음 함수로 모은다.
+
+```cpp
+// 전략 모드에서만 Chase 직행 대신 호출.
+void UEnemyStateMachineComponent::HandleSightAcquired(EEnemyTransitionReason Reason);
+```
+
+| 현재 상태 | Legacy | Strategic |
+| --- | --- | --- |
+| Flee / Hide / Recover | 위협 갱신만 (유지) | 동일 |
+| BreachDoor | 유지 | 동일 |
+| Chase / Attack | 유지 (같은 타깃) | 동일 |
+| EvadeImpact | Chase | 동일 (P1 회피 후 기존 규칙) |
+| Idle / Patrol / Investigate / TrackBlood / Search | Chase | **강제 교전 조건**이면 Chase(P4), 아니면 `Decision->RequestEvaluation(SightAcquired)` 후 결정 전까지 현재 상태 유지 + 이동 정지 + 타깃 방향 회전 |
+| Observe / Stalk / Relocate / AmbushWait / Deceive | (해당 없음) | 현재 계획 유지. Decision이 다음 평가에서 계획 갱신 |
+
+**강제 교전 조건 (P4):** 아래 중 하나라도 참이면 전략 평가 없이 Chase한다. 전략 AI가 "가까이서 보고도 멈춰 서는" 상황을 막는다.
+
+1. 수평 거리 ≤ `ForcedEngageDistance` (기본값은 기존 `DirectChaseOverrideDistance` 600cm 재사용)
+2. 최근 `ForcedEngageAfterDamageWindow`(기본 3초) 안에 실제 피해를 받음
+3. 이미 공격 범위(`Enemy->AttackRange`) 안
+4. 성격 설정 `bAlwaysEngageOnSight`(Hunter 디버그용)
+
+Decision 평가는 Sight 이벤트에서 **같은 프레임에 동기 호출하지 않고** 다음 Tick에 처리하도록 큐에 넣는다(재진입 방지). 결정이 0.5초 안에 나오지 않으면 안전장치로 Chase한다.
+
+#### 2.5.4. 복귀 경로 통합 `ReturnToPassiveBehavior`
+
+현재 "순찰점이 있으면 Patrol, 없으면 Idle" 분기가 `StopChase`, `OnInvestigateWaitFinished`, `ReturnFromBloodTracking`, `FinishImpactEvasion`, `FinishDoorBreach`, `ReturnToPreviousBehavior` 6곳에 흩어져 있다. 이를 하나로 합친다.
+
+```cpp
+void ReturnToPassiveBehavior(EEnemyTransitionReason Reason);
+// Legacy: 기존 분기 그대로 (SP → Chase, 단서 → Investigate, 순찰점 → Patrol, 그 외 Idle)
+// Strategic: SP → Chase, 단서 → Investigate, Room belief 유효 → Search, 그 외 Decision 평가
+```
+
+Step 0-3에서 함수만 추출해 동작을 유지하고, Step 2-7에서 Strategic 분기에 `Search`를 연결한다.
+
+#### 2.5.5. 신규 State 추가 위치와 수정해야 할 switch
+
+신규 State는 **기존 값 뒤에 append**한다. `EEnemyStateType`은 `uint8`이며 ABP, DataTable, 디버그가 값을 참조할 수 있으므로 기존 12개 값의 순서를 바꾸지 않는다.
+
+| 값 | State | 도입 Step | 기본 속도(cm/s) | 정지 상태 여부 |
+| ---: | --- | --- | ---: | --- |
+| 12 | `Search` | 2-7 | 300 | 아니오 |
+| 13 | `Observe` | 3-5 | 0 (재배치 시 120) | 예 |
+| 14 | `Stalk` | 3-6 | 200 | 아니오 |
+| 15 | `Relocate` | 3-7 | 360 | 아니오 |
+| 16 | `AmbushWait` | 3-7 | 0 | 예 |
+| 17 | `Deceive` | 4-1 | 하위 Action별 (Feint 520, FakeRetreat 420, Reveal 160) | 하위 Action별 |
+| 18 | `InteractEnvironment` | 5-2 | 230 | 접근 후 예 |
+
+State 하나를 추가할 때마다 아래 지점을 모두 수정한다. Step 2-7에서 이 표를 코드 주석(`// EnemyState switch site`)으로 표시해 두면 이후 추가가 쉬워진다.
+
+| 파일 | 지점 |
+| --- | --- |
+| `EnemyStateType.h` | enum 값 + `DisplayName` |
+| `EnemyStateMachineComponent.cpp` | `EnterState`, `ExitState`, `UpdateState`, `SelectBaseMovementSpeed`, `IsStationaryMovementState`, `IsDefensiveState`(신규는 모두 false), `DrawDebug` 상태 문자열 |
+| `EnemyStateMachineComponent.h` | `Update<State>` 선언, 속도 UPROPERTY, 상태 전용 런타임 필드 |
+| `EnemyStateMachineSettings.h/.cpp` | 속도·시간 필드 + `ReloadSettingsFromDataTable` 복사 |
+| `EnemyAudioComponent.cpp` | `NotifyStateChanged` switch(349행), 호흡/루프 switch(507행) |
+| `EnemyAnimInstance` / ABP | 상태 enum → 자세(낮은 자세, 정지 관찰 등) 매핑 (에디터 작업) |
+| `EnemyBaseAIController.cpp` | `ApplyGasFilteredSight`의 상태 예외 목록, `HandleHearingStimulus`의 "조사 전환 허용 상태" 목록 |
+| `SM::NotifyProjectileImpactHeard` / `NotifyDamageReceived` | 상태별 예외 분기에 신규 State 포함 여부 결정 |
+
+#### 2.5.6. Intent 제출과 이동 결과 보고
+
+```cpp
+struct FEnemyActionIntent
+{
+    int32 PlanId = INDEX_NONE;
+    EEnemyStrategy Strategy = EEnemyStrategy::Patrol;
+    EEnemyStateType ExecState = EEnemyStateType::Patrol;
+    uint8 SubAction = 0;                       // Deceive 등 하위 Action
+    FVector GoalLocation = FVector::ZeroVector;
+    FVector FacingDirection = FVector::ZeroVector;
+    TWeakObjectPtr<AEnemyTacticalPoint> TacticalPoint;
+    float StartTime = 0.f;
+    float ExpireTime = 0.f;                    // 게임 시간
+};
+
+enum class EEnemyPlanResult : uint8
+{
+    Succeeded, Unreachable, Blocked, Interrupted, Timeout, InvalidGoal, Preempted, Exposed
+};
+
+// SM
+bool SubmitIntent(const FEnemyActionIntent& Intent);           // P5 전환 요청 포함
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnEnemyPlanFinished, int32 /*PlanId*/, EEnemyPlanResult);
+FOnEnemyPlanFinished OnPlanFinished;
+```
+
+- 이동 결과 식별을 위해 Controller의 `MoveToLocationPoint_Upgrade`가 `FAIRequestID`를 반환하도록 바꾸고, 기존 `OnMoveCompleted` 오버라이드에서 `OnLocationMoveFinished(RequestID, Result)`를 브로드캐스트한다. Chase 전용 캐시(`ResetChaseMoveCache`)와 섞지 않는다.
+- SM은 `ActiveIntent.PlanId`와 `ActiveMoveRequestId`가 모두 일치할 때만 결과를 처리한다(테스트 S03).
+- P0~P4 전환으로 계획이 끊기면 SM이 `Preempted`를 보고한다. Decision은 같은 계획을 자동 재개하지 않고 다음 평가에서 다시 고른다.
+
+#### 2.5.7. 컴포넌트 소유와 초기화 순서
+
+| 컴포넌트 | 소유자 | 생성 | Tick |
+| --- | --- | --- | --- |
+| `UEnemyStateMachineComponent` | `AEnemyBase` (기존) | 생성자 (기존) | Component Tick (기존) |
+| `UEnemyMemoryComponent` | `AEnemyBase` | 생성자 `CreateDefaultSubobject` | Tick 없음. 1초 정리 타이머 + 이벤트 |
+| `UEnemyDecisionComponent` | `AEnemyBase` | 생성자 | Tick 없음. 0.5초 타이머 (Enemy마다 0~0.5초 랜덤 위상) |
+| `UEnemyTacticalSubsystem` | World | `UWorldSubsystem` | 없음. `OnWorldBeginPlay`에서 그래프 구축 |
+
+`BeginPlay` 순서가 보장되지 않으므로 Decision은 첫 평가 시 SM·Memory 포인터를 지연 확보하고, SM의 초기 상태 진입(Step 0-3) 이후에만 평가를 시작한다. 사망(`OnDeath`/`Die`)에서는 SM → Decision → Memory 순으로 `ShutdownAI()`를 호출해 타이머·예약·델리게이트를 정리한다.
 
 ## 3. 감각·기억·불완전한 정보
 
@@ -566,7 +763,7 @@ $$S(q)=0.30\,Cover(q)+0.20\,Dark(q)+0.25\,Encounter(q)+0.15\,Escape(q)-0.10\,Tra
 ```cpp
 // 실제 코드가 아닌 통합 API 스케치.
 enum class EEnemyEnvironmentAction : uint8 {
-    DisturbProp, DamageLight, OperateDoor, DisruptGenerator,
+    DisturbProp, DamageLight, OperateDoor,   // v1.1: DisruptGenerator 삭제 (발전기 클래스 없음)
     InspectDetector, DisableDetector, TriggerAllowedDevice
 };
 struct FEnemyEnvironmentOffer {
@@ -589,7 +786,7 @@ struct FEnemyEnvironmentOffer {
 | 시스템 | 권장 게임 내 활용 | 구현 및 공정성 제약 |
 | --- | --- | --- |
 | Light | 일부 조명에 변화 유발, 밝은 영역 피해 이동 | `ADestructibleLight` 기존 훼손 API, 실제 위치 근처에서만 동작, 진행·안전용 광원 보호 |
-| Generator | 설정된 선택적 구역의 전력 변화 | 조작 허용 태그 필요, 기존 전력 이벤트 재사용, 필수 전원 보호 |
+| (Generator) | v1.1: 발전기 클래스가 없어 범위에서 제외 | 전력 시스템이 추가되면 `ADestructibleLight::SetExternalPowerAvailable`을 통한 구역 전력 변화로 재검토 |
 | Door | 문 너머 탐색 여부 판단, 선택적으로 문과 상호작용 | 기존 이동 중 잠금/비상 잠금 및 `BreachDoor` 규칙 존중, 강제 통행 차단 금지 옵션 |
 | Siren | 실제 경보 상태의 소음을 환경 단서로 활용 | 실제 존재하는 경보음만 발생. 자동 비상 시스템을 우회하지 않음 |
 | Window/GasPipe/Room | 현실감 있는 위험 상태를 인식하여 회피 또는 설정된 크리쳐 저항에 따라 이동 | 기존 농도·피해·유출·흡인력 시스템 그대로 사용, 첫 통합에서는 의도적으로 위험 상태를 생성하지 않음 |
@@ -619,6 +816,8 @@ Room의 실제 상태는 계속 시뮬레이션하지만, AI의 전략적 세계
 ### 9.1. Detector Avoidance
 
 탐지기의 정확한 수학적 범위/스캔 주기는 원칙적으로 AI에게 공개되지 않는다. 기존 Spherical/RectangularScanDetector가 Enemy에게 실제 감지 가능한 신호(가시 스캔, 근거리 소리, 자신의 탐지 발생에 따른 게임 내 반응 등)를 제공하는지 확인한다. 그런 단서가 없다면 AI는 회피 전략을 사용하지 않는다.
+
+> **v1.1 확인:** 현재 `ASphericalScanDetector::Scan()`은 Trace로 Pawn을 기록하고 홀로그램을 갱신할 뿐, `ReportNoiseEvent`나 Enemy가 볼 수 있는 시각 신호를 만들지 않는다. 따라서 Detector 회피를 하려면 먼저 탐지기 쪽에 "스캔 펄스" 자극(예: 스캔 시작 시 `UEnemyCombatNoiseLibrary`와 같은 방식의 `CN_ScanPulse` 태그 소음, 또는 Enemy Sight가 볼 수 있는 펄스 메시)을 추가해야 한다. 이 선행 작업은 §12 Step 7-1에 포함한다.
 
 - `FDetectorObservation`: 관찰 시각, 위치 추정, 관찰한 방향, 반복 관측에서 추정한 주기, 신뢰도, 오차 범위.
 - 단일 관찰만으로 정확한 스캔 주기나 경계를 알 수 없게 한다. 반복 관측을 통해 제한적으로 추정하고 시간에 따라 불확실성을 증가시킨다.
@@ -661,40 +860,45 @@ stateDiagram-v2
 
 ### 10.1. 권장 파일 분리 (제안)
 
-실제 `Source` 트리, 네이밍, 모듈 구조는 최신 체크아웃에서 확인 후 적용한다. 아래는 현재 `Characters/Enemies` 기반의 논리적 배치다.
+v1.1에서 실제 모듈 구조(`Public`/`Private` 분리, 모듈명 `FPS_BoranagaJin`)에 맞게 수정했다. 헤더는 `Public/`, 구현은 `Private/`의 같은 하위 경로에 둔다.
 
 ```text
-Source/FPS_BORANAGAJIN/
-  Characters/Enemies/
-    AIControllers/
-      EnemyBaseAIController.h/.cpp           [수정]
-    EnemyStateType.h                        [수정]
-    EnemyStateMachineComponent.h/.cpp       [수정]
-    EnemyStateMachineSettings.h             [수정: 신규 State 실행 설정]
+Source/FPS_BoranagaJin/
+  Public/Characters/Enemies/
+    EnemyStateType.h                         [수정: State append, 2.5.5]
+    EnemyStateMachineComponent.h             [수정: RequestStateTransition, SubmitIntent, 신규 State 선언]
+    EnemyStateMachineSettings.h              [수정: 신규 State 속도/시간]
+    EnemyAITypes.h                           [신규: 전환 사유/우선순위, 전환 기록, LogEnemyAI 선언]
+    AIControllers/EnemyBaseAIController.h    [수정: 위치 이동 RequestID 반환, 이동 결과 델리게이트]
     Cognition/
-      EnemyEvidence.h                      [신규]
-      EnemyMemoryComponent.h/.cpp          [신규]
-      EnemyWorldModelTypes.h               [신규]
-      EnemyBehaviorModelComponent.h/.cpp   [신규, 후속]
+      EnemyEvidence.h                        [신규: EEnemyEvidenceKind, FEnemyEvidence]
+      EnemyMemoryComponent.h                 [신규]
+      EnemyBeliefMath.h                      [신규: Room belief 순수 함수]
+      EnemyBehaviorModel.h                   [신규, Phase 6: FObservedRate, FEnemyPlayerModel]
     Decision/
-      EnemyStrategyTypes.h                 [신규]
-      EnemyDecisionComponent.h/.cpp        [신규]
-      EnemyUtilityEvaluator.h/.cpp         [신규: 순수 계산]
-      EnemyStrategySettings.h              [신규]
-      EnemyStrategyPlan.h                  [신규]
+      EnemyStrategyTypes.h                   [신규: EEnemyStrategy, FEnemyActionIntent, EEnemyPlanResult]
+      EnemyStrategySettings.h                [신규: FEnemyStrategySettings Row]
+      EnemyUtilityEvaluator.h                [신규: 순수 계산, UObject 의존 없음]
+      EnemyDecisionComponent.h               [신규]
     Tactics/
-      EnemyTacticalPoint.h/.cpp            [신규]
-      EnemyTacticalSubsystem.h/.cpp        [신규, 필요 시]
-      EnemyTacticalInteractable.h          [신규, 환경 Phase]
-    Debug/
-      EnemyAIDebugSnapshot.h               [신규]
-  Subsystems/
-    HorrorDirectorSubsystem.h/.cpp         [신규, 후속]
-  Tests/
-    EnemyDecisionTests.cpp                 [신규]
-    EnemyMemoryTests.cpp                   [신규]
-    EnemyStateTransitionTests.cpp          [신규]
+      EnemyTacticalSubsystem.h               [신규: Room 그래프, 후보 조회, 예약]
+      EnemyTacticalPoint.h                   [신규: 배치형 관찰/매복/수색 지점]
+      EnemySearchZone.h                      [신규: Room이 없는 복도용 볼륨]
+      EnemyTacticalInteractable.h            [신규, Phase 5]
+  Private/Characters/Enemies/
+    EnemyStateMachineComponent.cpp           [수정: 기존 12개 State + 전환 진입점]
+    EnemyStateMachineComponent_Strategic.cpp [신규: 같은 클래스의 신규 State Enter/Update/Exit]
+    Cognition/ Decision/ Tactics/            [위 헤더의 구현]
+    Tests/
+      EnemyTransitionTests.cpp               [신규: FPS.EnemyAI.Transition.*]
+      EnemyMemoryTests.cpp                   [신규: FPS.EnemyAI.Memory.*]
+      EnemyBeliefTests.cpp                   [신규: FPS.EnemyAI.Belief.*]
+      EnemyUtilityTests.cpp                  [신규: FPS.EnemyAI.Utility.*]
+  Public·Private/Objects/Room.h/.cpp         [수정: 읽기 전용 getter만 (GetDoors, GetNeighborRooms)]
+  Public·Private/SoundSystem/EnemyAudio*.h/.cpp [수정: 신규 State 오디오 이벤트]
 ```
+
+`EnemyStateMachineComponent.cpp`가 이미 약 4,000줄이므로 신규 State의 구현은 **같은 클래스의 별도 번역 단위**(`EnemyStateMachineComponent_Strategic.cpp`)에 둔다. 클래스를 쪼개지 않아도 되고, 기존 private 멤버에 그대로 접근할 수 있으며, 레거시 코드 diff가 작아진다. Horror Director(`Subsystems/HorrorDirectorSubsystem`)는 Phase 8에서 추가한다.
 
 실제 `EnemyBase`/Controller/Subsystem의 소유 구조에 따라 컴포넌트 초기화 위치를 조정한다. 초기에는 모든 하위 행동을 별도의 UObject State 클래스로 전면 리팩터링하지 않는다. FSM에 신규 State가 추가될 때 기존 `SelectBaseMovementSpeed`, `IsStationaryMovementState`, 상태 문자열/디버그/에디터, Enter/Exit/Update, 애니메이션 매핑 등 모든 분기와 타이머 정리를 함께 점검한다. FSM 크기가 여전히 과도해질 경우 전략별 Action Handler 분리를 후속 리팩터링으로 진행한다.
 
@@ -729,6 +933,7 @@ Source/FPS_BORANAGAJIN/
 
 ### 10.4. Save/Load 및 객체 수명주기
 
+- **v1.1 확인:** 현재 `AEnemyBase`는 저장 대상이 아니다(`ISaveableActorInterface` 미구현). 따라서 아래 AI 기억 저장은 Step 7-3의 "Enemy 저장 도입" 이후에만 적용한다.
 - Phase 0~2에서는 레거시 저장 호환이 최우선이며 AI 기억 저장을 필수로 만들지 않는다. 신규 필드가 없는 구버전 Save는 초기 기본값에서 시작한다.
 - 후속 Phase에는 Enemy 안정 ID, 모델 버전, 성격, 관찰된 성향 통계, 살아 있는 확정 기억의 **남은 TTL**, 허용된 Room 기억/쿨다운을 저장한다.
 - UObject 포인터, NavPath, 타이머 핸들, 실시간 focus/MoveRequestID, 예약/Director 캐시는 저장하지 않는다. ID를 복원 가능한 형태로 관리하며 월드 리로드 후 재조회한다.
@@ -749,7 +954,7 @@ Enemy마다 필요 시 다음 항목을 표시한다(Shipping에서 비활성화
 - Player Model 표본 수와 추정치, 자기 HP/Stamina, Confidence/Suspicion
 - 예약 소유자/기한, 경로 요청 실패, 환경 인터랙션 결과, Director 예산
 
-예상 디버그 콘솔 옵션: `ai.Enemy.Debug`, `.DrawBelief`, `.DrawTacticalPoints`, `.LogDecisions`, `.EnableStrategicAI` (신규 CVar 명칭 제안). 기존 `DrawDebug()` 및 각 State의 디버그 플래그를 보존하고 중복 선/텍스트를 줄인다. PIE에서만 가시화하며 플레이어 일반 UI에 내부 실제 타겟 정보와 판단 근거를 노출하지 않는다.
+디버그 콘솔 옵션(v1.1 확정 명칭): `ai.Enemy.StrategicAI`, `ai.Enemy.Debug`, `ai.Enemy.LogTransitions`, `ai.Enemy.LogDecisions`, `ai.Enemy.DrawMemory`, `ai.Enemy.DrawRoomGraph`, `ai.Enemy.DrawTacticalPoints`. 모두 `!UE_BUILD_SHIPPING`에서만 등록한다. 기존 `DrawDebug()` 및 각 State의 디버그 플래그를 보존하고 중복 선/텍스트를 줄인다. PIE에서만 가시화하며 플레이어 일반 UI에 내부 실제 타겟 정보와 판단 근거를 노출하지 않는다.
 
 ```text
 [EnemyAI] Enemy=E_03 Plan=42 Strategy=Ambush State=Relocate
@@ -770,37 +975,210 @@ Chosen=TP_B_02  Reason=Cover+RoomBelief  Result=MoveStarted
 - 탐지기에 감지 가능한 신호가 필요한 경우 해당 VFX/오디오/이벤트 설정.
 - 공포 연출 빈도, 체감 공정성, 사운드 크기와 전투 복귀 일관성을 플레이테스트로 튜닝.
 
-## 12. 개발 로드맵 (기능 단위 Git 커밋)
+## 12. 단계별 구현 계획 (v1.1 세분화)
 
-선행 Phase의 종료 조건이 충족된 다음 기능을 진행한다. 모든 Phase에서 레거시 동작 테스트를 반복한다.
+v1.0의 Phase 표를 실제 코드 기준의 **Step 단위**로 나눴다. 한 Step은 한 번의 빌드·테스트·커밋으로 끝낼 수 있는 크기(대략 반나절~2일)를 목표로 했다. 각 Step은 다음 규칙을 따른다.
 
-| Phase | 작업 및 주요 산출물 | 완료 조건 |
-| --- | --- | --- |
-| 0. Baseline | 최신 헤더/CPP/State enum/Controller/Settings/Room/Sound/Save 대조, State 전환 표, 현재 PIE 테스트 맵/프로파일 기준, 기능 플래그 확보 | 기본 AI의 순찰·교전·피격·도주·회복·문 파괴·저장 정상. 의도치 않은 시야 정보 누출 경로 목록 작성 |
-| 1. 인지 기반 | Evidence 어댑터, Memory, 확인/추정 분리, TTL, 기존 FSM 감각 이벤트 연결 | LOS 상실 후 Actor 추적 중지, 청각/광원은 Investigate로만 처리, 기존 모드 동작 유지 |
-| 2. 공간·탐색 | Room graph / Belief / Search / TacticalPoint 후보, 위치 검증과 예약 | 미확인 위치 추정 가능, 빈 구역 조사 결과 반영, 막힌 경로에서 정상 복귀 |
-| 3. 전략 및 은밀 행동 | Utility 평가·Context·Plan 계약, Observe/Stalk/Relocate/AmbushWait | 발견 즉시 공격하지 않는 전략 구현, 최소 유지·전환 차이·긴급 중재와 매복 검증 |
-| 4. 심리전 | Deceive Action(Feint, FakeRetreat, Reveal), 결과 기록 및 신뢰도, 회수 가능한 계획 | 관찰된 반응만 기록, 페이크가 실제 피해를 불필요하게 생성하지 않음, 후퇴·진짜 부상 처리 구분 |
-| 5. 환경 통합 | Light/Props/Door 어댑터, Room 위험도 및 소리 피드백, 보호 정책 | 환경 변경이 기존 시스템을 통해 동작하고 필수 경로/비상 시스템 보호 |
-| 6. 적응 행동 | Player Behavior Model, 개체 성격/전략 보정, 기록 감쇠와 적응 한계 | 공격적/신중/경로 변경 플레이어에 서로 다른 선택이 나타나며 보이지 않는 정보는 이용하지 않음 |
-| 7. 확장 | Detector 회피, FeignDeath(필요 시), 감각 신호·에셋·저장/복원 통합 | 관측 근거 기반 회피, 실제 사망과 분리, 구버전 Save와 정상 복원 |
-| 8. 협력 및 Director | 단서 공유/예약/연출 예산, 성능·난이도·공포 리듬 평가 | 전지적 정보 공유 없이 다수 행동, 중복 연출 제어, 성능 예산 및 플레이테스트 기준 충족 |
+- **레거시 보존:** Phase 0~2의 모든 Step은 `bEnableStrategicAI == false`에서 기존 동작이 바뀌지 않아야 한다. 동작이 바뀌는 수정(§0.4의 버그 수정)은 Step에 명시하고 별도 커밋으로 분리한다.
+- **완료 기준:** 빌드 성공 + 해당 Step의 자동화 테스트 통과 + 표에 적은 PIE 확인. 회귀 확인은 [EnemyStateMachine_Analysis.md §10](EnemyStateMachine_Analysis.md#10-검증-시나리오)의 22개 시나리오 중 Step에 관련된 번호를 다시 실행한다.
+- **크기 표기:** S = 반나절 이하, M = 1일 내외, L = 2일 이상. 에디터 작업은 (E)로 표시한다.
+- **커밋 메시지:** 저장소 관례(`feat: Title Case`)를 따른다. Step별 예시는 각 Phase 끝에 적었다.
 
-우선 구현할 수직 슬라이스: **Phase 0~3**. 기존 추격 AI와 비교하여 같은 맵에서 관찰-추적-이탈-수색-매복이 자연스럽게 이루어지는지 검증한다. 플레이어 성향 모델(Phase 6)은 가짜 기만을 처음부터 정교하게 만드는 것보다 우선하지 않으며, Phase 4에서는 최소 관찰 결과부터 수집해 모델 데이터의 기반을 만든다.
+### 12.0. 전체 흐름과 의존 관계
 
-추천 브랜치/커밋 예시:
-
-```text
-feat/enemy-strategic-ai
-feat(ai): introduce perception evidence and bounded enemy memory
-feat(ai): add room belief search and tactical point selection
-feat(ai): add utility strategy planning and stealth behaviors
-feat(ai): introduce creature deception actions and observed outcomes
-feat(ai): integrate permission-gated environmental interactions
-feat(ai): adapt strategies using observed player behavior
-feat(ai): add observable detector avoidance and memory persistence
-feat(ai): coordinate enemy clues and horror presentation pacing
+```mermaid
+flowchart LR
+    subgraph P0["Phase 0 기반 정리"]
+        S01[0-1 테스트 맵/기준선] --> S03
+        S02[0-2 로그 정리] --> S03
+        S03[0-3 전환 진입점] --> S04[0-4 사망 경로]
+        S03 --> S05[0-5 Threat 분리]
+        S03 --> S06[0-6 스태미나 진동]
+        S03 --> S07[0-7 기능 플래그]
+        S07 --> S08[0-8 테스트 하네스]
+    end
+    subgraph P1["Phase 1 인지"]
+        S11[1-1 Evidence 타입] --> S12[1-2 Memory]
+        S12 --> S13[1-3 감각 이중 기록]
+        S13 --> S14[1-4 디버그]
+    end
+    subgraph P2["Phase 2 공간·수색"]
+        S21[2-1 Room getter] --> S23[2-3 Tactical 그래프]
+        S22[2-2 SearchZone] --> S23
+        S23 --> S24[2-4 TacticalPoint]
+        S23 --> S25[2-5 Belief]
+        S26a[2-6 이동 결과 ID] --> S27
+        S25 --> S27[2-7 Search State]
+        S24 --> S27
+    end
+    subgraph P3["Phase 3 전략·은밀 (MVP)"]
+        S31[3-1 전략 타입/설정] --> S32[3-2 Utility]
+        S32 --> S33[3-3 Decision]
+        S33 --> S34[3-4 Intent·Sight 위임]
+        S34 --> S35[3-5 Observe]
+        S34 --> S36[3-6 Stalk]
+        S34 --> S37[3-7 Relocate/Ambush]
+        S35 --> S38[3-8~3-11 내부 상태·표현·검증]
+        S36 --> S38
+        S37 --> S38
+    end
+    P0 --> P1 --> P2 --> P3
+    P3 --> P4[Phase 4 기만]
+    P3 --> P5[Phase 5 환경]
+    P4 --> P6[Phase 6 적응]
+    P5 --> P7[Phase 7 확장]
+    P6 --> P7 --> P8[Phase 8 협력·Director]
 ```
+
+**수직 슬라이스(MVP) = Phase 0~3.** 이 범위가 끝나면 같은 테스트 맵에서 "발견 → 관찰/은밀 추적 → 시야 상실 → Room belief 수색 → 매복 → 공격"이 레거시 AI와 나란히 비교 가능해야 한다. Phase 4 이후는 MVP 플레이테스트 결과를 보고 우선순위를 다시 정한다.
+
+### 12.1. Phase 0 — 기반 정리와 선행 버그 수정
+
+목표: 신규 계층을 얹기 전에 전환 경로를 한곳으로 모으고, 정보 누출과 진동 버그를 없앤다. 이 Phase가 끝나도 Enemy의 겉보기 행동은 거의 같아야 한다(B1·B3·B4 수정에 따른 차이만 허용).
+
+| Step | 작업 | 수정 파일 / 함수 | 완료 기준 | 크기 |
+| --- | --- | --- | --- | --- |
+| 0-1 (E) | AI 테스트 맵 `LV_EnemyAITest` 제작: Room 4개(어두운 방 2, 밝은 방 1, 창고 1) + 복도 2 + `ADestructibleDoor` 3(일반/AI 파괴 가능/비상 잠금 Room 소속) + `ADestructibleLight` 4 + PatrolPoint 6 + 엄폐 박스. 기준 영상 녹화, Unreal Insights로 Enemy 1/4/8마리 GameThread 기록 | `Content/BORANAGA/Maps/Test/` (신규 맵) | 분석서 §10 시나리오 1~22를 이 맵에서 재현 가능. 기준 프로파일 수치를 이 문서 부록 B에 기록 | M |
+| 0-2 | 로그 카테고리 `LogEnemyAI` 추가, `FindNextBloodStain`의 루프 내 `UE_LOG(LogTemp, Error, ...)`(3874행) 삭제, SM 내부 `LogTemp` 경고를 `LogEnemyAI`로 이동 | `EnemyAITypes.h`(신규), `EnemyStateMachineComponent.cpp` | 혈흔 추적 중 Error 로그 0건 (B5) | S |
+| 0-3 | **단일 전환 진입점.** `EEnemyTransitionReason/Priority`, `FEnemyTransitionRecord` 링 버퍼(32), `RequestStateTransition` 추가. `SetState`를 private로 내리고 기존 67곳(SM 62, Controller 2, EnemyBase 3)을 사유·우선순위를 붙여 치환. Dead 종료 가드. BeginPlay에서 초기 상태를 `ForceEnterInitialState()`로 진입(B1). "P/I 복귀" 6곳을 `ReturnToPassiveBehavior(Reason)`로 추출 (동작 동일) | `EnemyStateMachineComponent.h/.cpp`, `EnemyBaseAIController.cpp`, `EnemyBase.cpp`, `EnemyStateType.h`는 변경 없음 | 테스트 `FPS.EnemyAI.Transition.DeadIsTerminal`, `.InitialStateEntered` 통과. 시나리오 1~5, 16, 18 회귀 동일. `ai.Enemy.LogTransitions 1`에서 전환마다 사유 출력 | L |
+| 0-4 | **사망 경로 단일화(B2, B7).** `HealthComponent::OnDeath` → `AEnemyBase::OnDeath` → `Die()` 한 경로로 정리(BP 사망 처리 유무를 먼저 확인). `EnterState(Dead)`에서 `GetTimerManager().ClearAllTimersForObject(this)`, `StopAIMovement`, `DisablePerception`, 이후 Decision/Memory `ShutdownAI()` 호출 지점 마련 | `EnemyBase.cpp`(`OnDeath`, `Die`), `EnemyStateMachineComponent.cpp`(`EnterState`) | 시나리오 21: 사망 후 상태 변경 로그 0건, 충돌·Ragdoll·LifeSpan 동작 | M |
+| 0-5 | **위협/시각 타깃 분리(B4, §0.4.1).** `TWeakObjectPtr<AActor> ThreatActor` + `FVector LastKnownThreatLocation` + `float LastKnownThreatTime` 추가. `BeginFlee`는 `TargetActor` 대신 `ThreatActor`에 기록. Flee/Hide/Recover의 `FindHideLocation_Upgrade`, `IsLocationHiddenFromActor`는 **Sight가 있을 때만** 라이브 위치, 없으면 `LastKnownThreatLocation` 기준 함수(`IsLocationHiddenFromPoint`) 사용. `ShouldLoseTarget`은 `LastSeenTargetLocation` 기준. `OnDamagedBy`의 직접 Chase 삭제 | `EnemyStateMachineComponent.h/.cpp`(1148, 1163, 1861–1955, 2018–2027행 주변), `EnemyBase.cpp`(170행) | 신규 테스트 시나리오 "Flee 중 플레이어가 벽 너머로 이동": 은신점이 플레이어의 새 위치를 따라 바뀌지 않음. 시나리오 18, 19 회귀 | M |
+| 0-6 | **스태미나 진동 해결(B3).** `bChaseExhausted` + `ChaseResumeStaminaPercent`(기본 0.35) 추가. 소비 실패 시 Patrol 대신 `ReturnToPassiveBehavior(StaminaExhausted)`, 재개 비율 도달 전에는 Passive Update의 SP→Chase 전환 억제(근접 강제 교전·피격은 예외). `ConsumeStamina(0)`이 false가 되는 문제 확인 | `EnemyStateMachineComponent.cpp`(`UpdateChase`, `UpdateIdle/Patrol`), `EnemyStateMachineSettings.h` | 시나리오 20: 1초 안에 Chase↔Patrol 왕복 0회 | S |
+| 0-7 | **기능 플래그.** `bEnableStrategicAI`(SM, 기본 false) + CVar `ai.Enemy.StrategicAI`, `ai.Enemy.LogTransitions`, `ai.Enemy.Debug`. `IsStrategicModeActive()` 구현(이 시점에는 Decision이 없으므로 항상 false) | `EnemyAITypes.h`, `EnemyStateMachineComponent.cpp` | CVar 변경이 PIE 중 즉시 반영 | S |
+| 0-8 | **테스트 하네스.** `Private/Characters/Enemies/Tests/` 생성, 기존 프로젝트 패턴(`IMPLEMENT_SIMPLE_AUTOMATION_TEST`, `EAutomationTestFlags::EditorContext \| EngineFilter`)으로 `FPS.EnemyAI.*` 그룹 구성. 월드가 필요 없는 순수 함수 테스트를 기본으로 하고, 전환 테스트는 `UEnemyStateMachineComponent`의 테스트 전용 훅(`#if WITH_DEV_AUTOMATION_TESTS`)으로 상태 머신만 구동 | `Tests/EnemyTransitionTests.cpp` | 세션 프런트엔드에서 `FPS.EnemyAI` 필터로 실행 가능 | S |
+
+**0-3 치환 규칙 (예):**
+
+| 기존 호출 위치 | 새 호출 |
+| --- | --- |
+| `UpdateState`의 `Enemy->IsDead()` | `RequestStateTransition(Dead, Death, Death)` |
+| Controller `ApplyGasFilteredSight` → `SetState(Chase)` | `RequestStateTransition(Chase, SightAcquired, ForcedCombat)` (0-3 시점에는 모두 P4로 두고, 3-4에서 전략 분기) |
+| Controller `HandleHearingStimulus` → `SetState(Investigate)` | `RequestStateTransition(Investigate, HearingClue, Strategy)` |
+| `NotifyProjectileImpactHeard` → `SetState(EvadeImpact)` | `(..., ImpactHazard, Emergency)` |
+| `NotifyDamageReceived` → `BeginFlee` → `SetState(Flee)` | `(..., DamageFlee, Survival)` |
+| `StopChase` / `OnInvestigateWaitFinished` / `FinishDoorBreach` 등의 P/I 분기 | `ReturnToPassiveBehavior(<Reason>)` |
+| `UpdateChase` → `SetState(Attack)` | `(..., AttackRange, ForcedCombat)` |
+
+커밋 예시: `refactor: Enemy State Transition Entry Point`, `fix: Enemy Death Path and Timer Cleanup`, `fix: Separate Enemy Threat From Visual Target`, `fix: Enemy Chase Stamina Oscillation`.
+
+### 12.2. Phase 1 — 인지 기반 (Evidence와 Memory)
+
+목표: 기존 감각 처리 결과를 **복사된 Evidence**로 Memory에 기록한다. FSM의 기존 변수(`LastHeardLocation`, `EstimatedGunshotLocation` 등)는 그대로 두고 판단에도 계속 쓴다(이중 기록). 전략 계층은 Phase 3부터 Memory만 읽는다.
+
+| Step | 작업 | 수정 파일 / 함수 | 완료 기준 | 크기 |
+| --- | --- | --- | --- | --- |
+| 1-1 | `EnemyEvidence.h`: §3.1의 `EEnemyEvidenceKind`, `FEnemyEvidence`(USTRUCT). `EvidenceId`는 Memory가 발급하는 단조 증가 `uint32`. `RoomId`, `CorrelationId`, `bHasPosition`/`bHasDirection` 플래그 포함 | `Public/.../Cognition/EnemyEvidence.h` | 컴파일, 기본값 테스트 | S |
+| 1-2 | `UEnemyMemoryComponent`: 종류별 링 버퍼(기본 8, 전체 64), `AddEvidence`, 종류별 반감기 `c(t)=c0·2^(-Δt/h)`, TTL 만료 정리(1초 타이머), `CorrelationId` 병합(같은 상관 ID는 신뢰도 max + 시간 갱신), `GetBestClue(MinConfidence)`, `GetLastVisual()`. 시간은 `GetWorld()->GetTimeSeconds()`(일시정지 시 멈춤)로 통일. `AEnemyBase` 생성자에서 생성 | `Cognition/EnemyMemoryComponent.h/.cpp`, `EnemyBase.h/.cpp` | 테스트 `FPS.EnemyAI.Memory.Decay`, `.CorrelationMerge`(M05), `.CapacityBound`, `.Expiry`(M03) | M |
+| 1-3 | **감각 이중 기록.** 아래 표의 각 지점에서 Memory에 Evidence를 추가. 판단 로직은 변경 없음 | SM `OnTargetFound/OnTargetMissed`, `HandleHearingStimulus`(Controller), `NotifyGunshotHeard`, `NotifyPlayerLightObserved`, `NotifyProjectileImpactHeard`, `SetCurrentBloodStain`, `NotifyDamageReceived`, Investigate 도착 후 대기 완료(`ClearSearch`) | 시나리오 3, 6, 7, 14 진행 중 Memory 디버그에 기대한 Evidence가 기대한 신뢰도로 쌓임. 레거시 동작 변화 없음 | M |
+| 1-4 | **디버그 표시.** `ai.Enemy.DrawMemory 1`: Evidence 위치에 종류별 색 구, 오차 반경 원, 나이/신뢰도 텍스트. 기존 `AEnemyBase::Tick`의 `DrawDebug`와 겹치지 않게 별도 CVar로 분리 | `EnemyMemoryComponent.cpp` (`DrawDebugMemory`) | PIE에서 소리·빛·혈흔 단서가 구분되어 보임 | S |
+| 1-5 | **혈흔 탐색 비용 개선(선택).** `TActorIterator<ABloodStainActor>` 전역 순회를 `BloodTrailComponent`가 관리하는 활성 혈흔 목록 또는 Room 단위 버킷 조회로 교체 | `EnemyStateMachineComponent.cpp`(`FindInitialBloodStain`, `FindNextBloodStain`), `BloodTrailComponent` | Enemy 8마리 + 혈흔 100개에서 탐색 비용이 0-1 기준 대비 감소, 동작 동일(시나리오 14) | M |
+
+**1-3 Evidence 매핑:**
+
+| 기존 지점 | Kind | Confidence | ErrorRadiusCm | 비고 |
+| --- | --- | --- | --- | --- |
+| `OnTargetFound` | `SightConfirmed` | 1.0 | 0 | 위치는 그 순간의 스냅샷, `ObservedDirection`은 플레이어 속도 방향(보이는 동안만) |
+| `OnTargetMissed` | `SightLost` | 1.0 | 0 | `LastSeenTargetLocation` 복사. Belief 초기화 트리거(Phase 2) |
+| 일반 Hearing | `Hearing` | `Stimulus.Strength` clamp 0.3~0.8 | 300 | 발소리·재장전 |
+| `NotifyGunshotHeard` | `Hearing` | 계산된 가청도 A | `EstimateGunshotLocation`의 오차(120~800) | `CorrelationId = CN_ 태그` |
+| `NotifyPlayerLightObserved` | `LightCue` | 직접 0.7 / 간접 0.4 | 직접 150 / 간접 400 | Source Actor는 기록하지 않음 |
+| `SetCurrentBloodStain` | `BloodTrace` | 1 − 나이/25초 | 0 | 혈흔 ID + `SequenceIndex`로 풀 재사용 구분(M07) |
+| `NotifyDamageReceived` | `Damage` | 1.0 | 방향만 | Instigator 위치 기록 금지, 피해 방향 벡터만 |
+| Investigate 대기 완료 | `ClearSearch` | 0.6 | 조사 반경 | Belief 감소 입력(Phase 2) |
+
+커밋 예시: `feat: Enemy Perception Evidence and Memory`, `feat: Enemy Memory Debug Overlay`.
+
+### 12.3. Phase 2 — 공간 그래프, Room Belief, Search
+
+목표: "시야를 잃은 플레이어가 어디 있을까"를 Room 단위 확률로 추정하고, 새 `Search` State로 여러 후보를 차례로 수색한다. 전략 모드에서만 `ReturnToPassiveBehavior`가 Search를 선택한다.
+
+| Step | 작업 | 수정 파일 / 함수 | 완료 기준 | 크기 |
+| --- | --- | --- | --- | --- |
+| 2-1 | `ARoom`에 읽기 전용 getter만 추가: `GetDoors()`, `GetEffectiveNeighborRooms()`(Manual 또는 자동 인접), `GetRoomBounds()`. 가스 로직 변경 없음 | `Objects/Room.h/.cpp` | 기존 가스 전파 테스트/PIE 동작 동일 | S |
+| 2-2 | `AEnemySearchZone`(Box 볼륨): Room이 없는 복도/홀을 노드로 정의. `ZoneId`, 수동 이웃 목록, 겹침 기반 자동 이웃 | `Tactics/EnemySearchZone.h/.cpp` | 테스트 맵 복도 2곳에 배치, 에디터에서 연결선 표시 | S |
+| 2-3 | `UEnemyTacticalSubsystem`(WorldSubsystem): `OnWorldBeginPlay`에서 Room·SearchZone을 한 번만 수집해 그래프 구축. 노드 ID = Actor 이름(`FName`), 간선 = 공유 Door(포털 위치 = 문 표면점) 또는 인접/겹침(열린 포털). `FindNodeAt(Location)`(Room은 `UGasSystemSubsystem::FindRoomAt` 재사용, 없으면 Zone 박스 검사), `GetNeighbors(NodeId)`, `GetPortal(A,B)`. 문 상태는 **Enemy가 관찰한 값**을 Memory가 따로 보관하고, 그래프는 구조만 가진다 | `Tactics/EnemyTacticalSubsystem.h/.cpp` | `ai.Enemy.DrawRoomGraph 1`로 노드·간선 표시. 테스트 맵 노드 6개, 간선 수 일치 | M |
+| 2-4 | `AEnemyTacticalPoint`: 유형 비트플래그(Observe, Ambush, Search, Hide, Retreat), 시선 방향 Arrow, 최대 대기 시간, `bAllowForStrategies`. BeginPlay에 Subsystem 등록(노드 자동 결정). 예약 API `TryReserve(Point, Owner, PlanId, TTL)`, `Release`, 사망/EndPlay 시 자동 해제 | `Tactics/EnemyTacticalPoint.h/.cpp`, Subsystem | 같은 지점 동시 예약 거부 테스트. 테스트 맵에 지점 12개 배치 (E) | M |
+| 2-5 | **Room Belief.** `EnemyBeliefMath.h`의 순수 함수 `Predict(Belief, Graph, dt, MoveRate)`, `Update(Belief, Likelihood)`, `Normalize`, `MixWithPrior`. Memory에 `TMap<FName,float> RoomBelief` + `LocationConfidence`. 갱신: `SightLost` 시 초기화(마지막 노드 0.8, 이웃 분배), 1초마다 예측, Hearing/Light/Blood 시 우도(오차 반경과 노드 거리로 계산), `ClearSearch` 시 해당 노드 우도 0.2~0.5 | `Cognition/EnemyBeliefMath.h`, `EnemyMemoryComponent.cpp` | 테스트 `FPS.EnemyAI.Belief.SumToOne`, `.AllZeroFallback`, `.ClearedRoomExample`(§3.3 예시 `[0.179, 0.196, 0.446, 0.179]` 재현), `.NoNaN`(M04) | M |
+| 2-6 | **이동 결과 식별.** `MoveToLocationPoint_Upgrade`가 `FAIRequestID` 반환(기존 호출부는 반환값 무시로 호환), `OnMoveCompleted`에서 `OnLocationMoveFinished(RequestID, EPathFollowingResult)` 브로드캐스트. Chase 캐시 경로와 분리 | `EnemyBaseAIController.h/.cpp` | 이동 실패(문 잠금)가 RequestID와 함께 로그에 남음 | S |
+| 2-7 | **`Search` State 추가 (enum 12).** §2.5.5의 모든 switch 지점 수정. Enter: Belief 상위 노드에서 수색점 최대 4개 선택(우선순위 = 노드 확률 × 미수색 보너스 − 이동 비용, 후보는 `TacticalPoint(Search)` 우선, 없으면 노드 포털/중심의 NavMesh 투영). Update: 점 도착 → 1.5초 주변 회전(Idle 회전 로직 재사용) → `ClearSearch` Evidence → 다음 점. 예산 20초, 점당 이동 타임아웃 8초, 실패 점은 5초 쿨다운. 종료: Sight → `HandleSightAcquired`, 새 단서 → Investigate, 예산 소진/Belief 확신도 < 0.15 → Patrol/Idle. 전략 모드의 `ReturnToPassiveBehavior`만 Search를 선택 | SM `.h`, `EnemyStateMachineComponent_Strategic.cpp`(신규), `EnemyStateType.h`, Settings, `EnemyAudioComponent.cpp`(Search = Investigate 사운드 재사용) | PIE P02, P03, P04 통과. Legacy 모드에서 Search 진입 0회 | L |
+
+**Search 수색점 점수 (초기값):**
+
+$$S_{search}(q) = 0.55\,P(node_q) + 0.25\,(1 - Searched(q)) + 0.20\,(1 - Travel(q))$$
+
+`Searched(q)`는 최근 30초 안에 직접 조사했으면 1에서 시간에 따라 0으로 감소, `Travel`은 경로 길이 / 3000cm clamp. 경로 길이는 상위 4개 후보만 `FindPathToLocationSynchronously`로 계산한다(§10.3 예산).
+
+커밋 예시: `feat: Enemy Tactical Room Graph`, `feat: Enemy Room Belief`, `feat: Enemy Search State`.
+
+### 12.4. Phase 3 — Utility 전략과 은밀 행동 (MVP 완성)
+
+목표: Sight를 얻었을 때 "바로 Chase"가 아닌 Observe/Stalk/Ambush를 상황에 따라 고르는 전략 계층을 붙인다. 강제 교전 조건(§2.5.3)과 P0~P4 규칙은 그대로 유지한다.
+
+| Step | 작업 | 수정 파일 / 함수 | 완료 기준 | 크기 |
+| --- | --- | --- | --- | --- |
+| 3-1 | `EnemyStrategyTypes.h`(`EEnemyStrategy`, `FEnemyActionIntent`, `EEnemyPlanResult`, `FEnemyDecisionContext`), `FEnemyStrategySettings : FTableRowBase`(전략 on/off, 성격 Aggression/Patience/RiskAversion, §5.2 가중치 표, §5.3 안정화 값, 쿨다운). `Validate()`로 음수·Min>Max·NaN 보정(LeanSettings 패턴). `DT_EnemyStrategy` + Row `Shadow/Trickster/Hunter` (E) | `Decision/EnemyStrategyTypes.h`, `Decision/EnemyStrategySettings.h/.cpp`, `Content/BORANAGA/DataTables/DT_EnemyStrategy` | 테스트 `FPS.EnemyAI.Settings.Validate` | M |
+| 3-2 | `FEnemyUtilityEvaluator`(UObject 없는 순수 struct): 하드 필터 → §5.2 기본식 → 성격/반복/실패 보정 → hysteresis(`SwitchUtilityMargin 0.12`, `MinimumPlanCommitTime 2s`) → near-tie(`0.05`) 안에서만 `FRandomStream` 선택. 결과에 후보별 점수·제외 사유 포함 | `Decision/EnemyUtilityEvaluator.h/.cpp` | 테스트 U01(필수 조건 실패 시 제외), U02(작은 변화 반복 시 전환 0회), U03(같은 seed 같은 결과), §5.2 예시값(Ambush .7475, DirectEngage ≈.5094) 재현 | M |
+| 3-3 | `UEnemyDecisionComponent`: 0.5초 타이머(랜덤 위상), `RequestEvaluation(Reason)` 큐(같은 주기 병합, 긴급은 다음 Tick), Context 빌더(SM의 visible/SP/공격 가능, Memory의 단서·Belief·LocationConfidence, Health/Stamina 비율, Tactical 후보 수, 주변 밝기 = 노드의 관찰된 조명 상태), 계획 수명주기(PlanId 발급, 만료, `OnPlanFinished` 수신), `ShutdownAI()`. 이 Step에서는 Patrol/Investigate/Search/DirectEngage/GenuineRetreat만 활성화해 **레거시와 같은 결과**가 나오는지 확인 | `Decision/EnemyDecisionComponent.h/.cpp`, `EnemyBase` 생성자 | 전략 모드 on + 은밀 전략 off 상태에서 시나리오 1~22 결과가 Legacy와 동일 | L |
+| 3-4 | **Intent 수신과 Sight 위임.** SM `SubmitIntent`, `ActiveIntent`, `OnPlanFinished`, PlanId/RequestID 검사. §2.5.3의 `HandleSightAcquired` + 강제 교전 조건 + 0.5초 안전장치 구현. Controller의 Sight 분기에서 전략 모드면 `HandleSightAcquired` 호출 | SM, `EnemyBaseAIController.cpp`(`ApplyGasFilteredSight`) | 테스트 S03(이전 PlanId의 이동 완료 무시). PIE: 600cm 안 발견은 항상 Chase | M |
+| 3-5 | **`Observe` State (13).** Enter: 현재 위치가 엄폐 점수 기준 미달이면 근처 `TacticalPoint(Observe)`로 짧게 재배치(≤ 600cm), 아니면 정지. Update: Sight 유지 중 타깃 방향으로 회전만(머리/상체 추적은 ABP), 관찰 창 3~10초(Patience 비례), 플레이어가 Enemy 쪽으로 다가오며 거리 < 900cm면 재평가 요청. Sight 상실 시 `SightLost` 후 Decision이 Stalk/Search 선택 | `EnemyStateMachineComponent_Strategic.cpp`, Settings | PIE P01: 어두운 복도 원거리 발견 시 Observe 선택 비율 > 0, 근거리 발견은 항상 Chase | M |
+| 3-6 | **`Stalk` State (14).** 목표 거리 600~1400cm 유지. Sight 중에는 플레이어 진행 방향 뒤쪽·옆쪽의 도달 가능 지점을 1초 간격으로 선택(후보 = TacticalPoint + 포털), 이동 속도 200, 목적지 변경 임계 200cm. Sight 상실 후에는 `LastVisual` 스냅샷과 Belief만 사용(라이브 위치 금지). 플레이어가 Enemy 방향을 0.8초 이상 바라보면(시선은 Sight 중에만 계산) `Exposed` 결과로 Relocate 또는 Observe 재평가 | 위와 동일 | PIE: Stalk 중 시야를 끊어도 실제 플레이어 위치로 직행하지 않음(M01, 정보 공정성 테스트) | L |
+| 3-7 | **`Relocate`(15) + `AmbushWait`(16).** Relocate: 예약한 `TacticalPoint(Ambush)`로 이동, 도착 후 위치·시선 재검증. AmbushWait: 4~12초 대기(Patience), 정지·낮은 자세, 실제 Sight + 공격 가능 거리면 0.35초 예고(Alert 오디오) 후 Chase/Attack(P4). 만료·노출·Belief 약화 시 Search. 예약은 Exit에서 반드시 해제 | 위와 동일, Tactical 예약 | §6.3 흐름도의 모든 분기를 PIE로 확인. 사망/레벨 종료 후 예약 0건 | L |
+| 3-8 | **내부 상태값.** Decision에 `Confidence/Suspicion/Frustration/Patience` 추가, 이벤트 기반 갱신(피해 시 Confidence −피해/MaxHP, 매복 성공 +0.1, 수색 실패 Frustration +0.15, 초당 감쇠 0.02). Context에 반영 | `EnemyDecisionComponent.cpp` | 디버그에 값 변화가 사건과 일치 | S |
+| 3-9 | **표현 연결.** `EEnemyAudioEvent`에 `StalkBreath`, `AmbushAlert` 추가(append). `NotifyStateChanged`·호흡 switch에 신규 State: Observe = 호흡 낮춤, Stalk = 발소리 볼륨 0.6·호흡 없음, AmbushWait = 무음, Search = Investigate 재사용. ABP에서 신규 State 자세 매핑 (E) | `EnemyAudioEvent.h`, `EnemyAudioComponent.cpp`, ABP | 신규 State에서 오디오가 끊기거나 중복 재생되지 않음 | M |
+| 3-10 | **전략 디버그.** `ai.Enemy.Debug 1` 오버레이(§11.1 항목 중 Strategy/State/PlanId/Top3 점수/제외 사유/Belief 색), `ai.Enemy.LogDecisions 1` 사건 로그(§11.1 예시 형식) | `EnemyDecisionComponent.cpp`, `EnemyMemoryComponent.cpp` | PIE에서 선택 이유를 화면만 보고 설명 가능 | M |
+| 3-11 | **MVP 검증.** 정보 공정성 테스트(§13.1 하단), PIE P01·P02·P04·P10·P12, Enemy 1/4/8마리 프로파일을 0-1 기준과 비교. 결과를 부록 B에 기록하고 Phase 4 이후 우선순위 결정 | 문서 | §10.3 예산(8마리 평균 0.5ms, p95 1.0ms) 충족 또는 초과 원인 기록 | M |
+
+커밋 예시: `feat: Enemy Strategy Settings and Utility Evaluator`, `feat: Enemy Decision Component`, `feat: Enemy Observe and Stalk States`, `feat: Enemy Ambush States`.
+
+### 12.5. Phase 4 — 심리전 (Deceive)
+
+| Step | 작업 | 완료 기준 | 크기 |
+| --- | --- | --- | --- |
+| 4-1 | `Deceive` State(17) + `EEnemyDeceiveAction { FeintApproach, FakeRetreat, IntentionalExposure }`(Intent의 `SubAction`). 하위 Action별 Enter/Update/Exit를 함수로 분리 | Deceive 진입·종료가 모든 우선순위 전환과 충돌 없음 (S01) | M |
+| 4-2 | **FeintApproach.** 1.2~2초 돌진 → 공격 예고 애니메이션 시작 → 커밋 전(예고 0.25초 시점) 중단 → 측면 이탈. `ApplyAttackDamage` 호출 금지. 관찰 결과(사격/후퇴/정지)를 Episode로 기록 | 페이크 중 플레이어 피해 0, 실제 공격은 예고와 판정이 일치 | M |
+| 4-3 | **FakeRetreat.** `TacticalPoint(Retreat)`로 후퇴(HP 회복 없음), 도착 후 Observe. Sight로 추격을 실제 확인했을 때만 Ambush 후보 가산. 실행 중 Flee 조건 발생 시 P2로 즉시 GenuineRetreat | P06 두 경우 분기, Flee와 혼동 없음 | M |
+| 4-4 | **IntentionalExposure(Reveal).** 플레이어가 볼 수 있는 밝은 지점에서 1~2초 정지 후 어두운 쪽으로 이탈. "봤는지"는 플레이어의 시선 방향을 Sight 중에만 계산해 추정 | 노출 지점에 실제 Enemy 존재, 같은 연출 연속 2회 없음 | M |
+| 4-5 | **Episode 기록.** `FEnemyEncounterEpisode`(시작/종료 시각, 사용 Action, 관찰된 반응, `NoObservation` 구분). Phase 6 모델의 입력 | 미관찰 반응은 표본 수 변화 없음 (M06) | S |
+| 4-6 | 반복 패널티·쿨다운(§5.3) 적용, Feint/FakeRetreat/Reveal 오디오·애니메이션 (E) | 10분 플레이에서 같은 기만 연속 사용 0회 | M |
+
+커밋 예시: `feat: Enemy Deceive State and Feint`, `feat: Enemy Fake Retreat and Reveal`.
+
+### 12.6. Phase 5 — 환경 통합
+
+| Step | 작업 | 완료 기준 | 크기 |
+| --- | --- | --- | --- |
+| 5-1 | `IEnemyTacticalInteractable`(UINTERFACE): `QueryEnemyOffers(Requester, OutOffers)`, `TryExecuteEnemyAction(Requester, PlanId, Action)`, `IsEnemyInteractionBlocked()`. 정책 태그 `AI.Interaction.Blocked` | 인터페이스 미구현 Actor는 후보 0 | S |
+| 5-2 | `InteractEnvironment` State(18): 접근 → 예고(소리) → 실행 → 결과 확인 → 재평가. 커밋 구간 중에는 P0~P2만 허용 | 대상 파괴/이동/잠금 시 취소(E01) | M |
+| 5-3 | `ADestructibleLight` 구현: `DamageLight`(기존 피해 경로로 파손) 또는 `TurnOffLight`. 진행·안전용 조명은 태그로 보호. Memory의 노드 밝기 갱신은 Enemy가 본 경우에만 | P07: 조명 변화가 실제 Light 상태로만 일어남 | M |
+| 5-4 | `ADestructibleDoor` 구현: `OpenDoor/CloseDoor`(공개 API), `IsEmergencyLocked` 존중, 필수 경로 문은 Blocked. 문 상태 관찰을 Memory에 기록(그래프 간선 통행 상태) | P03 + E02(필수 문 조작 0회) | M |
+| 5-5 | Physics prop 교란: 실제 물리 임펄스 → `ReportNoiseEvent`(Enemy 태그로 자기 소음 필터). 임의 위치 오디오 금지 | 소리 위치 = prop 위치 | S |
+| 5-6 | Room 위험 회피: Enemy가 들어가 본/관찰한 Room의 가스 농도·비상 단계(`OnEmergencyPhaseChanged`를 **Enemy가 그 Room 안 또는 인접 노드에 있을 때만** 수신)를 노드 위험도로 기록, 후보 점수 `Hazard`에 반영 | P08: 기존 피해·이동 규칙 유지, 원격 Room 정보 사용 0건 | M |
+
+커밋 예시: `feat: Enemy Environment Interaction Interface`, `feat: Enemy Light and Door Interactions`.
+
+### 12.7. Phase 6~8 — 적응, 확장, 협력 (MVP 이후)
+
+| Step | 작업 | 선행 조건 / 완료 기준 |
+| --- | --- | --- |
+| 6-1 | `FObservedRate`, `FEnemyPlayerModel`(§4.1) 순수 구조체 + 테스트(prior, 감쇠, 최소 표본 3) | 테스트 `FPS.EnemyAI.Model.*` |
+| 6-2 | Episode → 모델 갱신(Aggression, PursuitTendency, Caution, LightReliance, PreferredCombatDistance, RoutePreference) | M06 유지 |
+| 6-3 | Utility에 학습 보정 `B_learned`(±0.15 상한), Belief 전이에 RoutePreference(상한) 반영 | 공격적/신중 플레이어에 다른 선택 분포 |
+| 7-1 | 탐지기 관찰 신호 추가: `ASphericalScanDetector::Scan()`에서 `CN_ScanPulse` 소음 또는 가시 펄스. 그 뒤 `DetectorCue` Evidence와 경로 비용 | P09 |
+| 7-2 | FeignDeath(능력 플래그, HP>0, 조우당 1회, 실제 HP=0이면 Dead 우선) | S02 |
+| 7-3 | Enemy 저장 도입(`ISaveableActorInterface` 구현: 위치, HP, 상태) → 그 위에 AI 기억 저장(성격, 모델 통계, 남은 TTL) | L01, P11 |
+| 8-1 | `FEnemySharedClue` 단서 공유(통신 범위·신뢰도 감소·TTL), 예약 공유 | 전지적 공유 0건 |
+| 8-2 | `UHorrorDirectorSubsystem` 연출 예산(§9.3) | 연출 빈도·안도 구간 플레이테스트 |
+
+### 12.8. Step별 회귀 체크 요약
+
+| Phase 완료 시 | 반드시 다시 실행할 분석서 시나리오 | 추가 시나리오 (§13) |
+| --- | --- | --- |
+| 0 | 1~5, 14, 16, 18~21 | S04 |
+| 1 | 3, 6, 7, 8, 14 | M02, M03, M05, M07 |
+| 2 | 4, 6, 7, 16, 17 | M04, P02, P03, P04 |
+| 3 | 1~22 전체 (Legacy·Strategic 각각) | M01, U01~U03, S03, P01, P10, P12, 정보 공정성 |
+| 4 | 3, 9~13, 18 | S01, P05, P06 |
+| 5 | 16, 17 | E01, E02, P07, P08 |
 
 ## 13. 검증 계획 및 수용 기준
 
@@ -881,6 +1259,11 @@ feat(ai): coordinate enemy clues and horror presentation pacing
 - D4: 직접 환경 위험 생성과 비상 정책 변경은 기본 범위에서 제한하며 현재 Room 시스템의 안전 규칙 및 진행성을 보존한다.
 - D5: Director는 연출 빈도만 조절한다. 높은 지능을 표현하는 주체는 개별 Enemy의 실제 기억과 행동이다.
 - D6: 수치와 신규 클래스 이름은 구현·플레이테스트에서 확인할 출발점이며, 현재 소스의 확정 API가 아니다.
+- D7 (v1.1): 신규 State는 `EEnemyStateType` 끝에 append한다. 기존 12개 값과 순서는 바꾸지 않는다.
+- D8 (v1.1): 모든 상태 변경은 `RequestStateTransition`(사유·우선순위·PlanId)으로만 한다. `SetState`는 private 구현 세부로 내린다.
+- D9 (v1.1): 전략 모드에서도 근거리 발견·최근 피격·공격 범위는 즉시 Chase(P4)한다. 전략 계층은 "거리가 있고 안전한 발견"에서만 행동을 바꾼다.
+- D10 (v1.1): 신규 State 구현은 같은 클래스의 별도 번역 단위(`EnemyStateMachineComponent_Strategic.cpp`)에 둔다. Action Handler 클래스 분리는 MVP 이후 필요할 때 검토한다.
+- D11 (v1.1): Room 그래프는 기존 `ARoom`(가스 전파용 Doors/Neighbors)을 읽어 만들고, Room이 없는 공간만 `AEnemySearchZone`으로 보완한다.
 
 ## 15. 목표 경험 예시 (게임 내 플레이 흐름)
 
@@ -912,13 +1295,32 @@ sequenceDiagram
 
 ## 부록 A. Phase 0 구현 전 체크리스트
 
-- [ ] 최신 `EnemyStateType.h` 및 모든 switch 분기/상태 전환 진입점을 목록화한다.
-- [ ] SightLost/TargetMemory/Investigate의 현재 우선순위를 소스와 PIE에서 대조한다.
-- [ ] `GetTrackedTarget()`/실시간 Actor 위치/Focus 조회가 Sight 밖에서 사용하는 경로를 감사한다.
-- [ ] 현재 이동, 회피, 피격, 방어 및 공격 타이밍의 기준 영상을 확보한다.
-- [ ] Door breach와 Room 비상 잠금, Gas/Oxygen 상태의 구체 API와 이벤트를 확인한다.
-- [ ] 조명, 소음, 혈흔, 탐지기의 감지 신뢰도 및 중복 이벤트 경로를 확인한다.
-- [ ] 전략 모드 feature flag 및 레거시 fallback 경로를 준비한다.
-- [ ] 테스트용 Room 3~4개와 복도, 문, 광원, 은폐 후보, 지정된 경로를 가진 테스트 맵을 마련한다.
-- [ ] 결정/이동/Trace 기준 프로파일을 기록한다.
-- [ ] 최신 프로젝트의 Docs 경로/기존 Enemy AI 분석 문서와 본 설계서를 함께 정리한다.
+v1.1 문서 작업에서 정적 분석으로 끝낸 항목은 체크했다. 나머지는 §12 Phase 0 Step에서 처리한다.
+
+- [x] 최신 `EnemyStateType.h` 및 모든 switch 분기/상태 전환 진입점을 목록화한다. → §0.1, §2.5.5 (`SetState` 67곳, 상태 switch 지점)
+- [x] SightLost/TargetMemory/Investigate의 현재 우선순위를 소스와 대조한다. → 분석서 §5와 동일함을 확인 (Enemy 소스 변경 없음)
+- [ ] 같은 우선순위를 PIE에서 대조한다. → Step 0-1
+- [x] `GetTrackedTarget()`/실시간 Actor 위치/Focus 조회가 Sight 밖에서 사용하는 경로를 감사한다. → §0.4.1
+- [ ] 현재 이동, 회피, 피격, 방어 및 공격 타이밍의 기준 영상을 확보한다. → Step 0-1
+- [x] Door breach와 Room 비상 잠금, Gas/Oxygen 상태의 구체 API와 이벤트를 확인한다. → §0.2 (`CanEnemyBreachDoor`, `IsEmergencyLocked`, `OnEmergencyPhaseChanged`, `FindRoomAt`)
+- [x] 조명, 소음, 혈흔, 탐지기의 감지 경로를 확인한다. → §0.2, §0.3 (탐지기는 AI 자극 없음)
+- [ ] 전략 모드 feature flag 및 레거시 fallback 경로를 준비한다. → Step 0-7
+- [ ] 테스트용 Room 3~4개와 복도, 문, 광원, 은폐 후보, 지정된 경로를 가진 테스트 맵을 마련한다. → Step 0-1
+- [ ] 결정/이동/Trace 기준 프로파일을 기록한다. → Step 0-1, 부록 B
+- [x] 기존 Enemy AI 분석 문서와 본 설계서를 함께 정리한다. → v1.1
+
+## 부록 B. 기준선·측정 기록 (구현 중 채움)
+
+| 항목 | 측정 시점 | Enemy 수 | 값 | 비고 |
+| --- | --- | ---: | --- | --- |
+| SM Tick 평균 / p95 (ms) | Step 0-1 | 1 / 4 / 8 | (미측정) | Unreal Insights `EnemyStateMachine` 스코프 |
+| 혈흔 탐색 비용 (ms) | Step 0-1, 1-5 | 8 | (미측정) | 혈흔 100개 |
+| Decision 평가 평균 / p95 (ms) | Step 3-11 | 1 / 4 / 8 | (미측정) | 목표 §10.3 |
+| 경로 요청 수 / 초 | Step 0-1, 3-11 | 8 | (미측정) | Legacy vs Strategic |
+
+## 부록 C. 변경 이력
+
+| 버전 | 날짜 | 내용 |
+| --- | --- | --- |
+| 1.0 | 2026-12-21 | 스냅샷 기반 설계 초안 (아키텍처, 전략, 행동 패턴, 검증 계획) |
+| 1.1 | 2026-12-21 | 실제 코드(`c5a5159`)와 분석서 대조: §0 전면 개정(실제 API, 가정 정정, 정보 누출·선행 버그 감사), §2.5 FSM 통합 방식 신설(전환 진입점, Sight 위임, 복귀 통합, State append 규칙, Intent 계약, 컴포넌트 소유), §8·§9 발전기 삭제와 탐지기 신호 전제 추가, §10.1 실제 파일 배치, §10.4 Enemy 미저장 반영, §11 CVar 확정, §12 Step 단위 구현 계획으로 교체, 부록 A 갱신, 부록 B·C 추가 |

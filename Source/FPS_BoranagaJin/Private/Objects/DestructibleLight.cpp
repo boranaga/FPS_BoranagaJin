@@ -1,5 +1,5 @@
 #include "Objects/DestructibleLight.h"
-
+#include "Objects/FireAreaComponent.h"
 #include "Components/LightComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
@@ -30,6 +30,8 @@ ADestructibleLight::ADestructibleLight()
 	RectLightComponent = CreateDefaultSubobject<URectLightComponent>(TEXT("RectLightComponent"));
 	RectLightComponent->SetupAttachment(LightRoot);
 	RectLightComponent->SetMobility(EComponentMobility::Movable);
+
+	FireAreaComponent->SetVisibility(false);
 }
 
 float ADestructibleLight::ReceiveDamage(const FDamageParams& DamageData)

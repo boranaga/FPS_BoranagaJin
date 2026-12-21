@@ -5,6 +5,7 @@
 #include "CCTVMonitor.generated.h"
 
 class ACCTVCamera;
+class UMaterialInstanceDynamic;
 class UTextureRenderTarget2D;
 
 UCLASS(Blueprintable)
@@ -23,6 +24,10 @@ protected:
 
 	UPROPERTY(EditInstanceOnly, BlueprintReadWrite, Category = "CCTV")
 	TObjectPtr<ACCTVCamera> TargetCamera;
+
+	/** Local display gain multiplied by the target camera's brightness. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CCTV", meta = (ClampMin = "0.0", UIMax = "4.0"))
+	float MonitorBrightness = 1.f;
 
 	/** Local X and Y span the visible screen. Its scale is set from ScreenSize. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CCTV")
@@ -60,6 +65,14 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextureRenderTarget2D> Video;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> DisplayMaterial;
+
+	float AppliedBrightness = -1.f;
+	float BaseBrightness = 1.f;
+	bool bUseBrightnessScalar = false;
+	FLinearColor BaseTint = FLinearColor::White;
 
 	FTimerHandle RefreshTimer;
 };

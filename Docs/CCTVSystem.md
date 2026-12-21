@@ -30,6 +30,53 @@ Lens와 Screen은 SceneRoot에 직접 붙어 있다. IntactMesh만 변경하면 
 - 액터 스케일의 Y는 화면 너비, Z는 높이에 적용되고 X는 본체 두께에만 적용된다.
 - 3배 확대하면 상한이 적용되어 1920 × 1080px로 출력한다.
 
+## Lens의 Capture Source
+
+`CCTVCamera.cpp` 생성자에서 다음 줄은 현재 주석 처리되어 있다.
+
+```cpp
+//Lens->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
+```
+
+주석을 해제하면 Lens의 기본 캡처 소스가 **Final Color (LDR) in RGB**로 설정된다. 이 값은 렌더 타깃에 기록할 렌더링 단계를 선택한다. 블루프린트나 배치한 액터에 저장된 설정이 우선할 수 있으므로 실제 값은 **Lens → Details → Capture Source**에서 확인한다.
+
+| 캡처 소스 | 화면에 전달되는 영상 |
+| --- | --- |
+| `SCS_SceneColorHDR` (UE 5.7 기본값) | 최종 톤 매핑 전의 장면 색을 사용한다. 현재 모니터의 8비트 `RTF_RGBA8_SRGB`에는 1을 넘는 밝은 값이 잘릴 수 있다. |
+| `SCS_FinalColorLDR` | 카메라 노출과 톤 매핑 등 활성화된 후처리를 거친 최종 색을 RGB에 기록한다. Lens에서 노출을 조절할 때 사용한다. |
+
+모니터는 월드에 있는 메시이므로 플레이어 카메라의 노출과 톤 매핑도 최종 화면에 영향을 준다. 캡처 소스를 바꾸는 것만으로 화면이 항상 밝아지지는 않는다.
+
+## 화면 밝기 조절
+
+레벨에 배치한 액터의 **Details → CCTV**에서 설정한다. 기본 머티리얼에서 바로 사용할 수 있으며 Capture Source를 변경할 필요가 없다.
+
+| 설정 | 기본값 | 적용 범위 |
+| --- | ---: | --- |
+| CCTVCamera → Camera Brightness | 1.0 | 이 카메라를 보는 모든 모니터 |
+| CCTVMonitor → Monitor Brightness | 1.0 | 해당 모니터만 |
+
+두 값의 곱을 화면 머티리얼의 기존 RGB 출력에 곱한다. 0은 검은 화면, 1은 기존 밝기이며 음수는 0으로 처리한다. 예를 들어 카메라를 1.5로 설정하고 모니터 A를 1.0, B를 0.5로 설정하면 A에는 1.5배, B에는 0.75배가 적용된다. PIE에서 블루프린트의 Set Camera Brightness와 Set Monitor Brightness로 변경하면 다음 모니터 갱신 때 반영된다. 밝기를 0으로 설정해도 캡처는 계속될 수 있다.
+
+두 설정은 캡처된 영상의 표시 밝기만 바꾼다. 원본 영상의 노출을 바꾸려면 아래 Lens 설정을 사용한다.
+
+### 같은 카메라에 연결된 모든 화면의 노출 조절
+
+1. 레벨에서 **CCTVCamera → Lens**를 선택하고 Details에서 **Capture Source**를 **Final Color (LDR) in RGB**로 지정한다. 에디터에서 설정하면 C++ 주석을 변경할 필요가 없다.
+2. **Post Process Blend Weight**를 `1.0`으로 설정한다. **Post Process Settings → Exposure**에서 **Exposure Compensation** 왼쪽 체크박스를 켜서 값을 덮어쓴다.
+3. PIE에서 같은 장면을 보며 현재 값에서 `+0.5` EV씩 올리거나 `-0.5` EV씩 내린다. 다른 조건이 같을 때 1 EV를 올리면 톤 매핑 전 노출이 두 배가 된다. 밝은 부분의 디테일이 사라지면 값을 낮춘다.
+
+### 커스텀 화면 머티리얼 연결 (선택)
+
+기본 머티리얼은 `TintColorAndOpacity`의 RGB로 밝기를 조절한다. 커스텀 머티리얼에 `Brightness` 스칼라가 있으면 이 파라미터를 우선 사용하며, 기존 값에 두 액터의 밝기 배율을 곱한다.
+
+1. Surface 머티리얼을 만들고 **Blend Mode**를 **Opaque**, **Shading Model**을 **Unlit**으로 설정한다.
+2. **Texture Sample Parameter 2D**의 이름을 정확히 `SlateUI`로 지정하고 기본 텍스처로 흰색 2D 컬러 텍스처를 지정한다. 실행 시 모니터가 이 파라미터에 CCTV 영상을 연결한다.
+3. **Scalar Parameter**로 `Brightness`를 만들고 기본값을 `1.0`으로 둔다. **Multiply**로 `SlateUI`의 RGB와 `Brightness`를 곱해 **Emissive Color**에 연결한다.
+4. 머티리얼 인스턴스를 만들어 **Brightness**를 활성화하고 값을 설정한다. `0.5`는 발광 입력을 절반으로 줄이고 `1.5`는 1.5배로 높인다. 밝기별로 다른 인스턴스를 만들어 각 모니터의 **Screen → Materials → Element 0**에 지정한다.
+
+캡처 단계에서 이미 흰색으로 잘린 부분은 모니터 밝기를 낮춰도 디테일이 돌아오지 않는다. 이때는 Lens의 노출을 먼저 낮춘다.
+
 ## 동작과 비용
 
 ACCTVCamera와 ACCTVMonitor는 모두 ADestructibleObject를 상속한다. 모니터 타이머가 카메라의 SceneCaptureComponent2D에 캡처를 요청한다. 각 모니터는 전용 렌더 타깃을 필요할 때 생성하고 크기가 달라질 때만 리사이즈한다. Screen의 기본 머티리얼을 교체한다면 SlateUI라는 텍스처 파라미터로 영상을 표시해야 한다. 화면은 다른 Scene Capture에도 보이지 않도록 설정되어 있다.

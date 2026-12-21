@@ -15,7 +15,7 @@ ACCTVCamera::ACCTVCamera()
 	Lens = CreateDefaultSubobject<USceneCaptureComponent2D>(TEXT("Lens"));
 	Lens->SetupAttachment(SceneRoot);
 	Lens->SetRelativeLocation(FVector(17, 0, 0));
-	Lens->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
+	//Lens->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
 	Lens->bCaptureEveryFrame = false;
 	Lens->bCaptureOnMovement = false;
 }
