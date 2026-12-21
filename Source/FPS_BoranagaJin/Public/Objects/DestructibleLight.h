@@ -235,7 +235,7 @@ protected:
 
 protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Light|Malfunction", meta = (ClampMin = "0.0", ClampMax = "1.0"))
-	float MalfunctionHealthRatio = 0.3f;
+	float MalfunctionHealthRatio = 0.7f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Light|Malfunction")
 	bool bEnableMalfunctionFlicker = true;
