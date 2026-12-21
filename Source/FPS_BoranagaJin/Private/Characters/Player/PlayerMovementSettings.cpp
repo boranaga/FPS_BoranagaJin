@@ -73,6 +73,7 @@ void UPlayerMovementComponent::ApplyMovementDataTable()
 	CounterInputPullScale = FMath::Clamp(Row->CounterInputPullScale, 0.f, 1.f);
 
 
+	LeanSettings = Row->Lean;
 	if (Row->bUseGroupedSettings)
 	{
 		WalkSpeed = Row->Ground.WalkSpeed;
@@ -232,6 +233,7 @@ void UPlayerMovementComponent::ValidateMovementData()
 	Validate(CounterInputPullScale, 0.65f, 0.f, 1.f);
 	Validate(DecompressionDamping, 4.f, 0.1f, TNumericLimits<float>::Max());
 	Validate(WallRunCameraTiltAngle, 15.f, 0.f, TNumericLimits<float>::Max());
+	LeanSettings.Validate();
 	const UCapsuleComponent* Capsule = IsValid(CharacterPlayer) ? CharacterPlayer->GetCapsuleComponent() : nullptr;
 	const float FallbackRadius = IsValid(Capsule) ? Capsule->GetUnscaledCapsuleRadius() : 40.f;
 	const float FallbackHalfHeight = IsValid(Capsule) ? Capsule->GetUnscaledCapsuleHalfHeight() : 90.f;

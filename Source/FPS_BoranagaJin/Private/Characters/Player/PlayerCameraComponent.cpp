@@ -653,6 +653,7 @@ void UPlayerCameraComponent::ResetLeanPresentation()
 	RemoveLeanLocationOffset();
 	RestoreLeanViewRotation();
 	CurrentLeanAlpha = 0.f;
+	LeanProgress = 0.f;
 }
 
 void UPlayerCameraComponent::RefreshLeanViewRotation()
@@ -680,11 +681,13 @@ void UPlayerCameraComponent::RefreshLeanViewRotation()
 
 float UPlayerCameraComponent::GetSafeLeanFraction(const FVector& Start, const FVector& Delta) const
 {
-	if (!bCheckLeanCollision || Delta.IsNearlyZero()) return 1.f;
+	if (!IsValid(MovementComponent)) return 0.f;
+	const FPlayerLeanSettings& Lean = MovementComponent->GetLeanSettings();
+	if (!Lean.bCheckLeanCollision || Delta.IsNearlyZero()) return 1.f;
 	UWorld* World = GetWorld();
 	if (!IsValid(World) || !IsValid(PlayerRef)) return 0.f;
-	const float Radius = FMath::IsFinite(LeanCollisionRadius) ? FMath::Clamp(LeanCollisionRadius, 1.f, 40.f) : 10.f;
-	const float Padding = FMath::IsFinite(LeanCollisionPadding) ? FMath::Clamp(LeanCollisionPadding, 0.f, 10.f) : 2.f;
+	const float Radius = Lean.LeanCollisionRadius;
+	const float Padding = Lean.LeanCollisionPadding;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerLean), false, PlayerRef.Get());
 	// Ignore the player's attached equipment as well as the owning pawn.
 	TArray<AActor*> AttachedActors;
@@ -696,7 +699,7 @@ float UPlayerCameraComponent::GetSafeLeanFraction(const FVector& Start, const FV
 	const FVector SweepDelta = Delta * (1.f + Padding / Distance);
 	FHitResult Hit;
 	if (!World->SweepSingleByChannel(Hit, Start, Start + SweepDelta, FQuat::Identity,
-		LeanCollisionChannel.GetValue(), FCollisionShape::MakeSphere(Radius), Params)) return 1.f;
+		Lean.LeanCollisionChannel.GetValue(), FCollisionShape::MakeSphere(Radius), Params)) return 1.f;
 	if (Hit.bStartPenetrating) return 0.f;
 	return FMath::Clamp((Hit.Time * (Distance + Padding) - Padding) / Distance, 0.f, 1.f);
 }
@@ -708,20 +711,25 @@ void UPlayerCameraComponent::TickLeanPresentation(float DeltaTime)
 		ResetLeanPresentation();
 		return;
 	}
-	const float Target = bEnableLean ? MovementComponent->GetLeanInputDirection() : 0.f;
-	const float Duration = FMath::IsNearlyZero(Target) ? LeanOutTime : LeanInTime;
+	// Validated when the movement component applies its DataTable row.
+	const FPlayerLeanSettings& Lean = MovementComponent->GetLeanSettings();
+	const float Target = Lean.bEnableLean ? MovementComponent->GetLeanInputDirection() : 0.f;
+	const float Duration = FMath::IsNearlyZero(Target) ? Lean.LeanOutTime : Lean.LeanInTime;
 	const float SafeDuration = FMath::IsFinite(Duration) ? FMath::Clamp(Duration, 0.01f, 2.f) : 0.18f;
-	// Constant-rate signed alpha gives a predictable full lean/return duration.
-	// Switching direction passes smoothly through zero, without accumulating transforms.
-	float Candidate = FMath::FInterpConstantTo(CurrentLeanAlpha, Target, DeltaTime, 1.f / SafeDuration);
-	if (FMath::IsNearlyZero(Candidate, 0.0001f))
+	// Constant-rate signed progress gives a predictable full lean/return duration.
+	// Switching direction passes through zero, without accumulating transforms.
+	LeanProgress = FMath::FInterpConstantTo(LeanProgress, Target, DeltaTime, 1.f / SafeDuration);
+	// Easing works on the distance from upright, so a switch of side eases out, passes through zero and eases in.
+	float Candidate = Lean.bSmoothLean ? FMath::Sign(LeanProgress) * FMath::SmoothStep(0.f, 1.f, FMath::Abs(LeanProgress)) : LeanProgress;
+	// Test the progress, not the eased value: at a high frame rate the first eased step can be below the threshold.
+	if (FMath::IsNearlyZero(LeanProgress, 0.0001f))
 	{
 		ResetLeanPresentation();
 		return;
 	}
-	const float Distance = FMath::IsFinite(LeanDistance) ? FMath::Clamp(LeanDistance, 0.f, 100.f) : 45.f;
-	const float Drop = FMath::IsFinite(LeanDownOffset) ? FMath::Clamp(LeanDownOffset, 0.f, 30.f) : 4.f;
-	const float RollAngle = FMath::IsFinite(LeanRollAngle) ? FMath::Clamp(LeanRollAngle, 0.f, 45.f) : 15.f;
+	const float Distance = Lean.LeanDistance;
+	const float Drop = Lean.LeanDownOffset;
+	const float RollAngle = Lean.LeanRollAngle;
 	const FRotator ViewRotation = PlayerController->GetControlRotation();
 	if (ViewRotation.ContainsNaN()) { ResetLeanPresentation(); return; }
 	const FVector Right = FRotationMatrix(FRotator(0.f, ViewRotation.Yaw, 0.f)).GetUnitAxis(EAxis::Y);
@@ -731,9 +739,16 @@ void UPlayerCameraComponent::TickLeanPresentation(float DeltaTime)
 	const float SafeFraction = GetSafeLeanFraction(BaseWorldLocation, RequestedDelta);
 	// Collision clamps the same alpha used for translation AND roll. Retraction is
 	// immediate if a moving obstacle would otherwise leave the camera inside a wall.
-	Candidate *= SafeFraction;
+	if (SafeFraction < 1.f)
+	{
+		Candidate *= SafeFraction;
+		// Keep the progress where the wall stopped the camera, so the lean carries on smoothly once the wall is gone.
+		const float Shown = FMath::Clamp(FMath::Abs(Candidate), 0.f, 1.f);
+		const float Progress = Lean.bSmoothLean ? 0.5f - FMath::Sin(FMath::Asin(1.f - 2.f * Shown) / 3.f) : Shown;
+		LeanProgress = FMath::Sign(Candidate) * Progress;
+	}
 	CurrentLeanAlpha = Candidate;
-	if (FMath::IsNearlyZero(CurrentLeanAlpha, 0.0001f)) { ResetLeanPresentation(); return; }
+	if (FMath::IsNearlyZero(LeanProgress, 0.0001f)) { ResetLeanPresentation(); return; }
 
 	PlayerCamera->SetWorldLocation(BaseWorldLocation + RequestedDelta * SafeFraction);
 	AppliedLeanRelativeOffset = PlayerCamera->GetRelativeLocation() - BaseRelativeLocation;

@@ -6,6 +6,7 @@
 #include "Characters/DamageParams.h"
 #include "GameFramework/PawnMovementComponent.h"
 #include "Characters/Player/MovementTriggerEnums.h"
+#include "Characters/Player/PlayerMovementData.h"
 #include "PlayerMovementComponent.generated.h"
 
 class UCurveVector;
@@ -185,6 +186,8 @@ public:
 	float GetLeanInputDirection() const;
 	UFUNCTION(BlueprintPure, Category = "Movement|Lean")
 	bool CanLean() const;
+	/** From the DataTable row (FPlayerMovementRow::Lean), validated. Used by the camera. */
+	const FPlayerLeanSettings& GetLeanSettings() const { return LeanSettings; }
 
 	// Unscaled dimensions, matching UCapsuleComponent::SetCapsuleSize.
 	void SetDefaultCapsuleValues(float Radius, float HalfHeight)
@@ -498,6 +501,10 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "Movement|Firing", meta = (ClampMin = "0.0", Units = "s"))
 	float FiringRecoveryBlendTime = 0.20f;
+
+	/** Camera-only lean. Overwritten by the DataTable row when MovementDataTable is set. */
+	UPROPERTY(EditAnywhere, Category = "Movement|Lean")
+	FPlayerLeanSettings LeanSettings;
 
 	UPROPERTY(EditAnywhere, Category = "Movement|Jump")
 	float PrimaryJumpHeight = 200.f;

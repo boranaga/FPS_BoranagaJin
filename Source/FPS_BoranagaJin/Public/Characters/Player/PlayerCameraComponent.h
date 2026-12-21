@@ -117,27 +117,7 @@ protected:
 
 	bool bIsMoveState = false;
 
-	// Camera-only peek settings. Distances are world centimeters; roll is degrees.
-	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean")
-	bool bEnableLean = true;
-	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean", meta = (ClampMin = "0.0", ClampMax = "100.0"))
-	float LeanDistance = 45.f;
-	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean", meta = (ClampMin = "0.0", ClampMax = "45.0"))
-	float LeanRollAngle = 15.f;
-	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean", meta = (ClampMin = "0.0", ClampMax = "30.0"))
-	float LeanDownOffset = 4.f;
-	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean", meta = (ClampMin = "0.01", ClampMax = "2.0"))
-	float LeanInTime = 0.18f;
-	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean", meta = (ClampMin = "0.01", ClampMax = "2.0"))
-	float LeanOutTime = 0.15f;
-	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean|Collision")
-	bool bCheckLeanCollision = true;
-	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean|Collision", meta = (ClampMin = "1.0", ClampMax = "40.0"))
-	float LeanCollisionRadius = 10.f;
-	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean|Collision", meta = (ClampMin = "0.0", ClampMax = "10.0"))
-	float LeanCollisionPadding = 2.f;
-	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean|Collision")
-	TEnumAsByte<ECollisionChannel> LeanCollisionChannel = ECC_Camera;
+	// Lean settings live in the movement DataTable row (FPlayerMovementRow::Lean), see UPlayerMovementComponent::GetLeanSettings.
 
 	UPROPERTY(EditDefaultsOnly)
 	TObjectPtr<UDataTable> CameraDataTable;
@@ -374,6 +354,8 @@ private:
 	void RestoreLeanViewRotation();
 
 	float CurrentLeanAlpha = 0.f;
+	/** Linear progress toward the lean target, -1..1. CurrentLeanAlpha is this after easing and the wall clamp. */
+	float LeanProgress = 0.f;
 	float AppliedLeanRoll = 0.f;
 	FVector AppliedLeanRelativeOffset = FVector::ZeroVector;
 	bool bOwnsLeanRotation = false;
