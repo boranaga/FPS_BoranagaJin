@@ -34,7 +34,6 @@ void UPlayerMovementComponent::ApplyMovementDataTable()
 	ReloadRecoveryBlendTime = Row->ReloadRecoveryBlendTime;
 	FiringSlowdownBlendTime = Row->FiringSlowdownBlendTime;
 	FiringRecoveryBlendTime = Row->FiringRecoveryBlendTime;
-	CrouchHeightScale = Row->CrouchHeightScale;
 	PrimaryJumpHeight = Row->PrimaryJumpHeight;
 	ExtraJumpHeight = Row->ExtraJumpHeight;
 	WallJumpHeight = Row->WallJumpHeight;
@@ -232,7 +231,6 @@ void UPlayerMovementComponent::ValidateMovementData()
 	Validate(DamageSlowDebuffMultiplier, 0.3f, 0.f, 1.f);
 	Validate(CounterInputPullScale, 0.65f, 0.f, 1.f);
 	Validate(DecompressionDamping, 4.f, 0.1f, TNumericLimits<float>::Max());
-	Validate(CrouchHeightScale, 0.5f, KINDA_SMALL_NUMBER, 1.f);
 	Validate(WallRunCameraTiltAngle, 15.f, 0.f, TNumericLimits<float>::Max());
 	const UCapsuleComponent* Capsule = IsValid(CharacterPlayer) ? CharacterPlayer->GetCapsuleComponent() : nullptr;
 	const float FallbackRadius = IsValid(Capsule) ? Capsule->GetUnscaledCapsuleRadius() : 40.f;

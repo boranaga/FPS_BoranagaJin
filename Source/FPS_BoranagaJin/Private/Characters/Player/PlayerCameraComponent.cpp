@@ -5,6 +5,7 @@
 #include "Characters/Player/PlayerCameraMovementData.h"
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/PlayerMovementComponent.h"
+#include "Characters/Player/CrouchCameraShake.h"
 #include "Settings/FPSGameUserSettings.h"
 //#include "ActorComponents/DamageComponent/ACDamageSystem.h"
 
@@ -27,6 +28,11 @@
 UPlayerCameraComponent::UPlayerCameraComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
+
+	CrouchStartCameraShake = UCrouchStartCameraShake::StaticClass();
+	CrouchEndCameraShake = UCrouchEndCameraShake::StaticClass();
+	StandStartCameraShake = UStandStartCameraShake::StaticClass();
+	StandEndCameraShake = UStandEndCameraShake::StaticClass();
 }
 
 void UPlayerCameraComponent::BeginPlay()
@@ -418,7 +424,11 @@ void UPlayerCameraComponent::TickMoveStateCamera(float DeltaTime)
 				ChangeCameraLoopShake((bGaitBobReplacesMoveShakes && CrouchBob.bEnable) ? nullptr : CrouchMoveCameraShake);
 			}
 
-			InterpCameraData(CrouchCameraData, DeltaTime);
+			// The camera height follows the capsule, so standing up raises both together in one motion.
+			FMovementCameraData Data = CrouchCameraData;
+			Data.TargetCameraPosition = FMath::Lerp(IdleCameraData.TargetCameraPosition, CrouchCameraData.TargetCameraPosition,
+				MovementComponent->GetCrouchAlpha());
+			InterpCameraData(Data, DeltaTime);
 		}
 		else
 		{
@@ -452,6 +462,45 @@ void UPlayerCameraComponent::TickMoveStateCamera(float DeltaTime)
 				}
 			}
 		}
+	}
+}
+
+void UPlayerCameraComponent::TickCrouchTransitionShakes()
+{
+	const float Alpha = MovementComponent->GetCrouchAlpha();
+	if (LastCrouchAlpha < 0.f)
+	{
+		LastCrouchAlpha = Alpha;
+		return;
+	}
+	const float Delta = Alpha - LastCrouchAlpha;
+	LastCrouchAlpha = Alpha;
+
+	// Only standing on the ground: the slide and the tuck in the air have their own camera.
+	const EMovementState State = MovementComponent->GetMovementState();
+	const bool bOnGround = State == EMovementState::EMS_Move;
+	const float Margin = FMath::Clamp(CrouchShakeEndMargin, 0.f, 0.5f);
+	const int32 Direction = Delta > KINDA_SMALL_NUMBER ? 1 : (Delta < -KINDA_SMALL_NUMBER ? -1 : 0);
+
+	// A start is a change of direction, so a stand-up blocked by a ceiling that resumes later plays no second start.
+	if (Direction != 0 && Direction != CrouchTransitionDirection)
+	{
+		CrouchTransitionDirection = Direction;
+		// Turning back right at the end is too small a move for a start and an end.
+		const bool bFarFromEnd = Direction > 0 ? Alpha < 1.f - Margin : Alpha > Margin;
+		bCrouchTransitionEnded = !bFarFromEnd;
+		if (bOnGround && bFarFromEnd)
+		{
+			PlayOneShotCameraShake(Direction > 0 ? CrouchStartCameraShake : StandStartCameraShake);
+		}
+	}
+
+	if (bCrouchTransitionEnded) return;
+	const bool bReachedEnd = CrouchTransitionDirection > 0 ? Alpha >= 1.f - Margin : Alpha <= Margin;
+	if (CrouchTransitionDirection != 0 && bReachedEnd)
+	{
+		bCrouchTransitionEnded = true;
+		if (bOnGround) PlayOneShotCameraShake(CrouchTransitionDirection > 0 ? CrouchEndCameraShake : StandEndCameraShake);
 	}
 }
 
@@ -555,6 +604,7 @@ void UPlayerCameraComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		TickWallRunStateCamera(DeltaTime);
 		TickSlideStateCamera(DeltaTime);
 		TickAirborneStateCamera(DeltaTime);
+		TickCrouchTransitionShakes();
 		// State may be unchanged after a reset, so don't rely solely on entry delegates.
 		if (State == EMovementState::EMS_Airborne) ChangeCameraLoopShake(AirborneCameraShake);
 		else if (State == EMovementState::EMS_WallRun) ChangeCameraLoopShake(WallRunCameraShake);

@@ -251,6 +251,19 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Camera Shake|One Shot")
 	TSubclassOf<UCameraShakeBase> PrimaryJumpCameraShake;
+
+	/** Crouch and stand-up transitions, on the ground only. Empty = no shake for that moment. */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera Shake|Crouch")
+	TSubclassOf<UCameraShakeBase> CrouchStartCameraShake;
+	UPROPERTY(EditDefaultsOnly, Category = "Camera Shake|Crouch")
+	TSubclassOf<UCameraShakeBase> CrouchEndCameraShake;
+	UPROPERTY(EditDefaultsOnly, Category = "Camera Shake|Crouch")
+	TSubclassOf<UCameraShakeBase> StandStartCameraShake;
+	UPROPERTY(EditDefaultsOnly, Category = "Camera Shake|Crouch")
+	TSubclassOf<UCameraShakeBase> StandEndCameraShake;
+	/** The crouch or stand-up counts as finished this close to the end (0..1 of the capsule change). The capsule eases in, so the exact end comes late. */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera Shake|Crouch", meta = (ClampMin = "0", ClampMax = "0.5"))
+	float CrouchShakeEndMargin = 0.05f;
 	UPROPERTY(EditDefaultsOnly, Category = "Camera Shake|One Shot")
 	TSubclassOf<UCameraShakeBase> DoubleJumpCameraShake;
 	UPROPERTY(EditDefaultsOnly, Category = "Camera Shake|One Shot")
@@ -374,6 +387,12 @@ protected:
 	void TickWallRunStateCamera(float DeltaTime);
 	void TickSlideStateCamera(float DeltaTime);
 	void TickAirborneStateCamera(float DeltaTime);
+	/** Plays the crouch shakes when the capsule starts or finishes going down or up. */
+	void TickCrouchTransitionShakes();
+	float LastCrouchAlpha = -1.f;
+	/** +1 going down, -1 going up, 0 not moved yet. Kept after the end so the eased tail does not count as a new start. */
+	int32 CrouchTransitionDirection = 0;
+	bool bCrouchTransitionEnded = true;
 
 	void InterpCameraData(const FMovementCameraData& InData, float DeltaTime);
 

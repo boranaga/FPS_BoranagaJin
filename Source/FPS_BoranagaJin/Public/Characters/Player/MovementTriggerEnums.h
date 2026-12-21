@@ -37,7 +37,6 @@ enum class EMovementDataType : uint8
 	DashCooldown UMETA(DisplayName = "DashCooldown"),
 	RunSpeed UMETA(DisplayName = "RunSpeed"),
 	CrouchSpeed UMETA(DisplayName = "CrouchSpeed"),
-	CrouchHeightScale UMETA(DisplayName = "CrouchHeightScale"),
 	PrimaryJumpHeight UMETA(DisplayName = "PrimaryJumpHeight"),
 	ExtraJumpHeight UMETA(DisplayName = "ExtraJumpHeight"),
 	DoubleJumpHeight UMETA(DisplayName = "DoubleJumpHeight"),

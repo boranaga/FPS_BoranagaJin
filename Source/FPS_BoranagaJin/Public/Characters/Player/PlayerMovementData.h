@@ -340,9 +340,6 @@ struct FPS_BORANAGAJIN_API FPlayerMovementRow : public FTableRowBase
 	UPROPERTY(EditAnywhere, Category = "Movement|Firing", meta = (ClampMin = "0.0", Units = "s"))
 	float FiringRecoveryBlendTime = 0.20f;
 
-	UPROPERTY(EditAnywhere, Category = "Movement|Crouch")
-	float CrouchHeightScale = 0.5f;
-
 	UPROPERTY(EditAnywhere, Category = "Movement|Jump")
 	float PrimaryJumpHeight = 200.f;
 
