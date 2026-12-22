@@ -6,6 +6,7 @@
 #include "EnemyStateType.h"
 #include "Characters/Enemies/EnemyAITypes.h"
 #include "Characters/Enemies/Decision/EnemyStrategyTypes.h"
+#include "Characters/Enemies/Environment/EnemyEnvironmentTypes.h"
 #include "Engine/DataTable.h"
 #include "Navigation/PathFollowingComponent.h" // FAIRequestID, EPathFollowingResult
 #include "EnemyStateMachineComponent.generated.h"
@@ -411,6 +412,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Movement Speed", meta = (ClampMin = "0.0", Units = "cm/s"))
 	float RevealMovementSpeed = 160.f;
 
+	/** InteractEnvironment (Phase 5): walk to a light, door or prop. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Movement Speed", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float InteractEnvironmentMovementSpeed = 230.f;
+
+	/** True from the warning until the result is known: only P0~P2 may interrupt (5-2). */
+	bool IsEnvironmentActionCommitted() const { return bEnvironmentCommitted; }
+
 	/** Deceive phase for debug and animation (meaning depends on the sub-action). */
 	uint8 GetDeceivePhase() const { return DeceivePhase; }
 
@@ -589,6 +597,19 @@ private:
 	/** Navigable point about Distance away from From, preferring one hidden from it. */
 	bool FindDeceiveExitPoint(const FVector& From, float Distance, FVector& OutPoint) const;
 	bool FindFeintWithdrawPoint(FVector& OutPoint) const;
+	// <InteractEnvironment (Phase 5)>
+	uint8 EnvironmentPhase = 0;
+	float EnvironmentPhaseStartTime = 0.f;
+	FVector EnvironmentTargetStart = FVector::ZeroVector;
+	bool bEnvironmentCommitted = false;
+
+	EEnemyEnvironmentAction GetEnvironmentAction() const;
+	void EnterInteractEnvironment();
+	void ExitInteractEnvironment();
+	void UpdateInteractEnvironment(float DeltaTime);
+	/** Target gone, moved, blocked or no longer offering the action (E01). */
+	bool IsEnvironmentTargetStillValid() const;
+
 	/** Where the Enemy believes the player is: live while seen, else the last sighting. */
 	bool GetPlayerGuess(FVector& OutLocation) const;
 

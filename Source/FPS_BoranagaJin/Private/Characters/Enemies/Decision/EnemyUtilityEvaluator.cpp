@@ -27,6 +27,8 @@ float FEnemyUtilityEvaluator::BaseUtility(EEnemyStrategy Strategy, const FEnemyD
 	case EEnemyStrategy::Feint:          return 0.35f * A + 0.25f * C + 0.25f * K + 0.15f * (1.f - R);
 	case EEnemyStrategy::FakeRetreat:    return 0.35f * T + 0.30f * K + 0.20f * C + 0.15f * (1.f - R);
 	case EEnemyStrategy::Reveal:         return 0.35f * K + 0.30f * P + 0.20f * C + 0.15f * (1.f - R);
+	case EEnemyStrategy::ManipulateEnvironment:
+		return 0.55f * FMath::Clamp(Context.EnvironmentBenefit01, 0.f, 1.f) + 0.25f * O + 0.20f * (1.f - R);
 	default:                             return 0.f;
 	}
 }
@@ -86,6 +88,12 @@ const TCHAR* FEnemyUtilityEvaluator::CheckRequirements(EEnemyStrategy Strategy,
 		if (!Context.bSightConfirmed && !Context.bHasLastVisualMemory) { return TEXT("no threat"); }
 		return Context.SelfHealth01 <= 0.35f || Context.Risk01 >= 0.8f ? nullptr : TEXT("not hurt");
 
+	case EEnemyStrategy::ManipulateEnvironment:
+		if (!Settings.bEnableEnvironmentalActions) { return TEXT("environment off"); }
+		if (Context.bImmediateDanger) { return TEXT("danger"); }
+		if (Context.bCanAttack) { return TEXT("attack range"); }
+		return Context.bHasEnvironmentOffer ? nullptr : TEXT("no known object");
+
 	case EEnemyStrategy::Feint:
 		// A real, current encounter at a distance where a charge can be read and broken off.
 		if (!Context.bSightConfirmed) { return TEXT("no contact"); }
@@ -127,6 +135,7 @@ float FEnemyUtilityEvaluator::PersonalityBias(EEnemyStrategy Strategy, const FEn
 	case EEnemyStrategy::Feint:
 	case EEnemyStrategy::FakeRetreat:
 	case EEnemyStrategy::Reveal:         return (Settings.Cunning - 0.5f) * 2.f * Influence - Careful * 0.3f;
+	case EEnemyStrategy::ManipulateEnvironment: return (Settings.Cunning - 0.5f) * Influence + (Settings.Patience - 0.5f) * Influence;
 	default:                             return 0.f;
 	}
 }
@@ -177,7 +186,8 @@ FEnemyDecisionResult FEnemyUtilityEvaluator::Evaluate(const FEnemyDecisionContex
 		}
 
 		Score.Base = BaseUtility(Strategy, Context);
-		const float Repeat = IsStealthStrategy(Strategy) || IsEnemyDeceiveStrategy(Strategy)
+		const float Repeat = IsStealthStrategy(Strategy) || IsEnemyDeceiveStrategy(Strategy) ||
+			Strategy == EEnemyStrategy::ManipulateEnvironment
 			? FMath::Min(History.UseCount[Index] * Settings.RepeatPenaltyPerUse, Settings.MaxRepeatPenalty) : 0.f;
 		const float Final = Settings.GetWeight(static_cast<uint8>(Index)) * Score.Base +
 			PersonalityBias(Strategy, Settings) - Repeat;

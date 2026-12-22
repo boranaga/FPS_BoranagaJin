@@ -22,6 +22,8 @@ enum class EEnemyStrategy : uint8
 	Feint,
 	FakeRetreat,
 	Reveal,
+	// Phase 5 (InteractEnvironment state)
+	ManipulateEnvironment,
 	Count UMETA(Hidden)
 };
 
@@ -106,6 +108,8 @@ struct FEnemyActionIntent
 	bool bHasGoal = false;
 	FVector FacingDirection = FVector::ZeroVector;
 	TWeakObjectPtr<AEnemyTacticalPoint> TacticalPoint;
+	/** InteractEnvironment: the object (SubAction = EEnemyEnvironmentAction). */
+	TWeakObjectPtr<AActor> InteractTarget;
 	float StartTime = 0.f;
 	float ExpireTime = 0.f;
 
@@ -129,6 +133,7 @@ struct FEnemyDecisionContext
 	bool bHasAmbushCandidate = false;
 	bool bHasRevealCandidate = false;
 	bool bHasRetreatCandidate = false;
+	bool bHasEnvironmentOffer = false;
 
 	float LocationConfidence01 = 0.f; // P
 	float LocalDarkness01 = 0.5f;     // D
@@ -139,6 +144,7 @@ struct FEnemyDecisionContext
 	float Opportunity01 = 0.f;        // O
 	float PursuitEstimate01 = 0.5f;   // T
 	float PlayerAggression01 = 0.5f;  // A
+	float EnvironmentBenefit01 = 0.f; // Benefit of the best known object action
 	float ClueConfidence01 = 0.f;     // N
 	float SelfHealth01 = 1.f;         // H
 	float SelfStamina01 = 1.f;

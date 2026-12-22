@@ -1,4 +1,5 @@
 #include "Characters/Enemies/Cognition/EnemyMemoryComponent.h"
+#include "Characters/Enemies/Environment/EnemyEnvironmentAdapter.h"
 #include "Characters/Enemies/EnemyAITypes.h"
 #include "Characters/Enemies/Cognition/EnemyBeliefMath.h"
 #include "Characters/Enemies/Tactics/EnemyTacticalSubsystem.h"
@@ -132,6 +133,56 @@ bool UEnemyMemoryComponent::GetGraph(TMap<FName, TArray<FName>>& OutGraph) const
 	if (!Tactics) { return false; }
 	Tactics->GetAdjacency(OutGraph);
 	return !OutGraph.IsEmpty();
+}
+
+bool UEnemyMemoryComponent::NoteObjectSeen(AActor* Actor, FName NodeId, double Now)
+{
+	if (!IsValid(Actor)) { return false; }
+
+	FEnemyKnownObject* Known = KnownObjects.Find(Actor);
+	const bool bFirstLook = Known == nullptr;
+	if (bFirstLook)
+	{
+		Known = &KnownObjects.Add(Actor);
+		Known->Actor = Actor;
+	}
+	const bool bWasOn = Known->bLightOn;
+	const bool bWasOpen = Known->bDoorOpen;
+	EnemyEnvironment::ReadObservedState(Actor, *Known);
+	Known->NodeId = NodeId;
+	Known->LastSeenTime = static_cast<float>(Now);
+	return !bFirstLook && (Known->bLightOn != bWasOn || Known->bDoorOpen != bWasOpen);
+}
+
+FEnemyKnownObject* UEnemyMemoryComponent::FindKnownObject(const AActor* Actor)
+{
+	return KnownObjects.Find(Actor);
+}
+
+void UEnemyMemoryComponent::NoteObjectFailed(const AActor* Actor, float Until)
+{
+	if (FEnemyKnownObject* Known = KnownObjects.Find(Actor)) { Known->FailedUntil = Until; }
+}
+
+void UEnemyMemoryComponent::NoteObjectChangedBySelf(const AActor* Actor, float Until)
+{
+	if (FEnemyKnownObject* Known = KnownObjects.Find(Actor)) { Known->SelfChangedUntil = Until; }
+}
+
+void UEnemyMemoryComponent::NoteNodeHazard(FName NodeId, float Hazard01, double Now)
+{
+	if (NodeId.IsNone()) { return; }
+	FEnemyNodeHazard& Hazard = NodeHazards.FindOrAdd(NodeId);
+	Hazard.Hazard01 = FMath::Clamp(Hazard01, 0.f, 1.f);
+	Hazard.ObservedTime = static_cast<float>(Now);
+}
+
+float UEnemyMemoryComponent::GetNodeHazard01(FName NodeId, double Now) const
+{
+	const FEnemyNodeHazard* Hazard = NodeHazards.Find(NodeId);
+	if (!Hazard) { return 0.f; }
+	const float Age = FMath::Max(0.f, static_cast<float>(Now) - Hazard->ObservedTime);
+	return Hazard->Hazard01 * FMath::Exp(-Age / FMath::Max(1.f, HazardMemorySeconds));
 }
 
 void UEnemyMemoryComponent::ResetBelief()
@@ -316,8 +367,13 @@ void UEnemyMemoryComponent::PruneExpired(double Now)
 
 void UEnemyMemoryComponent::PruneOnTimer()
 {
-	PruneExpired(GetNow());
+	const double Now = GetNow();
+	PruneExpired(Now);
 	AdvanceBelief(1.f);
+	for (auto It = KnownObjects.CreateIterator(); It; ++It)
+	{
+		if (!It.Key().IsValid() || Now - It.Value().LastSeenTime > ObjectMemorySeconds) { It.RemoveCurrent(); }
+	}
 }
 
 bool UEnemyMemoryComponent::GetBestClue(double Now, float MinConfidence, FEnemyEvidence& OutEvidence) const

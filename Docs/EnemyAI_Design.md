@@ -4,8 +4,8 @@
 | --- | --- |
 | 프로젝트 | Unreal Engine FPS (`FPS_BORANAGAJIN`) |
 | 목표 엔진 | Unreal Engine 5.7 / C++ 중심 |
-| 문서 버전 | 1.3 (Phase 4 Deceive 구현 반영) |
-| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황), 2026-12-22 (v1.3 Phase 4) |
+| 문서 버전 | 1.4 (Phase 5 환경 통합 구현 반영) |
+| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황), 2026-12-22 (v1.3 Phase 4), 2026-12-22 (v1.4 Phase 5) |
 | 코드 기준 | Git `c5a5159` (Enemy 관련 소스는 `8af2420` 이후 변경 없음) |
 | 대상 | 우주선 내부의 고지능 괴물 크리쳐 Enemy AI |
 | 권장 경로 | `Docs/EnemyAI_Design.md` |
@@ -1237,6 +1237,34 @@ Phase 4(Deceive)의 코드 작업을 마쳤다. 전략 모드(`bEnableStrategicA
 - FakeRetreat 도착 뒤 별도 Observe 계획으로 넘어가지 않고 Deceive 안에서 주시 단계를 끝낸 뒤 Decision이 다음 전략을 고른다. 추격을 봤다면 그때 Ambush 점수가 오른다.
 - 기만의 공격 예고는 기존 `Alert` 오디오 이벤트를 재사용한다. 예고 애니메이션과 판정 일치 확인은 애니메이션 작업 때 한다.
 
+### 12.11. Phase 5 구현 현황 (2026-12-22, v1.4)
+
+Phase 5(환경 통합)의 코드 작업을 마쳤다. 전략 모드에서만 동작하고, 환경 행동은 설정 `bEnableEnvironmentalActions`(**기본 꺼짐**, §10.2)를 켜야 선택된다. 위험 기억(5-6)은 이 설정과 상관없이 전략 모드면 동작한다. 빌드 성공, 자동화 테스트 `FPS.EnemyAI` 37개 모두 통과. PIE 검증은 아직 하지 않았다. 조명·문 클래스(`ADestructibleLight`, `ADestructibleDoor`) 코드는 고치지 않았다.
+
+| Step | 상태 | 구현 위치 / 메모 |
+| --- | --- | --- |
+| 5-1 인터페이스 | 완료 | `Environment/EnemyTacticalInteractable.h`(`QueryEnemyOffers`, `TryExecuteEnemyAction`, `IsEnemyInteractionBlocked`, Actor 또는 컴포넌트가 구현), `Environment/EnemyEnvironmentTypes.h`(`EEnemyEnvironmentAction { DisturbProp, DamageLight, TurnOffLight, OpenDoor, CloseDoor }`, Offer, 정책 태그 `AI.Interaction.Blocked`). 조명·문은 `Environment/EnemyEnvironmentAdapter.cpp`가 공개 API로 처리하고, 그 밖에 인터페이스가 없는 Actor는 후보가 0개다. `AExitDoor`와 `AEmergencyLight`는 코드에서 항상 보호한다 |
+| 5-2 InteractEnvironment (18) | 완료 (애니메이션 E) | 접근(`InteractEnvironmentMovementSpeed` 230, 10초 제한) → 예고 0.5초(`Alert` 오디오) → 실행 → 결과 확인 0.6초 → `OnPlanFinished`. 예고부터 결과까지는 커밋 구간이라 `RequestStateTransition`이 P3~P5를 거부한다(P0~P2만 허용). 대상이 사라지거나 150cm 넘게 움직이거나 보호되거나 행동을 더 이상 제공하지 않으면 `InvalidGoal`/`Blocked`로 취소한다(E01). 일부만 일어난 변화는 되돌리지 않는다 |
+| 5-3 조명 | 완료 | 켜져 있고 전원이 있는 조명만 대상. 파괴 가능하면 `DamageLight`(기존 `ReceiveDamage` 경로, Melee), 아니면 `TurnOffLight`. Enemy가 시야로 본 조명의 켜짐 상태만 기억한다 |
+| 5-4 문 | 완료 | `SetDoorOpen`으로 열기/닫기. 비상 잠금·이동 중·파괴된 문은 제외. 거절되거나 도달하지 못한 대상은 30초 동안 다시 시도하지 않는다(P03). 문 열림·잠김 상태는 본 경우에만 기억하며, 열기 가치는 문 너머 Room의 Belief로 계산한다 |
+| 5-5 물리 소품 | 완료 (배치 E) | `UEnemyDisturbablePropComponent`를 물리 시뮬레이션 소품에 붙인다. 실제 임펄스를 준 뒤 0.25초 후 소품의 실제 위치에서 `ReportNoiseEvent`(Instigator = Enemy, Tag `EnemyProp`)를 보내므로 기존 `Enemy` 태그 필터로 자기 소음이 걸러진다. 시뮬레이션하지 않는 소품은 후보가 아니다 |
+| 5-6 Room 위험 | 완료 | 1초마다 서 있는 Room의 가스(기본 독성 기준 0.15 대비), 산소, 비상 단계를 노드 위험도로 기록하고, `OnEmergencyPhaseChanged`는 Enemy가 그 Room이나 인접 노드에 있을 때만 받아들인다. 위험도는 90초 시간 상수로 잊는다. Observe/Ambush/Reveal/Retreat 지점은 위험도 0.6 이상이면 제외하고, 매복 점수와 수색 점수에서 `0.25×Hazard`를 뺀다. `HazardTolerance`로 크리쳐 저항을 줄 수 있다 |
+
+**전략 선택:** `ManipulateEnvironment` = `0.55×Benefit + 0.25×O + 0.20×(1-R)`(§5.2). 후보는 지금 보이는 오브젝트(1초마다 2000cm 안 시야 검사)뿐이다. Benefit은 조명이면 Enemy 1500cm 안에서 밝을수록, 문 열기면 문 너머 Belief가 높을수록, 문 닫기면 들키지 않은 상태에서 플레이어가 문 너머에 있을 확률이 0.3 이상일 때, 소품이면 들키지 않은 상태에서 플레이어 추정 위치 2000cm 안이면서 Enemy에게서 500cm 이상 떨어진 소품일 때 생긴다. 이동 거리 비용과 대상 노드 위험도를 빼고, 0.2 미만이면 후보에서 뺀다. 사용 뒤 20초 쿨다운, 반복 패널티를 적용한다.
+
+**관찰 단서:** Enemy가 다시 본 오브젝트의 상태가 바뀌어 있고 자신이 바꾼 것이 아니면(자기 변경은 5초 동안 무시) 그 위치에 신뢰도 0.4의 `EnvironmentalChange` Evidence를 남긴다. 플레이어 위치가 아니라 오브젝트 위치다.
+
+**새 테스트:** `FPS.EnemyAI.Environment.Offers`(인터페이스 없는 Actor 0개, 보호 태그, 비상 조명, 꺼진 조명, 잠긴 문), `.Utility`(§5.2 수식, 기본 꺼짐), `.InteractCommit`(커밋 중 P4 거부, 문이 실제 API로 열림, Legacy 거부), `.TargetGoneCancels`(E01), `.HazardOnlyNearby`(먼 Room 무시, 인접 Room 기록, 시간에 따른 감쇠).
+
+**설계와 다르게 구현한 점:**
+
+- 조명·문에 인터페이스를 직접 넣지 않고 어댑터로 처리했다(§8.1 권장 방식). 두 클래스의 파일과 Save 형식은 그대로다.
+- `APowerGenerator` 조작은 넣지 않았다. 구역 전력 차단은 영향 범위가 커서 진행 보호 규칙을 먼저 정한 뒤 다룬다.
+- 문 상태는 그래프 간선 통행 여부로 따로 쓰지 않고, 기억과 실패 쿨다운으로만 쓴다. 길찾기는 계속 NavMesh와 기존 `BreachDoor` 규칙을 따른다.
+- 같은 소리를 Hearing과 EnvironmentalChange 양쪽에서 받는 경우의 `CorrelationId` 병합은 아직 없다.
+
+**에디터 작업 (E):** 맵별로 설정을 켜기 전에 진행·안전용 조명과 필수 경로 문에 `AI.Interaction.Blocked` 태그를 붙인다. 소품에는 `UEnemyDisturbablePropComponent`를 붙이고, 환경 행동 예고 애니메이션을 연결한 뒤 PIE P03·P07·P08·E01·E02를 확인한다.
+
 ## 13. 검증 계획 및 수용 기준
 
 ### 13.1. 자동화 테스트 (수학/전환/수명주기)
@@ -1383,3 +1411,4 @@ v1.1 문서 작업에서 정적 분석으로 끝낸 항목은 체크했다. 나�
 | 1.1 | 2026-12-21 | 실제 코드(`c5a5159`)와 분석서 대조: §0 전면 개정(실제 API, 가정 정정, 정보 누출·선행 버그 감사), §2.5 FSM 통합 방식 신설(전환 진입점, Sight 위임, 복귀 통합, State append 규칙, Intent 계약, 컴포넌트 소유), §8·§9 발전기 삭제와 탐지기 신호 전제 추가, §10.1 실제 파일 배치, §10.4 Enemy 미저장 반영, §11 CVar 확정, §12 Step 단위 구현 계획으로 교체, 부록 A 갱신, 부록 B·C 추가 |
 | 1.2 | 2026-12-22 | Phase 0~3 구현 반영: §12.9 구현 현황 추가, §0.3·§8 발전기 항목 갱신(`APowerGenerator`·`AEmergencyLight` 추가됨) |
 | 1.3 | 2026-12-22 | Phase 4(Deceive) 구현 반영: §12.10 추가(Feint/FakeRetreat/Reveal, Episode, 관찰 비율 A·T, 쿨다운, `Cunning` 성격 값) |
+| 1.4 | 2026-12-22 | Phase 5(환경 통합) 구현 반영: §12.11 추가(상호작용 인터페이스와 조명·문 어댑터, InteractEnvironment 커밋 구간, 물리 소품 소음, Room 위험 기억과 지점 점수 반영) |

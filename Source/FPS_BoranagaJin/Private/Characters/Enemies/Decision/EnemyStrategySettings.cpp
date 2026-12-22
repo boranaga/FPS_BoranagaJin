@@ -45,6 +45,7 @@ bool FEnemyStrategySettings::Validate()
 	Fix(WeightFeint, 0.f, 2.f, 1.f, bChanged);
 	Fix(WeightFakeRetreat, 0.f, 2.f, 1.f, bChanged);
 	Fix(WeightReveal, 0.f, 2.f, 1.f, bChanged);
+	Fix(WeightManipulateEnvironment, 0.f, 2.f, 1.f, bChanged);
 
 	Fix(DecisionInterval, 0.1f, 10.f, 0.5f, bChanged);
 	Fix(MinimumPlanCommitTime, 0.f, 60.f, 2.f, bChanged);
@@ -106,6 +107,17 @@ bool FEnemyStrategySettings::Validate()
 	Fix(RevealMaxSeconds, 1.f, Big, 12.f, bChanged);
 	Fix(PursuitAmbushBonusSeconds, 0.f, Big, 15.f, bChanged);
 
+	Fix(EnvironmentScanRadius, 0.f, Big, 2000.f, bChanged);
+	Fix(EnvironmentScanInterval, 0.1f, Big, 1.f, bChanged);
+	Fix(EnvironmentCooldown, 0.f, Big, 20.f, bChanged);
+	Fix(EnvironmentFailureCooldown, 0.f, Big, 30.f, bChanged);
+	Fix(EnvironmentApproachTimeout, 1.f, Big, 10.f, bChanged);
+	Fix(EnvironmentTelegraphSeconds, 0.f, 5.f, 0.5f, bChanged);
+	Fix(EnvironmentConfirmSeconds, 0.f, 5.f, 0.6f, bChanged);
+	Fix(EnvironmentTargetMoveTolerance, 0.f, Big, 150.f, bChanged);
+	Fix(HazardTolerance, 0.f, 1.f, 0.f, bChanged);
+	Fix(HazardAvoidThreshold, 0.f, 1.f, 0.6f, bChanged);
+
 	return bChanged;
 }
 
@@ -150,6 +162,7 @@ float FEnemyStrategySettings::GetWeight(uint8 StrategyIndex) const
 	case EEnemyStrategy::Feint:          return WeightFeint;
 	case EEnemyStrategy::FakeRetreat:    return WeightFakeRetreat;
 	case EEnemyStrategy::Reveal:         return WeightReveal;
+	case EEnemyStrategy::ManipulateEnvironment: return WeightManipulateEnvironment;
 	default:                             return 0.f;
 	}
 }

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "Characters/Enemies/Cognition/EnemyEvidence.h"
+#include "Characters/Enemies/Environment/EnemyEnvironmentTypes.h"
 #include "EnemyMemoryComponent.generated.h"
 
 /**
@@ -52,6 +53,26 @@ public:
 	void AdvanceBelief(float DeltaSeconds);
 	void ResetBelief();
 
+	// ---- Environment knowledge (Phase 5, 8.2): only what this Enemy looked at ----
+	/** Records a look at an object. Returns true when its visible state changed since the last look. */
+	bool NoteObjectSeen(AActor* Actor, FName NodeId, double Now);
+	FEnemyKnownObject* FindKnownObject(const AActor* Actor);
+	const TMap<TWeakObjectPtr<AActor>, FEnemyKnownObject>& GetKnownObjects() const { return KnownObjects; }
+	void NoteObjectFailed(const AActor* Actor, float Until);
+	void NoteObjectChangedBySelf(const AActor* Actor, float Until);
+
+	/** Danger felt or seen in a node; fades with HazardMemorySeconds. */
+	void NoteNodeHazard(FName NodeId, float Hazard01, double Now);
+	float GetNodeHazard01(FName NodeId, double Now) const;
+
+	/** Remembered dangers fade with this time constant. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Memory|Environment", meta = (ClampMin = "1.0", Units = "s"))
+	float HazardMemorySeconds = 90.f;
+
+	/** Objects not looked at for this long are forgotten. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Memory|Environment", meta = (ClampMin = "1.0", Units = "s"))
+	float ObjectMemorySeconds = 180.f;
+
 	/** Spread of belief between connected rooms per second. */
 	UPROPERTY(EditAnywhere, Category = "Enemy|Memory|Belief", meta = (ClampMin = "0.0", ClampMax = "0.9"))
 	float BeliefMoveRate = 0.12f;
@@ -99,6 +120,8 @@ private:
 	bool GetGraph(TMap<FName, TArray<FName>>& OutGraph) const;
 
 	TMap<FName, float> RoomBelief;
+	TMap<TWeakObjectPtr<AActor>, FEnemyKnownObject> KnownObjects;
+	TMap<FName, FEnemyNodeHazard> NodeHazards;
 	float LocationConfidence = 0.f;
 
 	UPROPERTY(VisibleAnywhere, Category = "Enemy|Memory")

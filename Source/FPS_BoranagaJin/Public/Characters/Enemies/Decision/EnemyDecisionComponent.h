@@ -6,10 +6,12 @@
 #include "Characters/Enemies/EnemyAITypes.h"
 #include "Characters/Enemies/Decision/EnemyStrategySettings.h"
 #include "Characters/Enemies/Decision/EnemyStrategyTypes.h"
+#include "Characters/Enemies/Environment/EnemyEnvironmentTypes.h"
 #include "EnemyDecisionComponent.generated.h"
 
 class AEnemyBase;
 class AEnemyTacticalPoint;
+class ARoom;
 class UEnemyMemoryComponent;
 class UEnemyStateMachineComponent;
 
@@ -52,6 +54,17 @@ public:
 	const FEnemyObservedRate& GetAggressionRate() const { return AggressionRate; }
 	const FEnemyObservedRate& GetPursuitRate() const { return PursuitRate; }
 
+	// ---- Environment (Phase 5) ----
+	/** Look around for lights, doors and props in view, and note the current room's danger. */
+	void ScanEnvironment();
+	/** Best action on an object in view now; false when none is worth anything. */
+	bool FindBestEnvironmentOffer(FEnemyEnvironmentOffer& OutOffer, float& OutScore) const;
+	/** A room's danger counts only when the Enemy is in it or next to it (5-6). */
+	bool ObserveRoomHazard(FName RoomNode, float Hazard01);
+	static float ComputeRoomHazard01(const ARoom* Room);
+	/** Remembered danger of a node after this creature's tolerance. */
+	float GetEffectiveHazard01(FName NodeId) const;
+
 	float GetConfidence() const { return Confidence; }
 	float GetSuspicion() const { return Suspicion; }
 	float GetFrustration() const { return Frustration; }
@@ -88,6 +101,12 @@ private:
 	/** Threat viewpoint and the player's guessed position, both from what was seen. */
 	bool GetThreatView(FVector& OutView, FVector& OutPlayerGuess, const AActor*& OutIgnore) const;
 	bool IsRunningDeception() const;
+	/** A deception or an environment action is mid-sequence: no re-evaluation. */
+	bool IsRunningScriptedPlan() const;
+	bool IsHazardousNode(FName NodeId) const;
+	float ScoreEnvironmentOffer(const FEnemyEnvironmentOffer& Offer, const FEnemyKnownObject& Known) const;
+	void HandleRoomEmergency(ARoom* Room);
+	FName FindRoomNode(const ARoom* Room) const;
 	float ComputeCoverQuality() const;
 	void UpdateInternalState(float Now);
 	void LogDecision(EEnemyTransitionReason Reason, const FEnemyDecisionContext& Context) const;
@@ -114,6 +133,10 @@ private:
 	int32 ActivePlanId = INDEX_NONE;
 	float LastInternalUpdateTime = -1.f;
 	bool bShutDown = false;
+
+	TArray<TWeakObjectPtr<ARoom>> BoundRooms;
+	TWeakObjectPtr<AActor> ActiveEnvironmentTarget;
+	float LastEnvironmentScanTime = -BIG_NUMBER;
 
 	TArray<FEnemyEncounterEpisode> Episodes;
 	FEnemyObservedRate AggressionRate;

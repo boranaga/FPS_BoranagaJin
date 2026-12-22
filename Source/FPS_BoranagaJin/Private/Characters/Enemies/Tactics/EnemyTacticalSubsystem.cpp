@@ -1,6 +1,7 @@
 #include "Characters/Enemies/Tactics/EnemyTacticalSubsystem.h"
 #include "Characters/Enemies/Tactics/EnemySearchZone.h"
 #include "Characters/Enemies/EnemyAITypes.h"
+#include "Characters/Enemies/Environment/EnemyEnvironmentAdapter.h"
 #include "Objects/DestructibleDoor.h"
 #include "Objects/Room.h"
 
@@ -384,6 +385,38 @@ void UEnemyTacticalSubsystem::ReleaseAll(const AActor* Owner)
 			It.RemoveCurrent();
 		}
 	}
+}
+
+void UEnemyTacticalSubsystem::GetDoorNodes(const ADestructibleDoor* Door, TArray<FName>& OutNodes)
+{
+	EnsureGraph();
+	for (const TPair<TPair<FName, FName>, FEnemyTacticalPortal>& Pair : Portals)
+	{
+		if (Door && Pair.Value.Door.Get() == Door)
+		{
+			OutNodes.AddUnique(Pair.Key.Key);
+			OutNodes.AddUnique(Pair.Key.Value);
+		}
+	}
+}
+
+const TArray<TWeakObjectPtr<AActor>>& UEnemyTacticalSubsystem::GetInteractables()
+{
+	const double Now = GetNow();
+	if (bInteractablesDirty || Now - InteractablesScanTime > 5.0)
+	{
+		bInteractablesDirty = false;
+		InteractablesScanTime = Now;
+		Interactables.Reset();
+		if (UWorld* World = GetWorld())
+		{
+			for (TActorIterator<AActor> It(World); It; ++It)
+			{
+				if (EnemyEnvironment::IsCandidate(*It)) { Interactables.Add(*It); }
+			}
+		}
+	}
+	return Interactables;
 }
 
 void UEnemyTacticalSubsystem::DrawDebugGraph()

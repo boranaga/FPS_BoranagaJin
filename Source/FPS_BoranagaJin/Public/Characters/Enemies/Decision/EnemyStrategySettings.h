@@ -23,6 +23,10 @@ struct FPS_BORANAGAJIN_API FEnemyStrategySettings : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Strategy")
 	bool bEnableDeceiveStrategies = true;
 
+	/** Off by default: lights, doors and props are only used once a map is prepared (10.2). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Strategy")
+	bool bEnableEnvironmentalActions = false;
+
 	/** Debug / Hunter: every sight goes straight to Chase. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Strategy")
 	bool bAlwaysEngageOnSight = false;
@@ -66,6 +70,8 @@ struct FPS_BORANAGAJIN_API FEnemyStrategySettings : public FTableRowBase
 	float WeightFakeRetreat = 1.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weights", meta = (ClampMin = "0.0", ClampMax = "2.0"))
 	float WeightReveal = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weights", meta = (ClampMin = "0.0", ClampMax = "2.0"))
+	float WeightManipulateEnvironment = 1.f;
 
 	// ---- Stabilization (5.3) ----
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stabilization", meta = (ClampMin = "0.1", Units = "s"))
@@ -181,6 +187,35 @@ struct FPS_BORANAGAJIN_API FEnemyStrategySettings : public FTableRowBase
 	/** A pursuit seen during a fake retreat raises ambush value for this long. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deceive", meta = (ClampMin = "0.0", Units = "s"))
 	float PursuitAmbushBonusSeconds = 15.f;
+
+	// ---- Environment (Phase 5, 8.1) ----
+	/** Objects are noticed within this distance, with a clear line of sight. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Environment", meta = (ClampMin = "0.0", Units = "cm"))
+	float EnvironmentScanRadius = 2000.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Environment", meta = (ClampMin = "0.1", Units = "s"))
+	float EnvironmentScanInterval = 1.f;
+	/** Any environment action is followed by this pause. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Environment", meta = (ClampMin = "0.0", Units = "s"))
+	float EnvironmentCooldown = 20.f;
+	/** A refused object (locked, protected) is not asked again for this long (P03). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Environment", meta = (ClampMin = "0.0", Units = "s"))
+	float EnvironmentFailureCooldown = 30.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Environment", meta = (ClampMin = "1.0", Units = "s"))
+	float EnvironmentApproachTimeout = 10.f;
+	/** Warning (sound) before the action; P3~P5 cannot cut in from here until the result. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Environment", meta = (ClampMin = "0.0", Units = "s"))
+	float EnvironmentTelegraphSeconds = 0.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Environment", meta = (ClampMin = "0.0", Units = "s"))
+	float EnvironmentConfirmSeconds = 0.6f;
+	/** The object may not move farther than this from where it was offered (E01). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Environment", meta = (ClampMin = "0.0", Units = "cm"))
+	float EnvironmentTargetMoveTolerance = 150.f;
+	/** Creature resistance to gas and alarms: 1 ignores remembered hazards entirely. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Environment", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float HazardTolerance = 0.f;
+	/** Tactical points in nodes remembered at least this dangerous are skipped. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Environment", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float HazardAvoidThreshold = 0.6f;
 
 	/**
 	 * Fixes negative, NaN and reversed (Min > Max) values in place.

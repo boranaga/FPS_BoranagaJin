@@ -74,6 +74,14 @@ public:
 	void ReleaseAll(const AActor* Owner);
 	bool IsReservedByOther(const AEnemyTacticalPoint* Point, const AActor* Owner) const;
 
+	/** Door portals: the nodes a door connects (empty if it links none). */
+	void GetDoorNodes(const ADestructibleDoor* Door, TArray<FName>& OutNodes);
+
+	// ---- Environment objects (Phase 5) ----
+	/** Lights, doors and interface objects in the world. Rescanned at most every few seconds. */
+	const TArray<TWeakObjectPtr<AActor>>& GetInteractables();
+	void MarkInteractablesDirty() { bInteractablesDirty = true; }
+
 	void DrawDebugGraph();
 
 private:
@@ -93,5 +101,8 @@ private:
 	bool bGraphDirty = true;
 
 	TArray<TWeakObjectPtr<AEnemyTacticalPoint>> TacticalPoints;
+	TArray<TWeakObjectPtr<AActor>> Interactables;
+	bool bInteractablesDirty = true;
+	double InteractablesScanTime = -1.0e9;
 	TMap<TWeakObjectPtr<AEnemyTacticalPoint>, FReservation> Reservations;
 };

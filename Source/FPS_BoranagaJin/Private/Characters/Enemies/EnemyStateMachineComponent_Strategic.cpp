@@ -7,6 +7,7 @@
 #include "Characters/Enemies/Cognition/EnemyBeliefMath.h"
 #include "Characters/Enemies/Cognition/EnemyMemoryComponent.h"
 #include "Characters/Enemies/Decision/EnemyDecisionComponent.h"
+#include "Characters/Enemies/Environment/EnemyEnvironmentAdapter.h"
 #include "SoundSystem/EnemyAudioComponent.h"
 #include "Characters/Enemies/Tactics/EnemyTacticalPoint.h"
 #include "Characters/Enemies/Tactics/EnemyTacticalSubsystem.h"
@@ -122,7 +123,10 @@ bool UEnemyStateMachineComponent::BuildSearchPoints()
 		const float* SearchedAt = SearchedNodeTimes.Find(Pair.Key);
 		const float RecentPenalty = SearchedAt && Now - *SearchedAt < 30.f ? 0.3f : 1.f;
 		const float TravelCost = FVector::Dist(EnemyLocation, Point.Location) / 10000.f;
-		Point.Score = Pair.Value * RecentPenalty - TravelCost;
+		// Remembered gas or alarms (5-6) lower a room's priority; strong ones skip it.
+		const float Hazard = DecisionComponent ? DecisionComponent->GetEffectiveHazard01(Pair.Key) : 0.f;
+		if (DecisionComponent && Hazard >= DecisionComponent->GetSettings().HazardAvoidThreshold) { continue; }
+		Point.Score = Pair.Value * RecentPenalty - TravelCost - 0.25f * Hazard;
 		Candidates.Add(Point);
 	}
 
@@ -343,7 +347,7 @@ bool UEnemyStateMachineComponent::IsStrategyOwnedState(EEnemyStateType State)
 {
 	return State == EEnemyStateType::Observe || State == EEnemyStateType::Stalk ||
 		State == EEnemyStateType::Relocate || State == EEnemyStateType::AmbushWait ||
-		State == EEnemyStateType::Deceive;
+		State == EEnemyStateType::Deceive || State == EEnemyStateType::InteractEnvironment;
 }
 
 bool UEnemyStateMachineComponent::SubmitIntent(const FEnemyActionIntent& Intent)
@@ -1259,6 +1263,151 @@ void UEnemyStateMachineComponent::UpdateReveal(float DeltaTime, float Now)
 		{
 			FinishActivePlan(EEnemyPlanResult::Succeeded);
 		}
+		break;
+	}
+}
+
+// -----------------------------------------------------------------------------
+// InteractEnvironment (Phase 5): approach -> warning -> act -> confirm -> re-evaluate.
+// The object is only changed through its own gameplay API (EnemyEnvironmentAdapter).
+// -----------------------------------------------------------------------------
+
+namespace EnemyEnvironmentPhase
+{
+	constexpr uint8 Approach = 0;
+	constexpr uint8 Telegraph = 1;
+	constexpr uint8 Confirm = 2;
+}
+
+EEnemyEnvironmentAction UEnemyStateMachineComponent::GetEnvironmentAction() const
+{
+	return static_cast<EEnemyEnvironmentAction>(FMath::Min<uint8>(ActiveIntent.SubAction,
+		static_cast<uint8>(EEnemyEnvironmentAction::CloseDoor)));
+}
+
+bool UEnemyStateMachineComponent::IsEnvironmentTargetStillValid() const
+{
+	const AActor* Target = ActiveIntent.InteractTarget.Get();
+	if (!IsValid(Target) || EnemyEnvironment::IsBlocked(Target)) { return false; }
+	if (FVector::Dist(Target->GetActorLocation(), EnvironmentTargetStart) > GetStrategySettings().EnvironmentTargetMoveTolerance)
+	{
+		return false;
+	}
+	TArray<FEnemyEnvironmentOffer> Offers;
+	EnemyEnvironment::QueryOffers(const_cast<AActor*>(Target), Enemy, Offers);
+	const EEnemyEnvironmentAction Action = GetEnvironmentAction();
+	return Offers.ContainsByPredicate([Action](const FEnemyEnvironmentOffer& Offer) { return Offer.Action == Action; });
+}
+
+void UEnemyStateMachineComponent::EnterInteractEnvironment()
+{
+	const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+	StrategyStateStartTime = Now;
+	EnvironmentPhase = EnemyEnvironmentPhase::Approach;
+	EnvironmentPhaseStartTime = Now;
+	bEnvironmentCommitted = false;
+	bStrategicMoveFailed = false;
+	StrategicMoveRequestID = FAIRequestID::InvalidRequest;
+	EnsureMoveDelegateBound();
+
+	if (const AActor* Target = ActiveIntent.InteractTarget.Get())
+	{
+		EnvironmentTargetStart = Target->GetActorLocation();
+	}
+	if (ActiveIntent.bHasGoal && !HasStrategicArrived(ActiveIntent.GoalLocation, 120.f))
+	{
+		IssueStrategicMove(ActiveIntent.GoalLocation, 60.f);
+	}
+}
+
+void UEnemyStateMachineComponent::ExitInteractEnvironment()
+{
+	bEnvironmentCommitted = false;
+	EnvironmentPhase = EnemyEnvironmentPhase::Approach;
+	StrategicMoveRequestID = FAIRequestID::InvalidRequest;
+}
+
+void UEnemyStateMachineComponent::UpdateInteractEnvironment(float DeltaTime)
+{
+	if (!Enemy || !GetWorld()) { return; }
+	if (!ActiveIntent.IsValid())
+	{
+		bEnvironmentCommitted = false;
+		Task_StopMovement();
+		return;
+	}
+
+	const FEnemyStrategySettings& Settings = GetStrategySettings();
+	const float Now = GetWorld()->GetTimeSeconds();
+	const float Elapsed = Now - EnvironmentPhaseStartTime;
+	AActor* Target = ActiveIntent.InteractTarget.Get();
+
+	auto Finish = [this](EEnemyPlanResult Result)
+	{
+		bEnvironmentCommitted = false;
+		Task_StopMovement();
+		FinishActivePlan(Result);
+	};
+
+	switch (EnvironmentPhase)
+	{
+	case EnemyEnvironmentPhase::Approach:
+		// Before the commit a close player still wins (forced engage).
+		if (CheckStrategyForcedEngage()) { return; }
+		if (!IsEnvironmentTargetStillValid())
+		{
+			Finish(EEnemyPlanResult::InvalidGoal);
+			return;
+		}
+		if (HasStrategicArrived(ActiveIntent.GoalLocation, 120.f))
+		{
+			Task_StopMovement();
+			EnvironmentPhase = EnemyEnvironmentPhase::Telegraph;
+			EnvironmentPhaseStartTime = Now;
+			bEnvironmentCommitted = true;
+			// The warning is a real sound at the Enemy (animation is editor work).
+			if (EnemyAudioComponent) { EnemyAudioComponent->PlayEvent(EEnemyAudioEvent::Alert); }
+			return;
+		}
+		if (bStrategicMoveFailed)
+		{
+			Finish(EEnemyPlanResult::Unreachable);
+			return;
+		}
+		if (Elapsed >= Settings.EnvironmentApproachTimeout)
+		{
+			Finish(EEnemyPlanResult::Timeout);
+			return;
+		}
+		if (IsValid(AIController) && !AIController->IsFollowingAPath() && Now - LastStrategicMoveTime > 1.f)
+		{
+			IssueStrategicMove(ActiveIntent.GoalLocation, 60.f);
+		}
+		break;
+
+	case EnemyEnvironmentPhase::Telegraph:
+		if (Target) { RotateToTargetDirection(DeltaTime, Target->GetActorLocation()); }
+		if (Elapsed < Settings.EnvironmentTelegraphSeconds) { return; }
+		// The object may have changed during the warning: cancel instead of forcing it (E01).
+		if (!IsEnvironmentTargetStillValid() ||
+			!EnemyEnvironment::TryExecute(Target, Enemy, ActiveIntent.PlanId, GetEnvironmentAction()))
+		{
+			Finish(EEnemyPlanResult::Blocked);
+			return;
+		}
+		if (MemoryComponent)
+		{
+			// Its own change is no clue about the player.
+			MemoryComponent->NoteObjectChangedBySelf(Target, Now + 5.f);
+		}
+		EnvironmentPhase = EnemyEnvironmentPhase::Confirm;
+		EnvironmentPhaseStartTime = Now;
+		break;
+
+	default: // Confirm: the real result decides, nothing is rolled back.
+		if (Elapsed < Settings.EnvironmentConfirmSeconds) { return; }
+		Finish(EnemyEnvironment::IsActionDone(Target, GetEnvironmentAction())
+			? EEnemyPlanResult::Succeeded : EEnemyPlanResult::Blocked);
 		break;
 	}
 }

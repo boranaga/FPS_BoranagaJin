@@ -357,6 +357,7 @@ float UEnemyStateMachineComponent::SelectBaseMovementSpeed(EEnemyStateType State
 		default:
 			return DeceivePhase >= 2 ? RelocateMovementSpeed : RevealMovementSpeed; // leave quickly
 		}
+	case EEnemyStateType::InteractEnvironment: return InteractEnvironmentMovementSpeed;
 	case EEnemyStateType::TrackBlood:  return TrackBloodMovementSpeed;
 	case EEnemyStateType::Flee:        return FleeMovementSpeed;
 	case EEnemyStateType::Hide:        return HideMovementSpeed;
@@ -1085,8 +1086,11 @@ bool UEnemyStateMachineComponent::RequestStateTransition(
 	const EEnemyStateType From = CurrentState;
 	// Strategy-layer states exist only with the strategic AI on; legacy Enemies never enter them.
 	const bool bStrategyOnly = static_cast<uint8>(NewState) >= static_cast<uint8>(EEnemyStateType::Search);
+	// The committed part of an environment action yields only to death, emergency and survival.
+	const bool bCommitHolds = From == EEnemyStateType::InteractEnvironment && bEnvironmentCommitted &&
+		Priority > EEnemyTransitionPriority::Survival;
 	const bool bAccepted = IsTransitionAllowed(From, NewState, Priority) &&
-		(!bStrategyOnly || IsStrategicModeActive());
+		(!bStrategyOnly || IsStrategicModeActive()) && !bCommitHolds;
 
 	FEnemyTransitionRecord Record;
 	Record.Time = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
@@ -1311,6 +1315,10 @@ void UEnemyStateMachineComponent::EnterState(EEnemyStateType NewState)
 		EnterDeceive();
 		break;
 
+	case EEnemyStateType::InteractEnvironment:
+		EnterInteractEnvironment();
+		break;
+
 	case EEnemyStateType::TrackBlood:
 	{
 		if (CurrentBloodStain && AIController)
@@ -1404,6 +1412,9 @@ void UEnemyStateMachineComponent::ExitState(EEnemyStateType OldState)
 		break;
 	case EEnemyStateType::Deceive:
 		ExitDeceive();
+		break;
+	case EEnemyStateType::InteractEnvironment:
+		ExitInteractEnvironment();
 		break;
 	case EEnemyStateType::Idle:
 		if (GetWorld())
@@ -1548,6 +1559,10 @@ void UEnemyStateMachineComponent::UpdateState(float DeltaTime)
 
 	case EEnemyStateType::Deceive:
 		UpdateDeceive(DeltaTime);
+		break;
+
+	case EEnemyStateType::InteractEnvironment:
+		UpdateInteractEnvironment(DeltaTime);
 		break;
 
 	default:

@@ -25,7 +25,8 @@ enum class EEnemyStateType : uint8
 	Stalk UMETA(DisplayName = "Stalk"),
 	Relocate UMETA(DisplayName = "Relocate"),
 	AmbushWait UMETA(DisplayName = "AmbushWait"),
-	Deceive UMETA(DisplayName = "Deceive")
+	Deceive UMETA(DisplayName = "Deceive"),
+	InteractEnvironment UMETA(DisplayName = "InteractEnvironment")
 };
 
 UCLASS()

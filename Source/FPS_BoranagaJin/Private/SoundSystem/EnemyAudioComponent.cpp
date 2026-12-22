@@ -404,6 +404,7 @@ void UEnemyAudioComponent::HandleStateAudio(EEnemyStateType NewState)
 	case EEnemyStateType::Relocate:
 	case EEnemyStateType::AmbushWait:
 	case EEnemyStateType::Deceive:
+	case EEnemyStateType::InteractEnvironment:
 		StopAmbientVocal();
 		break;
 
@@ -539,6 +540,10 @@ void UEnemyAudioComponent::UpdateBreathingFromState(EEnemyStateType NewState)
 
 	case EEnemyStateType::Deceive:
 		SetBreathingIntensity(0.6f);
+		break;
+
+	case EEnemyStateType::InteractEnvironment:
+		SetBreathingIntensity(0.3f);
 		break;
 
 	case EEnemyStateType::Investigate:

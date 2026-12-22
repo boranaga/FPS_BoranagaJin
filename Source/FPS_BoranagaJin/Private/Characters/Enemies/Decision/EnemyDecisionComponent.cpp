@@ -4,12 +4,17 @@
 #include "Characters/Enemies/Cognition/EnemyMemoryComponent.h"
 #include "Characters/Enemies/EnemyBase.h"
 #include "Characters/Enemies/EnemyStateMachineComponent.h"
+#include "Characters/Enemies/Environment/EnemyEnvironmentAdapter.h"
+#include "Objects/DestructibleDoor.h"
+#include "Objects/Room.h"
 #include "Characters/Enemies/Tactics/EnemyTacticalPoint.h"
 #include "Characters/Enemies/Tactics/EnemyTacticalSubsystem.h"
 #include "Characters/HealthComponent.h"
 #include "Characters/StaminaComponent.h"
 
+#include "CollisionQueryParams.h"
 #include "DrawDebugHelpers.h"
+#include "EngineUtils.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
 
@@ -39,6 +44,13 @@ void UEnemyDecisionComponent::BeginPlay()
 		const float Interval = Settings.DecisionInterval;
 		World->GetTimerManager().SetTimer(IntervalTimerHandle, this, &UEnemyDecisionComponent::OnTimer,
 			Interval, true, Random.FRandRange(0.f, Interval));
+
+		// Room alarms reach the Enemy as events; HandleRoomEmergency keeps only nearby ones.
+		for (TActorIterator<ARoom> It(World); It; ++It)
+		{
+			It->OnEmergencyPhaseChanged().AddUObject(this, &UEnemyDecisionComponent::HandleRoomEmergency);
+			BoundRooms.Add(*It);
+		}
 	}
 }
 
@@ -62,6 +74,11 @@ void UEnemyDecisionComponent::ShutdownAI()
 	{
 		StateMachine->OnPlanFinished.RemoveAll(this);
 	}
+	for (const TWeakObjectPtr<ARoom>& Room : BoundRooms)
+	{
+		if (ARoom* Bound = Room.Get()) { Bound->OnEmergencyPhaseChanged().RemoveAll(this); }
+	}
+	BoundRooms.Reset();
 	ReleaseReservation();
 	ActivePlanId = INDEX_NONE;
 	History.Current = EEnemyStrategy::None;
@@ -99,6 +116,11 @@ void UEnemyDecisionComponent::RequestEvaluation(EEnemyTransitionReason Reason, b
 
 void UEnemyDecisionComponent::OnTimer()
 {
+	if (!bShutDown && GetWorld() && CacheComponents() && StateMachine->IsStrategicModeActive() &&
+		GetWorld()->GetTimeSeconds() - LastEnvironmentScanTime >= Settings.EnvironmentScanInterval)
+	{
+		ScanEnvironment();
+	}
 	EvaluateNow();
 }
 
@@ -123,7 +145,7 @@ EEnemyStrategy UEnemyDecisionComponent::EvaluateNow()
 	PendingReason = EEnemyTransitionReason::PlanIntent;
 
 	// A deception is a short scripted sequence: let it play out unless P0~P4 cut in.
-	if (IsRunningDeception()) { return History.Current; }
+	if (IsRunningScriptedPlan()) { return History.Current; }
 
 	// A plan the state machine no longer runs is not "current" any more.
 	if (ActivePlanId != INDEX_NONE && StateMachine->GetActiveIntent().PlanId != ActivePlanId)
@@ -273,6 +295,22 @@ bool UEnemyDecisionComponent::SubmitStrategy(EEnemyStrategy Strategy, const FEne
 		break;
 	}
 
+	case EEnemyStrategy::ManipulateEnvironment:
+	{
+		FEnemyEnvironmentOffer Offer;
+		float Score = 0.f;
+		if (!FindBestEnvironmentOffer(Offer, Score) || !Offer.Target.IsValid()) { return false; }
+		Intent.ExecState = EEnemyStateType::InteractEnvironment;
+		Intent.SubAction = static_cast<uint8>(Offer.Action);
+		Intent.InteractTarget = Offer.Target;
+		Intent.GoalLocation = Offer.InteractionLocation;
+		Intent.bHasGoal = true;
+		Intent.ExpireTime = Now + Settings.EnvironmentApproachTimeout + Settings.EnvironmentTelegraphSeconds +
+			Settings.EnvironmentConfirmSeconds + 2.f;
+		ActiveEnvironmentTarget = Offer.Target;
+		break;
+	}
+
 	case EEnemyStrategy::GenuineRetreat:
 		// The legacy Flee / Hide / Recover chain owns retreat; it needs no plan.
 		StateMachine->BeginFlee(StateMachine->TargetActor);
@@ -302,6 +340,10 @@ bool UEnemyDecisionComponent::SubmitStrategy(EEnemyStrategy Strategy, const FEne
 		History.NoteCooldown(Strategy, Now + Cooldown);
 		History.LastDeceive = Strategy;
 	}
+	else if (Strategy == EEnemyStrategy::ManipulateEnvironment)
+	{
+		History.NoteCooldown(Strategy, Now + Settings.EnvironmentCooldown);
+	}
 	return true;
 }
 
@@ -325,6 +367,14 @@ void UEnemyDecisionComponent::HandlePlanFinished(int32 PlanId, EEnemyPlanResult 
 		if (Finished == EEnemyStrategy::Investigate) { Frustration = FMath::Min(1.f, Frustration + 0.15f); }
 		break;
 	}
+
+	// A refused or unreachable object is not asked again for a while (P03).
+	if (Finished == EEnemyStrategy::ManipulateEnvironment && Memory && Result != EEnemyPlanResult::Succeeded &&
+		Result != EEnemyPlanResult::Preempted)
+	{
+		Memory->NoteObjectFailed(ActiveEnvironmentTarget.Get(), Now + Settings.EnvironmentFailureCooldown);
+	}
+	ActiveEnvironmentTarget.Reset();
 
 	ReleaseReservation();
 	ActivePlanId = INDEX_NONE;
@@ -468,6 +518,14 @@ FEnemyDecisionContext UEnemyDecisionComponent::BuildContext() const
 		Context.bHasRevealCandidate = FindRevealPoint() != nullptr;
 	}
 
+	if (Settings.bEnableEnvironmentalActions)
+	{
+		FEnemyEnvironmentOffer Offer;
+		float Score = 0.f;
+		Context.bHasEnvironmentOffer = FindBestEnvironmentOffer(Offer, Score);
+		Context.EnvironmentBenefit01 = Score;
+	}
+
 	Context.CoverQuality01 = ComputeCoverQuality();
 	float Expected = 0.f;
 	Context.bHasAmbushCandidate = FindAmbushPoint(&Expected) != nullptr;
@@ -509,7 +567,7 @@ AEnemyTacticalPoint* UEnemyDecisionComponent::FindObservePoint() const
 	for (AEnemyTacticalPoint* Point : Points)
 	{
 		const float DistSq = FVector::DistSquared(Point->GetActorLocation(), Enemy->GetActorLocation());
-		if (DistSq <= BestDistSq && !Tactics->IsReservedByOther(Point, Enemy))
+		if (DistSq <= BestDistSq && !Tactics->IsReservedByOther(Point, Enemy) && !IsHazardousNode(Point->GetNodeId()))
 		{
 			Best = Point;
 			BestDistSq = DistSq;
@@ -550,7 +608,7 @@ AEnemyTacticalPoint* UEnemyDecisionComponent::FindAmbushPoint(float* OutExpected
 	for (AEnemyTacticalPoint* Point : Points)
 	{
 		const FVector Location = Point->GetActorLocation();
-		if (Tactics->IsReservedByOther(Point, Enemy)) { continue; }
+		if (Tactics->IsReservedByOther(Point, Enemy) || IsHazardousNode(Point->GetNodeId())) { continue; }
 		if (FVector::DistSquared(Location, Enemy->GetActorLocation()) > MaxDistSq) { continue; }
 		if (bHasThreatView && FVector::Dist2D(Location, PlayerGuess) < Settings.AmbushMinDistanceFromPlayer) { continue; }
 		// A point the player can see right now is no ambush.
@@ -558,7 +616,9 @@ AEnemyTacticalPoint* UEnemyDecisionComponent::FindAmbushPoint(float* OutExpected
 
 		// A pursuit actually seen in a fake retreat makes the player's next move easier to guess.
 		const float PursuitBonus = Now - LastPursuitObservedTime <= Settings.PursuitAmbushBonusSeconds ? 0.2f : 0.f;
-		const float Expected = FMath::Min(1.f, Predicted.FindRef(Point->GetNodeId()) / MaxPredicted + PursuitBonus);
+		// Remembered gas or alarms make a spot worse (Hazard term of 7.2).
+		const float Expected = FMath::Clamp(Predicted.FindRef(Point->GetNodeId()) / MaxPredicted + PursuitBonus -
+			0.25f * GetEffectiveHazard01(Point->GetNodeId()), 0.f, 1.f);
 		if (Expected > BestScore)
 		{
 			BestScore = Expected;
@@ -618,7 +678,7 @@ bool UEnemyDecisionComponent::FindRetreatGoal(FVector& OutGoal, AEnemyTacticalPo
 		{
 			const FVector Location = Point->GetActorLocation();
 			const float DistSq = FVector::DistSquared(Location, Enemy->GetActorLocation());
-			if (DistSq > BestDistSq || Tactics->IsReservedByOther(Point, Enemy)) { continue; }
+			if (DistSq > BestDistSq || Tactics->IsReservedByOther(Point, Enemy) || IsHazardousNode(Point->GetNodeId())) { continue; }
 			if (FVector::Dist2D(Location, PlayerGuess) < EnemyToPlayer + 300.f) { continue; }
 			Best = Point;
 			BestDistSq = DistSq;
@@ -654,13 +714,225 @@ AEnemyTacticalPoint* UEnemyDecisionComponent::FindRevealPoint() const
 		const float FromPlayer = FVector::Dist2D(Location, PlayerGuess);
 		if (FromPlayer < Settings.RevealMinDistance || FromPlayer > Settings.RevealMaxDistance) { continue; }
 		const float DistSq = FVector::DistSquared(Location, Enemy->GetActorLocation());
-		if (DistSq > BestDistSq || Tactics->IsReservedByOther(Point, Enemy)) { continue; }
+		if (DistSq > BestDistSq || Tactics->IsReservedByOther(Point, Enemy) || IsHazardousNode(Point->GetNodeId())) { continue; }
 		// It must be a spot the player can actually see from where it was last seen.
 		if (StateMachine->IsLocationHiddenFromPoint(Location + FVector(0.f, 0.f, 60.f), View, Ignore)) { continue; }
 		Best = Point;
 		BestDistSq = DistSq;
 	}
 	return Best;
+}
+
+bool UEnemyDecisionComponent::IsRunningScriptedPlan() const
+{
+	if (IsRunningDeception()) { return true; }
+	return StateMachine && ActivePlanId != INDEX_NONE && History.Current == EEnemyStrategy::ManipulateEnvironment &&
+		StateMachine->GetActiveIntent().PlanId == ActivePlanId &&
+		StateMachine->GetCurrentState() == EEnemyStateType::InteractEnvironment;
+}
+
+// -----------------------------------------------------------------------------
+// Environment (Phase 5)
+// -----------------------------------------------------------------------------
+
+float UEnemyDecisionComponent::ComputeRoomHazard01(const ARoom* Room)
+{
+	if (!Room) { return 0.f; }
+	// Gas against the default toxic threshold (0.15), thin air, and the room's own alarm.
+	float Hazard = FMath::Clamp(Room->GetGasConcentration() / 0.15f, 0.f, 1.f);
+	Hazard = FMath::Max(Hazard, FMath::Clamp((0.6f - Room->GetOxygenConcentration()) / 0.4f, 0.f, 1.f));
+	switch (Room->GetEmergencyPhase())
+	{
+	case ERoomEmergencyPhase::Countdown:
+	case ERoomEmergencyPhase::ClosingDoors: Hazard = FMath::Max(Hazard, 0.5f); break;
+	case ERoomEmergencyPhase::Secured:      Hazard = FMath::Max(Hazard, 0.3f); break;
+	case ERoomEmergencyPhase::AlarmOnly:    Hazard = FMath::Max(Hazard, 0.2f); break;
+	default: break;
+	}
+	return Hazard;
+}
+
+float UEnemyDecisionComponent::GetEffectiveHazard01(FName NodeId) const
+{
+	if (!Memory || NodeId.IsNone() || !GetWorld()) { return 0.f; }
+	return Memory->GetNodeHazard01(NodeId, GetWorld()->GetTimeSeconds()) * (1.f - Settings.HazardTolerance);
+}
+
+bool UEnemyDecisionComponent::IsHazardousNode(FName NodeId) const
+{
+	return GetEffectiveHazard01(NodeId) >= Settings.HazardAvoidThreshold;
+}
+
+FName UEnemyDecisionComponent::FindRoomNode(const ARoom* Room) const
+{
+	UEnemyTacticalSubsystem* Tactics = GetWorld() ? GetWorld()->GetSubsystem<UEnemyTacticalSubsystem>() : nullptr;
+	if (!Tactics || !Room) { return NAME_None; }
+	for (const TPair<FName, FEnemyTacticalNode>& Pair : Tactics->GetNodes())
+	{
+		if (Pair.Value.Source.Get() == Room) { return Pair.Key; }
+	}
+	return NAME_None;
+}
+
+bool UEnemyDecisionComponent::ObserveRoomHazard(FName RoomNode, float Hazard01)
+{
+	UEnemyTacticalSubsystem* Tactics = GetWorld() ? GetWorld()->GetSubsystem<UEnemyTacticalSubsystem>() : nullptr;
+	if (!Tactics || !CacheComponents() || RoomNode.IsNone()) { return false; }
+
+	// Only what the Enemy can perceive: its own room or the next one (alarm through the door).
+	const FName Here = Tactics->FindNodeAt(Enemy->GetActorLocation());
+	const TArray<FName>* Neighbors = Here.IsNone() ? nullptr : Tactics->GetNeighbors(Here);
+	if (RoomNode != Here && !(Neighbors && Neighbors->Contains(RoomNode))) { return false; }
+
+	Memory->NoteNodeHazard(RoomNode, Hazard01, GetWorld()->GetTimeSeconds());
+	return true;
+}
+
+void UEnemyDecisionComponent::HandleRoomEmergency(ARoom* Room)
+{
+	if (bShutDown || !StateMachine || !StateMachine->IsStrategicModeActive()) { return; }
+	ObserveRoomHazard(FindRoomNode(Room), ComputeRoomHazard01(Room));
+}
+
+void UEnemyDecisionComponent::ScanEnvironment()
+{
+	UWorld* World = GetWorld();
+	UEnemyTacticalSubsystem* Tactics = World ? World->GetSubsystem<UEnemyTacticalSubsystem>() : nullptr;
+	if (!Tactics || !Enemy || !Memory) { return; }
+	const float Now = World->GetTimeSeconds();
+	LastEnvironmentScanTime = Now;
+
+	// The room it stands in: gas, air and alarm are felt directly.
+	const FName Here = Tactics->FindNodeAt(Enemy->GetActorLocation());
+	if (const FEnemyTacticalNode* Node = Here.IsNone() ? nullptr : Tactics->GetNode(Here))
+	{
+		if (const ARoom* Room = Cast<ARoom>(Node->Source.Get()))
+		{
+			Memory->NoteNodeHazard(Here, ComputeRoomHazard01(Room), Now);
+		}
+	}
+
+	// Objects in view: their state is remembered as seen, and changes it did not cause are clues.
+	const FVector Eyes = Enemy->GetPawnViewLocation();
+	const float RadiusSq = FMath::Square(Settings.EnvironmentScanRadius);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(EnemyEnvironmentScan), false, Enemy);
+	for (const TWeakObjectPtr<AActor>& Weak : Tactics->GetInteractables())
+	{
+		AActor* Actor = Weak.Get();
+		if (!Actor || FVector::DistSquared(Actor->GetActorLocation(), Eyes) > RadiusSq) { continue; }
+
+		Params.ClearIgnoredSourceObjects();
+		Params.AddIgnoredActor(Enemy);
+		Params.AddIgnoredActor(Actor);
+		FHitResult Hit;
+		if (World->LineTraceSingleByChannel(Hit, Eyes, Actor->GetActorLocation(), ECC_Visibility, Params)) { continue; }
+
+		const bool bChanged = Memory->NoteObjectSeen(Actor, Tactics->FindNodeAt(Actor->GetActorLocation()), Now);
+		const FEnemyKnownObject* Known = Memory->FindKnownObject(Actor);
+		if (bChanged && Known && Now > Known->SelfChangedUntil)
+		{
+			// Somebody turned a light or moved a door: a weak lead at the object, not the player's position.
+			Memory->AddEvidence(FEnemyEvidence::At(EEnemyEvidenceKind::EnvironmentalChange, Actor->GetActorLocation(), 0.4f, 400.f));
+		}
+	}
+}
+
+float UEnemyDecisionComponent::ScoreEnvironmentOffer(const FEnemyEnvironmentOffer& Offer, const FEnemyKnownObject& Known) const
+{
+	if (!Enemy || !Memory || !StateMachine) { return 0.f; }
+	UEnemyTacticalSubsystem* Tactics = GetWorld() ? GetWorld()->GetSubsystem<UEnemyTacticalSubsystem>() : nullptr;
+
+	const bool bSeen = StateMachine->bTargetCurrentlyVisible && StateMachine->HasTarget();
+	FVector View;
+	FVector PlayerGuess;
+	const AActor* Ignore = nullptr;
+	const bool bHasGuess = GetThreatView(View, PlayerGuess, Ignore);
+	const float Confidence01 = bSeen ? 1.f : Memory->GetLocationConfidence();
+	const FVector EnemyLocation = Enemy->GetActorLocation();
+	const FName Here = Tactics ? Tactics->FindNodeAt(EnemyLocation) : NAME_None;
+
+	float Benefit = 0.f;
+	switch (Offer.Action)
+	{
+	case EEnemyEnvironmentAction::DamageLight:
+	case EEnemyEnvironmentAction::TurnOffLight:
+	{
+		// Darkness where the Enemy works: worth more where it is bright now.
+		if (FVector::Dist2D(Known.Location, EnemyLocation) > 1500.f) { break; }
+		const float Darkness = Settings.AssumedDarkness;
+		Benefit = 0.4f + 0.4f * (1.f - Darkness) +
+			(bHasGuess && FVector::Dist2D(PlayerGuess, Known.Location) < 3000.f ? 0.2f : 0.f);
+		break;
+	}
+	case EEnemyEnvironmentAction::OpenDoor:
+	case EEnemyEnvironmentAction::CloseDoor:
+	{
+		if (!Tactics) { break; }
+		TArray<FName> DoorNodes;
+		Tactics->GetDoorNodes(Cast<ADestructibleDoor>(Offer.Target.Get()), DoorNodes);
+		float Beyond = 0.f;
+		for (const FName& Node : DoorNodes)
+		{
+			if (Node != Here) { Beyond = FMath::Max(Beyond, Memory->GetRoomBelief().FindRef(Node)); }
+		}
+		if (Offer.Action == EEnemyEnvironmentAction::OpenDoor)
+		{
+			// Quietly open the way to where it thinks the player is.
+			Benefit = Memory->GetLocationConfidence() >= Settings.MinimumCueConfidence ? 0.3f + 0.6f * Beyond : 0.f;
+		}
+		else if (!bSeen && Beyond >= 0.3f)
+		{
+			// Cut the line of sight from the player's likely room while it moves.
+			Benefit = 0.35f + 0.3f * Beyond;
+		}
+		break;
+	}
+	case EEnemyEnvironmentAction::DisturbProp:
+		// A real sound away from itself while unseen draws attention off the Enemy.
+		if (!bSeen && bHasGuess && FVector::Dist2D(PlayerGuess, Known.Location) < 2000.f &&
+			FVector::Dist2D(Known.Location, EnemyLocation) >= 500.f)
+		{
+			Benefit = 0.3f + 0.5f * Confidence01;
+		}
+		break;
+	default:
+		break;
+	}
+	if (Benefit <= 0.f) { return 0.f; }
+
+	const float Cost = FMath::Clamp(FVector::Dist(EnemyLocation, Offer.InteractionLocation) / 2000.f, 0.f, 1.f);
+	return FMath::Clamp(Benefit * Offer.BaseBenefit01 / 0.5f * (1.f - 0.4f * Cost) - 0.5f * GetEffectiveHazard01(Known.NodeId), 0.f, 1.f);
+}
+
+bool UEnemyDecisionComponent::FindBestEnvironmentOffer(FEnemyEnvironmentOffer& OutOffer, float& OutScore) const
+{
+	OutScore = 0.f;
+	if (!Memory || !Enemy || !GetWorld()) { return false; }
+	const float Now = GetWorld()->GetTimeSeconds();
+
+	bool bFound = false;
+	for (const TPair<TWeakObjectPtr<AActor>, FEnemyKnownObject>& Pair : Memory->GetKnownObjects())
+	{
+		AActor* Actor = Pair.Key.Get();
+		const FEnemyKnownObject& Known = Pair.Value;
+		// Only objects in view right now: planning never uses a state it has not seen (8.1-1).
+		if (!Actor || Now - Known.LastSeenTime > Settings.EnvironmentScanInterval * 2.f + 0.1f) { continue; }
+		if (Now < Known.FailedUntil || Now < Known.SelfChangedUntil) { continue; }
+
+		TArray<FEnemyEnvironmentOffer> Offers;
+		EnemyEnvironment::QueryOffers(Actor, Enemy, Offers);
+		for (const FEnemyEnvironmentOffer& Offer : Offers)
+		{
+			const float Score = ScoreEnvironmentOffer(Offer, Known);
+			if (Score > OutScore)
+			{
+				OutScore = Score;
+				OutOffer = Offer;
+				bFound = true;
+			}
+		}
+	}
+	return bFound && OutScore >= 0.2f;
 }
 
 void UEnemyDecisionComponent::RecordEpisode(const FEnemyEncounterEpisode& Episode)
