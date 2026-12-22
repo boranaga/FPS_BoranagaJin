@@ -1,0 +1,135 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataTable.h"
+#include "EnemyStrategySettings.generated.h"
+
+/**
+ * Personality and tuning of the strategy layer (EnemyAI_Design.md 4.3, 5.2, 5.3, 6.1-6.3).
+ * One row per creature type in DT_EnemyStrategy (rows Shadow / Trickster / Hunter).
+ * Values are starting hypotheses for playtests, not final balance.
+ */
+USTRUCT(BlueprintType)
+struct FPS_BORANAGAJIN_API FEnemyStrategySettings : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	// ---- Switches ----
+	/** Off = only Patrol / Investigate / DirectEngage / GenuineRetreat (legacy-like results). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Strategy")
+	bool bEnableStealthStrategies = true;
+
+	/** Debug / Hunter: every sight goes straight to Chase. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Strategy")
+	bool bAlwaysEngageOnSight = false;
+
+	// ---- Personality [0,1] ----
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Personality", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float Aggression = 0.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Personality", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float Patience = 0.7f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Personality", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float RiskAversion = 0.5f;
+
+	/** Largest score change personality may make. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Personality", meta = (ClampMin = "0.0", ClampMax = "0.5"))
+	float PersonalityInfluence = 0.15f;
+
+	// ---- Strategy weights W_s ----
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weights", meta = (ClampMin = "0.0", ClampMax = "2.0"))
+	float WeightPatrol = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weights", meta = (ClampMin = "0.0", ClampMax = "2.0"))
+	float WeightInvestigate = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weights", meta = (ClampMin = "0.0", ClampMax = "2.0"))
+	float WeightObserve = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weights", meta = (ClampMin = "0.0", ClampMax = "2.0"))
+	float WeightStalk = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weights", meta = (ClampMin = "0.0", ClampMax = "2.0"))
+	float WeightAmbush = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weights", meta = (ClampMin = "0.0", ClampMax = "2.0"))
+	float WeightDirectEngage = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weights", meta = (ClampMin = "0.0", ClampMax = "2.0"))
+	float WeightGenuineRetreat = 1.f;
+
+	// ---- Stabilization (5.3) ----
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stabilization", meta = (ClampMin = "0.1", Units = "s"))
+	float DecisionInterval = 0.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stabilization", meta = (ClampMin = "0.0", Units = "s"))
+	float MinimumPlanCommitTime = 2.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stabilization", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float SwitchUtilityMargin = 0.12f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stabilization", meta = (ClampMin = "0.0", ClampMax = "0.5"))
+	float NearTieTolerance = 0.05f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stabilization", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float RepeatPenaltyPerUse = 0.08f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stabilization", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float MaxRepeatPenalty = 0.24f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stabilization", meta = (ClampMin = "1.0", Units = "s"))
+	float RepeatMemorySeconds = 30.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stabilization", meta = (ClampMin = "0.0", Units = "s"))
+	float CandidateFailureCooldown = 5.f;
+	/** P below this never selects Observe / Stalk / Ambush on cover alone. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stabilization", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float MinimumCueConfidence = 0.2f;
+	/** Sight safety net: no decision by then = Chase (2.5.3). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stabilization", meta = (ClampMin = "0.1", Units = "s"))
+	float SightDecisionTimeout = 0.5f;
+
+	// ---- Context ----
+	/** Darkness assumed where no light was observed (no level light map yet). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Context", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float AssumedDarkness = 0.6f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Context", meta = (ClampMin = "100.0", Units = "cm"))
+	float TacticalSearchRadius = 3000.f;
+
+	// ---- Observe (6.1) ----
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Observe", meta = (ClampMin = "0.5", Units = "s"))
+	float ObserveMinSeconds = 3.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Observe", meta = (ClampMin = "0.5", Units = "s"))
+	float ObserveMaxSeconds = 10.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Observe", meta = (ClampMin = "0.0", Units = "cm"))
+	float ObserveApproachDistance = 900.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Observe", meta = (ClampMin = "0.0", Units = "cm"))
+	float ObserveRelocateMaxDistance = 600.f;
+
+	// ---- Stalk (6.2) ----
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stalk", meta = (ClampMin = "100.0", Units = "cm"))
+	float StalkMinDistance = 600.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stalk", meta = (ClampMin = "100.0", Units = "cm"))
+	float StalkMaxDistance = 1400.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stalk", meta = (ClampMin = "0.2", Units = "s"))
+	float StalkRepathInterval = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stalk", meta = (ClampMin = "0.0", Units = "cm"))
+	float StalkGoalChangeThreshold = 200.f;
+	/** Player looking at the Enemy this long while it stalks = exposed. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stalk", meta = (ClampMin = "0.1", Units = "s"))
+	float StalkExposedSeconds = 0.8f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stalk", meta = (ClampMin = "1.0", Units = "s"))
+	float StalkMaxSeconds = 20.f;
+
+	// ---- Relocate / Ambush (6.3) ----
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ambush", meta = (ClampMin = "0.5", Units = "s"))
+	float AmbushMinWait = 4.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ambush", meta = (ClampMin = "0.5", Units = "s"))
+	float AmbushMaxWait = 12.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ambush", meta = (ClampMin = "0.0", Units = "s"))
+	float AmbushAlertDelay = 0.35f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ambush", meta = (ClampMin = "1.0", Units = "s"))
+	float RelocateTimeout = 12.f;
+	/** Ambush points closer than this to the seen player are skipped. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ambush", meta = (ClampMin = "0.0", Units = "cm"))
+	float AmbushMinDistanceFromPlayer = 500.f;
+
+	/**
+	 * Fixes negative, NaN and reversed (Min > Max) values in place.
+	 * Returns true when something had to change.
+	 */
+	bool Validate();
+
+	/** Built-in rows for Shadow / Trickster / Hunter (4.3) when no DataTable is set. */
+	static FEnemyStrategySettings MakePreset(FName PresetName);
+
+	float GetWeight(uint8 StrategyIndex) const;
+};

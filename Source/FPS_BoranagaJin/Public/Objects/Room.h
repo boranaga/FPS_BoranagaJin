@@ -51,6 +51,14 @@ public:
 
     const UBoxComponent* GetRoomObjectBounds() const { return RoomObjectBounds; }
 
+    // Read-only views for the Enemy room graph (UEnemyTacticalSubsystem). No gas logic.
+    const TArray<TObjectPtr<ADestructibleDoor>>& GetDoors() const { return Doors; }
+    const TArray<TObjectPtr<ARoom>>& GetManualNeighbors() const { return ManualNeighbors; }
+    bool UsesManualNeighbors() const { return bUseManualNeighbors || !ManualNeighbors.IsEmpty(); }
+    float GetAutomaticNeighborDistance() const { return AutomaticNeighborDistance; }
+    /** World-space box of the room volume. */
+    FBox GetRoomBox() const;
+
     /**
      * Editor only: finds ASiren, ADestructibleDoor, ADestructibleWindow and AGasPipe actors in this
      * room's level whose bounds center lies inside RoomObjectBounds, and adds them to Sirens, Doors,

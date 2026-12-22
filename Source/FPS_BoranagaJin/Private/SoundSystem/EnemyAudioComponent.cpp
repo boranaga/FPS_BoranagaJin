@@ -362,6 +362,7 @@ void UEnemyAudioComponent::HandleStateAudio(EEnemyStateType NewState)
 		break;
 
 	case EEnemyStateType::TrackBlood:
+	case EEnemyStateType::Search:
 		StopAmbientVocal();
 		PlayEvent(EEnemyAudioEvent::Investigate);
 		break;
@@ -395,6 +396,17 @@ void UEnemyAudioComponent::HandleStateAudio(EEnemyStateType NewState)
 
 	case EEnemyStateType::Dead:
 		StopAmbientVocal();
+		break;
+
+	// Strategy states stay quiet: no vocals that would give the Enemy away.
+	case EEnemyStateType::Observe:
+	case EEnemyStateType::Stalk:
+	case EEnemyStateType::Relocate:
+	case EEnemyStateType::AmbushWait:
+		StopAmbientVocal();
+		break;
+
+	default:
 		break;
 	}
 }
@@ -496,7 +508,9 @@ void UEnemyAudioComponent::SetBreathingIntensity(float Intensity)
 
 void UEnemyAudioComponent::UpdateBreathingFromState(EEnemyStateType NewState)
 {
-	if (NewState == EEnemyStateType::Dead)
+	// Dead, and the hiding strategy states (Stalk, AmbushWait), have no breathing.
+	if (NewState == EEnemyStateType::Dead || NewState == EEnemyStateType::Stalk ||
+		NewState == EEnemyStateType::AmbushWait)
 	{
 		SetBreathingEnabled(false);
 		return;
@@ -514,8 +528,17 @@ void UEnemyAudioComponent::UpdateBreathingFromState(EEnemyStateType NewState)
 		SetBreathingIntensity(0.3f);
 		break;
 
+	case EEnemyStateType::Observe:
+		SetBreathingIntensity(0.15f);
+		break;
+
+	case EEnemyStateType::Relocate:
+		SetBreathingIntensity(0.4f);
+		break;
+
 	case EEnemyStateType::Investigate:
 	case EEnemyStateType::TrackBlood:
+	case EEnemyStateType::Search:
 		SetBreathingIntensity(0.45f);
 		break;
 

@@ -12,6 +12,9 @@ class UAIPerceptionComponent;
 class UAISenseConfig_Sight;
 class UAISenseConfig_Hearing;
 
+/** A location move (not the Chase actor move) finished; carries its request id. */
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnEnemyLocationMoveFinished, FAIRequestID /*RequestID*/, EPathFollowingResult::Type /*Result*/);
+
 /**
  * Perception receives ALL sound stimuli. Gameplay semantics live in
  * EnemyStateMachineComponent, not in the sense or the weapon.
@@ -173,7 +176,9 @@ public:
     /** Single path request to a validated lateral waypoint (never per Tick). */
     bool MoveToCombatDodgeLocation(const FVector& Location, float AcceptanceRadius = 95.f);
     void MoveToLocationPoint(const FVector& Location, float AcceptanceRadius = 50.f);
-    void MoveToLocationPoint_Upgrade(const FVector& Location, float AcceptanceRadius = 50.f);
+    /** Returns the move request id (invalid when no ground point or path was found). */
+    FAIRequestID MoveToLocationPoint_Upgrade(const FVector& Location, float AcceptanceRadius = 50.f);
+    FOnEnemyLocationMoveFinished OnLocationMoveFinished;
     void StopAIMovement();
     void DisablePerception();
 };

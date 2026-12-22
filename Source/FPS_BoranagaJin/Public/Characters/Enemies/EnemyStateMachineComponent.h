@@ -4,7 +4,10 @@
 #include "Components/ActorComponent.h"
 #include "Characters/GameDamageType.h"
 #include "EnemyStateType.h"
+#include "Characters/Enemies/EnemyAITypes.h"
+#include "Characters/Enemies/Decision/EnemyStrategyTypes.h"
 #include "Engine/DataTable.h"
+#include "Navigation/PathFollowingComponent.h" // FAIRequestID, EPathFollowingResult
 #include "EnemyStateMachineComponent.generated.h"
 
 class AEnemyBase;
@@ -14,7 +17,16 @@ class AEnemyPatrolPoint;
 class UHealthComponent;
 class UStaminaComponent;
 class UEnemyAudioComponent;
+class UEnemyMemoryComponent;
+class UEnemyDecisionComponent;
+struct FEnemyStrategySettings;
+
+/** A plan submitted with SubmitIntent ended (EnemyAI_Design.md 2.5.6). */
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnEnemyPlanFinished, int32 /*PlanId*/, EEnemyPlanResult /*Result*/);
+struct FEnemyEvidence;
 class ABloodStainActor;
+class AEnemyTacticalPoint;
+class UEnemyTacticalSubsystem;
 class ADestructibleDoor;
 struct FEnemyStateMachineSettings;
 
@@ -344,11 +356,52 @@ public:
 	void OnTargetFound();
 	void OnTargetMissed();
 
-	void SetState(EEnemyStateType NewState);
+	/** The only way to change state (EnemyAI_Design.md 2.5.2). Returns true when the state changed. */
+	bool RequestStateTransition(EEnemyStateType NewState, EEnemyTransitionReason Reason,
+		EEnemyTransitionPriority Priority, int32 PlanId = INDEX_NONE);
+	/** Sight path from the AIController: Chase unless stamina is spent and no forced engage applies. */
+	bool RequestChaseFromSight();
+	/** Ordinary sound (footsteps, reload) copied into the memory as Hearing evidence. */
+	void RememberHeardClue(const FVector& Location, float Strength);
 	EEnemyStateType GetCurrentState() const;
 
+	/** Pure transition rule, kept static so it can be tested without a world. */
+	static bool IsTransitionAllowed(EEnemyStateType From, EEnemyStateType To,
+		EEnemyTransitionPriority Priority);
+	const FEnemyTransitionLog& GetTransitionLog() const { return TransitionLog; }
+	bool HasEnteredInitialState() const { return bInitialStateEntered; }
+	bool IsChaseExhausted() const { return bChaseExhausted; }
+	bool IsIdleTimerActive() const;
+
+	/** Strategy layer switch. Off = the legacy FSM, unchanged (EnemyAI_Design.md 2.5.6). */
+	UFUNCTION(BlueprintPure, Category = "Enemy|Strategic AI")
+	bool IsStrategicModeActive() const;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Strategic AI")
+	bool bEnableStrategicAI = false;
+
+	// ---- Strategy plans (Phase 3) ----
+	/** Start a Decision plan (P5). Rejects stale plan ids and anything outside strategic mode. */
+	bool SubmitIntent(const FEnemyActionIntent& Intent);
+	const FEnemyActionIntent& GetActiveIntent() const { return ActiveIntent; }
+	FOnEnemyPlanFinished OnPlanFinished;
+	/** States only the strategy layer enters and leaves (Observe / Stalk / Relocate / AmbushWait). */
+	static bool IsStrategyOwnedState(EEnemyStateType State);
+	bool IsSightDecisionPending() const { return bSightDecisionPending; }
+	/** A sound or other clue arrived while a strategy state runs: let Decision rethink. */
+	void RequestStrategyEvaluation(EEnemyTransitionReason Reason);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Movement Speed", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float ObserveMovementSpeed = 120.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Movement Speed", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float StalkMovementSpeed = 200.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Movement Speed", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float RelocateMovementSpeed = 360.f;
+
 	bool IsInDefensiveState() const;
-	void NotifyThreatSeen(AActor* ThreatActor);
+	void NotifyThreatSeen(AActor* SeenThreat);
 
 	// Called by AIController after UAISense_Hearing detects the sound. Never assigns TargetActor.
 	void NotifyGunshotHeard(const FVector& SoundLocation, float Loudness, float MaxRange,
@@ -369,6 +422,161 @@ public:
 
 
 private:
+	void SetState(EEnemyStateType NewState);
+	void ForceEnterInitialState(EEnemyStateType InitialState);
+	void ReturnToPassiveBehavior(EEnemyTransitionReason Reason);
+
+	FEnemyTransitionLog TransitionLog;
+	bool bInitialStateEntered = false;
+
+	// <Memory (Phase 1): every sense also copies what it observed into the memory>
+	UPROPERTY()
+	TObjectPtr<UEnemyMemoryComponent> MemoryComponent;
+	int32 GunshotEpisode = 0;
+	int32 LightCueEpisode = 0;
+	void RememberEvidence(const FEnemyEvidence& Evidence);
+	void RememberGunshotEstimate(float Audibility);
+
+	// <Search: strategy-layer room search (Step 2-7), EnemyStateMachineComponent_Strategic.cpp>
+	UPROPERTY(EditAnywhere, Category = "Enemy|Search", meta = (ClampMin = "1.0", Units = "s"))
+	float SearchBudgetSeconds = 20.f;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Search", meta = (ClampMin = "1.0", Units = "s"))
+	float SearchPointTimeout = 8.f;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Search", meta = (ClampMin = "0.0", Units = "s"))
+	float SearchLookAroundSeconds = 1.5f;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Search", meta = (ClampMin = "0.0", Units = "s"))
+	float SearchFailedPointCooldown = 5.f;
+
+	/** Belief confidence needed to start or keep searching. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Search", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float SearchMinimumBeliefConfidence = 0.15f;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Search", meta = (ClampMin = "1", ClampMax = "8"))
+	int32 SearchMaxPoints = 4;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Search", meta = (ClampMin = "30.0", Units = "cm"))
+	float SearchAcceptanceRadius = 120.f;
+
+	/** Radius a finished look-around counts as cleared. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Search", meta = (ClampMin = "50.0", Units = "cm"))
+	float SearchClearRadius = 400.f;
+
+	/** After a search ends with nothing, wait this long before another one. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Search", meta = (ClampMin = "0.0", Units = "s"))
+	float SearchRepeatCooldown = 10.f;
+
+	struct FSearchPoint
+	{
+		FVector Location = FVector::ZeroVector;
+		FName NodeId = NAME_None;
+		TWeakObjectPtr<AEnemyTacticalPoint> TacticalPoint;
+		float Score = 0.f;
+	};
+	TArray<FSearchPoint> SearchPoints;
+	int32 SearchPointIndex = INDEX_NONE;
+	float SearchStartTime = 0.f;
+	float SearchPointStartTime = 0.f;
+	float SearchLookStartTime = 0.f;
+	float LastSearchMoveTime = -BIG_NUMBER;
+	float SearchCooldownUntil = -BIG_NUMBER;
+	float SearchLookYawSign = 1.f;
+	bool bSearchLooking = false;
+	bool bSearchMoveFailed = false;
+	bool bSearchEndPending = false;
+	FAIRequestID SearchMoveRequestID;
+	TMap<FName, float> SearchedNodeTimes;
+	TMap<FName, float> FailedSearchNodeUntil;
+	TWeakObjectPtr<AEnemyBaseAIController> MoveDelegateController;
+
+	UEnemyTacticalSubsystem* GetTacticalSubsystem() const;
+	bool CanStartSearch() const;
+	void EnterSearch();
+	void ExitSearch();
+	void UpdateSearch(float DeltaTime);
+	bool BuildSearchPoints();
+	void BeginSearchPoint(int32 Index);
+	void AdvanceSearchPoint(bool bReached);
+	void EndSearch();
+	void IssueSearchMove();
+	void EnsureMoveDelegateBound();
+	void HandleLocationMoveFinished(FAIRequestID RequestID, EPathFollowingResult::Type Result);
+
+	// <Strategy plans and states (Phase 3), EnemyStateMachineComponent_Strategic.cpp>
+	friend class UEnemyDecisionComponent;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UEnemyDecisionComponent> DecisionComponent;
+
+	FEnemyActionIntent ActiveIntent;
+	int32 HighestPlanId = INDEX_NONE;
+	bool bSightDecisionPending = false;
+	float SightDecisionPendingSince = 0.f;
+	FAIRequestID StrategicMoveRequestID;
+	bool bStrategicMoveFailed = false;
+	float LastStrategicMoveTime = -BIG_NUMBER;
+
+	float StrategyStateStartTime = 0.f;
+	float StrategyStateDuration = 0.f;
+	float LastStrategyEvaluationRequest = -BIG_NUMBER;
+	FVector StalkGoal = FVector::ZeroVector;
+	bool bHasStalkGoal = false;
+	float StalkLookedAtSeconds = 0.f;
+	float AmbushAlertStartTime = -1.f;
+	float StrategyLastSeenTime = 0.f;
+	bool CheckStrategyForcedEngage();
+
+	const FEnemyStrategySettings& GetStrategySettings() const;
+	void FinishActivePlan(EEnemyPlanResult Result);
+	bool HandleSightAcquired(EEnemyTransitionReason Reason);
+	/** Sight pending a decision: hold still, face the target, Chase after the timeout. Returns true while it holds. */
+	bool UpdateSightDecisionPending(float DeltaTime);
+	bool IsStrategyChaseAllowed() const;
+	bool IsPlayerLookingAtEnemy(float CosineThreshold) const;
+	bool IssueStrategicMove(const FVector& Goal, float AcceptanceRadius);
+	bool HasStrategicArrived(const FVector& Goal, float AcceptanceRadius) const;
+
+	void EnterStrategyState(EEnemyStateType State);
+	void ExitStrategyState(EEnemyStateType State);
+	void UpdateObserve(float DeltaTime);
+	void UpdateStalk(float DeltaTime);
+	void UpdateRelocate(float DeltaTime);
+	void UpdateAmbushWait(float DeltaTime);
+	bool ChooseStalkGoal(FVector& OutGoal) const;
+
+	// <Threat, kept apart from the visual target (B4)>
+	// ThreatActor is who hurt or scared this Enemy. Its live position is used only
+	// while it is the visible target; otherwise the last known snapshot is used.
+	TWeakObjectPtr<AActor> ThreatActor;
+	FVector LastKnownThreatViewLocation = FVector::ZeroVector;
+	float LastKnownThreatTime = -BIG_NUMBER;
+	bool bHasKnownThreatLocation = false;
+
+	void RecordThreat(AActor* NewThreat);
+	void RefreshThreatFromSight();
+	void ClearThreat();
+	bool IsThreatCurrentlyVisible() const;
+	/** Eye-height point to hide from, and the actor to ignore in the trace. */
+	bool GetThreatViewLocation(FVector& OutViewLocation, const AActor*& OutIgnoreActor) const;
+
+	// <Chase stamina gate (B3)>
+	UPROPERTY(EditAnywhere, Category = "Enemy|Stamina", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float ChaseResumeStaminaPercent = 0.35f;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Stamina", meta = (ClampMin = "0.0"))
+	float ForcedEngageAfterDamageWindow = 3.f;
+
+	bool bChaseExhausted = false;
+	float LastDamageTakenTime = -BIG_NUMBER;
+
+	/** Close visible target, target in attack range, or damage taken just now. */
+	bool IsForcedEngageCondition() const;
+	/** Remembered sight allows Chase unless stamina is spent (forced engage still wins). */
+	bool CanStartChaseFromMemory() const;
+	void UpdateChaseExhaustion();
+
 	void EnterState(EEnemyStateType NewState);
 	void ExitState(EEnemyStateType OldState);
 
@@ -395,16 +603,22 @@ private:
 	bool ShouldFlee() const;
 	bool IsDefensiveState() const;
 
-	bool FindHideLocation(AActor* ThreatActor, FVector& OutLocation) const;
-	bool FindHideLocation_Upgrade(AActor* ThreatActor, FVector& OutLocation) const;
+	bool FindHideLocation(AActor* InThreatActor, FVector& OutLocation) const;
+	bool FindHideLocation_Upgrade(const FVector& ThreatViewLocation, const AActor* IgnoreActor,
+		FVector& OutLocation) const;
+	bool FindHideLocationFromThreat(FVector& OutLocation) const;
 	bool IsLocationHiddenFromActor(const FVector& Location, AActor* Observer) const;
+	bool IsLocationHiddenFromPoint(const FVector& Location, const FVector& ViewLocation,
+		const AActor* IgnoreActor) const;
+	/** True when there is a threat to hide from and Location is visible to it. */
+	bool IsLocationExposedToThreat(const FVector& Location) const;
 
 	bool IsAtHideLocation() const;
 	bool IsRecoveryComplete() const;
 	bool HasMinimumHideTimeElapsed() const;
 	bool HasMaximumHideTimeElapsed() const;
 
-	void BeginFlee(AActor* ThreatActor);
+	void BeginFlee(AActor* NewThreat);
 	void ReturnToPreviousBehavior();
 	void StopChase();
 

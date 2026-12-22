@@ -100,6 +100,15 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chase - Stamina")
     float ChaseStaminaCostPerSecond = 5.f;
 
+    // After running out of stamina, Chase resumes only at this stamina ratio
+    // (close-range engage and fresh damage still force Chase).
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chase - Stamina", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+    float ChaseResumeStaminaPercent = 0.35f;
+
+    // Damage taken within this many seconds forces Chase from remembered sight.
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chase - Stamina", meta = (ClampMin = "0.0"))
+    float ForcedEngageAfterDamageWindow = 3.f;
+
     // Idle
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Idle", meta = (ClampMin = "0.0"))
     float IdleToPatrolTime = 4.f;

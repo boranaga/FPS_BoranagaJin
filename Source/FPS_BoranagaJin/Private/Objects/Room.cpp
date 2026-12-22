@@ -95,6 +95,11 @@ void ARoom::OnAfterLoad()
     EmergencyPhaseChanged.Broadcast(this);
 }
 
+FBox ARoom::GetRoomBox() const
+{
+    return IsValid(RoomBounds) ? RoomBounds->Bounds.GetBox() : FBox(GetActorLocation(), GetActorLocation());
+}
+
 bool ARoom::ContainsObjectPoint(const FVector& WorldPoint) const
 {
     const FVector Local = RoomObjectBounds->GetComponentTransform().InverseTransformPosition(WorldPoint);

@@ -4,8 +4,8 @@
 | --- | --- |
 | 프로젝트 | Unreal Engine FPS (`FPS_BORANAGAJIN`) |
 | 목표 엔진 | Unreal Engine 5.7 / C++ 중심 |
-| 문서 버전 | 1.1 (실제 코드 대조 + 단계별 구현 계획) |
-| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정) |
+| 문서 버전 | 1.2 (Phase 0~3 구현 반영) |
+| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황) |
 | 코드 기준 | Git `c5a5159` (Enemy 관련 소스는 `8af2420` 이후 변경 없음) |
 | 대상 | 우주선 내부의 고지능 괴물 크리쳐 Enemy AI |
 | 권장 경로 | `Docs/EnemyAI_Design.md` |
@@ -53,7 +53,7 @@ v1.0은 저장소 없이 2026-11-22 스냅샷으로 작성했다. **v1.1에서�
 
 | v1.0 가정 | 실제 확인 결과 | 설계 수정 |
 | --- | --- | --- |
-| `AGenerator`가 존재 | 발전기 클래스 없음. `ADestructibleLight::SetExternalPowerAvailable`은 있으나 호출하는 곳 없음 | `DisruptGenerator` 행동 삭제. 전력 조작은 전력 시스템이 생긴 뒤 별도 검토 |
+| `AGenerator`가 존재 | v1.1 시점에는 발전기 클래스 없음. **v1.2: `APowerGenerator`·`AEmergencyLight`가 추가됨(커밋 `9b72723`)** | MVP 범위에서는 계속 제외. Phase 5 환경 통합 때 `APowerGenerator`를 상호작용 대상으로 재검토 |
 | ScanDetector가 Enemy가 감지할 신호를 줄 수 있음 | `ASphericalScanDetector`는 Pawn을 스캔할 뿐 AI 자극(Noise/Visual)을 발생시키지 않음 | Detector 회피는 **탐지기에 관찰 가능한 신호(스캔 펄스 소음 등)를 먼저 추가**해야 가능. Phase 7로 유지 |
 | SaveGameSubsystem으로 AI 기억 저장 | `AEnemyBase`가 `ISaveableActorInterface`를 구현하지 않음. Enemy 위치·HP도 저장되지 않음 | AI 기억 저장은 "Enemy 저장 도입" 이후. Phase 0~6에서는 저장을 고려하지 않음 |
 | Room 그래프는 새로 정의 | `ARoom`이 이미 `Doors`, `ManualNeighbors`, 자동 인접 거리(100cm)를 가스 전파용으로 보유 | 새 그래프를 만들지 않고 Room 데이터를 읽어 구축. Room이 없는 복도용으로만 `AEnemySearchZone` 추가 |
@@ -786,7 +786,7 @@ struct FEnemyEnvironmentOffer {
 | 시스템 | 권장 게임 내 활용 | 구현 및 공정성 제약 |
 | --- | --- | --- |
 | Light | 일부 조명에 변화 유발, 밝은 영역 피해 이동 | `ADestructibleLight` 기존 훼손 API, 실제 위치 근처에서만 동작, 진행·안전용 광원 보호 |
-| (Generator) | v1.1: 발전기 클래스가 없어 범위에서 제외 | 전력 시스템이 추가되면 `ADestructibleLight::SetExternalPowerAvailable`을 통한 구역 전력 변화로 재검토 |
+| (Generator) | v1.1: 발전기 클래스가 없어 범위에서 제외. v1.2: `APowerGenerator`·`AEmergencyLight`가 생겼으나 아직 범위 밖 | Phase 5에서 `APowerGenerator` 조작과 구역 전력 변화(`ADestructibleLight::SetExternalPowerAvailable`)를 함께 재검토 |
 | Door | 문 너머 탐색 여부 판단, 선택적으로 문과 상호작용 | 기존 이동 중 잠금/비상 잠금 및 `BreachDoor` 규칙 존중, 강제 통행 차단 금지 옵션 |
 | Siren | 실제 경보 상태의 소음을 환경 단서로 활용 | 실제 존재하는 경보음만 발생. 자동 비상 시스템을 우회하지 않음 |
 | Window/GasPipe/Room | 현실감 있는 위험 상태를 인식하여 회피 또는 설정된 크리쳐 저항에 따라 이동 | 기존 농도·피해·유출·흡인력 시스템 그대로 사용, 첫 통합에서는 의도적으로 위험 상태를 생성하지 않음 |
@@ -1180,6 +1180,39 @@ $$S_{search}(q) = 0.55\,P(node_q) + 0.25\,(1 - Searched(q)) + 0.20\,(1 - Travel(
 | 4 | 3, 9~13, 18 | S01, P05, P06 |
 | 5 | 16, 17 | E01, E02, P07, P08 |
 
+### 12.9. 구현 현황 (2026-12-22, v1.2)
+
+Phase 0~3(MVP)의 코드 작업을 마쳤다. 모두 `bEnableStrategicAI == false`(기본값)에서는 Legacy 동작을 유지하며, 아래 표의 "동작 변경"만 예외다. 자동화 테스트 `FPS.EnemyAI` 27개 통과. 전체 `FPS` 스위트는 80개 중 79개 통과(실패 1개는 이번 작업과 무관한 `FPS.Audio.UI.Assets` UI 사운드 에셋 누락). PIE·프로파일은 아직 하지 않았다.
+
+| Step | 상태 | 구현 위치 / 메모 |
+| --- | --- | --- |
+| 0-1 테스트 맵·기준선 | 미완 (E) | 에디터 작업. 부록 B 측정 필요 |
+| 0-2 ~ 0-6 | 완료 | `EnemyAITypes.h/.cpp`(우선순위·사유·전환 로그·CVar), `RequestStateTransition`, `ReturnToPassiveBehavior`, 초기 State 진입, 단일 사망 경로 |
+| 1-1 ~ 1-4, 1-6 | 완료 | `Cognition/EnemyEvidence.h`, `Cognition/EnemyMemoryComponent.h/.cpp`, 감각 → Evidence 기록 |
+| 1-5 혈흔 탐색 최적화 | 보류 | 선택 항목. 0-1 측정 후 판단 |
+| 2-1 ~ 2-4 | 완료 | `Tactics/EnemyTacticalSubsystem`(Room·SearchZone 그래프, 포털, 예약 TTL, 디버그), `Tactics/EnemySearchZone`, `Tactics/EnemyTacticalPoint` |
+| 2-5 Room Belief | 완료 | `Cognition/EnemyBeliefMath.h/.cpp` + Memory의 `RoomBelief`/`LocationConfidence`. 위치 단서는 Bayes 갱신 뒤 단서 Room으로 `0.5*c` 만큼 재고정(사전확률 0인 방도 다시 오를 수 있게 함) |
+| 2-6 이동 결과 | 완료 | `MoveToLocationPoint_Upgrade`가 `FAIRequestID` 반환, `OnLocationMoveFinished` 브로드캐스트 |
+| 2-7 Search (12) | 완료 | `EnemyStateMachineComponent_Strategic.cpp`. 전략 모드 전용(Legacy에서는 전환 자체가 거부됨) |
+| 3-1 Settings | 완료 (DataTable 에셋은 미작성) | `Decision/EnemyStrategySettings.h/.cpp`, `MakePreset(Shadow/Trickster/Hunter)`. `DT_EnemyStrategy` 에셋은 에디터 작업 (E) |
+| 3-2 Utility 평가기 | 완료 | `Decision/EnemyUtilityEvaluator.h/.cpp` |
+| 3-3 Decision 컴포넌트 | 완료 | `Decision/EnemyDecisionComponent.h/.cpp`. Sight 대기 중이거나 전략 State(Observe/Stalk/Relocate/AmbushWait) 실행 중일 때만 개입 |
+| 3-4 Intent·Sight 위임 | 완료 | `SubmitIntent`, `OnPlanFinished`, `HandleSightAcquired`, 0.5초 안전장치. 전략 모드에서 `CanStartChaseFromMemory`는 강제 교전 조건이나 DirectEngage 계획일 때만 참 |
+| 3-5 ~ 3-7 State 13~16 | 완료 | Observe, Stalk, Relocate, AmbushWait. 예약 해제는 계획 종료·사망 시 Decision이 담당 |
+| 3-8 내부 상태값 | 완료 | Confidence / Suspicion / Frustration (이벤트 + 초당 0.02 감쇠) |
+| 3-9 표현 연결 | 일부 | 오디오 switch만 반영(전략 State는 보컬 정지, Stalk·AmbushWait는 호흡 끔, 매복 예고는 기존 `Alert` 이벤트 재사용). `StalkBreath`·`AmbushAlert` 신규 이벤트와 ABP 자세 매핑은 에셋 작업 (E) |
+| 3-10 전략 디버그 | 완료 | `ai.Enemy.LogDecisions 1`(선택·상위 3개 점수·제외 사유·Context), `ai.Enemy.Debug 1`(머리 위 전략/State/PlanId/점수/내부 상태), `ai.Enemy.DrawMemory 1`(Belief), `ai.Enemy.DrawRoomGraph 1`, `ai.Enemy.DrawTacticalPoints 1` |
+| 3-11 MVP 검증 | 미완 | PIE P01·P02·P04·P10·P12, 정보 공정성, 1/4/8마리 프로파일 |
+
+**동작 변경 (Legacy에도 적용):** 사망 경로가 `Die()` 하나로 통합되어 시체가 `DestroyDelayAfterDeath` 뒤 사라진다. Chase 중 스태미나가 바닥나면 강제 교전 조건이 아닌 한 추격을 멈추고 `ChaseResumeStaminaPercent`까지 회복한 뒤 다시 추격한다.
+
+**설계와 다르게 구현한 점:**
+
+- `GenuineRetreat`은 계획을 만들지 않고 기존 `BeginFlee`(Flee → Hide → Recover)를 그대로 호출한다.
+- 주변 밝기 D는 조명 지도가 없어 `AssumedDarkness`(0.6)에 Enemy가 관찰한 LightCue만큼 낮춘 값을 쓴다.
+- 은폐 품질 K는 주변 1200cm 안의 Observe/Ambush/Hide 지점 수로 계산한다(지점이 없으면 0.2).
+- 예상 조우 E는 Belief를 4초 앞으로 예측한 분포에서 매복 지점 노드의 확률을 최댓값으로 나눈 값이다.
+
 ## 13. 검증 계획 및 수용 기준
 
 ### 13.1. 자동화 테스트 (수학/전환/수명주기)
@@ -1324,3 +1357,4 @@ v1.1 문서 작업에서 정적 분석으로 끝낸 항목은 체크했다. 나�
 | --- | --- | --- |
 | 1.0 | 2026-12-21 | 스냅샷 기반 설계 초안 (아키텍처, 전략, 행동 패턴, 검증 계획) |
 | 1.1 | 2026-12-21 | 실제 코드(`c5a5159`)와 분석서 대조: §0 전면 개정(실제 API, 가정 정정, 정보 누출·선행 버그 감사), §2.5 FSM 통합 방식 신설(전환 진입점, Sight 위임, 복귀 통합, State append 규칙, Intent 계약, 컴포넌트 소유), §8·§9 발전기 삭제와 탐지기 신호 전제 추가, §10.1 실제 파일 배치, §10.4 Enemy 미저장 반영, §11 CVar 확정, §12 Step 단위 구현 계획으로 교체, 부록 A 갱신, 부록 B·C 추가 |
+| 1.2 | 2026-12-22 | Phase 0~3 구현 반영: §12.9 구현 현황 추가, §0.3·§8 발전기 항목 갱신(`APowerGenerator`·`AEmergencyLight` 추가됨) |

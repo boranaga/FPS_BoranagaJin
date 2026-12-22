@@ -3,6 +3,8 @@
 #include "Characters/Enemies/EnemyBase.h"
 #include "Characters/Enemies/AIControllers/EnemyBaseAIController.h"
 #include "Characters/Enemies/EnemyPatrolPoint.h"
+#include "Characters/Enemies/Cognition/EnemyMemoryComponent.h"
+#include "Characters/Enemies/Decision/EnemyDecisionComponent.h"
 #include "Characters/HealthComponent.h"
 #include "Characters/StaminaComponent.h"
 #include "Characters/BloodStainActor.h"
@@ -36,7 +38,7 @@ bool UEnemyStateMachineComponent::ReloadSettingsFromDataTable()
 
 	if (Table->GetRowStruct() != FEnemyStateMachineSettings::StaticStruct())
 	{
-		UE_LOG(LogTemp, Error, TEXT("[EnemyStateMachine] Wrong DataTable row struct for %s: %s"),
+		UE_LOG(LogEnemyAI, Error, TEXT("[EnemyStateMachine] Wrong DataTable row struct for %s: %s"),
 			*GetNameSafe(GetOwner()), *GetNameSafe(Table));
 		return false;
 	}
@@ -45,7 +47,7 @@ bool UEnemyStateMachineComponent::ReloadSettingsFromDataTable()
 		StateMachineSettingsRow.RowName, TEXT("EnemyStateMachine.Settings"), true);
 	if (!Row)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[EnemyStateMachine] Missing row %s in %s for %s"),
+		UE_LOG(LogEnemyAI, Warning, TEXT("[EnemyStateMachine] Missing row %s in %s for %s"),
 			*StateMachineSettingsRow.RowName.ToString(), *GetNameSafe(Table),
 			*GetNameSafe(GetOwner()));
 		return false;
@@ -89,6 +91,8 @@ bool UEnemyStateMachineComponent::ReloadSettingsFromDataTable()
 	TargetMemoryDuration = Row->TargetMemoryDuration;
 	AttackStaminaCost = Row->AttackStaminaCost;
 	ChaseStaminaCostPerSecond = Row->ChaseStaminaCostPerSecond;
+	ChaseResumeStaminaPercent = FMath::Clamp(Row->ChaseResumeStaminaPercent, 0.f, 1.f);
+	ForcedEngageAfterDamageWindow = FMath::Max(0.f, Row->ForcedEngageAfterDamageWindow);
 	IdleToPatrolTime = Row->IdleToPatrolTime;
 	IdleLookYawOffsets = Row->IdleLookYawOffsets;
 	IdleLookRotationRate = Row->IdleLookRotationRate;
@@ -190,7 +194,7 @@ bool UEnemyStateMachineComponent::ReloadSettingsFromDataTable()
 		ApplyStateMovementSpeed(0.f, true);
 	}
 
-	UE_LOG(LogTemp, Log, TEXT("[EnemyStateMachine] Applied %s / %s to %s"),
+	UE_LOG(LogEnemyAI, Log, TEXT("[EnemyStateMachine] Applied %s / %s to %s"),
 		*GetNameSafe(Table), *StateMachineSettingsRow.RowName.ToString(),
 		*GetNameSafe(GetOwner()));
 	return true;
@@ -226,7 +230,7 @@ void UEnemyStateMachineComponent::ResolvePatrolPointsFromDataTableTags(
 		}
 		if (MatchCount != 1)
 		{
-			UE_LOG(LogTemp, Warning,
+			UE_LOG(LogEnemyAI, Warning,
 				TEXT("[EnemyStateMachine] Patrol tag %s matched %d points in %s (expected 1)."),
 				*Tag.ToString(), MatchCount, *GetNameSafe(GetOwner()));
 		}
@@ -255,6 +259,8 @@ void UEnemyStateMachineComponent::BeginPlay()
 		HealthComponent = Enemy->GetHealthComponent();
 		StaminaComponent = Enemy->GetStaminaComponent();
 		EnemyAudioComponent = Enemy->GetAudioComponent();
+		MemoryComponent = Enemy->GetMemoryComponent();
+		DecisionComponent = Enemy->GetDecisionComponent();
 	}
 
 	TargetActor = nullptr;
@@ -269,16 +275,8 @@ void UEnemyStateMachineComponent::BeginPlay()
 		bHasCapturedOriginalMovementSpeed = true;
 	}
 
-	if (PatrolPoints.Num() > 0)
-	{
-		SetState(EEnemyStateType::Patrol);
-	}
-	else
-	{
-		SetState(EEnemyStateType::Idle);
-	}
+	ForceEnterInitialState(PatrolPoints.Num() > 0 ? EEnemyStateType::Patrol : EEnemyStateType::Idle);
 
-	// Apply even if SetState(Idle) returned without a state transition.
 	ApplyStateMovementSpeed(0.f, true);
 }
 
@@ -295,15 +293,18 @@ void UEnemyStateMachineComponent::TickComponent(
 	{
 		AIController = Cast<AEnemyBaseAIController>(Enemy->GetController());
 	}
+	UpdateChaseExhaustion();
+	RefreshThreatFromSight();
 	UpdateState(DeltaTime);
 
 	// A remembered player location has global priority over both passive search states.
 	// This also self-heals state set via legacy code/delegates on earlier frames.
-	if (HasPriorityPlayerPositionMemory() &&
+	if (CanStartChaseFromMemory() &&
 		(CurrentState == EEnemyStateType::TrackBlood ||
-			CurrentState == EEnemyStateType::Investigate))
+			CurrentState == EEnemyStateType::Investigate ||
+			CurrentState == EEnemyStateType::Search))
 	{
-		SetState(EEnemyStateType::Chase);
+		RequestStateTransition(EEnemyStateType::Chase, EEnemyTransitionReason::SightAcquired, EEnemyTransitionPriority::ForcedCombat);
 	}
 
 	// IMPORTANT: a newly accepted zigzag waypoint exempts this enemy from
@@ -341,6 +342,11 @@ float UEnemyStateMachineComponent::SelectBaseMovementSpeed(EEnemyStateType State
 			? CombatDodgeMovementSpeed : ChaseMovementSpeed;
 	case EEnemyStateType::Attack:      return AttackMovementSpeed;
 	case EEnemyStateType::Investigate: return InvestigateMovementSpeed;
+	case EEnemyStateType::Search:      return InvestigateMovementSpeed;
+	case EEnemyStateType::Observe:     return ObserveMovementSpeed;
+	case EEnemyStateType::Stalk:       return StalkMovementSpeed;
+	case EEnemyStateType::Relocate:    return RelocateMovementSpeed;
+	case EEnemyStateType::AmbushWait:  return 0.f;
 	case EEnemyStateType::TrackBlood:  return TrackBloodMovementSpeed;
 	case EEnemyStateType::Flee:        return FleeMovementSpeed;
 	case EEnemyStateType::Hide:        return HideMovementSpeed;
@@ -357,7 +363,7 @@ bool UEnemyStateMachineComponent::IsStationaryMovementState(EEnemyStateType Stat
 {
 	return State == EEnemyStateType::Idle || State == EEnemyStateType::Attack ||
 		State == EEnemyStateType::Hide || State == EEnemyStateType::Recover ||
-		State == EEnemyStateType::Dead;
+		State == EEnemyStateType::Dead || State == EEnemyStateType::AmbushWait;
 }
 
 float UEnemyStateMachineComponent::GetDesiredStateMovementSpeed() const
@@ -546,7 +552,7 @@ void UEnemyStateMachineComponent::TryStartChaseHitReaction(
 	{
 		if (bLogChaseHitReaction)
 		{
-			UE_LOG(LogTemp, Log, TEXT("[EnemyChaseHit] Ignored during zigzag: %s"),
+			UE_LOG(LogEnemyAI, Log, TEXT("[EnemyChaseHit] Ignored during zigzag: %s"),
 				*GetNameSafe(Enemy));
 		}
 		return;
@@ -600,7 +606,7 @@ void UEnemyStateMachineComponent::TryStartChaseHitReaction(
 
 	if (bLogChaseHitReaction)
 	{
-		UE_LOG(LogTemp, Log,
+		UE_LOG(LogEnemyAI, Log,
 			TEXT("[EnemyChaseHit] Trigger: %s Damage=%.1f Type=%d SpeedFactor=%.2f"),
 			*GetNameSafe(Enemy), AppliedDamage, static_cast<int32>(DamageType),
 			GetChaseHitSpeedMultiplier());
@@ -609,7 +615,7 @@ void UEnemyStateMachineComponent::TryStartChaseHitReaction(
 
 void UEnemyStateMachineComponent::OnIdleFinished()
 {
-	SetState(EEnemyStateType::Patrol);
+	RequestStateTransition(EEnemyStateType::Patrol, EEnemyTransitionReason::PatrolTimer, EEnemyTransitionPriority::Strategy);
 }
 
 void UEnemyStateMachineComponent::BeginIdleLook()
@@ -799,10 +805,11 @@ void UEnemyStateMachineComponent::ProcessUnconfirmedInvestigationClue(
 		(CurrentState == EEnemyStateType::Idle ||
 			CurrentState == EEnemyStateType::Patrol ||
 			CurrentState == EEnemyStateType::TrackBlood ||
+			CurrentState == EEnemyStateType::Search ||
 			CurrentState == EEnemyStateType::Chase ||
 			(CurrentState == EEnemyStateType::Attack && !bTargetCurrentlyVisible)))
 	{
-		SetState(EEnemyStateType::Investigate);
+		RequestStateTransition(EEnemyStateType::Investigate, EEnemyTransitionReason::CombatNoiseClue, EEnemyTransitionPriority::Strategy);
 	}
 }
 
@@ -930,8 +937,15 @@ void UEnemyStateMachineComponent::NotifyPlayerLightObserved(
 		LastEstimatedLightSource = NewEstimate;
 	}
 
+	if (!bPreviousCueValid) { ++LightCueEpisode; }
 	bHasLightCue = true;
 	LastLightCueTime = Now;
+	{
+		FEnemyEvidence Light = FEnemyEvidence::At(EEnemyEvidenceKind::LightCue, LastEstimatedLightSource,
+			bEmitterDirectlyVisible ? 0.7f : 0.4f, bEmitterDirectlyVisible ? 150.f : 400.f);
+		Light.CorrelationId = FName(TEXT("Light"), LightCueEpisode);
+		RememberEvidence(Light);
+	}
 
 	// A sound cue can take priority over a less reliable indirect light patch.
 	// The light estimate is still kept for later; neither grants exact sight.
@@ -982,6 +996,17 @@ void UEnemyStateMachineComponent::OnTargetFound()
 	{
 		LastSeenTargetLocation = TargetActor->GetActorLocation();
 		bHasLastSeenTargetLocation = true;
+
+		// Snapshot of what was seen; the velocity direction is observable only now.
+		FEnemyEvidence Seen = FEnemyEvidence::At(EEnemyEvidenceKind::SightConfirmed,
+			LastSeenTargetLocation, 1.f, 0.f);
+		const FVector Velocity = TargetActor->GetVelocity();
+		if (Velocity.SizeSquared2D() > FMath::Square(10.f))
+		{
+			Seen.ObservedDirection = Velocity.GetSafeNormal2D();
+			Seen.bHasDirection = true;
+		}
+		RememberEvidence(Seen);
 	}
 	// If sight was regained while escaping an impact, use the same sound
 	// memory to begin lateral movement immediately on resuming Chase.
@@ -1007,6 +1032,11 @@ void UEnemyStateMachineComponent::OnTargetMissed()
 		LastSeenTargetTime = GetWorld()->GetTimeSeconds();
 	}
 	ResetPlayerMemoryMove();
+	if (bHasLastSeenTargetLocation)
+	{
+		RememberEvidence(FEnemyEvidence::At(EEnemyEvidenceKind::SightLost,
+			LastSeenTargetLocation, 1.f, 0.f));
+	}
 	// TargetMemoryDuration remains intact; do not use live Actor coordinates
 	// for new lateral waypoints after sight is lost.
 	bHasCombatDodgeWaypoint = false;
@@ -1018,6 +1048,134 @@ void UEnemyStateMachineComponent::OnTargetMissed()
 				HardThis->StopChase();
 			}
 		}), TargetMemoryDuration, false);
+}
+
+// -----------------------------------------------------------------------------
+// Transition entry point (EnemyAI_Design.md 2.5.2). Every state change goes
+// through RequestStateTransition; SetState is the private implementation.
+// -----------------------------------------------------------------------------
+
+bool UEnemyStateMachineComponent::IsTransitionAllowed(
+	EEnemyStateType From, EEnemyStateType To, EEnemyTransitionPriority Priority)
+{
+	// Dead is terminal: nothing leaves it, whatever the priority.
+	if (From == EEnemyStateType::Dead) { return false; }
+	// Only the death path may enter Dead.
+	if (To == EEnemyStateType::Dead) { return Priority == EEnemyTransitionPriority::Death; }
+	return From != To;
+}
+
+bool UEnemyStateMachineComponent::RequestStateTransition(
+	EEnemyStateType NewState, EEnemyTransitionReason Reason,
+	EEnemyTransitionPriority Priority, int32 PlanId)
+{
+	// Re-requesting the current state is a normal no-op, not a rejection.
+	if (NewState == CurrentState) { return false; }
+
+	const EEnemyStateType From = CurrentState;
+	// Strategy-layer states exist only with the strategic AI on; legacy Enemies never enter them.
+	const bool bStrategyOnly = static_cast<uint8>(NewState) >= static_cast<uint8>(EEnemyStateType::Search);
+	const bool bAccepted = IsTransitionAllowed(From, NewState, Priority) &&
+		(!bStrategyOnly || IsStrategicModeActive());
+
+	FEnemyTransitionRecord Record;
+	Record.Time = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+	Record.From = From;
+	Record.To = NewState;
+	Record.Reason = Reason;
+	Record.Priority = Priority;
+	Record.PlanId = PlanId;
+	Record.bAccepted = bAccepted;
+	TransitionLog.Add(Record);
+
+	if (EnemyAIConsole::ShouldLogTransitions())
+	{
+		UE_LOG(LogEnemyAI, Log, TEXT("[%s] %s -> %s (%s, P%d)%s"),
+			*GetNameSafe(GetOwner()),
+			*EnemyAIText::StateName(From), *EnemyAIText::StateName(NewState),
+			*EnemyAIText::ReasonName(Reason), static_cast<int32>(Priority),
+			bAccepted ? TEXT("") : TEXT(" REJECTED"));
+	}
+
+	if (!bAccepted) { return false; }
+
+	// Any accepted change ends a pending sight decision; a different plan ends the active one.
+	bSightDecisionPending = false;
+	if (ActiveIntent.IsValid() && PlanId != ActiveIntent.PlanId)
+	{
+		const bool bEngageContinues = ActiveIntent.Strategy == EEnemyStrategy::DirectEngage &&
+			(NewState == EEnemyStateType::Chase || NewState == EEnemyStateType::Attack ||
+				NewState == EEnemyStateType::BreachDoor);
+		if (!bEngageContinues)
+		{
+			FinishActivePlan(EEnemyPlanResult::Preempted);
+		}
+	}
+
+	SetState(NewState);
+	return true;
+}
+
+void UEnemyStateMachineComponent::ForceEnterInitialState(EEnemyStateType InitialState)
+{
+	if (bInitialStateEntered || CurrentState == EEnemyStateType::Dead) { return; }
+	bInitialStateEntered = true;
+
+	// CurrentState defaults to Idle, so SetState(Idle) used to skip EnterState
+	// and the Idle timer/look never started (B1). Enter explicitly instead.
+	CurrentState = InitialState;
+	ApplyStateMovementSpeed(0.f);
+	EnterState(CurrentState);
+
+	FEnemyTransitionRecord Record;
+	Record.Time = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+	Record.From = InitialState;
+	Record.To = InitialState;
+	Record.Reason = EEnemyTransitionReason::Initial;
+	Record.Priority = EEnemyTransitionPriority::Strategy;
+	Record.bAccepted = true;
+	TransitionLog.Add(Record);
+
+	if (EnemyAudioComponent)
+	{
+		EnemyAudioComponent->NotifyStateChanged(CurrentState);
+	}
+}
+
+void UEnemyStateMachineComponent::ReturnToPassiveBehavior(EEnemyTransitionReason Reason)
+{
+	// Legacy order, shared by every 'go back to normal' branch:
+	// remembered sight -> Chase, open clue -> Investigate, patrol points -> Patrol, else Idle.
+	// The strategy layer adds Search here in Phase 2 (EnemyAI_Design.md 2.5.4).
+	if (CanStartChaseFromMemory())
+	{
+		RequestStateTransition(EEnemyStateType::Chase, Reason, EEnemyTransitionPriority::ForcedCombat);
+		return;
+	}
+
+	if (bHasHeardLocation)
+	{
+		RequestStateTransition(EEnemyStateType::Investigate, Reason, EEnemyTransitionPriority::Invalidation);
+		return;
+	}
+
+	// Strategy layer only: a cold trail still worth following becomes a room search.
+	if (CanStartSearch())
+	{
+		RequestStateTransition(EEnemyStateType::Search, Reason, EEnemyTransitionPriority::Strategy);
+		return;
+	}
+
+	RequestStateTransition(
+		PatrolPoints.Num() > 0 ? EEnemyStateType::Patrol : EEnemyStateType::Idle,
+		Reason, EEnemyTransitionPriority::Invalidation);
+}
+
+bool UEnemyStateMachineComponent::IsStrategicModeActive() const
+{
+	// The decision layer arrives in Phase 3; until then the flag only gates
+	// strategy-only branches such as Search.
+	return bEnableStrategicAI && EnemyAIConsole::IsStrategicAIAllowed();
 }
 
 void UEnemyStateMachineComponent::SetState(EEnemyStateType NewState)
@@ -1047,12 +1205,14 @@ bool UEnemyStateMachineComponent::IsInDefensiveState() const
 	return IsDefensiveState();
 }
 
-void UEnemyStateMachineComponent::NotifyThreatSeen(AActor* ThreatActor)
+void UEnemyStateMachineComponent::NotifyThreatSeen(AActor* SeenThreat)
 {
-	if (ThreatActor)
+	if (SeenThreat)
 	{
-		TargetActor = ThreatActor;
+		// Called only from a real sight event, so the live position is known here.
+		TargetActor = SeenThreat;
 		bTargetCurrentlyVisible = true;
+		RecordThreat(SeenThreat);
 	}
 }
 
@@ -1061,7 +1221,6 @@ void UEnemyStateMachineComponent::EnterState(EEnemyStateType NewState)
 	switch (NewState)
 	{
 	case EEnemyStateType::Idle:
-		UE_LOG(LogTemp, Warning, TEXT("Enter Idle"));
 		Task_StopMovement();
 		GetWorld()->GetTimerManager().SetTimer(
 			IdleToPatrolTimerHandle,
@@ -1074,7 +1233,6 @@ void UEnemyStateMachineComponent::EnterState(EEnemyStateType NewState)
 		break;
 
 	case EEnemyStateType::Patrol:
-		UE_LOG(LogTemp, Warning, TEXT("Enter Patrol"));
 		bIsWaitingAtPatrolPoint = false;
 		MoveToCurrentPatrolPoint();
 		//SetOrientRotationToMovement(true);
@@ -1087,7 +1245,6 @@ void UEnemyStateMachineComponent::EnterState(EEnemyStateType NewState)
 		ResetPlayerMemoryMove();
 		bHasCombatDodgeWaypoint = false;
 		bForceCombatDodgeRepath = true;
-		UE_LOG(LogTemp, Warning, TEXT("Enter Chase"));
 
 		//FTimerManager& TimerManager = GetWorld()->GetTimerManager();
 		if (GetWorld()->GetTimerManager().IsTimerActive(TargetDurationTimerHandle))
@@ -1124,10 +1281,20 @@ void UEnemyStateMachineComponent::EnterState(EEnemyStateType NewState)
 	}
 
 	case EEnemyStateType::Investigate:
-		UE_LOG(LogTemp, Warning, TEXT("Enter Investigate"));
 		InvestigateStartTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
 		bIsWaitingAtInvestigateLocation = false;
 		MoveToLastHeardLocation();
+		break;
+
+	case EEnemyStateType::Search:
+		EnterSearch();
+		break;
+
+	case EEnemyStateType::Observe:
+	case EEnemyStateType::Stalk:
+	case EEnemyStateType::Relocate:
+	case EEnemyStateType::AmbushWait:
+		EnterStrategyState(NewState);
 		break;
 
 	case EEnemyStateType::TrackBlood:
@@ -1140,27 +1307,25 @@ void UEnemyStateMachineComponent::EnterState(EEnemyStateType NewState)
 	}
 	case EEnemyStateType::Flee:
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Enter Flee"));
 		AccumulatedBurstDamage = 0.f;
 
 		if (!bHasValidHideLocation)
 		{
-			bHasValidHideLocation = FindHideLocation_Upgrade(TargetActor, HideLocation);
+			bHasValidHideLocation = FindHideLocationFromThreat(HideLocation);
 		}
 
 		if (bHasValidHideLocation)
 		{
-			UE_LOG(LogTemp, Error, TEXT("ValidHideLocation"));
 
 			Task_MoveToHideLocation();
 		}
 		else
 		{
-			if (Enemy && TargetActor)
+			FVector ThreatView;
+			const AActor* IgnoreActor = nullptr;
+			if (Enemy && GetThreatViewLocation(ThreatView, IgnoreActor))
 			{
-				UE_LOG(LogTemp, Error, TEXT("No Way!!!!!!"));
-
-				FVector AwayDirection = Enemy->GetActorLocation() - TargetActor->GetActorLocation();
+				FVector AwayDirection = Enemy->GetActorLocation() - ThreatView;
 
 				AwayDirection.Z = 0.f;
 				AwayDirection.Normalize();
@@ -1176,25 +1341,29 @@ void UEnemyStateMachineComponent::EnterState(EEnemyStateType NewState)
 	}
 
 	case EEnemyStateType::Hide:
-		UE_LOG(LogTemp, Warning, TEXT("Enter Hide"));
 		Task_StopMovement();
 		HideStartTime = GetWorld()->GetTimeSeconds();
 		break;
 
 	case EEnemyStateType::Recover:
-		UE_LOG(LogTemp, Warning, TEXT("Enter Recover"));
 		Task_StopMovement();
 		break;
 
 	case EEnemyStateType::Attack:
-		UE_LOG(LogTemp, Warning, TEXT("Enter Attack"));
 		Task_StopMovement();
 		break;
 
 	case EEnemyStateType::Dead:
-		UE_LOG(LogTemp, Warning, TEXT("Enter Dead"));
+		// Pending callbacks (target memory, idle, patrol, investigate wait...)
+		// must not try to leave Dead after death (B7).
+		if (GetWorld())
+		{
+			GetWorld()->GetTimerManager().ClearAllTimersForObject(this);
+		}
 		Task_StopMovement();
 		ClearTarget();
+		ClearThreat();
+		bChaseExhausted = false;
 
 		if (EnemyAudioComponent)
 		{
@@ -1210,6 +1379,15 @@ void UEnemyStateMachineComponent::ExitState(EEnemyStateType OldState)
 {
 	switch (OldState)
 	{
+	case EEnemyStateType::Search:
+		ExitSearch();
+		break;
+	case EEnemyStateType::Observe:
+	case EEnemyStateType::Stalk:
+	case EEnemyStateType::Relocate:
+	case EEnemyStateType::AmbushWait:
+		ExitStrategyState(OldState);
+		break;
 	case EEnemyStateType::Idle:
 		if (GetWorld())
 		{
@@ -1275,9 +1453,11 @@ void UEnemyStateMachineComponent::UpdateState(float DeltaTime)
 
 	if (Enemy->IsDead())
 	{
-		SetState(EEnemyStateType::Dead);
+		RequestStateTransition(EEnemyStateType::Dead, EEnemyTransitionReason::Death, EEnemyTransitionPriority::Death);
 		return;
 	}
+
+	if (UpdateSightDecisionPending(DeltaTime)) { return; }
 
 	switch (CurrentState)
 	{
@@ -1328,19 +1508,42 @@ void UEnemyStateMachineComponent::UpdateState(float DeltaTime)
 	case EEnemyStateType::Dead:
 		UpdateDead(DeltaTime);
 		break;
+
+	case EEnemyStateType::Search:
+		UpdateSearch(DeltaTime);
+		break;
+
+	case EEnemyStateType::Observe:
+		UpdateObserve(DeltaTime);
+		break;
+
+	case EEnemyStateType::Stalk:
+		UpdateStalk(DeltaTime);
+		break;
+
+	case EEnemyStateType::Relocate:
+		UpdateRelocate(DeltaTime);
+		break;
+
+	case EEnemyStateType::AmbushWait:
+		UpdateAmbushWait(DeltaTime);
+		break;
+
+	default:
+		break;
 	}
 }
 
 void UEnemyStateMachineComponent::UpdateIdle(float DeltaTime)
 {
-	if (HasPriorityPlayerPositionMemory())
+	if (CanStartChaseFromMemory())
 	{
-		SetState(EEnemyStateType::Chase);
+		RequestStateTransition(EEnemyStateType::Chase, EEnemyTransitionReason::SightAcquired, EEnemyTransitionPriority::ForcedCombat);
 		return;
 	}
-	if (bTargetCurrentlyVisible && HasTarget())
+	if (CanStartChaseFromMemory())
 	{
-		SetState(EEnemyStateType::Chase);
+		RequestStateTransition(EEnemyStateType::Chase, EEnemyTransitionReason::SightAcquired, EEnemyTransitionPriority::ForcedCombat);
 		return;
 	}
 
@@ -1355,14 +1558,14 @@ void UEnemyStateMachineComponent::UpdateIdle(float DeltaTime)
 
 void UEnemyStateMachineComponent::UpdatePatrol(float DeltaTime)
 {
-	if (HasPriorityPlayerPositionMemory())
+	if (CanStartChaseFromMemory())
 	{
-		SetState(EEnemyStateType::Chase);
+		RequestStateTransition(EEnemyStateType::Chase, EEnemyTransitionReason::SightAcquired, EEnemyTransitionPriority::ForcedCombat);
 		return;
 	}
-	if (bTargetCurrentlyVisible && HasTarget())
+	if (CanStartChaseFromMemory())
 	{
-		SetState(EEnemyStateType::Chase);
+		RequestStateTransition(EEnemyStateType::Chase, EEnemyTransitionReason::SightAcquired, EEnemyTransitionPriority::ForcedCombat);
 		return;
 	}
 
@@ -1374,7 +1577,7 @@ void UEnemyStateMachineComponent::UpdatePatrol(float DeltaTime)
 
 	if (PatrolPoints.Num() <= 0)
 	{
-		SetState(EEnemyStateType::Idle);
+		RequestStateTransition(EEnemyStateType::Idle, EEnemyTransitionReason::PatrolPointsMissing, EEnemyTransitionPriority::Invalidation);
 		return;
 	}
 
@@ -1392,7 +1595,6 @@ void UEnemyStateMachineComponent::UpdatePatrol(float DeltaTime)
 		bIsWaitingAtPatrolPoint = true;
 		Task_StopMovement();
 
-		UE_LOG(LogTemp, Error, TEXT("IsAtCurrentPatrolPoint()"));
 
 		GetWorld()->GetTimerManager().SetTimer(
 			PatrolWaitTimerHandle,
@@ -1523,7 +1725,7 @@ bool UEnemyStateMachineComponent::TryBeginDoorBreach(
 
 	BreachDoorTarget = Found;
 	DoorBreachReturnState = ReturnState;
-	SetState(EEnemyStateType::BreachDoor);
+	RequestStateTransition(EEnemyStateType::BreachDoor, EEnemyTransitionReason::DoorBlocked, EEnemyTransitionPriority::ForcedCombat);
 	return true;
 }
 
@@ -1670,15 +1872,15 @@ void UEnemyStateMachineComponent::FinishDoorBreach(bool bFailed)
 
 	// ExitState(BreachDoor) clears the weak pointer.
 	if (DoorBreachReturnState == EEnemyStateType::Chase &&
-		HasPriorityPlayerPositionMemory())
+		CanStartChaseFromMemory())
 	{
-		SetState(EEnemyStateType::Chase);
+		RequestStateTransition(EEnemyStateType::Chase, EEnemyTransitionReason::DoorFinished, EEnemyTransitionPriority::ForcedCombat);
 		return;
 	}
 
-	if (HasPriorityPlayerPositionMemory())
+	if (CanStartChaseFromMemory())
 	{
-		SetState(EEnemyStateType::Chase);
+		RequestStateTransition(EEnemyStateType::Chase, EEnemyTransitionReason::DoorFinished, EEnemyTransitionPriority::ForcedCombat);
 		return;
 	}
 
@@ -1686,11 +1888,11 @@ void UEnemyStateMachineComponent::FinishDoorBreach(bool bFailed)
 	// expired, investigate the last known sight position or earlier sound.
 	if (bHasHeardLocation)
 	{
-		SetState(EEnemyStateType::Investigate);
+		RequestStateTransition(EEnemyStateType::Investigate, EEnemyTransitionReason::DoorFinished, EEnemyTransitionPriority::Invalidation);
 	}
 	else
 	{
-		SetState(PatrolPoints.Num() ? EEnemyStateType::Patrol : EEnemyStateType::Idle);
+		ReturnToPassiveBehavior(EEnemyTransitionReason::DoorFinished);
 	}
 }
 
@@ -1704,7 +1906,7 @@ void UEnemyStateMachineComponent::UpdateChase(float DeltaTime)
 
 	if (HealthComponent && HealthComponent->IsDead())
 	{
-		SetState(EEnemyStateType::Dead);
+		RequestStateTransition(EEnemyStateType::Dead, EEnemyTransitionReason::Death, EEnemyTransitionPriority::Death);
 		return;
 	}
 
@@ -1712,9 +1914,14 @@ void UEnemyStateMachineComponent::UpdateChase(float DeltaTime)
 	{
 		const float ChaseCost = ChaseStaminaCostPerSecond * DeltaTime;
 
-		if (!StaminaComponent->ConsumeStamina(ChaseCost))
+		// ConsumeStamina(0) returns false, so a zero cost must not end the Chase.
+		const bool bOutOfStamina = ChaseCost > 0.f && !StaminaComponent->ConsumeStamina(ChaseCost);
+		if (bOutOfStamina && !IsForcedEngageCondition())
 		{
-			SetState(EEnemyStateType::Patrol);
+			// Stay out of Chase until stamina recovers to ChaseResumeStaminaPercent,
+			// otherwise remembered sight pulls the Enemy straight back (B3).
+			bChaseExhausted = true;
+			ReturnToPassiveBehavior(EEnemyTransitionReason::StaminaExhausted);
 			return;
 		}
 	}
@@ -1755,7 +1962,7 @@ void UEnemyStateMachineComponent::UpdateChase(float DeltaTime)
 		FVector::Dist2D(Enemy->GetActorLocation(), LastImpactLocation) <= CombatDodgeHazardRadius;
 	if (IsTargetInAttackRange() && !bImmediateImpactDanger)
 	{
-		SetState(EEnemyStateType::Attack);
+		RequestStateTransition(EEnemyStateType::Attack, EEnemyTransitionReason::AttackRange, EEnemyTransitionPriority::ForcedCombat);
 		return;
 	}
 
@@ -1789,7 +1996,7 @@ void UEnemyStateMachineComponent::UpdateAttack(float DeltaTime)
 	{
 		if (HasPriorityPlayerPositionMemory())
 		{
-			SetState(EEnemyStateType::Chase);
+			RequestStateTransition(EEnemyStateType::Chase, EEnemyTransitionReason::AttackRangeLost, EEnemyTransitionPriority::ForcedCombat);
 		}
 		else
 		{
@@ -1800,20 +2007,20 @@ void UEnemyStateMachineComponent::UpdateAttack(float DeltaTime)
 
 	if (!HasTarget())
 	{
-		SetState(EEnemyStateType::Patrol);
+		RequestStateTransition(EEnemyStateType::Patrol, EEnemyTransitionReason::TargetLost, EEnemyTransitionPriority::Invalidation);
 		return;
 	}
 
 	if (ShouldLoseTarget())
 	{
 		ClearTarget();
-		SetState(EEnemyStateType::Patrol);
+		RequestStateTransition(EEnemyStateType::Patrol, EEnemyTransitionReason::TargetLost, EEnemyTransitionPriority::Invalidation);
 		return;
 	}
 
 	if (!IsTargetInAttackRange())
 	{
-		SetState(EEnemyStateType::Chase);
+		RequestStateTransition(EEnemyStateType::Chase, EEnemyTransitionReason::AttackRangeLost, EEnemyTransitionPriority::ForcedCombat);
 		return;
 	}
 
@@ -1830,7 +2037,7 @@ void UEnemyStateMachineComponent::UpdateAttack(float DeltaTime)
 	{
 		if (StaminaComponent && !StaminaComponent->CanConsume(AttackStaminaCost))
 		{
-			SetState(EEnemyStateType::Chase);
+			RequestStateTransition(EEnemyStateType::Chase, EEnemyTransitionReason::AttackRangeLost, EEnemyTransitionPriority::ForcedCombat);
 			return;
 		}
 
@@ -1852,13 +2059,13 @@ void UEnemyStateMachineComponent::UpdateFlee(float DeltaTime)
 
 	if (HealthComponent->IsDead())
 	{
-		SetState(EEnemyStateType::Dead);
+		RequestStateTransition(EEnemyStateType::Dead, EEnemyTransitionReason::Death, EEnemyTransitionPriority::Death);
 		return;
 	}
 
 	if (!bHasValidHideLocation)
 	{
-		if (!FindHideLocation_Upgrade(TargetActor, HideLocation))
+		if (!FindHideLocationFromThreat(HideLocation))
 		{
 			return;
 		}
@@ -1878,13 +2085,13 @@ void UEnemyStateMachineComponent::UpdateFlee(float DeltaTime)
 
 	Task_StopMovement();
 
-	if (IsLocationHiddenFromActor(HideLocation, TargetActor))
+	if (!IsLocationExposedToThreat(HideLocation))
 	{
-		SetState(EEnemyStateType::Hide);
+		RequestStateTransition(EEnemyStateType::Hide, EEnemyTransitionReason::HideReached, EEnemyTransitionPriority::Survival);
 		return;
 	}
 
-	bHasValidHideLocation = FindHideLocation_Upgrade(TargetActor, HideLocation);
+	bHasValidHideLocation = FindHideLocationFromThreat(HideLocation);
 
 	if (bHasValidHideLocation)
 	{
@@ -1901,19 +2108,15 @@ void UEnemyStateMachineComponent::UpdateHide(float DeltaTime)
 
 	if (HealthComponent->IsDead())
 	{
-		SetState(EEnemyStateType::Dead);
+		RequestStateTransition(EEnemyStateType::Dead, EEnemyTransitionReason::Death, EEnemyTransitionPriority::Death);
 		return;
 	}
 
-	if (TargetActor &&
-		!IsLocationHiddenFromActor(Enemy->GetActorLocation(), TargetActor))
+	if (IsLocationExposedToThreat(Enemy->GetActorLocation()))
 	{
-		bHasValidHideLocation = FindHideLocation_Upgrade(
-			TargetActor,
-			HideLocation
-		);
+		bHasValidHideLocation = FindHideLocationFromThreat(HideLocation);
 
-		SetState(EEnemyStateType::Flee);
+		RequestStateTransition(EEnemyStateType::Flee, EEnemyTransitionReason::HideExposed, EEnemyTransitionPriority::Survival);
 		return;
 	}
 
@@ -1924,7 +2127,7 @@ void UEnemyStateMachineComponent::UpdateHide(float DeltaTime)
 
 	if (HealthComponent->GetCurrentHealth() < RecoveryHealthCap)
 	{
-		SetState(EEnemyStateType::Recover);
+		RequestStateTransition(EEnemyStateType::Recover, EEnemyTransitionReason::HideReached, EEnemyTransitionPriority::Survival);
 		return;
 	}
 
@@ -1940,19 +2143,15 @@ void UEnemyStateMachineComponent::UpdateRecover(float DeltaTime)
 
 	if (HealthComponent->IsDead())
 	{
-		SetState(EEnemyStateType::Dead);
+		RequestStateTransition(EEnemyStateType::Dead, EEnemyTransitionReason::Death, EEnemyTransitionPriority::Death);
 		return;
 	}
 
-	if (TargetActor &&
-		!IsLocationHiddenFromActor(Enemy->GetActorLocation(), TargetActor))
+	if (IsLocationExposedToThreat(Enemy->GetActorLocation()))
 	{
-		bHasValidHideLocation = FindHideLocation_Upgrade(
-			TargetActor,
-			HideLocation
-		);
+		bHasValidHideLocation = FindHideLocationFromThreat(HideLocation);
 
-		SetState(EEnemyStateType::Flee);
+		RequestStateTransition(EEnemyStateType::Flee, EEnemyTransitionReason::HideExposed, EEnemyTransitionPriority::Survival);
 		return;
 	}
 
@@ -2019,9 +2218,13 @@ bool UEnemyStateMachineComponent::ShouldLoseTarget() const
 	// (1500), which could cancel Chase immediately after seeing the player.
 	if (bTargetCurrentlyVisible) return false;
 
+	// Out of sight: judge by the last place the player was SEEN, never by the
+	// live actor position behind walls (EnemyAI_Design.md 0.4.1).
+	if (!bHasLastSeenTargetLocation) return true;
+
 	const float Distance = FVector::Dist(
 		Enemy->GetActorLocation(),
-		TargetActor->GetActorLocation()
+		LastSeenTargetLocation
 	);
 
 	return Distance >= Enemy->LoseTargetDistance;
@@ -2047,11 +2250,11 @@ bool UEnemyStateMachineComponent::IsDefensiveState() const
 		|| CurrentState == EEnemyStateType::Recover;
 }
 
-bool UEnemyStateMachineComponent::FindHideLocation(AActor* ThreatActor, FVector& OutLocation) const
+bool UEnemyStateMachineComponent::FindHideLocation(AActor* InThreatActor, FVector& OutLocation) const
 {
-	if (!Enemy || !ThreatActor || !GetWorld())
+	if (!Enemy || !InThreatActor || !GetWorld())
 	{
-		UE_LOG(LogTemp, Error, TEXT("FindHideLocation Error 1"));
+		UE_LOG(LogEnemyAI, Warning, TEXT("FindHideLocation Error 1"));
 
 		return false;
 	}
@@ -2060,13 +2263,13 @@ bool UEnemyStateMachineComponent::FindHideLocation(AActor* ThreatActor, FVector&
 
 	if (!NavigationSystem)
 	{
-		UE_LOG(LogTemp, Error, TEXT("FindHideLocation Error 2"));
+		UE_LOG(LogEnemyAI, Warning, TEXT("FindHideLocation Error 2"));
 
 		return false;
 	}
 
 	const FVector EnemyLocation = Enemy->GetActorLocation();
-	const FVector ThreatLocation = ThreatActor->GetActorLocation();
+	const FVector ThreatLocation = InThreatActor->GetActorLocation();
 
 	bool bFoundLocation = false;
 	float BestScore = -FLT_MAX;
@@ -2100,7 +2303,7 @@ bool UEnemyStateMachineComponent::FindHideLocation(AActor* ThreatActor, FVector&
 			continue;
 		}
 
-		if (!IsLocationHiddenFromActor(CandidateLocation, ThreatActor))
+		if (!IsLocationHiddenFromActor(CandidateLocation, InThreatActor))
 		{
 			continue;
 		}
@@ -2144,11 +2347,11 @@ bool UEnemyStateMachineComponent::FindHideLocation(AActor* ThreatActor, FVector&
 	return true;
 }
 
-bool UEnemyStateMachineComponent::FindHideLocation_Upgrade(AActor* ThreatActor, FVector& OutLocation) const
+bool UEnemyStateMachineComponent::FindHideLocation_Upgrade(const FVector& ThreatViewLocation, const AActor* IgnoreActor, FVector& OutLocation) const
 {
-	if (!Enemy || !ThreatActor || !GetWorld())
+	if (!Enemy || !GetWorld())
 	{
-		UE_LOG(LogTemp, Error, TEXT("FindHideLocation failed: invalid Enemy, ThreatActor, or World"));
+		UE_LOG(LogEnemyAI, Warning, TEXT("FindHideLocation failed: invalid Enemy or World"));
 		return false;
 	}
 
@@ -2156,18 +2359,18 @@ bool UEnemyStateMachineComponent::FindHideLocation_Upgrade(AActor* ThreatActor, 
 
 	if (!NavigationSystem)
 	{
-		UE_LOG(LogTemp, Error, TEXT("FindHideLocation failed: NavigationSystem is null"));
+		UE_LOG(LogEnemyAI, Warning, TEXT("FindHideLocation failed: NavigationSystem is null"));
 		return false;
 	}
 
 	if (FleeSearchRadii.IsEmpty() || HideLocationSampleCount <= 0)
 	{
-		UE_LOG(LogTemp, Error, TEXT("FindHideLocation failed: invalid search radii or sample count"));
+		UE_LOG(LogEnemyAI, Warning, TEXT("FindHideLocation failed: invalid search radii or sample count"));
 		return false;
 	}
 
 	const FVector EnemyLocation = Enemy->GetActorLocation();
-	const FVector ThreatLocation = ThreatActor->GetActorLocation();
+	const FVector ThreatLocation = ThreatViewLocation;
 
 	bool bFoundLocation = false;
 	float BestScore = -FLT_MAX;
@@ -2245,7 +2448,7 @@ bool UEnemyStateMachineComponent::FindHideLocation_Upgrade(AActor* ThreatActor, 
 				continue;
 			}
 
-			if (!IsLocationHiddenFromActor(CandidateLocation, ThreatActor))
+			if (!IsLocationHiddenFromPoint(CandidateLocation, ThreatViewLocation, IgnoreActor))
 			{
 #if ENABLE_DRAW_DEBUG
 				DrawDebugSphere(
@@ -2290,7 +2493,7 @@ bool UEnemyStateMachineComponent::FindHideLocation_Upgrade(AActor* ThreatActor, 
 
 	if (!bFoundLocation)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("FindHideLocation failed: no valid hide location found"));
+		UE_LOG(LogEnemyAI, Verbose, TEXT("FindHideLocation failed: no valid hide location found"));
 		return false;
 	}
 
@@ -2331,6 +2534,13 @@ bool UEnemyStateMachineComponent::IsLocationHiddenFromActor(const FVector& Locat
 	FVector ViewLocation;
 	FRotator ViewRotation;
 	Observer->GetActorEyesViewPoint(ViewLocation, ViewRotation);
+	return IsLocationHiddenFromPoint(Location, ViewLocation, Observer);
+}
+
+bool UEnemyStateMachineComponent::IsLocationHiddenFromPoint(
+	const FVector& Location, const FVector& ViewLocation, const AActor* IgnoreActor) const
+{
+	if (!GetWorld()) { return false; }
 
 	const FVector CandidateViewLocation = Location + FVector(0.f, 0.f, 80.f);
 
@@ -2341,7 +2551,10 @@ bool UEnemyStateMachineComponent::IsLocationHiddenFromActor(const FVector& Locat
 		false
 	);
 
-	QueryParams.AddIgnoredActor(Observer);
+	if (IgnoreActor)
+	{
+		QueryParams.AddIgnoredActor(IgnoreActor);
+	}
 
 	if (Enemy)
 	{
@@ -2370,6 +2583,158 @@ bool UEnemyStateMachineComponent::IsLocationHiddenFromActor(const FVector& Locat
 #endif
 
 	return bBlocked;
+}
+
+bool UEnemyStateMachineComponent::IsLocationExposedToThreat(const FVector& Location) const
+{
+	FVector ThreatView;
+	const AActor* IgnoreActor = nullptr;
+	if (!GetThreatViewLocation(ThreatView, IgnoreActor)) { return false; }
+	return !IsLocationHiddenFromPoint(Location, ThreatView, IgnoreActor);
+}
+
+bool UEnemyStateMachineComponent::FindHideLocationFromThreat(FVector& OutLocation) const
+{
+	FVector ThreatView;
+	const AActor* IgnoreActor = nullptr;
+	if (!GetThreatViewLocation(ThreatView, IgnoreActor)) { return false; }
+	return FindHideLocation_Upgrade(ThreatView, IgnoreActor, OutLocation);
+}
+
+// -----------------------------------------------------------------------------
+// Threat knowledge (B4). The threat's live position is read only while it is
+// the visible target; otherwise the last known snapshot is used.
+// -----------------------------------------------------------------------------
+
+bool UEnemyStateMachineComponent::IsThreatCurrentlyVisible() const
+{
+	return ThreatActor.IsValid() && bTargetCurrentlyVisible &&
+		TargetActor.Get() == ThreatActor.Get();
+}
+
+void UEnemyStateMachineComponent::RecordThreat(AActor* NewThreat)
+{
+	if (!IsValid(NewThreat)) { return; }
+
+	ThreatActor = NewThreat;
+	const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+
+	if (bTargetCurrentlyVisible && TargetActor.Get() == NewThreat)
+	{
+		FRotator ViewRotation;
+		NewThreat->GetActorEyesViewPoint(LastKnownThreatViewLocation, ViewRotation);
+	}
+	else if (HasRecentGunshotMemory())
+	{
+		// Heard but not seen: hide from the estimated shot origin (eye height).
+		LastKnownThreatViewLocation = EstimatedGunshotLocation + FVector(0.f, 0.f, 150.f);
+	}
+	else if (bHasLastSeenTargetLocation && GetWorld() &&
+		Now - LastSeenTargetTime <= TargetMemoryDuration)
+	{
+		LastKnownThreatViewLocation = LastSeenTargetLocation + FVector(0.f, 0.f, 60.f);
+	}
+	else
+	{
+		// Unseen attacker with no other clue: one snapshot at the moment of the hit,
+		// i.e. the direction the damage came from. It is never refreshed while unseen.
+		FRotator ViewRotation;
+		NewThreat->GetActorEyesViewPoint(LastKnownThreatViewLocation, ViewRotation);
+	}
+
+	LastKnownThreatTime = Now;
+	bHasKnownThreatLocation = true;
+}
+
+void UEnemyStateMachineComponent::RefreshThreatFromSight()
+{
+	// While defending, whoever the Enemy can see is the threat to hide from.
+	if (!IsDefensiveState() || !bTargetCurrentlyVisible || !HasTarget()) { return; }
+
+	ThreatActor = TargetActor.Get();
+	FRotator ViewRotation;
+	TargetActor->GetActorEyesViewPoint(LastKnownThreatViewLocation, ViewRotation);
+	LastKnownThreatTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+	bHasKnownThreatLocation = true;
+}
+
+void UEnemyStateMachineComponent::ClearThreat()
+{
+	ThreatActor.Reset();
+	bHasKnownThreatLocation = false;
+	LastKnownThreatTime = -BIG_NUMBER;
+	LastKnownThreatViewLocation = FVector::ZeroVector;
+}
+
+bool UEnemyStateMachineComponent::GetThreatViewLocation(
+	FVector& OutViewLocation, const AActor*& OutIgnoreActor) const
+{
+	OutIgnoreActor = ThreatActor.Get();
+
+	if (IsThreatCurrentlyVisible())
+	{
+		FRotator ViewRotation;
+		ThreatActor->GetActorEyesViewPoint(OutViewLocation, ViewRotation);
+		return true;
+	}
+
+	if (bHasKnownThreatLocation)
+	{
+		OutViewLocation = LastKnownThreatViewLocation;
+		return true;
+	}
+
+	return false;
+}
+
+// -----------------------------------------------------------------------------
+// Chase stamina gate (B3)
+// -----------------------------------------------------------------------------
+
+bool UEnemyStateMachineComponent::IsForcedEngageCondition() const
+{
+	if (ShouldPrioritizeDirectChase()) { return true; }
+	if (bTargetCurrentlyVisible && IsTargetInAttackRange()) { return true; }
+
+	return GetWorld() && HasPriorityPlayerPositionMemory() &&
+		GetWorld()->GetTimeSeconds() - LastDamageTakenTime <= ForcedEngageAfterDamageWindow;
+}
+
+bool UEnemyStateMachineComponent::CanStartChaseFromMemory() const
+{
+	if (!HasPriorityPlayerPositionMemory()) { return false; }
+	// Strategic mode: a remembered player is a lead for Decision, not an order to Chase (2.5.3).
+	if (IsStrategicModeActive() && DecisionComponent && !IsStrategyChaseAllowed()) { return false; }
+	return !bChaseExhausted || IsForcedEngageCondition();
+}
+
+void UEnemyStateMachineComponent::UpdateChaseExhaustion()
+{
+	if (!bChaseExhausted) { return; }
+
+	if (!StaminaComponent ||
+		StaminaComponent->GetStaminaPercent() >= ChaseResumeStaminaPercent)
+	{
+		bChaseExhausted = false;
+	}
+}
+
+bool UEnemyStateMachineComponent::RequestChaseFromSight()
+{
+	if (CurrentState == EEnemyStateType::BreachDoor || IsDefensiveState()) { return false; }
+	if (IsStrategicModeActive() && DecisionComponent)
+	{
+		return HandleSightAcquired(EEnemyTransitionReason::SightAcquired);
+	}
+	if (!CanStartChaseFromMemory()) { return false; }
+
+	return RequestStateTransition(EEnemyStateType::Chase,
+		EEnemyTransitionReason::SightAcquired, EEnemyTransitionPriority::ForcedCombat);
+}
+
+bool UEnemyStateMachineComponent::IsIdleTimerActive() const
+{
+	return GetWorld() && GetWorld()->GetTimerManager().IsTimerActive(IdleToPatrolTimerHandle);
 }
 
 bool UEnemyStateMachineComponent::IsAtHideLocation() const
@@ -2418,12 +2783,13 @@ bool UEnemyStateMachineComponent::HasMaximumHideTimeElapsed() const
 		>= MaximumHideTime;
 }
 
-void UEnemyStateMachineComponent::BeginFlee(AActor* ThreatActor)
+void UEnemyStateMachineComponent::BeginFlee(AActor* NewThreat)
 {
 	if (!Enemy || !HealthComponent) { return; }
 	if (CurrentState == EEnemyStateType::Dead) { return; }
 
-	if (ThreatActor) { TargetActor = ThreatActor; }
+	// The damage instigator is a threat to hide from, NOT a visual target (B4).
+	RecordThreat(NewThreat);
 
 	if (!IsDefensiveState()) { StateBeforeFlee = CurrentState; }
 
@@ -2431,19 +2797,20 @@ void UEnemyStateMachineComponent::BeginFlee(AActor* ThreatActor)
 
 	RecoveryHealthCap = FMath::Max(RecoveryHealthCap, HealthComponent->GetCurrentHealth());
 
-	bHasValidHideLocation = FindHideLocation_Upgrade(TargetActor, HideLocation);
+	bHasValidHideLocation = FindHideLocationFromThreat(HideLocation);
 
-	SetState(EEnemyStateType::Flee);
+	RequestStateTransition(EEnemyStateType::Flee, EEnemyTransitionReason::DamageFlee, EEnemyTransitionPriority::Survival);
 }
 
 void UEnemyStateMachineComponent::ReturnToPreviousBehavior()
 {
 	bHasValidHideLocation = false;
 	AccumulatedBurstDamage = 0.f;
+	ClearThreat();
 
-	if (HasPriorityPlayerPositionMemory())
+	if (CanStartChaseFromMemory())
 	{
-		SetState(EEnemyStateType::Chase);
+		RequestStateTransition(EEnemyStateType::Chase, EEnemyTransitionReason::RecoveryDone, EEnemyTransitionPriority::ForcedCombat);
 		return;
 	}
 
@@ -2452,11 +2819,11 @@ void UEnemyStateMachineComponent::ReturnToPreviousBehavior()
 	case EEnemyStateType::Patrol:
 	case EEnemyStateType::Idle:
 	case EEnemyStateType::Investigate:
-		SetState(StateBeforeFlee);
+		RequestStateTransition(StateBeforeFlee, EEnemyTransitionReason::RecoveryDone, EEnemyTransitionPriority::Invalidation);
 		break;
 
 	default:
-		SetState(EEnemyStateType::Patrol);
+		RequestStateTransition(EEnemyStateType::Patrol, EEnemyTransitionReason::RecoveryDone, EEnemyTransitionPriority::Invalidation);
 		break;
 	}
 }
@@ -2479,12 +2846,12 @@ void UEnemyStateMachineComponent::StopChase()
 		return;
 	}
 
-	if (HasPriorityPlayerPositionMemory())
+	if (CanStartChaseFromMemory())
 	{
 		ResetPlayerMemoryMove();
 		if (CurrentState != EEnemyStateType::Chase)
 		{
-			SetState(EEnemyStateType::Chase);
+			RequestStateTransition(EEnemyStateType::Chase, EEnemyTransitionReason::TargetLost, EEnemyTransitionPriority::ForcedCombat);
 		}
 		return;
 	}
@@ -2492,11 +2859,11 @@ void UEnemyStateMachineComponent::StopChase()
 	// No confirmed visual memory remains. Auditory/light clues are for Investigate.
 	if (bHasHeardLocation)
 	{
-		SetState(EEnemyStateType::Investigate);
+		RequestStateTransition(EEnemyStateType::Investigate, EEnemyTransitionReason::HearingClue, EEnemyTransitionPriority::Invalidation);
 	}
 	else
 	{
-		SetState(PatrolPoints.Num() > 0 ? EEnemyStateType::Patrol : EEnemyStateType::Idle);
+		ReturnToPassiveBehavior(EEnemyTransitionReason::SightMemoryExpired);
 	}
 }
 
@@ -2556,7 +2923,6 @@ void UEnemyStateMachineComponent::MoveToCurrentPatrolPoint()
 
 void UEnemyStateMachineComponent::SelectNextPatrolPoint()
 {
-	UE_LOG(LogTemp, Warning, TEXT("UEnemyStateMachineComponent::SelectNextPatrolPoint()"));
 
 	if (PatrolPoints.Num() <= 0) return;
 
@@ -2570,7 +2936,6 @@ void UEnemyStateMachineComponent::SelectNextPatrolPoint()
 
 void UEnemyStateMachineComponent::OnPatrolWaitFinished()
 {
-	UE_LOG(LogTemp, Warning, TEXT("UEnemyStateMachineComponent::OnPatrolWaitFinished()"));
 
 	bIsWaitingAtPatrolPoint = false;
 
@@ -2618,15 +2983,15 @@ void UEnemyStateMachineComponent::SetLastHeardLocation(const FVector& NewLocatio
 
 void UEnemyStateMachineComponent::UpdateInvestigate(float DeltaTime)
 {
-	if (HasPriorityPlayerPositionMemory())
+	if (CanStartChaseFromMemory())
 	{
-		SetState(EEnemyStateType::Chase);
+		RequestStateTransition(EEnemyStateType::Chase, EEnemyTransitionReason::SightAcquired, EEnemyTransitionPriority::ForcedCombat);
 		return;
 	}
 
-	if (bTargetCurrentlyVisible && HasTarget())
+	if (CanStartChaseFromMemory())
 	{
-		SetState(EEnemyStateType::Chase);
+		RequestStateTransition(EEnemyStateType::Chase, EEnemyTransitionReason::SightAcquired, EEnemyTransitionPriority::ForcedCombat);
 		return;
 	}
 
@@ -2639,7 +3004,7 @@ void UEnemyStateMachineComponent::UpdateInvestigate(float DeltaTime)
 	if (!bHasHeardLocation)
 	{
 		bHasGunshotMemory = false;
-		SetState(PatrolPoints.Num() > 0 ? EEnemyStateType::Patrol : EEnemyStateType::Idle);
+		ReturnToPassiveBehavior(EEnemyTransitionReason::InvestigateFinished);
 		return;
 	}
 
@@ -2657,7 +3022,7 @@ void UEnemyStateMachineComponent::UpdateInvestigate(float DeltaTime)
 	{
 		bHasGunshotMemory = false;
 		bHasHeardLocation = false;
-		SetState(PatrolPoints.Num() > 0 ? EEnemyStateType::Patrol : EEnemyStateType::Idle);
+		ReturnToPassiveBehavior(EEnemyTransitionReason::InvestigateFinished);
 		return;
 	}
 
@@ -2733,20 +3098,26 @@ bool UEnemyStateMachineComponent::IsAtLastHeardLocation() const
 
 void UEnemyStateMachineComponent::OnInvestigateWaitFinished()
 {
-	if (HasPriorityPlayerPositionMemory())
+	if (CanStartChaseFromMemory())
 	{
 		bIsWaitingAtInvestigateLocation = false;
-		SetState(EEnemyStateType::Chase);
+		RequestStateTransition(EEnemyStateType::Chase, EEnemyTransitionReason::SightAcquired, EEnemyTransitionPriority::ForcedCombat);
 		return;
 	}
 	bIsWaitingAtInvestigateLocation = false;
+	if (CurrentState == EEnemyStateType::Investigate && bHasHeardLocation)
+	{
+		// Looked here and found nothing: lowers that room's belief in Phase 2.
+		RememberEvidence(FEnemyEvidence::At(EEnemyEvidenceKind::ClearSearch,
+			LastHeardLocation, 0.6f, InvestigateAcceptanceRadius));
+	}
 	bHasHeardLocation = false;
 
 	if (CurrentState == EEnemyStateType::Investigate)
 	{
 		// This search is complete; do not restart it on a stale gunshot memory.
 		bHasGunshotMemory = false;
-		SetState(PatrolPoints.Num() > 0 ? EEnemyStateType::Patrol : EEnemyStateType::Idle);
+		ReturnToPassiveBehavior(EEnemyTransitionReason::InvestigateFinished);
 	}
 }
 
@@ -2779,6 +3150,18 @@ void UEnemyStateMachineComponent::NotifyDamageReceived(
 	}
 
 	AccumulatedBurstDamage += DamageAmount;
+	LastDamageTakenTime = CurrentTime;
+	if (DecisionComponent)
+	{
+		DecisionComponent->NotifyDamageTaken(DamageAmount, HealthComponent->GetMaxHealth());
+	}
+
+	// Only the direction the hit came from, never the instigator's position.
+	if (IsValid(DamageInstigator) && DamageInstigator != Enemy)
+	{
+		RememberEvidence(FEnemyEvidence::Toward(EEnemyEvidenceKind::Damage,
+			(DamageInstigator->GetActorLocation() - Enemy->GetActorLocation()).GetSafeNormal2D(), 1.f));
+	}
 
 	if (ShouldFlee())
 	{
@@ -2796,7 +3179,7 @@ void UEnemyStateMachineComponent::NotifyDamageReceived(
 		// retain the separate combat-noise hypothesis for Investigate instead.
 		if (HasPriorityPlayerPositionMemory())
 		{
-			SetState(EEnemyStateType::Chase);
+			RequestStateTransition(EEnemyStateType::Chase, EEnemyTransitionReason::DamageReaction, EEnemyTransitionPriority::ForcedCombat);
 		}
 		else if (HasRecentGunshotMemory())
 		{
@@ -2968,9 +3351,11 @@ void UEnemyStateMachineComponent::NotifyGunshotHeard(
 	else
 	{
 		EstimatedGunshotLocation = NewEstimate;
+		++GunshotEpisode;
 	}
 	bHasGunshotMemory = true;
 	LastGunshotTime = CurrentTime;
+	RememberGunshotEstimate(Audibility);
 
 	// Hearing alone does not reveal player position. But if sight already
 	// identified the same actor, the heard gunshot signals incoming fire.
@@ -3062,8 +3447,11 @@ void UEnemyStateMachineComponent::NotifyProjectileImpactHeard(
 			const FVector GuessedSource = ImpactLocation - LastImpactTravelDirection * GuessDistance;
 			EstimatedGunshotLocation = EstimateGunshotLocation(GuessedSource, Audibility);
 			bHasGunshotMemory = true;
+			++GunshotEpisode;
 		}
 		LastGunshotTime = CurrentTime;
+		// The impact only hints at the shooter's line, so it counts for less than the shot.
+		RememberGunshotEstimate(Audibility * 0.6f);
 
 		if (CurrentState == EEnemyStateType::Investigate)
 		{
@@ -3107,7 +3495,7 @@ void UEnemyStateMachineComponent::NotifyProjectileImpactHeard(
 		if (Distance <= FMath::Min(ImpactReactionRadius, CombatDodgeHazardRadius))
 		{
 			StateBeforeImpactEvade = EEnemyStateType::BreachDoor;
-			SetState(EEnemyStateType::EvadeImpact);
+			RequestStateTransition(EEnemyStateType::EvadeImpact, EEnemyTransitionReason::ImpactHazard, EEnemyTransitionPriority::Emergency);
 		}
 		return;
 	}
@@ -3129,7 +3517,7 @@ void UEnemyStateMachineComponent::NotifyProjectileImpactHeard(
 		if (CurrentState != EEnemyStateType::Chase &&
 			(!IsTargetInAttackRange() || Distance <= CombatDodgeHazardRadius))
 		{
-			SetState(EEnemyStateType::Chase);
+			RequestStateTransition(EEnemyStateType::Chase, EEnemyTransitionReason::ImpactHazard, EEnemyTransitionPriority::ForcedCombat);
 		}
 		return;
 	}
@@ -3144,13 +3532,13 @@ void UEnemyStateMachineComponent::NotifyProjectileImpactHeard(
 			// Decide the next state here, not in SetState().
 			// A credible player-position hypothesis takes precedence over
 			// passive investigation even when the impact is far away.
-			if (HasPriorityPlayerPositionMemory())
+			if (CanStartChaseFromMemory())
 			{
-				SetState(EEnemyStateType::Chase);
+				RequestStateTransition(EEnemyStateType::Chase, EEnemyTransitionReason::CombatNoiseClue, EEnemyTransitionPriority::ForcedCombat);
 			}
 			else
 			{
-				SetState(EEnemyStateType::Investigate);
+				RequestStateTransition(EEnemyStateType::Investigate, EEnemyTransitionReason::CombatNoiseClue, EEnemyTransitionPriority::Strategy);
 			}
 		}
 		return;
@@ -3165,7 +3553,7 @@ void UEnemyStateMachineComponent::NotifyProjectileImpactHeard(
 	}
 
 	StateBeforeImpactEvade = CurrentState;
-	SetState(EEnemyStateType::EvadeImpact);
+	RequestStateTransition(EEnemyStateType::EvadeImpact, EEnemyTransitionReason::ImpactHazard, EEnemyTransitionPriority::Emergency);
 }
 
 bool UEnemyStateMachineComponent::FindImpactEvadeLocation(FVector& OutLocation) const
@@ -3321,15 +3709,15 @@ void UEnemyStateMachineComponent::FinishImpactEvasion()
 	Task_StopMovement();
 	bHasImpactEvadeLocation = false;
 
-	if (bTargetCurrentlyVisible && HasTarget())
+	if (CanStartChaseFromMemory())
 	{
-		SetState(EEnemyStateType::Chase);
+		RequestStateTransition(EEnemyStateType::Chase, EEnemyTransitionReason::ImpactFinished, EEnemyTransitionPriority::ForcedCombat);
 		return;
 	}
 
-	if (HasPriorityPlayerPositionMemory())
+	if (CanStartChaseFromMemory())
 	{
-		SetState(EEnemyStateType::Chase);
+		RequestStateTransition(EEnemyStateType::Chase, EEnemyTransitionReason::ImpactFinished, EEnemyTransitionPriority::ForcedCombat);
 		return;
 	}
 
@@ -3340,14 +3728,14 @@ void UEnemyStateMachineComponent::FinishImpactEvasion()
 		ImpactSafeDistance * 0.7f)
 	{
 		SetLastHeardLocation(EstimatedGunshotLocation);
-		SetState(EEnemyStateType::Investigate);
+		RequestStateTransition(EEnemyStateType::Investigate, EEnemyTransitionReason::ImpactFinished, EEnemyTransitionPriority::Invalidation);
 		return;
 	}
 
 	if (StateBeforeImpactEvade == EEnemyStateType::TrackBlood &&
 		IsBloodStainValid(CurrentBloodStain))
 	{
-		SetState(EEnemyStateType::TrackBlood);
+		RequestStateTransition(EEnemyStateType::TrackBlood, EEnemyTransitionReason::ImpactFinished, EEnemyTransitionPriority::Invalidation);
 		return;
 	}
 
@@ -3356,13 +3744,13 @@ void UEnemyStateMachineComponent::FinishImpactEvasion()
 		FVector::Dist2D(LastHeardLocation, LastImpactLocation) >=
 		ImpactSafeDistance * 0.7f)
 	{
-		SetState(EEnemyStateType::Investigate);
+		RequestStateTransition(EEnemyStateType::Investigate, EEnemyTransitionReason::ImpactFinished, EEnemyTransitionPriority::Invalidation);
 		return;
 	}
 
 	bHasGunshotMemory = false;
 	bHasHeardLocation = false;
-	SetState(PatrolPoints.Num() > 0 ? EEnemyStateType::Patrol : EEnemyStateType::Idle);
+	ReturnToPassiveBehavior(EEnemyTransitionReason::ImpactFinished);
 }
 
 // -----------------------------------------------------------------------------
@@ -3727,18 +4115,18 @@ void UEnemyStateMachineComponent::DrawDebug() const
 
 void UEnemyStateMachineComponent::UpdateTrackBlood(float DeltaTime)
 {
-	if (HasPriorityPlayerPositionMemory())
+	if (CanStartChaseFromMemory())
 	{
 		ClearBloodTrail();
-		SetState(EEnemyStateType::Chase);
+		RequestStateTransition(EEnemyStateType::Chase, EEnemyTransitionReason::SightAcquired, EEnemyTransitionPriority::ForcedCombat);
 		return;
 	}
 	if (!Enemy || !AIController) { return; }
 
-	if (bTargetCurrentlyVisible && HasTarget())
+	if (CanStartChaseFromMemory())
 	{
 		ClearBloodTrail();
-		SetState(EEnemyStateType::Chase);
+		RequestStateTransition(EEnemyStateType::Chase, EEnemyTransitionReason::SightAcquired, EEnemyTransitionPriority::ForcedCombat);
 		return;
 	}
 
@@ -3756,16 +4144,11 @@ void UEnemyStateMachineComponent::UpdateTrackBlood(float DeltaTime)
 		AIController->MoveToLocationPoint_Upgrade(CurrentBloodStain->GetActorLocation(), BloodTrackAcceptanceRadius - 50.f);
 		return;
 	}
-	else
-	{
-		UE_LOG(LogTemp, Error, TEXT("Is at Curr Blood Stain!!!"));
-	}
 
 	ABloodStainActor* NextBloodStain = nullptr;
 
 	if (FindNextBloodStain(NextBloodStain))
 	{
-		UE_LOG(LogTemp, Error, TEXT("Next Blood Stain is Found!!!"));
 
 		SetCurrentBloodStain(NextBloodStain);
 
@@ -3802,7 +4185,8 @@ bool UEnemyStateMachineComponent::CanSearchForBlood() const
 	const bool bPassiveState =
 		CurrentState == EEnemyStateType::Idle ||
 		CurrentState == EEnemyStateType::Patrol ||
-		CurrentState == EEnemyStateType::Investigate;
+		CurrentState == EEnemyStateType::Investigate ||
+		CurrentState == EEnemyStateType::Search;
 
 	if (!bPassiveState) { return false; }
 
@@ -3815,7 +4199,7 @@ bool UEnemyStateMachineComponent::TryAcquireBloodTrail()
 	ABloodStainActor* FoundBloodStain = nullptr;
 	if (!FindInitialBloodStain(FoundBloodStain)) { return false; }
 	SetCurrentBloodStain(FoundBloodStain);
-	SetState(EEnemyStateType::TrackBlood);
+	RequestStateTransition(EEnemyStateType::TrackBlood, EEnemyTransitionReason::BloodFound, EEnemyTransitionPriority::Strategy);
 	return true;
 }
 
@@ -3858,7 +4242,6 @@ bool UEnemyStateMachineComponent::FindInitialBloodStain(ABloodStainActor*& OutBl
 
 bool UEnemyStateMachineComponent::FindNextBloodStain(ABloodStainActor*& OutBloodStain) const
 {
-	UE_LOG(LogTemp, Error, TEXT("bool UEnemyStateMachineComponent::FindNextBloodStain(ABloodStainActor*& OutBloodStain) const"));
 
 	OutBloodStain = nullptr;
 	if (!CurrentBloodStain || !TrackedBloodOwner.IsValid() || !GetWorld())
@@ -3871,7 +4254,6 @@ bool UEnemyStateMachineComponent::FindNextBloodStain(ABloodStainActor*& OutBlood
 
 	for (TActorIterator<ABloodStainActor> Iterator(GetWorld()); Iterator; ++Iterator)
 	{
-		UE_LOG(LogTemp, Error, TEXT("for (TActorIterator<ABloodStainActor> Iterator(GetWorld()); Iterator; ++Iterator)"));
 
 		ABloodStainActor* Candidate = *Iterator;
 
@@ -3940,6 +4322,47 @@ void UEnemyStateMachineComponent::SetCurrentBloodStain(ABloodStainActor* NewBloo
 	TrackedBloodOwner = CurrentBloodStain->GetTrailOwner();
 	CurrentBloodSequenceIndex = CurrentBloodStain->GetSequenceIndex();
 	BloodTrailLostStartTime = 0.f;
+
+	if (GetWorld())
+	{
+		const float Age = GetWorld()->GetTimeSeconds() - CurrentBloodStain->GetBloodSpawnTime();
+		FEnemyEvidence Blood = FEnemyEvidence::At(EEnemyEvidenceKind::BloodTrace,
+			CurrentBloodStain->GetActorLocation(),
+			1.f - Age / FMath::Max(1.f, MaximumTrackableBloodAge), 0.f);
+		// Pooled stains are reused: name + sequence identifies this placement (M07).
+		Blood.CorrelationId = FName(*CurrentBloodStain->GetName(), CurrentBloodSequenceIndex + 1);
+		RememberEvidence(Blood);
+	}
+}
+
+void UEnemyStateMachineComponent::RememberEvidence(const FEnemyEvidence& Evidence)
+{
+	if (!IsValid(MemoryComponent) && Enemy)
+	{
+		MemoryComponent = Enemy->GetMemoryComponent();
+	}
+	if (IsValid(MemoryComponent) && CurrentState != EEnemyStateType::Dead)
+	{
+		MemoryComponent->AddEvidence(Evidence);
+	}
+}
+
+void UEnemyStateMachineComponent::RememberGunshotEstimate(float Audibility)
+{
+	// Same error model as EstimateGunshotLocation. Every shot of one burst refines
+	// the same entry instead of stacking as independent evidence.
+	const float ErrorRadius = FMath::Lerp(GunshotMaximumEstimateError, GunshotMinimumEstimateError,
+		FMath::Clamp(Audibility, 0.f, 1.f));
+	FEnemyEvidence Heard = FEnemyEvidence::At(EEnemyEvidenceKind::Hearing,
+		EstimatedGunshotLocation, Audibility, ErrorRadius);
+	Heard.CorrelationId = FName(TEXT("Gunshot"), GunshotEpisode);
+	RememberEvidence(Heard);
+}
+
+void UEnemyStateMachineComponent::RememberHeardClue(const FVector& Location, float Strength)
+{
+	RememberEvidence(FEnemyEvidence::At(EEnemyEvidenceKind::Hearing, Location,
+		FMath::Clamp(Strength, 0.3f, 0.8f), 300.f));
 }
 
 void UEnemyStateMachineComponent::ClearBloodTrail()
@@ -3961,19 +4384,19 @@ void UEnemyStateMachineComponent::ReturnFromBloodTracking()
 
 	ClearBloodTrail();
 
-	if (HasPriorityPlayerPositionMemory())
+	if (CanStartChaseFromMemory())
 	{
-		SetState(EEnemyStateType::Chase);
+		RequestStateTransition(EEnemyStateType::Chase, EEnemyTransitionReason::BloodLost, EEnemyTransitionPriority::ForcedCombat);
 		return;
 	}
 
 	if (!LastBloodLocation.IsNearlyZero())
 	{
 		SetLastHeardLocation(LastBloodLocation);
-		SetState(EEnemyStateType::Investigate);
+		RequestStateTransition(EEnemyStateType::Investigate, EEnemyTransitionReason::BloodLost, EEnemyTransitionPriority::Invalidation);
 	}
 	else
 	{
-		SetState(EEnemyStateType::Patrol);
+		ReturnToPassiveBehavior(EEnemyTransitionReason::BloodLost);
 	}
 }

@@ -18,7 +18,13 @@ enum class EEnemyStateType : uint8
 	Recover UMETA(DisplayName = "Recover"),
 	Dead	UMETA(DisplayName = "Dead"),
 	EvadeImpact UMETA(DisplayName = "EvadeImpact"),
-	BreachDoor UMETA(DisplayName = "BreachDoor")
+	BreachDoor UMETA(DisplayName = "BreachDoor"),
+	// Strategy-layer states (EnemyAI_Design.md 2.5.5). Append only; never reorder.
+	Search UMETA(DisplayName = "Search"),
+	Observe UMETA(DisplayName = "Observe"),
+	Stalk UMETA(DisplayName = "Stalk"),
+	Relocate UMETA(DisplayName = "Relocate"),
+	AmbushWait UMETA(DisplayName = "AmbushWait")
 };
 
 UCLASS()
