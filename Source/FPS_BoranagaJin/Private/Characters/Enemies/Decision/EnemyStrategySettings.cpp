@@ -32,6 +32,7 @@ bool FEnemyStrategySettings::Validate()
 	Fix(Aggression, 0.f, 1.f, 0.5f, bChanged);
 	Fix(Patience, 0.f, 1.f, 0.7f, bChanged);
 	Fix(RiskAversion, 0.f, 1.f, 0.5f, bChanged);
+	Fix(Cunning, 0.f, 1.f, 0.5f, bChanged);
 	Fix(PersonalityInfluence, 0.f, 0.5f, 0.15f, bChanged);
 
 	Fix(WeightPatrol, 0.f, 2.f, 1.f, bChanged);
@@ -41,6 +42,9 @@ bool FEnemyStrategySettings::Validate()
 	Fix(WeightAmbush, 0.f, 2.f, 1.f, bChanged);
 	Fix(WeightDirectEngage, 0.f, 2.f, 1.f, bChanged);
 	Fix(WeightGenuineRetreat, 0.f, 2.f, 1.f, bChanged);
+	Fix(WeightFeint, 0.f, 2.f, 1.f, bChanged);
+	Fix(WeightFakeRetreat, 0.f, 2.f, 1.f, bChanged);
+	Fix(WeightReveal, 0.f, 2.f, 1.f, bChanged);
 
 	Fix(DecisionInterval, 0.1f, 10.f, 0.5f, bChanged);
 	Fix(MinimumPlanCommitTime, 0.f, 60.f, 2.f, bChanged);
@@ -77,6 +81,31 @@ bool FEnemyStrategySettings::Validate()
 	Fix(RelocateTimeout, 1.f, Big, 12.f, bChanged);
 	Fix(AmbushMinDistanceFromPlayer, 0.f, Big, 500.f, bChanged);
 
+	Fix(FeintCooldown, 0.f, Big, 20.f, bChanged);
+	Fix(FakeRetreatCooldown, 0.f, Big, 35.f, bChanged);
+	Fix(RevealCooldown, 0.f, Big, 30.f, bChanged);
+	Fix(FeintMinStartDistance, 0.f, Big, 700.f, bChanged);
+	Fix(FeintMaxStartDistance, 0.f, Big, 1600.f, bChanged);
+	FixRange(FeintMinStartDistance, FeintMaxStartDistance, bChanged);
+	Fix(FeintApproachMinSeconds, 0.1f, Big, 1.2f, bChanged);
+	Fix(FeintApproachMaxSeconds, 0.1f, Big, 2.f, bChanged);
+	FixRange(FeintApproachMinSeconds, FeintApproachMaxSeconds, bChanged);
+	Fix(FeintStopDistance, 0.f, Big, 350.f, bChanged);
+	Fix(FeintTelegraphSeconds, 0.f, 5.f, 0.25f, bChanged);
+	Fix(FeintWithdrawSeconds, 0.1f, Big, 2.5f, bChanged);
+	Fix(FakeRetreatMinHealth, 0.f, 1.f, 0.35f, bChanged);
+	Fix(FakeRetreatDistance, 100.f, Big, 1000.f, bChanged);
+	Fix(FakeRetreatHoldSeconds, 0.1f, Big, 4.f, bChanged);
+	Fix(FakeRetreatMaxSeconds, 1.f, Big, 12.f, bChanged);
+	Fix(RevealMinDistance, 0.f, Big, 800.f, bChanged);
+	Fix(RevealMaxDistance, 0.f, Big, 1800.f, bChanged);
+	FixRange(RevealMinDistance, RevealMaxDistance, bChanged);
+	Fix(RevealPauseMinSeconds, 0.1f, Big, 1.f, bChanged);
+	Fix(RevealPauseMaxSeconds, 0.1f, Big, 2.f, bChanged);
+	FixRange(RevealPauseMinSeconds, RevealPauseMaxSeconds, bChanged);
+	Fix(RevealMaxSeconds, 1.f, Big, 12.f, bChanged);
+	Fix(PursuitAmbushBonusSeconds, 0.f, Big, 15.f, bChanged);
+
 	return bChanged;
 }
 
@@ -88,18 +117,21 @@ FEnemyStrategySettings FEnemyStrategySettings::MakePreset(FName PresetName)
 		Settings.Aggression = 0.35f;
 		Settings.Patience = 0.85f;
 		Settings.RiskAversion = 0.65f;
+		Settings.Cunning = 0.4f;
 	}
 	else if (PresetName == TEXT("Trickster"))
 	{
 		Settings.Aggression = 0.5f;
 		Settings.Patience = 0.7f;
 		Settings.RiskAversion = 0.45f;
+		Settings.Cunning = 0.85f;
 	}
 	else if (PresetName == TEXT("Hunter"))
 	{
 		Settings.Aggression = 0.75f;
 		Settings.Patience = 0.45f;
 		Settings.RiskAversion = 0.35f;
+		Settings.Cunning = 0.3f;
 	}
 	return Settings;
 }
@@ -115,6 +147,9 @@ float FEnemyStrategySettings::GetWeight(uint8 StrategyIndex) const
 	case EEnemyStrategy::Ambush:         return WeightAmbush;
 	case EEnemyStrategy::DirectEngage:   return WeightDirectEngage;
 	case EEnemyStrategy::GenuineRetreat: return WeightGenuineRetreat;
+	case EEnemyStrategy::Feint:          return WeightFeint;
+	case EEnemyStrategy::FakeRetreat:    return WeightFakeRetreat;
+	case EEnemyStrategy::Reveal:         return WeightReveal;
 	default:                             return 0.f;
 	}
 }
@@ -125,6 +160,12 @@ namespace EnemyStrategyText
 	{
 		const UEnum* Enum = StaticEnum<EEnemyStrategy>();
 		return Enum ? Enum->GetNameStringByValue(static_cast<int64>(Strategy)) : FString::FromInt(static_cast<int32>(Strategy));
+	}
+
+	FString ReactionName(EEnemyObservedReaction Reaction)
+	{
+		const UEnum* Enum = StaticEnum<EEnemyObservedReaction>();
+		return Enum ? Enum->GetNameStringByValue(static_cast<int64>(Reaction)) : FString::FromInt(static_cast<int32>(Reaction));
 	}
 
 	FString ResultName(EEnemyPlanResult Result)

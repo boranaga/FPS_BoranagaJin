@@ -19,6 +19,10 @@ struct FPS_BORANAGAJIN_API FEnemyStrategySettings : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Strategy")
 	bool bEnableStealthStrategies = true;
 
+	/** Off = no Feint / FakeRetreat / Reveal (Phase 4). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Strategy")
+	bool bEnableDeceiveStrategies = true;
+
 	/** Debug / Hunter: every sight goes straight to Chase. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Strategy")
 	bool bAlwaysEngageOnSight = false;
@@ -32,6 +36,10 @@ struct FPS_BORANAGAJIN_API FEnemyStrategySettings : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Personality", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float RiskAversion = 0.5f;
+
+	/** Taste for deception (Trickster high). Biases Feint / FakeRetreat / Reveal. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Personality", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float Cunning = 0.5f;
 
 	/** Largest score change personality may make. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Personality", meta = (ClampMin = "0.0", ClampMax = "0.5"))
@@ -52,6 +60,12 @@ struct FPS_BORANAGAJIN_API FEnemyStrategySettings : public FTableRowBase
 	float WeightDirectEngage = 1.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weights", meta = (ClampMin = "0.0", ClampMax = "2.0"))
 	float WeightGenuineRetreat = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weights", meta = (ClampMin = "0.0", ClampMax = "2.0"))
+	float WeightFeint = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weights", meta = (ClampMin = "0.0", ClampMax = "2.0"))
+	float WeightFakeRetreat = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weights", meta = (ClampMin = "0.0", ClampMax = "2.0"))
+	float WeightReveal = 1.f;
 
 	// ---- Stabilization (5.3) ----
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stabilization", meta = (ClampMin = "0.1", Units = "s"))
@@ -121,6 +135,52 @@ struct FPS_BORANAGAJIN_API FEnemyStrategySettings : public FTableRowBase
 	/** Ambush points closer than this to the seen player are skipped. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ambush", meta = (ClampMin = "0.0", Units = "cm"))
 	float AmbushMinDistanceFromPlayer = 500.f;
+
+	// ---- Deceive (Phase 4, 6.5-6.7) ----
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deceive", meta = (ClampMin = "0.0", Units = "s"))
+	float FeintCooldown = 20.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deceive", meta = (ClampMin = "0.0", Units = "s"))
+	float FakeRetreatCooldown = 35.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deceive", meta = (ClampMin = "0.0", Units = "s"))
+	float RevealCooldown = 30.f;
+	/** Feint starts only in this distance band (closer is a forced Chase anyway). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deceive", meta = (ClampMin = "0.0", Units = "cm"))
+	float FeintMinStartDistance = 700.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deceive", meta = (ClampMin = "0.0", Units = "cm"))
+	float FeintMaxStartDistance = 1600.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deceive", meta = (ClampMin = "0.1", Units = "s"))
+	float FeintApproachMinSeconds = 1.2f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deceive", meta = (ClampMin = "0.1", Units = "s"))
+	float FeintApproachMaxSeconds = 2.f;
+	/** The charge stops here, well outside the attack range. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deceive", meta = (ClampMin = "0.0", Units = "cm"))
+	float FeintStopDistance = 350.f;
+	/** Telegraph time before the feint breaks off (before any attack would commit). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deceive", meta = (ClampMin = "0.0", Units = "s"))
+	float FeintTelegraphSeconds = 0.25f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deceive", meta = (ClampMin = "0.1", Units = "s"))
+	float FeintWithdrawSeconds = 2.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deceive", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float FakeRetreatMinHealth = 0.35f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deceive", meta = (ClampMin = "100.0", Units = "cm"))
+	float FakeRetreatDistance = 1000.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deceive", meta = (ClampMin = "0.1", Units = "s"))
+	float FakeRetreatHoldSeconds = 4.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deceive", meta = (ClampMin = "1.0", Units = "s"))
+	float FakeRetreatMaxSeconds = 12.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deceive", meta = (ClampMin = "0.0", Units = "cm"))
+	float RevealMinDistance = 800.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deceive", meta = (ClampMin = "0.0", Units = "cm"))
+	float RevealMaxDistance = 1800.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deceive", meta = (ClampMin = "0.1", Units = "s"))
+	float RevealPauseMinSeconds = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deceive", meta = (ClampMin = "0.1", Units = "s"))
+	float RevealPauseMaxSeconds = 2.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deceive", meta = (ClampMin = "1.0", Units = "s"))
+	float RevealMaxSeconds = 12.f;
+	/** A pursuit seen during a fake retreat raises ambush value for this long. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deceive", meta = (ClampMin = "0.0", Units = "s"))
+	float PursuitAmbushBonusSeconds = 15.f;
 
 	/**
 	 * Fixes negative, NaN and reversed (Min > Max) values in place.

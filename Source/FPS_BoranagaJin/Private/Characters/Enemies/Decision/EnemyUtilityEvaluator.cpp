@@ -12,6 +12,8 @@ float FEnemyUtilityEvaluator::BaseUtility(EEnemyStrategy Strategy, const FEnemyD
 	const float O = FMath::Clamp(Context.Opportunity01, 0.f, 1.f);
 	const float N = FMath::Clamp(Context.ClueConfidence01, 0.f, 1.f);
 	const float H = FMath::Clamp(Context.SelfHealth01, 0.f, 1.f);
+	const float A = FMath::Clamp(Context.PlayerAggression01, 0.f, 1.f);
+	const float T = FMath::Clamp(Context.PursuitEstimate01, 0.f, 1.f);
 
 	switch (Strategy)
 	{
@@ -22,6 +24,9 @@ float FEnemyUtilityEvaluator::BaseUtility(EEnemyStrategy Strategy, const FEnemyD
 	case EEnemyStrategy::Ambush:         return 0.25f * D + 0.30f * K + 0.30f * E + 0.15f * (1.f - R);
 	case EEnemyStrategy::DirectEngage:   return (0.40f * C + 0.35f * O + 0.25f * P) * (1.f - 0.70f * R);
 	case EEnemyStrategy::GenuineRetreat: return 0.45f * R + 0.35f * (1.f - H) + 0.20f * (1.f - C);
+	case EEnemyStrategy::Feint:          return 0.35f * A + 0.25f * C + 0.25f * K + 0.15f * (1.f - R);
+	case EEnemyStrategy::FakeRetreat:    return 0.35f * T + 0.30f * K + 0.20f * C + 0.15f * (1.f - R);
+	case EEnemyStrategy::Reveal:         return 0.35f * K + 0.30f * P + 0.20f * C + 0.15f * (1.f - R);
 	default:                             return 0.f;
 	}
 }
@@ -35,6 +40,13 @@ bool FEnemyUtilityEvaluator::IsStealthStrategy(EEnemyStrategy Strategy)
 const TCHAR* FEnemyUtilityEvaluator::CheckRequirements(EEnemyStrategy Strategy,
 	const FEnemyDecisionContext& Context, const FEnemyStrategySettings& Settings)
 {
+	if (IsEnemyDeceiveStrategy(Strategy))
+	{
+		if (!Settings.bEnableDeceiveStrategies) { return TEXT("deceive off"); }
+		if (Context.bImmediateDanger) { return TEXT("danger"); }
+		if (Context.bCanAttack) { return TEXT("attack range"); }
+	}
+
 	if (IsStealthStrategy(Strategy))
 	{
 		if (!Settings.bEnableStealthStrategies) { return TEXT("stealth off"); }
@@ -74,6 +86,24 @@ const TCHAR* FEnemyUtilityEvaluator::CheckRequirements(EEnemyStrategy Strategy,
 		if (!Context.bSightConfirmed && !Context.bHasLastVisualMemory) { return TEXT("no threat"); }
 		return Context.SelfHealth01 <= 0.35f || Context.Risk01 >= 0.8f ? nullptr : TEXT("not hurt");
 
+	case EEnemyStrategy::Feint:
+		// A real, current encounter at a distance where a charge can be read and broken off.
+		if (!Context.bSightConfirmed) { return TEXT("no contact"); }
+		if (Context.DistanceToTargetCm < Settings.FeintMinStartDistance ||
+			Context.DistanceToTargetCm > Settings.FeintMaxStartDistance) { return TEXT("distance"); }
+		return Context.SelfHealth01 < 0.5f ? TEXT("health") : nullptr;
+
+	case EEnemyStrategy::FakeRetreat:
+		// Never a cover for a real retreat: enough health, a real encounter, somewhere to go.
+		if (!Context.bSightConfirmed) { return TEXT("no contact"); }
+		if (Context.SelfHealth01 <= Settings.FakeRetreatMinHealth) { return TEXT("really hurt"); }
+		return Context.bHasRetreatCandidate ? nullptr : TEXT("no retreat point");
+
+	case EEnemyStrategy::Reveal:
+		if (!Context.bHasRevealCandidate) { return TEXT("no reveal point"); }
+		if (Context.LocationConfidence01 < Settings.MinimumCueConfidence) { return TEXT("no lead"); }
+		return Context.SelfHealth01 < 0.5f ? TEXT("health") : nullptr;
+
 	default:
 		return TEXT("unknown");
 	}
@@ -94,6 +124,9 @@ float FEnemyUtilityEvaluator::PersonalityBias(EEnemyStrategy Strategy, const FEn
 	case EEnemyStrategy::Ambush:         return Patient;
 	case EEnemyStrategy::DirectEngage:   return Aggressive - Careful * 0.5f;
 	case EEnemyStrategy::GenuineRetreat: return Careful;
+	case EEnemyStrategy::Feint:
+	case EEnemyStrategy::FakeRetreat:
+	case EEnemyStrategy::Reveal:         return (Settings.Cunning - 0.5f) * 2.f * Influence - Careful * 0.3f;
 	default:                             return 0.f;
 	}
 }
@@ -130,9 +163,21 @@ FEnemyDecisionResult FEnemyUtilityEvaluator::Evaluate(const FEnemyDecisionContex
 			Score.ExcludedReason = TEXT("failure cooldown");
 			continue;
 		}
+		if (Now < History.CooldownUntil[Index])
+		{
+			Score.bExcluded = true;
+			Score.ExcludedReason = TEXT("cooldown");
+			continue;
+		}
+		if (IsEnemyDeceiveStrategy(Strategy) && History.LastDeceive == Strategy && History.Current != Strategy)
+		{
+			Score.bExcluded = true;
+			Score.ExcludedReason = TEXT("same deception twice");
+			continue;
+		}
 
 		Score.Base = BaseUtility(Strategy, Context);
-		const float Repeat = IsStealthStrategy(Strategy)
+		const float Repeat = IsStealthStrategy(Strategy) || IsEnemyDeceiveStrategy(Strategy)
 			? FMath::Min(History.UseCount[Index] * Settings.RepeatPenaltyPerUse, Settings.MaxRepeatPenalty) : 0.f;
 		const float Final = Settings.GetWeight(static_cast<uint8>(Index)) * Score.Base +
 			PersonalityBias(Strategy, Settings) - Repeat;

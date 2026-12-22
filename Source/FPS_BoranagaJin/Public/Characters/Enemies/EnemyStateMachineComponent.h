@@ -400,6 +400,20 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Movement Speed", meta = (ClampMin = "0.0", Units = "cm/s"))
 	float RelocateMovementSpeed = 360.f;
 
+	/** Deceive (Phase 4): Feint charge. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Movement Speed", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float FeintMovementSpeed = 520.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Movement Speed", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float FakeRetreatMovementSpeed = 420.f;
+
+	/** Deceive (Phase 4): slow walk into view for Reveal. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Movement Speed", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float RevealMovementSpeed = 160.f;
+
+	/** Deceive phase for debug and animation (meaning depends on the sub-action). */
+	uint8 GetDeceivePhase() const { return DeceivePhase; }
+
 	bool IsInDefensiveState() const;
 	void NotifyThreatSeen(AActor* SeenThreat);
 
@@ -545,6 +559,38 @@ private:
 	void UpdateRelocate(float DeltaTime);
 	void UpdateAmbushWait(float DeltaTime);
 	bool ChooseStalkGoal(FVector& OutGoal) const;
+
+	// <Deceive (Phase 4)>
+	uint8 DeceivePhase = 0;
+	float DeceivePhaseStartTime = 0.f;
+	float DeceivePhaseDuration = 0.f;
+	FVector DeceiveGoal = FVector::ZeroVector;
+	bool bHasDeceiveGoal = false;
+	float LastDeceiveMoveTime = -BIG_NUMBER;
+
+	// Observed reaction of the current deception (Step 4-5).
+	FEnemyEncounterEpisode DeceiveEpisode;
+	bool bDeceiveEpisodeOpen = false;
+	float DeceiveClosingSpeedSum = 0.f;
+	int32 DeceiveReactionSamples = 0;
+	float DeceiveLastVisibleTime = -BIG_NUMBER;
+	bool bDeceiveSawShot = false;
+
+	EEnemyDeceiveAction GetDeceiveAction() const;
+	void EnterDeceive();
+	void ExitDeceive();
+	void UpdateDeceive(float DeltaTime);
+	void UpdateFeint(float DeltaTime, float Now);
+	void UpdateFakeRetreat(float DeltaTime, float Now);
+	void UpdateReveal(float DeltaTime, float Now);
+	void SetDeceivePhase(uint8 Phase, float Duration);
+	void SampleDeceiveReaction(float DeltaTime);
+	void CloseDeceiveEpisode();
+	/** Navigable point about Distance away from From, preferring one hidden from it. */
+	bool FindDeceiveExitPoint(const FVector& From, float Distance, FVector& OutPoint) const;
+	bool FindFeintWithdrawPoint(FVector& OutPoint) const;
+	/** Where the Enemy believes the player is: live while seen, else the last sighting. */
+	bool GetPlayerGuess(FVector& OutLocation) const;
 
 	// <Threat, kept apart from the visual target (B4)>
 	// ThreatActor is who hurt or scared this Enemy. Its live position is used only

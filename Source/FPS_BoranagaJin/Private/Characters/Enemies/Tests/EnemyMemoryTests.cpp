@@ -7,7 +7,7 @@
 
 namespace EnemyMemoryTests
 {
-	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
+	constexpr EAutomationTestFlags MemoryTestFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
 
 	FEnemyEvidence Heard(const FVector& Where, float Confidence, double At, FName Correlation = NAME_None)
 	{
@@ -20,7 +20,7 @@ namespace EnemyMemoryTests
 
 using namespace EnemyMemoryTests;
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyMemoryDecayTest, "FPS.EnemyAI.Memory.Decay", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyMemoryDecayTest, "FPS.EnemyAI.Memory.Decay", MemoryTestFlags)
 
 bool FEnemyMemoryDecayTest::RunTest(const FString& Parameters)
 {
@@ -38,7 +38,7 @@ bool FEnemyMemoryDecayTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyMemoryMergeTest, "FPS.EnemyAI.Memory.CorrelationMerge", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyMemoryMergeTest, "FPS.EnemyAI.Memory.CorrelationMerge", MemoryTestFlags)
 
 bool FEnemyMemoryMergeTest::RunTest(const FString& Parameters)
 {
@@ -62,7 +62,7 @@ bool FEnemyMemoryMergeTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyMemoryCapacityTest, "FPS.EnemyAI.Memory.CapacityBound", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyMemoryCapacityTest, "FPS.EnemyAI.Memory.CapacityBound", MemoryTestFlags)
 
 bool FEnemyMemoryCapacityTest::RunTest(const FString& Parameters)
 {
@@ -89,7 +89,7 @@ bool FEnemyMemoryCapacityTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyMemoryExpiryTest, "FPS.EnemyAI.Memory.Expiry", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyMemoryExpiryTest, "FPS.EnemyAI.Memory.Expiry", MemoryTestFlags)
 
 bool FEnemyMemoryExpiryTest::RunTest(const FString& Parameters)
 {

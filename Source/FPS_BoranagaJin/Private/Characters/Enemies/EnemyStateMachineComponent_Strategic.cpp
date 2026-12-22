@@ -342,7 +342,8 @@ const FEnemyStrategySettings& UEnemyStateMachineComponent::GetStrategySettings()
 bool UEnemyStateMachineComponent::IsStrategyOwnedState(EEnemyStateType State)
 {
 	return State == EEnemyStateType::Observe || State == EEnemyStateType::Stalk ||
-		State == EEnemyStateType::Relocate || State == EEnemyStateType::AmbushWait;
+		State == EEnemyStateType::Relocate || State == EEnemyStateType::AmbushWait ||
+		State == EEnemyStateType::Deceive;
 }
 
 bool UEnemyStateMachineComponent::SubmitIntent(const FEnemyActionIntent& Intent)
@@ -866,5 +867,398 @@ void UEnemyStateMachineComponent::UpdateAmbushWait(float DeltaTime)
 	if (Now - StrategyStateStartTime >= StrategyStateDuration)
 	{
 		FinishActivePlan(EEnemyPlanResult::Timeout);
+	}
+}
+
+// -----------------------------------------------------------------------------
+// Deceive (Phase 4): FeintApproach, FakeRetreat, IntentionalExposure.
+// Deceptions never deal damage and never heal; real danger (P0~P4) always wins.
+// -----------------------------------------------------------------------------
+
+namespace EnemyDeceivePhase
+{
+	// FeintApproach
+	constexpr uint8 Approach = 0;
+	constexpr uint8 Telegraph = 1;
+	constexpr uint8 Withdraw = 2;
+	// FakeRetreat
+	constexpr uint8 Retreat = 0;
+	constexpr uint8 Hold = 1;
+	// IntentionalExposure
+	constexpr uint8 MoveToReveal = 0;
+	constexpr uint8 Pause = 1;
+	constexpr uint8 Leave = 2;
+}
+
+EEnemyDeceiveAction UEnemyStateMachineComponent::GetDeceiveAction() const
+{
+	return static_cast<EEnemyDeceiveAction>(FMath::Min<uint8>(ActiveIntent.SubAction,
+		static_cast<uint8>(EEnemyDeceiveAction::IntentionalExposure)));
+}
+
+bool UEnemyStateMachineComponent::GetPlayerGuess(FVector& OutLocation) const
+{
+	if (bTargetCurrentlyVisible && HasTarget())
+	{
+		OutLocation = TargetActor->GetActorLocation();
+		return true;
+	}
+	if (bHasLastSeenTargetLocation)
+	{
+		OutLocation = LastSeenTargetLocation;
+		return true;
+	}
+	return false;
+}
+
+void UEnemyStateMachineComponent::SetDeceivePhase(uint8 Phase, float Duration)
+{
+	DeceivePhase = Phase;
+	DeceivePhaseStartTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+	DeceivePhaseDuration = Duration;
+	bStrategicMoveFailed = false;
+}
+
+void UEnemyStateMachineComponent::EnterDeceive()
+{
+	const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+	const FEnemyStrategySettings& Settings = GetStrategySettings();
+
+	StrategyStateStartTime = Now;
+	StrategicMoveRequestID = FAIRequestID::InvalidRequest;
+	bHasDeceiveGoal = ActiveIntent.bHasGoal;
+	DeceiveGoal = ActiveIntent.GoalLocation;
+	LastDeceiveMoveTime = -BIG_NUMBER;
+	EnsureMoveDelegateBound();
+
+	DeceiveEpisode = FEnemyEncounterEpisode();
+	DeceiveEpisode.StartTime = Now;
+	DeceiveEpisode.Action = ActiveIntent.Strategy;
+	bDeceiveEpisodeOpen = ActiveIntent.IsValid();
+	DeceiveClosingSpeedSum = 0.f;
+	DeceiveReactionSamples = 0;
+	DeceiveLastVisibleTime = -BIG_NUMBER;
+	bDeceiveSawShot = false;
+
+	switch (GetDeceiveAction())
+	{
+	case EEnemyDeceiveAction::FeintApproach:
+		SetDeceivePhase(EnemyDeceivePhase::Approach,
+			FMath::FRandRange(Settings.FeintApproachMinSeconds, Settings.FeintApproachMaxSeconds));
+		if (HasTarget()) { IssueStrategicMove(TargetActor->GetActorLocation(), 50.f); }
+		break;
+
+	case EEnemyDeceiveAction::FakeRetreat:
+		SetDeceivePhase(EnemyDeceivePhase::Retreat, Settings.FakeRetreatMaxSeconds);
+		if (bHasDeceiveGoal) { IssueStrategicMove(DeceiveGoal, 80.f); }
+		else { bStrategicMoveFailed = true; }
+		break;
+
+	default:
+		SetDeceivePhase(EnemyDeceivePhase::MoveToReveal, Settings.RevealMaxSeconds);
+		if (bHasDeceiveGoal) { IssueStrategicMove(DeceiveGoal, 60.f); }
+		else { bStrategicMoveFailed = true; }
+		break;
+	}
+}
+
+void UEnemyStateMachineComponent::ExitDeceive()
+{
+	// An interrupted deception still reports what was seen (S01: damage counts as Fired).
+	CloseDeceiveEpisode();
+	StrategicMoveRequestID = FAIRequestID::InvalidRequest;
+	bHasDeceiveGoal = false;
+	DeceivePhase = 0;
+}
+
+void UEnemyStateMachineComponent::SampleDeceiveReaction(float DeltaTime)
+{
+	if (!bDeceiveEpisodeOpen || !Enemy || !GetWorld()) { return; }
+	const float Now = GetWorld()->GetTimeSeconds();
+
+	// Only what this Enemy observes: the player's movement while seen, shots heard while seen, hits taken.
+	if (bTargetCurrentlyVisible && HasTarget())
+	{
+		DeceiveLastVisibleTime = Now;
+		const FVector ToEnemy = (Enemy->GetActorLocation() - TargetActor->GetActorLocation()).GetSafeNormal2D();
+		DeceiveClosingSpeedSum += FVector::DotProduct(TargetActor->GetVelocity(), ToEnemy);
+		++DeceiveReactionSamples;
+
+		if (GetDeceiveAction() == EEnemyDeceiveAction::IntentionalExposure &&
+			DeceivePhase == EnemyDeceivePhase::Pause &&
+			IsPlayerLookingAtEnemy(FMath::Cos(FMath::DegreesToRadians(25.f))))
+		{
+			DeceiveEpisode.bPlayerLookedAtEnemy = true;
+		}
+	}
+
+	const bool bHeardShotWhileSeen = LastGunshotTime >= DeceiveEpisode.StartTime &&
+		FMath::Abs(LastGunshotTime - DeceiveLastVisibleTime) <= 0.5f;
+	const bool bWasHit = LastDamageTakenTime >= DeceiveEpisode.StartTime;
+	bDeceiveSawShot |= bHeardShotWhileSeen || bWasHit;
+}
+
+void UEnemyStateMachineComponent::CloseDeceiveEpisode()
+{
+	if (!bDeceiveEpisodeOpen) { return; }
+	bDeceiveEpisodeOpen = false;
+	DeceiveEpisode.EndTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+	// A hit can arrive between two updates, right before the transition that ends Deceive.
+	bDeceiveSawShot |= LastDamageTakenTime >= DeceiveEpisode.StartTime;
+
+	if (bDeceiveSawShot)
+	{
+		DeceiveEpisode.Reaction = EEnemyObservedReaction::Fired;
+	}
+	else if (DeceiveReactionSamples == 0)
+	{
+		// Never saw the answer: not a success, not a failure (M06).
+		DeceiveEpisode.Reaction = EEnemyObservedReaction::NoObservation;
+	}
+	else
+	{
+		// Average speed toward the Enemy; the Enemy's own motion does not count.
+		const float Closing = DeceiveClosingSpeedSum / DeceiveReactionSamples;
+		DeceiveEpisode.Reaction = Closing > 100.f ? EEnemyObservedReaction::Approached
+			: Closing < -100.f ? EEnemyObservedReaction::Retreated : EEnemyObservedReaction::Held;
+	}
+
+	if (DecisionComponent)
+	{
+		DecisionComponent->RecordEpisode(DeceiveEpisode);
+	}
+}
+
+bool UEnemyStateMachineComponent::FindDeceiveExitPoint(const FVector& From, float Distance, FVector& OutPoint) const
+{
+	if (!Enemy || !GetWorld()) { return false; }
+	UNavigationSystemV1* Nav = UNavigationSystemV1::GetCurrent(GetWorld());
+	if (!Nav) { return false; }
+
+	FVector Away = (Enemy->GetActorLocation() - From).GetSafeNormal2D();
+	if (Away.IsNearlyZero()) { Away = -Enemy->GetActorForwardVector().GetSafeNormal2D(); }
+
+	bool bFound = false;
+	for (const float Yaw : { 0.f, 30.f, -30.f, 60.f, -60.f })
+	{
+		FNavLocation Projected;
+		const FVector Candidate = Enemy->GetActorLocation() + Away.RotateAngleAxis(Yaw, FVector::UpVector) * Distance;
+		if (!Nav->ProjectPointToNavigation(Candidate, Projected, FVector(300.f, 300.f, 400.f))) { continue; }
+
+		// Out of the player's view is best; any reachable point is the fallback.
+		if (IsLocationHiddenFromPoint(Projected.Location + FVector(0.f, 0.f, 60.f), From + FVector(0.f, 0.f, 60.f), TargetActor.Get()))
+		{
+			OutPoint = Projected.Location;
+			return true;
+		}
+		if (!bFound)
+		{
+			OutPoint = Projected.Location;
+			bFound = true;
+		}
+	}
+	return bFound;
+}
+
+bool UEnemyStateMachineComponent::FindFeintWithdrawPoint(FVector& OutPoint) const
+{
+	FVector Player;
+	if (!Enemy || !GetWorld() || !GetPlayerGuess(Player)) { return false; }
+
+	UNavigationSystemV1* Nav = UNavigationSystemV1::GetCurrent(GetWorld());
+	const FVector ToEnemy = (Enemy->GetActorLocation() - Player).GetSafeNormal2D();
+	bool bFound = false;
+	float BestDistSq = TNumericLimits<float>::Max();
+	if (Nav && !ToEnemy.IsNearlyZero())
+	{
+		// Break off to the side, not straight back: it reads as a feint, not a retreat.
+		for (const float Yaw : { 70.f, -70.f })
+		{
+			FNavLocation Projected;
+			const FVector Candidate = Player + ToEnemy.RotateAngleAxis(Yaw, FVector::UpVector) * 800.f;
+			if (!Nav->ProjectPointToNavigation(Candidate, Projected, FVector(300.f, 300.f, 400.f))) { continue; }
+			const float DistSq = FVector::DistSquared2D(Projected.Location, Enemy->GetActorLocation());
+			if (DistSq < BestDistSq)
+			{
+				BestDistSq = DistSq;
+				OutPoint = Projected.Location;
+				bFound = true;
+			}
+		}
+	}
+	return bFound || FindDeceiveExitPoint(Player, 700.f, OutPoint);
+}
+
+void UEnemyStateMachineComponent::UpdateDeceive(float DeltaTime)
+{
+	if (!Enemy || !GetWorld()) { return; }
+	SampleDeceiveReaction(DeltaTime);
+
+	if (!ActiveIntent.IsValid())
+	{
+		// The plan is over; hold still until the Decision picks the next one.
+		Task_StopMovement();
+		return;
+	}
+
+	// The feint is meant to come close, so only a player inside attack range ends it;
+	// the other deceptions give way to any forced-engage condition (and hits always do).
+	const bool bFeint = GetDeceiveAction() == EEnemyDeceiveAction::FeintApproach;
+	if (bFeint ? (bTargetCurrentlyVisible && IsTargetInAttackRange() && CheckStrategyForcedEngage())
+		: CheckStrategyForcedEngage())
+	{
+		return;
+	}
+
+	const float Now = GetWorld()->GetTimeSeconds();
+	switch (GetDeceiveAction())
+	{
+	case EEnemyDeceiveAction::FeintApproach: UpdateFeint(DeltaTime, Now); break;
+	case EEnemyDeceiveAction::FakeRetreat:   UpdateFakeRetreat(DeltaTime, Now); break;
+	default:                                 UpdateReveal(DeltaTime, Now); break;
+	}
+
+	// The performance is over: report what was seen now, not when the next State starts.
+	if (!ActiveIntent.IsValid())
+	{
+		CloseDeceiveEpisode();
+	}
+}
+
+void UEnemyStateMachineComponent::UpdateFeint(float DeltaTime, float Now)
+{
+	const FEnemyStrategySettings& Settings = GetStrategySettings();
+	const bool bVisible = bTargetCurrentlyVisible && HasTarget();
+	const float Elapsed = Now - DeceivePhaseStartTime;
+
+	switch (DeceivePhase)
+	{
+	case EnemyDeceivePhase::Approach:
+	{
+		// The charge never reaches attack range: it stops well outside it.
+		const float StopDistance = FMath::Max(Settings.FeintStopDistance, Enemy->AttackRange + 100.f);
+		const float Distance = bVisible ? FVector::Dist2D(Enemy->GetActorLocation(), TargetActor->GetActorLocation()) : 0.f;
+		if (!bVisible || Distance <= StopDistance || Elapsed >= DeceivePhaseDuration || bStrategicMoveFailed)
+		{
+			Task_StopMovement();
+			SetDeceivePhase(EnemyDeceivePhase::Telegraph, Settings.FeintTelegraphSeconds);
+			// The attack tell (animation is editor work); no damage call follows a feint.
+			if (EnemyAudioComponent) { EnemyAudioComponent->PlayEvent(EEnemyAudioEvent::Alert); }
+			return;
+		}
+		if (Now - LastStrategicMoveTime >= 0.4f)
+		{
+			IssueStrategicMove(TargetActor->GetActorLocation(), 50.f);
+		}
+		break;
+	}
+
+	case EnemyDeceivePhase::Telegraph:
+		if (bVisible) { RotateToTarget(DeltaTime); }
+		if (Elapsed >= DeceivePhaseDuration)
+		{
+			// Break off before anything could commit.
+			SetDeceivePhase(EnemyDeceivePhase::Withdraw, Settings.FeintWithdrawSeconds);
+			bHasDeceiveGoal = FindFeintWithdrawPoint(DeceiveGoal);
+			if (bHasDeceiveGoal) { IssueStrategicMove(DeceiveGoal, 80.f); }
+		}
+		break;
+
+	default: // Withdraw
+		if (!bHasDeceiveGoal || bStrategicMoveFailed || Elapsed >= DeceivePhaseDuration ||
+			HasStrategicArrived(DeceiveGoal, 120.f))
+		{
+			FinishActivePlan(EEnemyPlanResult::Succeeded);
+		}
+		break;
+	}
+}
+
+void UEnemyStateMachineComponent::UpdateFakeRetreat(float DeltaTime, float Now)
+{
+	const FEnemyStrategySettings& Settings = GetStrategySettings();
+	const float Elapsed = Now - DeceivePhaseStartTime;
+
+	if (DeceivePhase == EnemyDeceivePhase::Retreat)
+	{
+		// No healing here: a fake retreat is not Flee -> Hide -> Recover.
+		if (bStrategicMoveFailed)
+		{
+			FinishActivePlan(EEnemyPlanResult::Unreachable);
+			return;
+		}
+		if (HasStrategicArrived(DeceiveGoal, 150.f))
+		{
+			Task_StopMovement();
+			SetDeceivePhase(EnemyDeceivePhase::Hold, Settings.FakeRetreatHoldSeconds);
+			return;
+		}
+		if (IsValid(AIController) && !AIController->IsFollowingAPath() && Now - LastStrategicMoveTime > 1.f)
+		{
+			IssueStrategicMove(DeceiveGoal, 80.f);
+		}
+		if (Elapsed >= DeceivePhaseDuration)
+		{
+			FinishActivePlan(EEnemyPlanResult::Timeout);
+		}
+		return;
+	}
+
+	// Hold: watch the way back; a pursuit counts only if it is actually seen.
+	FVector Player;
+	if (bTargetCurrentlyVisible && HasTarget()) { RotateToTarget(DeltaTime); }
+	else if (GetPlayerGuess(Player)) { RotateToTargetDirection(DeltaTime, Player); }
+	if (Elapsed >= DeceivePhaseDuration)
+	{
+		FinishActivePlan(EEnemyPlanResult::Succeeded);
+	}
+}
+
+void UEnemyStateMachineComponent::UpdateReveal(float DeltaTime, float Now)
+{
+	const FEnemyStrategySettings& Settings = GetStrategySettings();
+	const float Elapsed = Now - DeceivePhaseStartTime;
+	FVector Player;
+	const bool bHasPlayer = GetPlayerGuess(Player);
+
+	switch (DeceivePhase)
+	{
+	case EnemyDeceivePhase::MoveToReveal:
+		if (bStrategicMoveFailed)
+		{
+			FinishActivePlan(EEnemyPlanResult::Unreachable);
+			return;
+		}
+		if (HasStrategicArrived(DeceiveGoal, 100.f))
+		{
+			// The Enemy really stands there: the exposure is honest.
+			Task_StopMovement();
+			SetDeceivePhase(EnemyDeceivePhase::Pause,
+				FMath::FRandRange(Settings.RevealPauseMinSeconds, Settings.RevealPauseMaxSeconds));
+			return;
+		}
+		if (Elapsed >= DeceivePhaseDuration)
+		{
+			FinishActivePlan(EEnemyPlanResult::Timeout);
+		}
+		break;
+
+	case EnemyDeceivePhase::Pause:
+		if (bHasPlayer) { RotateToTargetDirection(DeltaTime, Player); }
+		if (Elapsed >= DeceivePhaseDuration)
+		{
+			SetDeceivePhase(EnemyDeceivePhase::Leave, 5.f);
+			bHasDeceiveGoal = bHasPlayer && FindDeceiveExitPoint(Player, 700.f, DeceiveGoal);
+			if (bHasDeceiveGoal) { IssueStrategicMove(DeceiveGoal, 80.f); }
+		}
+		break;
+
+	default: // Leave toward the dark
+		if (!bHasDeceiveGoal || bStrategicMoveFailed || Elapsed >= DeceivePhaseDuration ||
+			HasStrategicArrived(DeceiveGoal, 120.f))
+		{
+			FinishActivePlan(EEnemyPlanResult::Succeeded);
+		}
+		break;
 	}
 }

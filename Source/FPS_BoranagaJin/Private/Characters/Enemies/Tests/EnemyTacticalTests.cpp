@@ -17,11 +17,11 @@
 
 namespace EnemyTacticalTests
 {
-	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
+	constexpr EAutomationTestFlags TacticalTestFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
 	using EnemyBeliefMath::FBelief;
 	using EnemyBeliefMath::FAdjacency;
 
-	class FTestBase : public FAutomationTestBase
+	class FTacticalTestBase : public FAutomationTestBase
 	{
 	public:
 		using FAutomationTestBase::FAutomationTestBase;
@@ -57,7 +57,7 @@ namespace EnemyTacticalTests
 		return Node;
 	}
 
-	struct FScope
+	struct FTacticalScope
 	{
 		UWorld* World = nullptr;
 		AEnemyBase* Enemy = nullptr;
@@ -65,7 +65,7 @@ namespace EnemyTacticalTests
 		UEnemyMemoryComponent* Memory = nullptr;
 		UEnemyTacticalSubsystem* Tactics = nullptr;
 
-		explicit FScope(bool bStrategic = false)
+		explicit FTacticalScope(bool bStrategic = false)
 		{
 			World = UWorld::CreateWorld(EWorldType::Game, false);
 			GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
@@ -83,7 +83,7 @@ namespace EnemyTacticalTests
 			if (StateMachine) { StateMachine->bEnableStrategicAI = bStrategic; }
 		}
 
-		~FScope()
+		~FTacticalScope()
 		{
 			GEngine->DestroyWorldContext(World);
 			World->DestroyWorld(false);
@@ -116,7 +116,7 @@ using namespace EnemyTacticalTests;
 // Belief math (EnemyAI_Design.md 3.3)
 // -----------------------------------------------------------------------------
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyBeliefSumTest, "FPS.EnemyAI.Belief.SumToOne", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyBeliefSumTest, "FPS.EnemyAI.Belief.SumToOne", TacticalTestFlags)
 
 bool FEnemyBeliefSumTest::RunTest(const FString& Parameters)
 {
@@ -146,7 +146,7 @@ bool FEnemyBeliefSumTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyBeliefFallbackTest, "FPS.EnemyAI.Belief.AllZeroFallback", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyBeliefFallbackTest, "FPS.EnemyAI.Belief.AllZeroFallback", TacticalTestFlags)
 
 bool FEnemyBeliefFallbackTest::RunTest(const FString& Parameters)
 {
@@ -170,7 +170,7 @@ bool FEnemyBeliefFallbackTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyBeliefClearedRoomTest, "FPS.EnemyAI.Belief.ClearedRoomExample", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyBeliefClearedRoomTest, "FPS.EnemyAI.Belief.ClearedRoomExample", TacticalTestFlags)
 
 bool FEnemyBeliefClearedRoomTest::RunTest(const FString& Parameters)
 {
@@ -193,7 +193,7 @@ bool FEnemyBeliefClearedRoomTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyBeliefNoNaNTest, "FPS.EnemyAI.Belief.NoNaN", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyBeliefNoNaNTest, "FPS.EnemyAI.Belief.NoNaN", TacticalTestFlags)
 
 bool FEnemyBeliefNoNaNTest::RunTest(const FString& Parameters)
 {
@@ -222,11 +222,11 @@ bool FEnemyBeliefNoNaNTest::RunTest(const FString& Parameters)
 // Room graph, reservations and memory belief (world tests)
 // -----------------------------------------------------------------------------
 
-IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEnemyRoomGraphTest, FTestBase, "FPS.EnemyAI.Tactics.RoomGraph", Flags)
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEnemyRoomGraphTest, FTacticalTestBase, "FPS.EnemyAI.Tactics.RoomGraph", TacticalTestFlags)
 
 bool FEnemyRoomGraphTest::RunTest(const FString& Parameters)
 {
-	FScope Scope;
+	FTacticalScope Scope;
 	if (!TestNotNull(TEXT("Tactics subsystem"), Scope.Tactics)) return false;
 
 	FActorSpawnParameters Params;
@@ -262,11 +262,11 @@ bool FEnemyRoomGraphTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEnemyReservationTest, FTestBase, "FPS.EnemyAI.Tactics.Reservation", Flags)
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEnemyReservationTest, FTacticalTestBase, "FPS.EnemyAI.Tactics.Reservation", TacticalTestFlags)
 
 bool FEnemyReservationTest::RunTest(const FString& Parameters)
 {
-	FScope Scope;
+	FTacticalScope Scope;
 	if (!TestNotNull(TEXT("Tactics subsystem"), Scope.Tactics)) return false;
 
 	FActorSpawnParameters Params;
@@ -296,11 +296,11 @@ bool FEnemyReservationTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEnemyMemoryBeliefTest, FTestBase, "FPS.EnemyAI.Belief.MemoryUpdates", Flags)
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEnemyMemoryBeliefTest, FTacticalTestBase, "FPS.EnemyAI.Belief.MemoryUpdates", TacticalTestFlags)
 
 bool FEnemyMemoryBeliefTest::RunTest(const FString& Parameters)
 {
-	FScope Scope;
+	FTacticalScope Scope;
 	if (!TestNotNull(TEXT("Memory"), Scope.Memory) || !Scope.Tactics) return false;
 	Scope.UseLineRooms();
 
@@ -339,11 +339,11 @@ bool FEnemyMemoryBeliefTest::RunTest(const FString& Parameters)
 // Search state
 // -----------------------------------------------------------------------------
 
-IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEnemyLegacyNeverSearchesTest, FTestBase, "FPS.EnemyAI.Search.LegacyNeverSearches", Flags)
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEnemyLegacyNeverSearchesTest, FTacticalTestBase, "FPS.EnemyAI.Search.LegacyNeverSearches", TacticalTestFlags)
 
 bool FEnemyLegacyNeverSearchesTest::RunTest(const FString& Parameters)
 {
-	FScope Scope(false);
+	FTacticalScope Scope(false);
 	if (!TestNotNull(TEXT("Enemy"), Scope.StateMachine)) return false;
 	Scope.UseLineRooms();
 	Scope.Memory->AddEvidence(FEnemyEvidence::At(EEnemyEvidenceKind::SightLost, FVector(500, 500, 100), 1.f, 50.f));
@@ -355,11 +355,11 @@ bool FEnemyLegacyNeverSearchesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEnemySearchEndsTest, FTestBase, "FPS.EnemyAI.Search.EndsWithoutNavMesh", Flags)
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEnemySearchEndsTest, FTacticalTestBase, "FPS.EnemyAI.Search.EndsWithoutNavMesh", TacticalTestFlags)
 
 bool FEnemySearchEndsTest::RunTest(const FString& Parameters)
 {
-	FScope Scope(true);
+	FTacticalScope Scope(true);
 	if (!TestNotNull(TEXT("Enemy"), Scope.StateMachine)) return false;
 	Scope.UseLineRooms();
 	Scope.Memory->AddEvidence(FEnemyEvidence::At(EEnemyEvidenceKind::SightLost, FVector(500, 500, 100), 1.f, 50.f));

@@ -122,6 +122,9 @@ EEnemyStrategy UEnemyDecisionComponent::EvaluateNow()
 	const EEnemyTransitionReason Reason = PendingReason;
 	PendingReason = EEnemyTransitionReason::PlanIntent;
 
+	// A deception is a short scripted sequence: let it play out unless P0~P4 cut in.
+	if (IsRunningDeception()) { return History.Current; }
+
 	// A plan the state machine no longer runs is not "current" any more.
 	if (ActivePlanId != INDEX_NONE && StateMachine->GetActiveIntent().PlanId != ActivePlanId)
 	{
@@ -232,6 +235,44 @@ bool UEnemyDecisionComponent::SubmitStrategy(EEnemyStrategy Strategy, const FEne
 		Intent.ExpireTime = Now + 60.f;
 		break;
 
+	case EEnemyStrategy::Feint:
+		Intent.ExecState = EEnemyStateType::Deceive;
+		Intent.SubAction = static_cast<uint8>(EEnemyDeceiveAction::FeintApproach);
+		Intent.ExpireTime = Now + Settings.FeintApproachMaxSeconds + Settings.FeintTelegraphSeconds + Settings.FeintWithdrawSeconds + 1.f;
+		break;
+
+	case EEnemyStrategy::FakeRetreat:
+	{
+		AEnemyTacticalPoint* Point = nullptr;
+		if (!FindRetreatGoal(Intent.GoalLocation, &Point)) { return false; }
+		UEnemyTacticalSubsystem* Tactics = World->GetSubsystem<UEnemyTacticalSubsystem>();
+		if (Point && Tactics && Tactics->TryReserve(Point, Enemy, Intent.PlanId, Settings.FakeRetreatMaxSeconds + Settings.FakeRetreatHoldSeconds))
+		{
+			ReservedPoint = Point;
+			Intent.TacticalPoint = Point;
+		}
+		Intent.ExecState = EEnemyStateType::Deceive;
+		Intent.SubAction = static_cast<uint8>(EEnemyDeceiveAction::FakeRetreat);
+		Intent.bHasGoal = true;
+		Intent.ExpireTime = Now + Settings.FakeRetreatMaxSeconds + Settings.FakeRetreatHoldSeconds;
+		break;
+	}
+
+	case EEnemyStrategy::Reveal:
+	{
+		AEnemyTacticalPoint* Point = FindRevealPoint();
+		UEnemyTacticalSubsystem* Tactics = World->GetSubsystem<UEnemyTacticalSubsystem>();
+		if (!Point || !Tactics || !Tactics->TryReserve(Point, Enemy, Intent.PlanId, Settings.RevealMaxSeconds + 6.f)) { return false; }
+		ReservedPoint = Point;
+		Intent.ExecState = EEnemyStateType::Deceive;
+		Intent.SubAction = static_cast<uint8>(EEnemyDeceiveAction::IntentionalExposure);
+		Intent.TacticalPoint = Point;
+		Intent.GoalLocation = Point->GetActorLocation();
+		Intent.bHasGoal = true;
+		Intent.ExpireTime = Now + Settings.RevealMaxSeconds + 6.f;
+		break;
+	}
+
 	case EEnemyStrategy::GenuineRetreat:
 		// The legacy Flee / Hide / Recover chain owns retreat; it needs no plan.
 		StateMachine->BeginFlee(StateMachine->TargetActor);
@@ -253,6 +294,14 @@ bool UEnemyDecisionComponent::SubmitStrategy(EEnemyStrategy Strategy, const FEne
 	History.Current = Strategy;
 	History.CurrentSince = Now;
 	History.NoteUse(Strategy);
+	if (IsEnemyDeceiveStrategy(Strategy))
+	{
+		// Cooldowns start when a deception is used, whatever its outcome (5.3).
+		const float Cooldown = Strategy == EEnemyStrategy::Feint ? Settings.FeintCooldown
+			: Strategy == EEnemyStrategy::FakeRetreat ? Settings.FakeRetreatCooldown : Settings.RevealCooldown;
+		History.NoteCooldown(Strategy, Now + Cooldown);
+		History.LastDeceive = Strategy;
+	}
 	return true;
 }
 
@@ -410,6 +459,14 @@ FEnemyDecisionContext UEnemyDecisionComponent::BuildContext() const
 	Context.Opportunity01 = Context.bSightConfirmed
 		? FMath::Clamp(1.f - Context.DistanceToTargetCm / 2000.f + (Context.bCanAttack ? 0.3f : 0.f), 0.f, 1.f) : 0.f;
 	Context.SelfConfidence01 = Confidence;
+	Context.PlayerAggression01 = AggressionRate.Bounded();
+	Context.PursuitEstimate01 = PursuitRate.Bounded();
+	if (Settings.bEnableDeceiveStrategies)
+	{
+		FVector Unused;
+		Context.bHasRetreatCandidate = Context.bSightConfirmed && FindRetreatGoal(Unused, nullptr);
+		Context.bHasRevealCandidate = FindRevealPoint() != nullptr;
+	}
 
 	Context.CoverQuality01 = ComputeCoverQuality();
 	float Expected = 0.f;
@@ -481,12 +538,11 @@ AEnemyTacticalPoint* UEnemyDecisionComponent::FindAmbushPoint(float* OutExpected
 	if (MaxPredicted <= 0.f) { return nullptr; }
 
 	const UEnemyStateMachineComponent& SM = *StateMachine;
-	const bool bSeen = SM.bTargetCurrentlyVisible && SM.HasTarget();
+	const float Now = GetWorld()->GetTimeSeconds();
 	FVector ThreatView = FVector::ZeroVector;
+	FVector PlayerGuess = FVector::ZeroVector;
 	const AActor* IgnoreActor = nullptr;
-	const bool bHasThreatView = SM.GetThreatViewLocation(ThreatView, IgnoreActor) ||
-		(SM.bHasLastSeenTargetLocation && (ThreatView = SM.LastSeenTargetLocation + FVector(0.f, 0.f, 60.f), true));
-	const FVector PlayerGuess = bSeen ? SM.TargetActor->GetActorLocation() : ThreatView;
+	const bool bHasThreatView = GetThreatView(ThreatView, PlayerGuess, IgnoreActor);
 	const float MaxDistSq = FMath::Square(Settings.TacticalSearchRadius);
 
 	AEnemyTacticalPoint* Best = nullptr;
@@ -500,7 +556,9 @@ AEnemyTacticalPoint* UEnemyDecisionComponent::FindAmbushPoint(float* OutExpected
 		// A point the player can see right now is no ambush.
 		if (bHasThreatView && !SM.IsLocationHiddenFromPoint(Location + FVector(0.f, 0.f, 60.f), ThreatView, IgnoreActor)) { continue; }
 
-		const float Expected = Predicted.FindRef(Point->GetNodeId()) / MaxPredicted;
+		// A pursuit actually seen in a fake retreat makes the player's next move easier to guess.
+		const float PursuitBonus = Now - LastPursuitObservedTime <= Settings.PursuitAmbushBonusSeconds ? 0.2f : 0.f;
+		const float Expected = FMath::Min(1.f, Predicted.FindRef(Point->GetNodeId()) / MaxPredicted + PursuitBonus);
 		if (Expected > BestScore)
 		{
 			BestScore = Expected;
@@ -509,6 +567,127 @@ AEnemyTacticalPoint* UEnemyDecisionComponent::FindAmbushPoint(float* OutExpected
 	}
 	if (OutExpectedEncounter) { *OutExpectedEncounter = BestScore; }
 	return Best;
+}
+
+bool UEnemyDecisionComponent::GetThreatView(FVector& OutView, FVector& OutPlayerGuess, const AActor*& OutIgnore) const
+{
+	if (!StateMachine) { return false; }
+	const UEnemyStateMachineComponent& SM = *StateMachine;
+	OutIgnore = nullptr;
+	if (SM.GetThreatViewLocation(OutView, OutIgnore))
+	{
+		OutPlayerGuess = SM.bTargetCurrentlyVisible && SM.HasTarget() ? SM.TargetActor->GetActorLocation() : OutView;
+		return true;
+	}
+	if (SM.bHasLastSeenTargetLocation)
+	{
+		OutPlayerGuess = SM.LastSeenTargetLocation;
+		OutView = SM.LastSeenTargetLocation + FVector(0.f, 0.f, 60.f);
+		return true;
+	}
+	return false;
+}
+
+bool UEnemyDecisionComponent::IsRunningDeception() const
+{
+	return StateMachine && ActivePlanId != INDEX_NONE && IsEnemyDeceiveStrategy(History.Current) &&
+		StateMachine->GetActiveIntent().PlanId == ActivePlanId &&
+		StateMachine->GetCurrentState() == EEnemyStateType::Deceive;
+}
+
+bool UEnemyDecisionComponent::FindRetreatGoal(FVector& OutGoal, AEnemyTacticalPoint** OutPoint) const
+{
+	if (OutPoint) { *OutPoint = nullptr; }
+	if (!StateMachine || !Enemy || !GetWorld()) { return false; }
+
+	FVector View;
+	FVector PlayerGuess;
+	const AActor* Ignore = nullptr;
+	if (!GetThreatView(View, PlayerGuess, Ignore)) { return false; }
+
+	// Designer Retreat points that lead away from the player first.
+	if (UEnemyTacticalSubsystem* Tactics = GetWorld()->GetSubsystem<UEnemyTacticalSubsystem>())
+	{
+		TArray<AEnemyTacticalPoint*> Points;
+		Tactics->FindTacticalPoints(NAME_None, EEnemyTacticalPointType::Retreat, Points);
+		const float EnemyToPlayer = FVector::Dist2D(Enemy->GetActorLocation(), PlayerGuess);
+		const float MaxDistSq = FMath::Square(Settings.TacticalSearchRadius);
+		float BestDistSq = MaxDistSq;
+		AEnemyTacticalPoint* Best = nullptr;
+		for (AEnemyTacticalPoint* Point : Points)
+		{
+			const FVector Location = Point->GetActorLocation();
+			const float DistSq = FVector::DistSquared(Location, Enemy->GetActorLocation());
+			if (DistSq > BestDistSq || Tactics->IsReservedByOther(Point, Enemy)) { continue; }
+			if (FVector::Dist2D(Location, PlayerGuess) < EnemyToPlayer + 300.f) { continue; }
+			Best = Point;
+			BestDistSq = DistSq;
+		}
+		if (Best)
+		{
+			OutGoal = Best->GetActorLocation();
+			if (OutPoint) { *OutPoint = Best; }
+			return true;
+		}
+	}
+	return StateMachine->FindDeceiveExitPoint(PlayerGuess, Settings.FakeRetreatDistance, OutGoal);
+}
+
+AEnemyTacticalPoint* UEnemyDecisionComponent::FindRevealPoint() const
+{
+	UEnemyTacticalSubsystem* Tactics = GetWorld() ? GetWorld()->GetSubsystem<UEnemyTacticalSubsystem>() : nullptr;
+	if (!Tactics || !Enemy || !StateMachine) { return nullptr; }
+
+	FVector View;
+	FVector PlayerGuess;
+	const AActor* Ignore = nullptr;
+	if (!GetThreatView(View, PlayerGuess, Ignore)) { return nullptr; }
+
+	TArray<AEnemyTacticalPoint*> Points;
+	Tactics->FindTacticalPoints(NAME_None, EEnemyTacticalPointType::Observe, Points);
+	const float MaxDistSq = FMath::Square(Settings.TacticalSearchRadius);
+	AEnemyTacticalPoint* Best = nullptr;
+	float BestDistSq = MaxDistSq;
+	for (AEnemyTacticalPoint* Point : Points)
+	{
+		const FVector Location = Point->GetActorLocation();
+		const float FromPlayer = FVector::Dist2D(Location, PlayerGuess);
+		if (FromPlayer < Settings.RevealMinDistance || FromPlayer > Settings.RevealMaxDistance) { continue; }
+		const float DistSq = FVector::DistSquared(Location, Enemy->GetActorLocation());
+		if (DistSq > BestDistSq || Tactics->IsReservedByOther(Point, Enemy)) { continue; }
+		// It must be a spot the player can actually see from where it was last seen.
+		if (StateMachine->IsLocationHiddenFromPoint(Location + FVector(0.f, 0.f, 60.f), View, Ignore)) { continue; }
+		Best = Point;
+		BestDistSq = DistSq;
+	}
+	return Best;
+}
+
+void UEnemyDecisionComponent::RecordEpisode(const FEnemyEncounterEpisode& Episode)
+{
+	Episodes.Add(Episode);
+	if (Episodes.Num() > 16) { Episodes.RemoveAt(0); }
+
+	if (EnemyAIConsole::ShouldLogDecisions())
+	{
+		UE_LOG(LogEnemyAI, Log, TEXT("[%s] episode %s: %s%s (%.1fs)"), *GetNameSafe(GetOwner()),
+			*EnemyStrategyText::Name(Episode.Action), *EnemyStrategyText::ReactionName(Episode.Reaction),
+			Episode.bPlayerLookedAtEnemy ? TEXT(", looked at") : TEXT(""), Episode.EndTime - Episode.StartTime);
+	}
+
+	// Unobserved answers are neither success nor failure (4.1, M06).
+	if (!Episode.IsObserved()) { return; }
+
+	const bool bPressed = Episode.Reaction == EEnemyObservedReaction::Fired ||
+		Episode.Reaction == EEnemyObservedReaction::Approached;
+	AggressionRate.Add(bPressed);
+
+	if (Episode.Action == EEnemyStrategy::FakeRetreat)
+	{
+		const bool bPursued = Episode.Reaction == EEnemyObservedReaction::Approached;
+		PursuitRate.Add(bPursued);
+		if (bPursued) { LastPursuitObservedTime = Episode.EndTime; }
+	}
 }
 
 // -----------------------------------------------------------------------------

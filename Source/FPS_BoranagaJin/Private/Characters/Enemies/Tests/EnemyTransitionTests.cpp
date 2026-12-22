@@ -13,11 +13,11 @@
 
 namespace EnemyTransitionTests
 {
-	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
+	constexpr EAutomationTestFlags TransitionTestFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
 
 	// A bare world has no NavMesh or settings rows, so the game code logs errors
 	// on its normal path. Judge by checks only.
-	class FTestBase : public FAutomationTestBase
+	class FTransitionTestBase : public FAutomationTestBase
 	{
 	public:
 		using FAutomationTestBase::FAutomationTestBase;
@@ -26,13 +26,13 @@ namespace EnemyTransitionTests
 	};
 
 	// Temporary game world with one native AEnemyBase and no patrol points.
-	struct FScope
+	struct FTransitionScope
 	{
 		UWorld* World = nullptr;
 		AEnemyBase* Enemy = nullptr;
 		UEnemyStateMachineComponent* StateMachine = nullptr;
 
-		FScope()
+		FTransitionScope()
 		{
 			World = UWorld::CreateWorld(EWorldType::Game, false);
 			GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
@@ -47,7 +47,7 @@ namespace EnemyTransitionTests
 			StateMachine = Enemy ? Enemy->GetStateMachineComponent() : nullptr;
 		}
 
-		~FScope()
+		~FTransitionScope()
 		{
 			GEngine->DestroyWorldContext(World);
 			World->DestroyWorld(false);
@@ -74,7 +74,7 @@ namespace EnemyTransitionTests
 
 using namespace EnemyTransitionTests;
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyTransitionRulesTest, "FPS.EnemyAI.Transition.Rules", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyTransitionRulesTest, "FPS.EnemyAI.Transition.Rules", TransitionTestFlags)
 
 bool FEnemyTransitionRulesTest::RunTest(const FString& Parameters)
 {
@@ -98,7 +98,7 @@ bool FEnemyTransitionRulesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyTransitionLogTest, "FPS.EnemyAI.Transition.LogRingBuffer", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyTransitionLogTest, "FPS.EnemyAI.Transition.LogRingBuffer", TransitionTestFlags)
 
 bool FEnemyTransitionLogTest::RunTest(const FString& Parameters)
 {
@@ -126,11 +126,11 @@ bool FEnemyTransitionLogTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEnemyInitialStateTest, FTestBase, "FPS.EnemyAI.Transition.InitialStateEntered", Flags)
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEnemyInitialStateTest, FTransitionTestBase, "FPS.EnemyAI.Transition.InitialStateEntered", TransitionTestFlags)
 
 bool FEnemyInitialStateTest::RunTest(const FString& Parameters)
 {
-	FScope Scope;
+	FTransitionScope Scope;
 	if (!TestNotNull(TEXT("Enemy"), Scope.StateMachine)) return false;
 
 	// No patrol points: the Enemy starts in Idle and Idle's EnterState must run (B1).
@@ -147,11 +147,11 @@ bool FEnemyInitialStateTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEnemyDeadTerminalTest, FTestBase, "FPS.EnemyAI.Transition.DeadIsTerminal", Flags)
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEnemyDeadTerminalTest, FTransitionTestBase, "FPS.EnemyAI.Transition.DeadIsTerminal", TransitionTestFlags)
 
 bool FEnemyDeadTerminalTest::RunTest(const FString& Parameters)
 {
-	FScope Scope;
+	FTransitionScope Scope;
 	UEnemyStateMachineComponent* SM = Scope.StateMachine;
 	if (!TestNotNull(TEXT("Enemy"), SM)) return false;
 
@@ -180,11 +180,11 @@ bool FEnemyDeadTerminalTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEnemyDeathPathTest, FTestBase, "FPS.EnemyAI.Death.SinglePath", Flags)
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEnemyDeathPathTest, FTransitionTestBase, "FPS.EnemyAI.Death.SinglePath", TransitionTestFlags)
 
 bool FEnemyDeathPathTest::RunTest(const FString& Parameters)
 {
-	FScope Scope;
+	FTransitionScope Scope;
 	if (!TestNotNull(TEXT("Enemy"), Scope.StateMachine)) return false;
 
 	// Lethal damage through the Health component must run the whole Die() path (B2).

@@ -347,6 +347,16 @@ float UEnemyStateMachineComponent::SelectBaseMovementSpeed(EEnemyStateType State
 	case EEnemyStateType::Stalk:       return StalkMovementSpeed;
 	case EEnemyStateType::Relocate:    return RelocateMovementSpeed;
 	case EEnemyStateType::AmbushWait:  return 0.f;
+	case EEnemyStateType::Deceive:
+		switch (GetDeceiveAction())
+		{
+		case EEnemyDeceiveAction::FeintApproach:
+			return DeceivePhase >= 2 ? RelocateMovementSpeed : FeintMovementSpeed; // withdraw at relocate pace
+		case EEnemyDeceiveAction::FakeRetreat:
+			return FakeRetreatMovementSpeed;
+		default:
+			return DeceivePhase >= 2 ? RelocateMovementSpeed : RevealMovementSpeed; // leave quickly
+		}
 	case EEnemyStateType::TrackBlood:  return TrackBloodMovementSpeed;
 	case EEnemyStateType::Flee:        return FleeMovementSpeed;
 	case EEnemyStateType::Hide:        return HideMovementSpeed;
@@ -1297,6 +1307,10 @@ void UEnemyStateMachineComponent::EnterState(EEnemyStateType NewState)
 		EnterStrategyState(NewState);
 		break;
 
+	case EEnemyStateType::Deceive:
+		EnterDeceive();
+		break;
+
 	case EEnemyStateType::TrackBlood:
 	{
 		if (CurrentBloodStain && AIController)
@@ -1387,6 +1401,9 @@ void UEnemyStateMachineComponent::ExitState(EEnemyStateType OldState)
 	case EEnemyStateType::Relocate:
 	case EEnemyStateType::AmbushWait:
 		ExitStrategyState(OldState);
+		break;
+	case EEnemyStateType::Deceive:
+		ExitDeceive();
 		break;
 	case EEnemyStateType::Idle:
 		if (GetWorld())
@@ -1527,6 +1544,10 @@ void UEnemyStateMachineComponent::UpdateState(float DeltaTime)
 
 	case EEnemyStateType::AmbushWait:
 		UpdateAmbushWait(DeltaTime);
+		break;
+
+	case EEnemyStateType::Deceive:
+		UpdateDeceive(DeltaTime);
 		break;
 
 	default:

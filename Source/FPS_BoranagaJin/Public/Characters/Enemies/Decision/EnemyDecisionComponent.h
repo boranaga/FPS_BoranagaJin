@@ -46,6 +46,12 @@ public:
 	/** Damage lowers self-confidence by damage / max HP (4.2). */
 	void NotifyDamageTaken(float DamageAmount, float MaxHealth);
 
+	/** A deception ended; NoObservation episodes are kept but never counted (M06). */
+	void RecordEpisode(const FEnemyEncounterEpisode& Episode);
+	const TArray<FEnemyEncounterEpisode>& GetEpisodes() const { return Episodes; }
+	const FEnemyObservedRate& GetAggressionRate() const { return AggressionRate; }
+	const FEnemyObservedRate& GetPursuitRate() const { return PursuitRate; }
+
 	float GetConfidence() const { return Confidence; }
 	float GetSuspicion() const { return Suspicion; }
 	float GetFrustration() const { return Frustration; }
@@ -77,6 +83,11 @@ private:
 	bool SubmitStrategy(EEnemyStrategy Strategy, const FEnemyDecisionContext& Context);
 	AEnemyTacticalPoint* FindAmbushPoint(float* OutExpectedEncounter) const;
 	AEnemyTacticalPoint* FindObservePoint() const;
+	bool FindRetreatGoal(FVector& OutGoal, AEnemyTacticalPoint** OutPoint) const;
+	AEnemyTacticalPoint* FindRevealPoint() const;
+	/** Threat viewpoint and the player's guessed position, both from what was seen. */
+	bool GetThreatView(FVector& OutView, FVector& OutPlayerGuess, const AActor*& OutIgnore) const;
+	bool IsRunningDeception() const;
 	float ComputeCoverQuality() const;
 	void UpdateInternalState(float Now);
 	void LogDecision(EEnemyTransitionReason Reason, const FEnemyDecisionContext& Context) const;
@@ -103,6 +114,11 @@ private:
 	int32 ActivePlanId = INDEX_NONE;
 	float LastInternalUpdateTime = -1.f;
 	bool bShutDown = false;
+
+	TArray<FEnemyEncounterEpisode> Episodes;
+	FEnemyObservedRate AggressionRate;
+	FEnemyObservedRate PursuitRate;
+	float LastPursuitObservedTime = -BIG_NUMBER;
 
 	// Internal state values (4.2), game values in [0,1].
 	float Confidence = 0.6f;

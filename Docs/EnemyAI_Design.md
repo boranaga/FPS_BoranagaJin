@@ -4,8 +4,8 @@
 | --- | --- |
 | 프로젝트 | Unreal Engine FPS (`FPS_BORANAGAJIN`) |
 | 목표 엔진 | Unreal Engine 5.7 / C++ 중심 |
-| 문서 버전 | 1.2 (Phase 0~3 구현 반영) |
-| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황) |
+| 문서 버전 | 1.3 (Phase 4 Deceive 구현 반영) |
+| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황), 2026-12-22 (v1.3 Phase 4) |
 | 코드 기준 | Git `c5a5159` (Enemy 관련 소스는 `8af2420` 이후 변경 없음) |
 | 대상 | 우주선 내부의 고지능 괴물 크리쳐 Enemy AI |
 | 권장 경로 | `Docs/EnemyAI_Design.md` |
@@ -1213,6 +1213,30 @@ Phase 0~3(MVP)의 코드 작업을 마쳤다. 모두 `bEnableStrategicAI == fals
 - 은폐 품질 K는 주변 1200cm 안의 Observe/Ambush/Hide 지점 수로 계산한다(지점이 없으면 0.2).
 - 예상 조우 E는 Belief를 4초 앞으로 예측한 분포에서 매복 지점 노드의 확률을 최댓값으로 나눈 값이다.
 
+### 12.10. Phase 4 구현 현황 (2026-12-22, v1.3)
+
+Phase 4(Deceive)의 코드 작업을 마쳤다. 전략 모드(`bEnableStrategicAI`)에서만 동작하고, Legacy에서는 `Deceive` 전환 자체가 거부된다. 설정 `bEnableDeceiveStrategies`(기본 켜짐)로 세 기만을 한꺼번에 끌 수 있다. 빌드 성공, 자동화 테스트 `FPS.EnemyAI` 32개 모두 통과. PIE 검증은 아직 하지 않았다.
+
+| Step | 상태 | 구현 위치 / 메모 |
+| --- | --- | --- |
+| 4-1 Deceive (17) | 완료 | `EEnemyStateType::Deceive`, `EEnemyDeceiveAction`(Intent `SubAction`), `EnterDeceive`/`UpdateDeceive`/`ExitDeceive`와 Action별 `UpdateFeint`/`UpdateFakeRetreat`/`UpdateReveal` (`EnemyStateMachineComponent_Strategic.cpp`). 전략 State로 취급되어 Decision이 중재하지만, 기만이 진행 중이면 재평가로 끊지 않는다. 끊는 것은 P0~P4 전환(사망·피격·강제 교전)뿐 |
+| 4-2 FeintApproach | 완료 (애니메이션 E) | 진입 거리 700~1600cm, `FeintMovementSpeed` 520으로 1.2~2초 돌진, `max(FeintStopDistance 350, AttackRange+100)`에서 정지, 예고 0.25초(`Alert` 오디오 재사용) 뒤 플레이어 기준 ±70° 측면 지점으로 이탈. 공격 함수는 호출하지 않는다. 플레이어가 공격 범위 안으로 들어오면 그때만 Chase(P3) |
+| 4-3 FakeRetreat | 완료 | `TacticalPoint(Retreat)` 중 플레이어에서 더 멀어지는 지점을 예약, 없으면 NavMesh에서 플레이어 반대쪽 1000cm(시야 밖 우선). HP 회복 없음. 도착 후 4초 동안 제자리에서 길목을 주시(Observe 역할)하고 끝난다. HP가 `FakeRetreatMinHealth`(0.35) 이하면 후보에서 빠지고 GenuineRetreat이 선택되며, 실행 중 피격으로 Flee 조건이 되면 기존 `BeginFlee`가 우선한다 |
+| 4-4 IntentionalExposure | 완료 | 플레이어 추정 위치에서 800~1800cm 떨어진, 마지막 목격 시점에서 실제로 보이는 `Observe` 지점을 예약해 `RevealMovementSpeed` 160으로 이동, 1~2초 정지 후 시야 밖 지점으로 이탈. "봤는지"는 정지 중 Enemy가 플레이어를 보고 있을 때만 시선 25° 안인지로 기록 |
+| 4-5 Episode | 완료 | `FEnemyEncounterEpisode`(시작/종료, Action, `EEnemyObservedReaction { NoObservation, Fired, Approached, Retreated, Held }`, Reveal 시선 여부). 반응은 Sight 중 플레이어 접근 속도 평균(±100cm/s), Sight 중 들은 총성, 피격만으로 판단. Decision의 `RecordEpisode`가 최근 16개를 보관하고, `NoObservation`은 표본으로 세지 않는다(M06) |
+| 4-6 반복 억제 | 완료 (오디오·애니 E) | 사용 즉시 쿨다운 시작(Feint 20초, FakeRetreat 35초, Reveal 30초), 같은 기만 연속 2회 금지(`LastDeceive`), 은밀 전략과 같은 반복 패널티. 오디오는 Deceive에서 보컬 정지·호흡 0.6. 전용 애니메이션과 신규 오디오 이벤트는 에셋 작업 (E) |
+
+**Utility 입력 A, T:** 관찰 비율 `FEnemyObservedRate`(사전 1:1 Beta)로 계산한다. 표본 3개 전에는 0.5, 이후에도 0.5에서 ±0.15까지만 움직인다(§4.1의 "Utility 최대 ±15%"). A는 기만에 대한 사격·접근 비율, T는 FakeRetreat 뒤 추격 비율이다. FakeRetreat 뒤 실제로 추격을 본 경우 15초 동안 매복 지점의 E에 0.2를 더한다(Ambush 후보 가산).
+
+**성격:** `Cunning`(0~1)을 추가했다. Trickster 0.85, Shadow 0.4, Hunter 0.3. 기만 세 가지의 성격 편향은 `(Cunning-0.5)*2*Influence`에서 신중함을 조금 뺀 값이다.
+
+**새 테스트:** `FPS.EnemyAI.Deceive.Requirements`(필터·§5.2 수식), `.NoRepeat`(쿨다운·연속 금지·반복 패널티), `.EpisodeSamples`(M06, 표본 3개 미만·±0.15 제한), `.FeintNeverAttacks`(Attack 전환 없음, Episode `Held`), `.DamageInterrupts`(S01: 피격 시 즉시 Chase, 계획 `Preempted`, Episode `Fired`, Legacy 거부).
+
+**설계와 다르게 구현한 점:**
+
+- FakeRetreat 도착 뒤 별도 Observe 계획으로 넘어가지 않고 Deceive 안에서 주시 단계를 끝낸 뒤 Decision이 다음 전략을 고른다. 추격을 봤다면 그때 Ambush 점수가 오른다.
+- 기만의 공격 예고는 기존 `Alert` 오디오 이벤트를 재사용한다. 예고 애니메이션과 판정 일치 확인은 애니메이션 작업 때 한다.
+
 ## 13. 검증 계획 및 수용 기준
 
 ### 13.1. 자동화 테스트 (수학/전환/수명주기)
@@ -1358,3 +1382,4 @@ v1.1 문서 작업에서 정적 분석으로 끝낸 항목은 체크했다. 나�
 | 1.0 | 2026-12-21 | 스냅샷 기반 설계 초안 (아키텍처, 전략, 행동 패턴, 검증 계획) |
 | 1.1 | 2026-12-21 | 실제 코드(`c5a5159`)와 분석서 대조: §0 전면 개정(실제 API, 가정 정정, 정보 누출·선행 버그 감사), §2.5 FSM 통합 방식 신설(전환 진입점, Sight 위임, 복귀 통합, State append 규칙, Intent 계약, 컴포넌트 소유), §8·§9 발전기 삭제와 탐지기 신호 전제 추가, §10.1 실제 파일 배치, §10.4 Enemy 미저장 반영, §11 CVar 확정, §12 Step 단위 구현 계획으로 교체, 부록 A 갱신, 부록 B·C 추가 |
 | 1.2 | 2026-12-22 | Phase 0~3 구현 반영: §12.9 구현 현황 추가, §0.3·§8 발전기 항목 갱신(`APowerGenerator`·`AEmergencyLight` 추가됨) |
+| 1.3 | 2026-12-22 | Phase 4(Deceive) 구현 반영: §12.10 추가(Feint/FakeRetreat/Reveal, Episode, 관찰 비율 A·T, 쿨다운, `Cunning` 성격 값) |

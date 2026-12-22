@@ -2,6 +2,7 @@
 #include "Objects/Gas/GasSystemSubsystem.h"
 #include "Objects/Gas/GasPipe.h"
 #include "Objects/DestructibleDoor.h"
+#include "Objects/DestructibleCabinet.h"
 #include "Objects/DestructibleWindow.h"
 #include "Objects/Siren.h"
 #include "Components/BoxComponent.h"
@@ -10,6 +11,7 @@
 #include "NiagaraSystem.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GeometryCollection/GeometryCollectionComponent.h"
 #include "Engine/OverlapResult.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -124,7 +126,15 @@ void ARoom::AutoAssignRoomObjects()
     // Tolerance is in world cm, so compare in scaled local space.
     auto IsInside = [&](const AActor* Actor, float Tolerance)
     {
-        const FBox Box = Actor->GetComponentsBoundingBox(true);
+        // A GeometryCollection without a RestCollection reports bounds at the world origin,
+        // which would drag the center far outside every room, so leave those out.
+        FBox Box(ForceInit);
+        Actor->ForEachComponent<UPrimitiveComponent>(false, [&Box](const UPrimitiveComponent* Prim)
+        {
+            if (!Prim->IsRegistered()) return;
+            if (const auto* GC = Cast<UGeometryCollectionComponent>(Prim); GC && !GC->GetRestCollection()) return;
+            Box += Prim->Bounds.GetBox();
+        });
         const FVector Point = Box.IsValid ? Box.GetCenter() : Actor->GetActorLocation();
         const FVector Local = BoxTransform.InverseTransformPosition(Point) * Scale;
         return FMath::Abs(Local.X) <= Extent.X + Tolerance && FMath::Abs(Local.Y) <= Extent.Y + Tolerance
@@ -170,8 +180,9 @@ void ARoom::AutoAssignRoomObjects()
     for (TActorIterator<ASiren> It(World); It; ++It)
         if (IsCandidate(*It) && IsInside(*It, 0.f) && !Sirens.Contains(*It)) { Sirens.Add(*It); ++AddedSirens; }
     // Doors may be shared by both rooms of a wall; the propagation code links rooms through them.
+    // Cabinets are ADestructibleDoor subclasses but are furniture, not room doors.
     for (TActorIterator<ADestructibleDoor> It(World); It; ++It)
-        if (IsCandidate(*It) && IsInside(*It, FMath::Max(0.f, AutoAssignDoorTolerance)) && !Doors.Contains(*It))
+        if (IsCandidate(*It) && !It->IsA<ADestructibleCabinet>() && IsInside(*It, FMath::Max(0.f, AutoAssignDoorTolerance)) && !Doors.Contains(*It))
         { Doors.Add(*It); ++AddedDoors; }
     for (TActorIterator<ADestructibleWindow> It(World); It; ++It)
     {
