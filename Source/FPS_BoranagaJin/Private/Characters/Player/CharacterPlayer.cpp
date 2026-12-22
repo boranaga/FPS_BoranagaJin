@@ -104,6 +104,8 @@ ACharacterPlayer::ACharacterPlayer()
 
 	// <FootstepComponent>
 	FootstepComponent = CreateDefaultSubobject<UFootstepComponent>(TEXT("FootstepComponent"));
+	// The player profile has no surface set yet: play the generic player footstep.
+	FootstepComponent->SetFallbackSoundID(ESoundID::Player_Footstep);
 
 	// <InteractionComponent>
 	InteractionComponent = CreateDefaultSubobject<UInteractionComponent>(TEXT("InteractionComponent"));
@@ -705,6 +707,9 @@ void ACharacterPlayer::OnWallRunEnd()
 
 void ACharacterPlayer::OnLand(float ZSpeed)
 {
+	// The camera's footstep system plays the landing sound in step with the stride (Docs/PlayerFootstep_System.md).
+	if (IsValid(CameraMovementComponent) && CameraMovementComponent->HandlesLandingSound()) return;
+
 	const FPlayerSoundData& Data = PlayerSound_DataAsset->LandSound;
 	float VolumeMultiplier, PitchMultiplier;
 	float Speed = FMath::Abs(ZSpeed);

@@ -20,7 +20,8 @@ public:
     void PlaySound2D(ESoundID SoundID);
     /** Returns whether a valid playback request was submitted, not audibility. */
     bool TryPlaySound2D(ESoundID SoundID);
-    UAudioComponent* PlaySoundAtLocation(ESoundID SoundID, const FVector& Location);
+    /** VolumeScale / PitchScale multiply the registered (randomized) volume and pitch. */
+    UAudioComponent* PlaySoundAtLocation(ESoundID SoundID, const FVector& Location, float VolumeScale = 1.f, float PitchScale = 1.f);
     UAudioComponent* PlaySoundAttached(ESoundID SoundID, USceneComponent* AttachComponent);
 #pragma region BGM
 public:
@@ -33,7 +34,12 @@ private:
 
 #pragma region Footstep
 public:
-    void PlayFootstepSound(FName FootstepProfile, EPhysicalSurface SurfaceType, const FVector& Location);
+    /**
+     * Plays the footstep of the profile for the surface. FallbackSoundID is used when the profile has no sound set
+     * (or no sound for the surface). Returns whether a sound was submitted.
+     */
+    bool PlayFootstepSound(FName FootstepProfile, EPhysicalSurface SurfaceType, const FVector& Location,
+        float VolumeScale = 1.f, float PitchScale = 1.f, ESoundID FallbackSoundID = ESoundID::None);
 
 
 #pragma endregion

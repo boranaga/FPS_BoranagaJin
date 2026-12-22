@@ -6,6 +6,8 @@
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/PlayerMovementComponent.h"
 #include "Characters/Player/CrouchCameraShake.h"
+#include "SoundSystem/FootstepComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Settings/FPSGameUserSettings.h"
 //#include "ActorComponents/DamageComponent/ACDamageSystem.h"
 
@@ -808,6 +810,9 @@ void UPlayerCameraComponent::OnWallJump()
 
 void UPlayerCameraComponent::OnLand(float ZVelocity)
 {
+	const float FallSpeed = FMath::IsFinite(ZVelocity) ? -ZVelocity : 0.f;
+	PlayPlayerLanding(FallSpeed);
+
 	if (ZVelocity < -2800.f)
 	{
 		PlayOneShotCameraShake(StrongLandCameraShake);
@@ -1058,6 +1063,98 @@ void UPlayerCameraComponent::TickMovementPresentation(float DeltaTime)
 	if (!Rotation.ContainsNaN()) PlayerController->SetControlRotation(Rotation);
 }
 
+#pragma region Footstep
+void UPlayerCameraComponent::TickFootsteps(float PreviousPhase, float Advance, int32 ActiveGait, float Speed, float ReferenceSpeed)
+{
+	const FPlayerFootstepSettings& Steps = FootstepSettings;
+	if (!Steps.bEnable || ActiveGait == INDEX_NONE || Speed < Steps.MinSpeed) return;
+
+	bool bRightFoot = false;
+	if (Steps.CountFootPlants(PreviousPhase, Advance, bRightFoot) <= 0) return;
+
+	// One step per frame at most: at a very low frame rate the sound keeps the latest foot instead of a burst.
+	const UWorld* World = GetWorld();
+	const double Now = IsValid(World) ? World->GetTimeSeconds() : 0.0;
+	if (Now - LastFootstepTime < Steps.MinInterval) return;
+
+	const FPlayerFootstepGaitSettings& Gait = ActiveGait == GaitIndex_Crouch ? Steps.Crouch
+		: (ActiveGait == GaitIndex_Sprint ? Steps.Sprint : Steps.Walk);
+	// Slower than the gait speed = softer steps (e.g. a light analog stick push).
+	const float SpeedRatio = ReferenceSpeed > KINDA_SMALL_NUMBER ? FMath::Clamp(Speed / ReferenceSpeed, 0.f, 1.f) : 1.f;
+
+	FPlayerFootstepEvent Event;
+	Event.bRightFoot = bRightFoot;
+	Event.Gait = ActiveGait;
+	Event.Speed = Speed;
+	Event.StridePhase = FMath::Fmod(FMath::Fmod(PreviousPhase + Advance, 1.f) + 1.f, 1.f);
+	Event.Volume = Gait.Volume * FMath::Lerp(FMath::Clamp(Steps.SlowVolumeScale, 0.f, 1.f), 1.f, SpeedRatio);
+	Event.Pitch = Gait.Pitch;
+	Event.NoiseLoudness = Gait.NoiseLoudness * SpeedRatio;
+	PlayPlayerFootstep(Event, bRightFoot ? 1.f : -1.f);
+}
+
+void UPlayerCameraComponent::PlayPlayerLanding(float FallSpeed)
+{
+	const FPlayerFootstepSettings& Steps = FootstepSettings;
+	// A soft landing (a stair, a small ledge) is just the next step of the walk.
+	if (!Steps.bEnable || !FMath::IsFinite(FallSpeed) || FallSpeed < Steps.LandMinFallSpeed) return;
+
+	// The landing is the plant of both feet: the stride restarts from a plant, so the next footstep follows after
+	// half a stride and walking on after a jump sounds like land, step, step.
+	if (Steps.bAlignStrideOnLand)
+	{
+		PendingLandPhaseAlignment = Steps.GetPlantAlignment(GetStridePhase());
+		const float AlignTime = FMath::Clamp(Steps.LandAlignTime, 0.f, 0.5f);
+		LandPhaseAlignmentRate = AlignTime > KINDA_SMALL_NUMBER ? FMath::Abs(PendingLandPhaseAlignment) / AlignTime : 0.f;
+		if (LandPhaseAlignmentRate <= 0.f)
+		{
+			SprintStridePhase = FMath::Fmod(SprintStridePhase + PendingLandPhaseAlignment + 1.f, 1.f);
+			PendingLandPhaseAlignment = 0.f;
+		}
+	}
+
+	// No stride step right on top of the landing, whether or not this component plays the landing sound.
+	const UWorld* World = GetWorld();
+	LastFootstepTime = IsValid(World) ? World->GetTimeSeconds() : LastFootstepTime;
+	if (!Steps.bPlayOnLand) return;
+
+	const float Range = FMath::Max(Steps.LandFullFallSpeed - Steps.LandMinFallSpeed, 1.f);
+	const float Hardness = FMath::Clamp((FallSpeed - Steps.LandMinFallSpeed) / Range, 0.f, 1.f);
+	FPlayerFootstepEvent Event;
+	Event.bLanding = true;
+	Event.Speed = FallSpeed;
+	Event.StridePhase = GetStridePhase();
+	Event.Volume = Steps.Land.Volume * FMath::Lerp(FMath::Clamp(Steps.LandSoftVolumeScale, 0.f, 1.f), 1.f, Hardness);
+	Event.Pitch = FMath::Lerp(Steps.LandSoftPitch, Steps.Land.Pitch, Hardness);
+	Event.NoiseLoudness = Steps.Land.NoiseLoudness * FMath::Lerp(0.5f, 1.f, Hardness);
+	PlayPlayerFootstep(Event, 0.f);
+}
+
+void UPlayerCameraComponent::PlayPlayerFootstep(FPlayerFootstepEvent& Event, float SideSign)
+{
+	if (!IsValid(PlayerRef)) return;
+	const UCapsuleComponent* Capsule = PlayerRef->GetCapsuleComponent();
+	if (!IsValid(Capsule)) return;
+
+	const UWorld* World = GetWorld();
+	Event.Time = IsValid(World) ? World->GetTimeSeconds() : 0.0;
+	LastFootstepTime = Event.Time;
+
+	// The player has no leg mesh: the foot sits at the bottom of the capsule, to the side of the planted foot.
+	const float Yaw = IsValid(PlayerController) ? PlayerController->GetControlRotation().Yaw : PlayerRef->GetActorRotation().Yaw;
+	const FVector Right = FRotationMatrix(FRotator(0.f, Yaw, 0.f)).GetUnitAxis(EAxis::Y);
+	const float Spacing = FMath::Clamp(FootstepSettings.FootSpacing, 0.f, 40.f);
+	Event.FootLocation = Capsule->GetComponentLocation() - FVector::UpVector * Capsule->GetScaledCapsuleHalfHeight()
+		+ Right * (Spacing * SideSign);
+
+	UFootstepComponent* Footstep = PlayerRef->GetFootstepComponent();
+	Event.bPlayed = IsValid(Footstep) && (Event.bLanding
+		? Footstep->PlayLandingAtLocation(Event.FootLocation, ESoundID::Player_Land, Event.Volume, Event.Pitch, Event.NoiseLoudness)
+		: Footstep->PlayFootstepAtLocation(Event.FootLocation, Event.Volume, Event.Pitch, Event.NoiseLoudness));
+	OnFootstep.Broadcast(Event);
+}
+#pragma endregion
+
 #pragma region LocomotionBob
 float UPlayerCameraComponent::GetStridePhase()
 {
@@ -1110,6 +1207,7 @@ void UPlayerCameraComponent::ResetLocomotionBob()
 	}
 	SprintBobZoomWeight = 0.f;
 	LocomotionBobOffset = FTransform::Identity;
+	PendingLandPhaseAlignment = 0.f;
 	// The stride phase is kept: resuming a walk / sprint never jumps.
 }
 
@@ -1169,7 +1267,19 @@ void UPlayerCameraComponent::UpdateLocomotionBob()
 	const float StrideLength = StrideWeightSum > 1e-3f ? StrideLengthSum / StrideWeightSum : FMath::Max(StrideSource.StrideLength, 10.f);
 	if (bGrounded)
 	{
-		SprintStridePhase = FMath::Fmod(SprintStridePhase + HorizontalSpeed * DeltaTime / StrideLength, 1.f);
+		// The visible phase (with the sprint offset) is what the bob and the hands use, so the footsteps use it too.
+		// Landing alignment first: it moves the phase onto the landing's plant and never plays a step itself.
+		if (PendingLandPhaseAlignment != 0.f)
+		{
+			const float Step = FMath::Min(FMath::Abs(PendingLandPhaseAlignment), LandPhaseAlignmentRate * DeltaTime);
+			const float Signed = FMath::Sign(PendingLandPhaseAlignment) * Step;
+			SprintStridePhase = FMath::Fmod(SprintStridePhase + Signed + 1.f, 1.f);
+			PendingLandPhaseAlignment = FMath::Abs(PendingLandPhaseAlignment) - Step <= KINDA_SMALL_NUMBER ? 0.f : PendingLandPhaseAlignment - Signed;
+		}
+		const float VisiblePhase = SprintStridePhase + FMath::Clamp(SprintStridePhaseOffset, 0.f, 1.f);
+		const float Advance = HorizontalSpeed * DeltaTime / StrideLength;
+		SprintStridePhase = FMath::Fmod(SprintStridePhase + Advance, 1.f);
+		TickFootsteps(VisiblePhase, Advance, ActiveGait, HorizontalSpeed, ActiveGait != INDEX_NONE ? ReferenceSpeeds[ActiveGait] : 0.f);
 	}
 
 	SprintBobZoomWeight = FMath::FInterpTo(SprintBobZoomWeight, CurrentResolvedZoomHandle.IsValid() ? 1.f : 0.f, DeltaTime, 10.f);

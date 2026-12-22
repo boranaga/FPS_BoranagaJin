@@ -65,7 +65,7 @@ bool UGameAudioSubsystem::TryPlaySound2D(ESoundID SoundID)
     return true;
 }
 
-UAudioComponent* UGameAudioSubsystem::PlaySoundAtLocation(ESoundID SoundID, const FVector& Location)
+UAudioComponent* UGameAudioSubsystem::PlaySoundAtLocation(ESoundID SoundID, const FVector& Location, float VolumeScale, float PitchScale)
 {
     const FGameSoundData* SoundData = GetSoundData(SoundID);
 
@@ -84,8 +84,8 @@ UAudioComponent* UGameAudioSubsystem::PlaySoundAtLocation(ESoundID SoundID, cons
         SoundData->Sound,
         Location,
         FRotator::ZeroRotator,
-        SoundData->GetRandomizedVolume(),
-        SoundData->GetRandomizedPitch(),
+        FMath::Max(0.f, SoundData->GetRandomizedVolume() * (FMath::IsFinite(VolumeScale) ? FMath::Max(0.f, VolumeScale) : 1.f)),
+        FMath::Max(0.01f, SoundData->GetRandomizedPitch() * (FMath::IsFinite(PitchScale) ? FMath::Max(0.01f, PitchScale) : 1.f)),
         0.f,
         SoundData->Attenuation,
         SoundData->Concurrency,
@@ -178,14 +178,16 @@ void UGameAudioSubsystem::StopBGM(float FadeOutDuration)
     CurrentBGMComponent = nullptr;
 }
 
-void UGameAudioSubsystem::PlayFootstepSound(FName FootstepProfile, EPhysicalSurface SurfaceType, const FVector& Location)
+bool UGameAudioSubsystem::PlayFootstepSound(FName FootstepProfile, EPhysicalSurface SurfaceType, const FVector& Location,
+    float VolumeScale, float PitchScale, ESoundID FallbackSoundID)
 {
-    if (!IsValid(SoundDataAsset)) { return; }
+    if (!IsValid(SoundDataAsset)) { return false; }
 
-    const ESoundID SoundID = SoundDataAsset->FindFootstepSoundID(FootstepProfile, SurfaceType);
-    if (SoundID == ESoundID::None) { return; }
+    ESoundID SoundID = SoundDataAsset->FindFootstepSoundID(FootstepProfile, SurfaceType);
+    if (SoundID == ESoundID::None) { SoundID = FallbackSoundID; }
+    if (SoundID == ESoundID::None) { return false; }
 
-    PlaySoundAtLocation(SoundID, Location);
+    return PlaySoundAtLocation(SoundID, Location, VolumeScale, PitchScale) != nullptr;
 }
 
 const FGameSoundData* UGameAudioSubsystem::GetSoundData(ESoundID SoundID) const

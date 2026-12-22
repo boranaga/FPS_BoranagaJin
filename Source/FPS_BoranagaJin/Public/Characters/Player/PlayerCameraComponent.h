@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "PlayerCameraMovementData.h"
 #include "PlayerGaitBobSettings.h"
+#include "PlayerFootstepSettings.h"
 #include "Components/ActorComponent.h"
 #include "Engine/EngineTypes.h"
 #include "PlayerCameraComponent.generated.h"
@@ -94,6 +95,11 @@ public:
 	float GetSprintBobWeight();
 	/** Per-gait weight x speed ratio (no zoom scaling). The weapon uses the same weights for its own cycle. */
 	void GetGaitMotionWeights(float& OutWalk, float& OutCrouch, float& OutSprint);
+
+	/** Every player footstep (stride plants and landings), also when no sound is registered. */
+	DECLARE_MULTICAST_DELEGATE_OneParam(FOnPlayerFootstep, const FPlayerFootstepEvent&);
+	FOnPlayerFootstep OnFootstep;
+	const FPlayerFootstepSettings& GetFootstepSettings() const { return FootstepSettings; }
 
 	// Called before CalcCamera and on discontinuities, respectively.
 	void RefreshLeanViewRotation();
@@ -193,6 +199,27 @@ protected:
 	FPlayerGaitBobSettings CrouchBob = FPlayerGaitBobSettings::MakeCrouchDefault();
 
 	enum EGaitIndex : int32 { GaitIndex_Walk = 0, GaitIndex_Crouch, GaitIndex_Sprint, GaitIndex_Num };
+
+	// =========================================================================
+	// Footsteps: played on the foot plants of the same stride phase (see Docs/PlayerFootstep_Design.md)
+	// =========================================================================
+
+	UPROPERTY(EditDefaultsOnly, Category = "Footstep")
+	FPlayerFootstepSettings FootstepSettings;
+
+	/** Called by UpdateLocomotionBob with the phase before this frame's advance. */
+	void TickFootsteps(float PreviousPhase, float Advance, int32 ActiveGait, float Speed, float ReferenceSpeed);
+	/** Traces under the foot and plays through UFootstepComponent, then broadcasts OnFootstep. */
+	void PlayPlayerFootstep(FPlayerFootstepEvent& Event, float SideSign);
+	double LastFootstepTime = -1.0e9;
+	/** Stride phase still to be added after a landing (see FPlayerFootstepSettings::bAlignStrideOnLand). */
+	float PendingLandPhaseAlignment = 0.f;
+	float LandPhaseAlignmentRate = 0.f;
+	void PlayPlayerLanding(float FallSpeed);
+public:
+	/** True when this component plays the landing sound (ACharacterPlayer then skips its own). */
+	bool HandlesLandingSound() const { return FootstepSettings.bEnable && FootstepSettings.bPlayOnLand; }
+private:
 
 	FPlayerGaitBobSettings MakeSprintGaitBobSettings() const;
 	void UpdateLocomotionBob();

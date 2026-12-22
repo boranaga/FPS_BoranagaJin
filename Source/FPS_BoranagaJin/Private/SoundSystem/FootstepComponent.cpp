@@ -67,6 +67,44 @@ void UFootstepComponent::PlayFootstep(FName FootSocketName)
 	}
 }
 
+bool UFootstepComponent::PlayFootstepAtLocation(const FVector& FootLocation, float VolumeScale, float PitchScale, float NoiseScale)
+{
+	if (!IsValid(PawnOwner) || FootLocation.ContainsNaN()) { return false; }
+
+	FHitResult HitResult;
+	if (!TraceGroundAt(FootLocation, HitResult)) { return false; }
+
+	PlayFootstepSound(GetSurfaceType(HitResult), HitResult.ImpactPoint, VolumeScale, PitchScale);
+	if (bReportNoise)
+	{
+		ReportFootstepNoise(HitResult.ImpactPoint, NoiseScale);
+	}
+	// The step happened even without a registered sound (the AI noise and the trace still count).
+	return true;
+}
+
+bool UFootstepComponent::PlayLandingAtLocation(const FVector& FootLocation, ESoundID LandSoundID, float VolumeScale, float PitchScale, float NoiseScale)
+{
+	if (!IsValid(PawnOwner) || FootLocation.ContainsNaN()) { return false; }
+
+	FHitResult HitResult;
+	if (!TraceGroundAt(FootLocation, HitResult)) { return false; }
+
+	UGameInstance* GameInstance = PawnOwner->GetGameInstance();
+	UGameAudioSubsystem* AudioSubsystem = IsValid(GameInstance) ? GameInstance->GetSubsystem<UGameAudioSubsystem>() : nullptr;
+	const bool bLandSound = IsValid(AudioSubsystem) && LandSoundID != ESoundID::None
+		&& AudioSubsystem->PlaySoundAtLocation(LandSoundID, HitResult.ImpactPoint, VolumeScale, PitchScale) != nullptr;
+	if (!bLandSound)
+	{
+		PlayFootstepSound(GetSurfaceType(HitResult), HitResult.ImpactPoint, VolumeScale, PitchScale);
+	}
+	if (bReportNoise)
+	{
+		ReportFootstepNoise(HitResult.ImpactPoint, NoiseScale);
+	}
+	return true;
+}
+
 bool UFootstepComponent::TraceGround(FName FootSocketName, FHitResult& OutHitResult) const
 {
 	if (!IsValid(PawnOwner)) { return false; }
@@ -82,10 +120,19 @@ bool UFootstepComponent::TraceGround(FName FootSocketName, FHitResult& OutHitRes
 		FootLocation = PawnOwner->GetActorLocation();
 	}
 
+	return TraceGroundAt(FootLocation, OutHitResult);
+}
+
+bool UFootstepComponent::TraceGroundAt(const FVector& FootLocation, FHitResult& OutHitResult) const
+{
+	if (!IsValid(PawnOwner)) { return false; }
+	UWorld* World = GetWorld();
+	if (!IsValid(World)) { return false; }
+
 	const FVector TraceStart = FootLocation + FVector::UpVector * TraceStartOffset;
 	const FVector TraceEnd = FootLocation - FVector::UpVector * TraceDistance;
 
-	FCollisionQueryParams QueryParams;
+	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(Footstep), false);
 	QueryParams.AddIgnoredActor(PawnOwner);
 
 	/*
@@ -93,7 +140,7 @@ bool UFootstepComponent::TraceGround(FName FootSocketName, FHitResult& OutHitRes
 	 */
 	QueryParams.bReturnPhysicalMaterial = true;
 
-	return GetWorld()->LineTraceSingleByChannel(
+	return World->LineTraceSingleByChannel(
 		OutHitResult,
 		TraceStart,
 		TraceEnd,
@@ -115,13 +162,15 @@ EPhysicalSurface UFootstepComponent::GetSurfaceType(
 	);
 }
 
-void UFootstepComponent::PlayFootstepSound(
+bool UFootstepComponent::PlayFootstepSound(
 	EPhysicalSurface SurfaceType,
-	const FVector& Location)
+	const FVector& Location,
+	float VolumeScale,
+	float PitchScale)
 {
 	if (!IsValid(PawnOwner))
 	{
-		return;
+		return false;
 	}
 
 	UGameInstance* GameInstance =
@@ -129,7 +178,7 @@ void UFootstepComponent::PlayFootstepSound(
 
 	if (!IsValid(GameInstance))
 	{
-		return;
+		return false;
 	}
 
 	UGameAudioSubsystem* AudioSubsystem =
@@ -137,18 +186,22 @@ void UFootstepComponent::PlayFootstepSound(
 
 	if (!IsValid(AudioSubsystem))
 	{
-		return;
+		return false;
 	}
 
-	AudioSubsystem->PlayFootstepSound(
+	return AudioSubsystem->PlayFootstepSound(
 		FootstepProfile,
 		SurfaceType,
-		Location
+		Location,
+		VolumeScale,
+		PitchScale,
+		FallbackSoundID
 	);
 }
 
 void UFootstepComponent::ReportFootstepNoise(
-	const FVector& Location)
+	const FVector& Location,
+	float NoiseScale)
 {
 	if (!IsValid(PawnOwner))
 	{
@@ -158,7 +211,7 @@ void UFootstepComponent::ReportFootstepNoise(
 	UAISense_Hearing::ReportNoiseEvent(
 		this,
 		Location,
-		NoiseLoudness,
+		NoiseLoudness * (FMath::IsFinite(NoiseScale) ? FMath::Max(0.f, NoiseScale) : 1.f),
 		PawnOwner,
 		NoiseMaxRange,
 		NoiseTag
