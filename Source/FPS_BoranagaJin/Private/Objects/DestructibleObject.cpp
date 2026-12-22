@@ -45,6 +45,7 @@ ADestructibleObject::ADestructibleObject()
 	FracturedMesh->SetVisibility(false);
 	FracturedMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	FracturedMesh->SetSimulatePhysics(false);
+	FracturedMesh->bUseAttachParentBound = true;
 
 	// <Save>
 	if (!InstanceID.IsValid())

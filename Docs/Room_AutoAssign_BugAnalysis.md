@@ -68,6 +68,14 @@ UE의 파괴 시스템(Chaos Destruction)은 부서지는 물체를 **하나의 
 
 사이렌, 문(캐비닛 포함), 창문 BP는 이 옵션이 false라서 문제가 생긴다.
 
+### 왜 가스관 BP만 값이 다른가 (2026-12-22 조사)
+
+- C++에는 이 값을 바꾸는 코드가 없다. `ADestructibleObject` 생성자와 `AGasPipe`는 `bUseAttachParentBound`를 건드리지 않으므로 C++ 기본값은 엔진 기본값 false다. (C++에서 이 값을 쓰는 곳은 `CharacterPlayer.cpp`의 HandsMesh 하나뿐이다.)
+- 값은 BP 에셋 안에 직접 저장돼 있다. UE는 부모 기본값과 다른 값만 에셋에 저장하는데, `Content/BORANAGA/Objects/Gas/`의 가스관 BP 38개 모두에 `bUseAttachParentBound`가 기록돼 있다. 사이렌, 문, 창문 BP에는 없다.
+- 이 값이 들어간 커밋은 `e679c855 PipeBP_Replace` (2026-12-11, 작성자 Gyo Chan -Jin, Jin 브랜치에서 병합)다. git LFS로 과거 버전을 꺼내 보면 그 이전 커밋(`84fd9355`, `19e9657c`, `f16a15b2`)의 `BP_GasPipe`에는 이 값이 없고, `e679c855`에서 처음 생긴다. 같은 커밋에서 `BP_GasPipe_*` 36개가 새로 추가됐고 `BP_GasPipe`도 다시 만들어졌다(크기 36KB → 26KB).
+- 새 BP들은 `BP_GasPipe`의 자식 BP가 아니라 각각 독립 BP다. 그런데도 모두 같은 값을 갖고 있으므로, 옵션을 켠 BP 하나를 복제해서 나머지를 만든 것으로 보인다(추정).
+- 왜 켰는지는 에셋에 남지 않는다. 가스관이 맵에 1182개라서 원점에 걸친 바운드 때문에 컬링이 안 되는 문제를 피하려고 켰을 가능성이 있지만 추정이다. 정확한 이유는 해당 커밋 작성자에게 확인해야 한다.
+
 ## 실제 맵에서 확인한 데이터
 
 LV_Boranaga_5를 헤드리스 에디터(Python, 읽기 전용, 저장 안 함)로 열어 확인했다.
