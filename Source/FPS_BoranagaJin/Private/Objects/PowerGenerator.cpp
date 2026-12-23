@@ -2,6 +2,7 @@
 #include "Objects/DestructibleElevator.h"
 #include "Objects/DestructibleLight.h"
 #include "Objects/EmergencyLight.h"
+#include "Objects/Room.h"
 #include "Components/AudioComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
@@ -18,6 +19,8 @@ void APowerGenerator::BeginPlay()
 	Super::BeginPlay();
 
 	bIsPowered = bStartsPowered;
+	// Picks up lights assigned to a room after the editor sync ran.
+	AddLightsFromRooms(nullptr, nullptr);
 	WarnAboutInvalidLinks();
 	ApplyPowerStateToLinkedActors();
 	UpdateRunningSound();
@@ -163,6 +166,68 @@ void APowerGenerator::RestoreDestructibleObject()
 	SetGeneratorPowered(true);
 }
 
+int32 APowerGenerator::AddLightsFromRooms(TArray<TObjectPtr<ADestructibleLight>>* OutAddedLights,
+	TArray<TObjectPtr<AEmergencyLight>>* OutAddedEmergencyLights)
+{
+	int32 Added = 0;
+	auto AddEmergency = [&](AEmergencyLight* Light)
+	{
+		if (!IsValid(Light) || EmergencyLights.Contains(Light)) return;
+		EmergencyLights.Add(Light);
+		if (OutAddedEmergencyLights) OutAddedEmergencyLights->Add(Light);
+		++Added;
+	};
+	for (const ARoom* Room : PoweredRooms)
+	{
+		if (!IsValid(Room)) continue;
+		for (ADestructibleLight* Light : Room->GetRoomLights())
+		{
+			if (!IsValid(Light)) continue;
+			// An emergency light in the wrong room list still belongs in EmergencyLights.
+			if (AEmergencyLight* Emergency = Cast<AEmergencyLight>(Light)) { AddEmergency(Emergency); continue; }
+			if (PoweredLights.Contains(Light)) continue;
+			PoweredLights.Add(Light);
+			if (OutAddedLights) OutAddedLights->Add(Light);
+			++Added;
+		}
+		for (AEmergencyLight* Light : Room->GetEmergencyLights()) AddEmergency(Light);
+	}
+	return Added;
+}
+
+#if WITH_EDITOR
+void APowerGenerator::SyncLightsFromRooms()
+{
+	for (const TObjectPtr<ADestructibleLight>& Light : LightsAddedFromRooms) PoweredLights.Remove(Light);
+	for (const TObjectPtr<AEmergencyLight>& Light : EmergencyLightsAddedFromRooms) EmergencyLights.Remove(Light);
+	LightsAddedFromRooms.Reset();
+	EmergencyLightsAddedFromRooms.Reset();
+	PoweredLights.RemoveAll([](const TObjectPtr<ADestructibleLight>& E) { return !IsValid(E); });
+	EmergencyLights.RemoveAll([](const TObjectPtr<AEmergencyLight>& E) { return !IsValid(E); });
+
+	AddLightsFromRooms(&LightsAddedFromRooms, &EmergencyLightsAddedFromRooms);
+	UE_LOG(LogTemp, Log, TEXT("[PowerGenerator] %s: %d rooms -> %d lights, %d emergency lights from rooms (total %d/%d)."),
+		*GetName(), PoweredRooms.Num(), LightsAddedFromRooms.Num(), EmergencyLightsAddedFromRooms.Num(),
+		PoweredLights.Num(), EmergencyLights.Num());
+}
+#endif
+
+void APowerGenerator::AssignLightsFromRooms()
+{
+#if WITH_EDITOR
+	UWorld* World = GetWorld();
+	if (!World || World->IsGameWorld() || !GetLevel())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[PowerGenerator] %s: Assign Lights From Rooms works only on a placed generator in the editor."), *GetName());
+		return;
+	}
+	Modify();
+	SyncLightsFromRooms();
+	PostEditChange();
+	MarkPackageDirty();
+#endif
+}
+
 void APowerGenerator::WarnAboutInvalidLinks() const
 {
 	for (const ADestructibleLight* Light : PoweredLights)
@@ -181,7 +246,14 @@ void APowerGenerator::PostEditChangeProperty(FPropertyChangedEvent& PropertyChan
 {
 	Super::PostEditChangeProperty(PropertyChangedEvent);
 
-	if (PropertyChangedEvent.GetPropertyName() == GET_MEMBER_NAME_CHECKED(APowerGenerator, PoweredLights))
+	const FName MemberName = PropertyChangedEvent.GetMemberPropertyName();
+	if (MemberName == GET_MEMBER_NAME_CHECKED(APowerGenerator, PoweredRooms))
+	{
+		// Registering or removing a room updates the light lists right away.
+		// The editor already recorded this object for undo before the change.
+		SyncLightsFromRooms();
+	}
+	if (MemberName == GET_MEMBER_NAME_CHECKED(APowerGenerator, PoweredLights))
 	{
 		WarnAboutInvalidLinks();
 	}

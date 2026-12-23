@@ -48,6 +48,7 @@ ADestructibleObject
 
 | 카테고리 | 속성 | 설명 |
 |---|---|---|
+| Generator\|Links | `PoweredRooms` (인스턴스 전용) | 이 발전기가 전력을 공급하는 `ARoom` 목록. 등록하면 각 Room의 `RoomLights`가 `PoweredLights`에, `EmergencyLights`가 이 발전기의 `EmergencyLights`에 바로 들어간다. 아래 "Room 단위 지정" 참고 |
 | Generator\|Links | `PoweredLights` (인스턴스 전용) | 이 발전기가 전력을 공급하는 `ADestructibleLight` 목록. 레벨에서 스포이드로 지정 |
 | Generator\|Links | `PoweredElevators` (인스턴스 전용) | 이 발전기가 전력을 공급하는 `ADestructibleElevator` 목록. 정전되면 그 자리에 멈춘다. [DestructibleElevator.md](DestructibleElevator.md) 참고 |
 | Generator\|Links | `EmergencyLights` (인스턴스 전용) | 고장 시 켜질 `AEmergencyLight` 목록 |
@@ -66,12 +67,18 @@ ADestructibleObject
 | `IsGeneratorPowered()` | 현재 전력 상태 |
 | `ApplyPowerStateToLinkedActors()` | 현재 상태를 연결된 조명에 다시 보낸다 |
 | `OnPowerChanged` (이벤트) | `(Generator, bPowered)`. 상태가 실제로 바뀔 때만 브로드캐스트. 경보, 문 잠금 해제 같은 연출 연결용 |
+| `AssignLightsFromRooms()` (에디터 버튼, Generator\|Links) | `PoweredRooms`의 조명을 다시 읽어 두 목록을 갱신한다. Room 쪽 목록을 바꾼 뒤 누르면 된다 |
 | `RestoreDestructibleObject()` | 부모 복구 + 전력 복구(조명 켜짐, 비상등 꺼짐) |
 
 ### 세부 처리
 
 - **BeginPlay 순서 문제**: 액터 BeginPlay 순서는 정해져 있지 않고, 조명은 자기 BeginPlay에서 `bStartsEnabled`로 스위치를 초기화한다. 그래서 발전기는 BeginPlay에서 한 번, **다음 틱에 한 번 더** 상태를 보낸다.
 - **세이브/로드**: `bIsPowered`는 SaveGame. 조명도 `bHasExternalPower`, `bLightEnabled`를 각자 저장하지만, 발전기 `OnAfterLoad`에서 상태를 다시 보내므로 로드 순서와 관계없이 결과가 같다. 로드 시에는 사운드와 `OnPowerChanged`를 발생시키지 않는다(복원이지 변화가 아니므로). 파괴된 상태로 로드되면 항상 정전으로 처리한다.
+- **Room 단위 지정** (2026-12-23):
+  - `PoweredRooms`를 Details에서 바꾸면(`PostEditChangeProperty`) 곧바로 동기화한다. 각 Room의 `RoomLights`는 `PoweredLights`에, Room의 `EmergencyLights`는 발전기의 `EmergencyLights`에 추가한다. Room의 `RoomLights`에 비상등이 잘못 들어 있으면 `EmergencyLights` 쪽으로 넣는다.
+  - 동기화로 추가한 항목은 에디터 전용 목록(`LightsAddedFromRooms`, `EmergencyLightsAddedFromRooms`)에 기록해 두고, 다음 동기화 때 먼저 빼고 다시 채운다. 그래서 Room을 목록에서 빼면 그 Room 조명도 빠지고, **손으로 넣은 조명은 남는다.** 손으로 넣은 조명이 Room에도 있으면 손으로 넣은 것으로 취급되어 Room을 빼도 남는다.
+  - Room의 조명 목록은 Room 쪽 Auto Assign으로 나중에 바뀔 수 있다. 그때는 발전기의 **Assign Lights From Rooms** 버튼을 다시 누르면 된다. 누르지 않아도 게임 시작 시 `BeginPlay`가 `PoweredRooms`의 조명을 목록에 한 번 더 합쳐서(추가만, 중복 없음) 빠진 조명이 없게 한다.
+  - 같은 Room을 두 발전기에 등록하면 두 발전기 모두 그 조명을 제어한다. 이때는 아래 7절처럼 마지막으로 상태를 보낸 발전기가 이긴다.
 - **잘못된 연결**: `PoweredLights`에 비상등을 넣으면 무시되고 경고 로그가 나온다(목록 수정 시와 BeginPlay 시). 비상등은 `EmergencyLights`에 넣어야 한다.
 
 ## 5. AEmergencyLight
@@ -109,14 +116,14 @@ ADestructibleObject
 
 1. `APowerGenerator`를 부모로 BP를 만든다(예: `BP_PowerGenerator`). `IntactMesh`, `BrokenMesh` 또는 `FracturedMesh`, `MaxHealth`, 사운드를 설정한다.
 2. `AEmergencyLight`를 부모로 BP를 만든다(예: `BP_EmergencyLight`). 메시, 라이트 타입, Emissive 머티리얼 슬롯을 기존 `BP_DestructibleLED`처럼 설정한다.
-3. 레벨에 배치한 발전기 인스턴스의 Details에서 `PoweredLights`에 끌 조명을, `EmergencyLights`에 켤 비상등을 지정한다.
+3. 레벨에 배치한 발전기 인스턴스의 Details에서 `PoweredLights`에 끌 조명을, `EmergencyLights`에 켤 비상등을 지정한다. 방 단위로 지정하려면 먼저 Room에서 **Auto Assign Room Objects**를 눌러 조명 목록을 채운 뒤, 발전기의 `PoweredRooms`에 그 Room들을 넣는다.
 4. PIE에서 발전기를 쏴서 파괴하면 지정된 조명이 꺼지고 비상등이 켜진다.
 
-참고 (2026-12-23): `ARoom`에도 `RoomLights`(일반 `ADestructibleLight`, 비상등 제외)와 `EmergencyLights`(`AEmergencyLight`) 목록이 생겼고, Room의 **Auto Assign Room Objects** 버튼이 RoomObjectBounds 안의 조명을 두 목록에 나눠 채운다. 이 목록은 "어느 방의 조명인가"를 기록할 뿐이고 발전기의 `PoweredLights`/`EmergencyLights`와는 별개다. 자세한 내용은 [Room_AutoAssign.md](Room_AutoAssign.md).
+참고 (2026-12-23): `ARoom`의 `RoomLights`(일반 `ADestructibleLight`, 비상등 제외)와 `EmergencyLights`(`AEmergencyLight`) 목록은 Room의 **Auto Assign Room Objects** 버튼이 RoomObjectBounds 안의 조명으로 채운다. 발전기는 `PoweredRooms`를 통해 이 목록을 읽어 자기 목록에 복사한다. Room 쪽 내용은 [Room_AutoAssign.md](Room_AutoAssign.md).
 
 ## 7. 제약 및 남은 작업
 
-- **확인 범위**: 에디터 타깃 빌드 성공(새 파일에서 경고 없음)까지 확인했다. PIE와 세이브/로드는 직접 확인하지 못했다.
+- **확인 범위**: 에디터 타깃 빌드 성공(새 파일에서 경고 없음)까지 확인했다. PIE와 세이브/로드는 직접 확인하지 못했다. Room 단위 지정(2026-12-23)은 LV_Boranaga_5에서 헤드리스로 확인했다: Room 2개 등록 시 두 Room 조명과 비상등이 들어가고, 하나를 빼면 그 Room 조명만 빠지며 손으로 넣은 조명은 남고, 버튼으로 다시 동기화된다(맵은 저장하지 않음). BeginPlay 합치기는 PIE에서 확인하지 못했다.
 - BP 에셋(발전기, 비상등)과 레벨 배치는 아직 없다. 위 6절대로 만들어야 한다.
 - 한 조명을 여러 발전기에 지정하면 마지막으로 상태를 보낸 발전기가 이긴다(전력 합산 없음). 필요하면 조명 쪽에 공급원 카운트를 두는 방식으로 확장할 수 있다.
 - 고장 원인은 파괴만 연결했다. 다른 원인은 `SetGeneratorPowered(false)`를 호출하면 된다.

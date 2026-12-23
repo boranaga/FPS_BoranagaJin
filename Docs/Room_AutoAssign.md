@@ -160,7 +160,7 @@ else                              { 여섯 배열에서 !IsValid 항목만 Remov
   - `RoomWindows` → 창문의 `TargetVolume`이 비어 있거나 이 Room이면 `SetTargetVolume(this)`. 다른 Room이면 경고만 남긴다.
   - `GasPipes` → `AGasPipe::AssignToRoom(this)`. 이미 다른 Room에 배정됐으면 실패 경고.
   - `Sirens` → 비상 단계(Countdown, ClosingDoors)나 AlarmOnly 때 `SetTriggerActive(this, true)`.
-  - `RoomLights`, `EmergencyLights` → 아직 Room이 런타임에 쓰는 곳은 없다. 다른 코드가 읽을 수 있도록 `GetRoomLights()`, `GetEmergencyLights()` 게터와 `BlueprintReadOnly`만 열어 두었다. 발전기(`APowerGenerator`)의 `PoweredLights`/`EmergencyLights`와는 별개의 목록이다.
+  - `RoomLights`, `EmergencyLights` → Room 자신은 쓰지 않는다. 발전기(`APowerGenerator`)의 `PoweredRooms`에 이 Room을 등록하면, 발전기가 `GetRoomLights()`, `GetEmergencyLights()`로 읽어 자기 `PoweredLights`/`EmergencyLights`에 복사한다([PowerGenerator_EmergencyLight.md](PowerGenerator_EmergencyLight.md)). Room 목록을 다시 채웠으면 발전기의 **Assign Lights From Rooms** 버튼을 누르면 된다.
 
 ### 9. 알아 둘 점 (경계 상황)
 

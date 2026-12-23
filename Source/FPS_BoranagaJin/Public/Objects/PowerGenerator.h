@@ -8,6 +8,7 @@ class APowerGenerator;
 class ADestructibleLight;
 class ADestructibleElevator;
 class AEmergencyLight;
+class ARoom;
 class UAudioComponent;
 class USoundBase;
 
@@ -21,6 +22,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnGeneratorPowerChanged,
  * (for now: only when it is destroyed), those lights lose external power and go
  * dark without being destroyed, and the assigned AEmergencyLights switch on
  * in the same call. The assigned ADestructibleElevators stop where they are.
+ *
+ * Lights can also be assigned per room: every ARoom in PoweredRooms adds its
+ * RoomLights to PoweredLights and its EmergencyLights to EmergencyLights.
  */
 UCLASS()
 class FPS_BORANAGAJIN_API APowerGenerator : public ADestructibleObject
@@ -46,6 +50,14 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Generator")
 	FOnGeneratorPowerChanged OnPowerChanged;
 
+	/**
+	 * Editor button: copy the lights of every room in PoweredRooms into PoweredLights
+	 * and EmergencyLights. Entries added by an earlier run are replaced, so removing a
+	 * room also removes its lights. Entries added by hand are kept.
+	 */
+	UFUNCTION(CallInEditor, Category = "Generator|Links")
+	void AssignLightsFromRooms();
+
 #pragma region SaveableActorInterface
 	virtual void OnAfterLoad() override;
 #pragma endregion
@@ -63,8 +75,21 @@ protected:
 
 	void UpdateRunningSound();
 	void WarnAboutInvalidLinks() const;
+	/** Adds the lights of PoweredRooms to the lists. Returns how many were added. */
+	int32 AddLightsFromRooms(TArray<TObjectPtr<ADestructibleLight>>* OutAddedLights,
+		TArray<TObjectPtr<AEmergencyLight>>* OutAddedEmergencyLights);
+#if WITH_EDITOR
+	void SyncLightsFromRooms();
+#endif
 
 protected:
+	/**
+	 * Rooms powered by this generator. Their RoomLights go to PoweredLights and their
+	 * EmergencyLights go to EmergencyLights, both when this list is edited and at BeginPlay.
+	 */
+	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Generator|Links")
+	TArray<TObjectPtr<ARoom>> PoweredRooms;
+
 	/** Lights powered by this generator. They turn off (not break) on failure. */
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Generator|Links")
 	TArray<TObjectPtr<ADestructibleLight>> PoweredLights;
@@ -76,6 +101,14 @@ protected:
 	/** Emergency lights switched on when this generator fails. */
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Generator|Links")
 	TArray<TObjectPtr<AEmergencyLight>> EmergencyLights;
+
+#if WITH_EDITORONLY_DATA
+	// Entries the last room sync added, so the next sync can take them out again.
+	UPROPERTY()
+	TArray<TObjectPtr<ADestructibleLight>> LightsAddedFromRooms;
+	UPROPERTY()
+	TArray<TObjectPtr<AEmergencyLight>> EmergencyLightsAddedFromRooms;
+#endif
 
 	/** Power state at level start (false = generator already dead). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Generator")
