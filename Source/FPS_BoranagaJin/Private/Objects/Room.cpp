@@ -4,6 +4,8 @@
 #include "Objects/DestructibleDoor.h"
 #include "Objects/DestructibleCabinet.h"
 #include "Objects/DestructibleWindow.h"
+#include "Objects/DestructibleLight.h"
+#include "Objects/EmergencyLight.h"
 #include "Objects/Siren.h"
 #include "Components/BoxComponent.h"
 #include "Components/PostProcessComponent.h"
@@ -162,11 +164,18 @@ void ARoom::AutoAssignRoomObjects()
             if (Room->GasPipes.Contains(Pipe)) return Room;
         return nullptr;
     };
+    auto FindLightOwner = [&](const ADestructibleLight* Light) -> const ARoom*
+    {
+        for (const ARoom* Room : OtherRooms)
+            if (Room->RoomLights.Contains(Light) || Room->EmergencyLights.Contains(Light)) return Room;
+        return nullptr;
+    };
 
     Modify();
     if (bAutoAssignReplacesExisting)
     {
         Sirens.Reset(); Doors.Reset(); RoomWindows.Reset(); GasPipes.Reset();
+        RoomLights.Reset(); EmergencyLights.Reset();
     }
     else
     {
@@ -174,9 +183,18 @@ void ARoom::AutoAssignRoomObjects()
         Doors.RemoveAll([](const TObjectPtr<ADestructibleDoor>& E) { return !IsValid(E); });
         RoomWindows.RemoveAll([](const TObjectPtr<ADestructibleWindow>& E) { return !IsValid(E); });
         GasPipes.RemoveAll([](const TObjectPtr<AGasPipe>& E) { return !IsValid(E); });
+        EmergencyLights.RemoveAll([](const TObjectPtr<AEmergencyLight>& E) { return !IsValid(E); });
+        // An emergency light put into RoomLights by hand moves to EmergencyLights.
+        RoomLights.RemoveAll([this](const TObjectPtr<ADestructibleLight>& E)
+        {
+            if (!IsValid(E)) return true;
+            AEmergencyLight* Emergency = Cast<AEmergencyLight>(E.Get());
+            if (Emergency) EmergencyLights.AddUnique(Emergency);
+            return Emergency != nullptr;
+        });
     }
 
-    int32 AddedSirens = 0, AddedDoors = 0, AddedWindows = 0, AddedPipes = 0, Skipped = 0;
+    int32 AddedSirens = 0, AddedDoors = 0, AddedWindows = 0, AddedPipes = 0, AddedLights = 0, AddedEmergencyLights = 0, Skipped = 0;
     for (TActorIterator<ASiren> It(World); It; ++It)
         if (IsCandidate(*It) && IsInside(*It, 0.f) && !Sirens.Contains(*It)) { Sirens.Add(*It); ++AddedSirens; }
     // Doors may be shared by both rooms of a wall; the propagation code links rooms through them.
@@ -204,10 +222,24 @@ void ARoom::AutoAssignRoomObjects()
         }
         GasPipes.Add(*It); ++AddedPipes;
     }
+    // Emergency lights are ADestructibleLight subclasses but get their own list.
+    for (TActorIterator<ADestructibleLight> It(World); It; ++It)
+    {
+        AEmergencyLight* Emergency = Cast<AEmergencyLight>(*It);
+        if (!IsCandidate(*It) || !IsInside(*It, 0.f)) continue;
+        if (Emergency ? EmergencyLights.Contains(Emergency) : RoomLights.Contains(*It)) continue;
+        if (const ARoom* OwnerRoom = FindLightOwner(*It))
+        {
+            UE_LOG(LogTemp, Warning, TEXT("[Room] %s: skipped %s, already assigned to %s."), *GetName(), *It->GetName(), *OwnerRoom->GetName());
+            ++Skipped; continue;
+        }
+        if (Emergency) { EmergencyLights.Add(Emergency); ++AddedEmergencyLights; }
+        else { RoomLights.Add(*It); ++AddedLights; }
+    }
 
-    UE_LOG(LogTemp, Log, TEXT("[Room] %s Auto Assign: +%d sirens, +%d doors, +%d windows, +%d gas pipes, %d skipped (total %d/%d/%d/%d)."),
-        *GetName(), AddedSirens, AddedDoors, AddedWindows, AddedPipes, Skipped,
-        Sirens.Num(), Doors.Num(), RoomWindows.Num(), GasPipes.Num());
+    UE_LOG(LogTemp, Log, TEXT("[Room] %s Auto Assign: +%d sirens, +%d doors, +%d windows, +%d gas pipes, +%d lights, +%d emergency lights, %d skipped (total %d/%d/%d/%d/%d/%d)."),
+        *GetName(), AddedSirens, AddedDoors, AddedWindows, AddedPipes, AddedLights, AddedEmergencyLights, Skipped,
+        Sirens.Num(), Doors.Num(), RoomWindows.Num(), GasPipes.Num(), RoomLights.Num(), EmergencyLights.Num());
     PostEditChange();
     MarkPackageDirty();
     if (auto* System = World->GetSubsystem<UGasSystemSubsystem>()) System->InvalidateRoomLinks();

@@ -6,6 +6,8 @@
 
 class ADestructibleDoor;
 class ADestructibleWindow;
+class ADestructibleLight;
+class AEmergencyLight;
 class AGasPipe;
 class ASiren;
 class UGasSystemSubsystem;
@@ -53,6 +55,8 @@ public:
 
     // Read-only views for the Enemy room graph (UEnemyTacticalSubsystem). No gas logic.
     const TArray<TObjectPtr<ADestructibleDoor>>& GetDoors() const { return Doors; }
+    const TArray<TObjectPtr<ADestructibleLight>>& GetRoomLights() const { return RoomLights; }
+    const TArray<TObjectPtr<AEmergencyLight>>& GetEmergencyLights() const { return EmergencyLights; }
     const TArray<TObjectPtr<ARoom>>& GetManualNeighbors() const { return ManualNeighbors; }
     bool UsesManualNeighbors() const { return bUseManualNeighbors || !ManualNeighbors.IsEmpty(); }
     float GetAutomaticNeighborDistance() const { return AutomaticNeighborDistance; }
@@ -60,9 +64,10 @@ public:
     FBox GetRoomBox() const;
 
     /**
-     * Editor only: finds ASiren, ADestructibleDoor, ADestructibleWindow and AGasPipe actors in this
-     * room's level whose bounds center lies inside RoomObjectBounds, and adds them to Sirens, Doors,
-     * RoomWindows and GasPipes. Windows and pipes already claimed by another room are skipped.
+     * Editor only: finds ASiren, ADestructibleDoor, ADestructibleWindow, AGasPipe, ADestructibleLight and
+     * AEmergencyLight actors in this room's level whose bounds center lies inside RoomObjectBounds, and adds
+     * them to Sirens, Doors, RoomWindows, GasPipes, RoomLights and EmergencyLights. Windows, pipes and lights
+     * already claimed by another room are skipped.
      */
     UFUNCTION(CallInEditor, Category="Room|Equipment")
     void AutoAssignRoomObjects();
@@ -113,8 +118,13 @@ protected:
     TArray<TObjectPtr<ADestructibleWindow>> RoomWindows;
     UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Room|Equipment")
     TArray<TObjectPtr<AGasPipe>> GasPipes;
+    // Ordinary lights of this room. Emergency lights go in EmergencyLights instead.
+    UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Room|Equipment", meta=(DisallowedClasses="/Script/FPS_BoranagaJin.EmergencyLight"))
+    TArray<TObjectPtr<ADestructibleLight>> RoomLights;
+    UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Room|Equipment")
+    TArray<TObjectPtr<AEmergencyLight>> EmergencyLights;
 #if WITH_EDITORONLY_DATA
-    // Auto Assign clears all four lists first instead of only adding new entries.
+    // Auto Assign clears all equipment lists first instead of only adding new entries.
     UPROPERTY(EditInstanceOnly, Category="Room|Equipment|Auto Assign")
     bool bAutoAssignReplacesExisting = false;
     // Doors sit on the wall between rooms, so they may lie this far outside RoomObjectBounds.

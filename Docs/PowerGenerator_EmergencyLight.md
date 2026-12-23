@@ -49,6 +49,7 @@ ADestructibleObject
 | 카테고리 | 속성 | 설명 |
 |---|---|---|
 | Generator\|Links | `PoweredLights` (인스턴스 전용) | 이 발전기가 전력을 공급하는 `ADestructibleLight` 목록. 레벨에서 스포이드로 지정 |
+| Generator\|Links | `PoweredElevators` (인스턴스 전용) | 이 발전기가 전력을 공급하는 `ADestructibleElevator` 목록. 정전되면 그 자리에 멈춘다. [DestructibleElevator.md](DestructibleElevator.md) 참고 |
 | Generator\|Links | `EmergencyLights` (인스턴스 전용) | 고장 시 켜질 `AEmergencyLight` 목록 |
 | Generator | `bStartsPowered` (기본 true) | false면 레벨 시작부터 정전 상태(조명 꺼짐, 비상등 켜짐) |
 | Generator | `bIsPowered` (읽기 전용, SaveGame) | 현재 전력 상태 |
@@ -110,6 +111,8 @@ ADestructibleObject
 2. `AEmergencyLight`를 부모로 BP를 만든다(예: `BP_EmergencyLight`). 메시, 라이트 타입, Emissive 머티리얼 슬롯을 기존 `BP_DestructibleLED`처럼 설정한다.
 3. 레벨에 배치한 발전기 인스턴스의 Details에서 `PoweredLights`에 끌 조명을, `EmergencyLights`에 켤 비상등을 지정한다.
 4. PIE에서 발전기를 쏴서 파괴하면 지정된 조명이 꺼지고 비상등이 켜진다.
+
+참고 (2026-12-23): `ARoom`에도 `RoomLights`(일반 `ADestructibleLight`, 비상등 제외)와 `EmergencyLights`(`AEmergencyLight`) 목록이 생겼고, Room의 **Auto Assign Room Objects** 버튼이 RoomObjectBounds 안의 조명을 두 목록에 나눠 채운다. 이 목록은 "어느 방의 조명인가"를 기록할 뿐이고 발전기의 `PoweredLights`/`EmergencyLights`와는 별개다. 자세한 내용은 [Room_AutoAssign.md](Room_AutoAssign.md).
 
 ## 7. 제약 및 남은 작업
 

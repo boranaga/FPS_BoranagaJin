@@ -1,0 +1,148 @@
+# 엘리베이터(ADestructibleElevator)
+
+작성일: 2026-12-22
+
+## 1. 개요
+
+버튼으로 부르고 타는 엘리베이터다. 발전기(`APowerGenerator`)의 전력으로 움직이고, 이동 중에 정전되면 그 자리에 멈춘다. 그때 플레이어는 천장 탈출구를 열고 칸 위로 올라가, 승강로 쪽에서 층 고정문을 강제로 열고 나갈 수 있다.
+
+| 클래스 | 부모 | 역할 |
+|---|---|---|
+| `ADestructibleElevator` | `ADestructibleObject` | 엘리베이터 본체. 칸, 칸 문, 천장 탈출구, 이동, 호출 처리 |
+| `AElevatorLandingDoor` | `ADestructibleDoor` | 층마다 고정된 바깥문. 평소에는 엘리베이터만 움직일 수 있다 |
+| `AElevatorButton` | `AActor` | 버튼 하나. 엘리베이터가 자동으로 만든다 |
+
+파일은 `Source/FPS_BoranagaJin/Public/Objects`와 `Private/Objects`에 클래스 이름대로 있다. 테스트는 `Private/Objects/DestructibleElevatorTests.cpp`다.
+
+기존 파일은 두 곳을 수정했다.
+
+- `PowerGenerator.h/.cpp`: `PoweredElevators` 목록을 추가했다.
+- `EnemyEnvironmentAdapter.cpp`: 적 AI가 층 고정문을 조작 대상으로 고르지 않게 했다.
+
+## 2. 빠른 사용 방법
+
+메시가 없어도 큐브로 된 임시 모양이 나오므로 바로 시험할 수 있다.
+
+1. `ADestructibleElevator`와 `AElevatorLandingDoor`를 부모로 BP를 하나씩 만든다(예: `BP_Elevator`, `BP_ElevatorLandingDoor`).
+2. `BP_Elevator`를 승강로에 놓는다. 액터 원점이 **칸 바닥의 중심**이고, **+X가 출입구 방향**이다.
+3. 층마다 `BP_ElevatorLandingDoor`를 놓는다. 원점은 **그 층 바닥 높이**, **+X는 복도 방향**이다. 기본 크기라면 엘리베이터 중심에서 +X로 **125cm** 떨어진 곳에 둔다. 층 바닥은 약 118cm 지점부터 시작하면 틈이 거의 없다.
+4. 엘리베이터의 `Floors`에 아래층부터 순서대로 항목을 추가하고, 각 `LandingDoor`에 그 층의 문을 지정한다. 정지 높이는 문의 높이에서 자동으로 정해진다.
+5. 발전기의 Details에서 `Generator|Links > PoweredElevators`에 엘리베이터를 추가한다. 발전기에 연결하지 않으면 항상 전력이 있는 것으로 동작한다.
+6. PIE에서 문 옆의 버튼을 바라보고 상호작용 키를 누른다.
+
+### 승강로 조건 (기본 크기 기준)
+
+- 칸은 안쪽이 약 2 x 2 x 2.4m, 바깥쪽이 약 2.2 x 2.1m다.
+- 칸 지붕 위로 플레이어가 설 공간이 약 2m 필요하다. 최상층에서도 탈출구를 쓰려면 승강로 천장이 최상층 바닥보다 약 4.5m 이상 높아야 한다.
+- **층 간격은 약 4.9m 이하**를 권장한다. 더 넓으면 어느 문에도 닿지 않는 정지 위치가 생긴다. 그런 위치에 멈추면 `LogElevator` 경고가 나온다. 이 경우 승강로에 사다리를 두면 된다.
+
+## 3. 동작
+
+### 버튼
+
+| 위치 | 버튼 | 동작 |
+|---|---|---|
+| 복도 | UP / DOWN | 칸을 부른다. 최하층에는 UP, 최상층에는 DOWN만 있다 |
+| 칸 | 층 번호 | 그 층으로 간다 |
+| 칸 | `<>` / `><` | 문 열기 / 문 닫기 |
+
+여러 층을 누르면 실제 엘리베이터처럼 진행 방향에 있는 층부터 들르고, 그 방향이 끝나면 반대로 돈다. 등록된 버튼은 불이 들어온다.
+
+### 문 순서
+
+| 상황 | 기본 순서 | 옵션 |
+|---|---|---|
+| 복도에서 불러서 도착 | 층 고정문 → 칸 문 | `CalledDoorOrder` |
+| 칸에서 고른 층에 도착 | 칸 문 → 층 고정문 | `DestinationDoorOrder` |
+| 닫힐 때 | 열린 순서의 반대 | `DoorCloseOrder` |
+
+한 층이 복도 호출이면서 칸에서 고른 목적지이기도 하면 목적지 순서를 쓴다. 도착한 뒤에는 다시 조작할 때까지 문을 연 채로 기다린다. `bAutoCloseDoors`를 켜면 `AutoCloseDelay`초 뒤에 닫힌다. 문 사이에 누가 있으면 닫지 않고, 닫히는 중이면 다시 연다.
+
+### 정전
+
+1. 이동 중이면 **그 자리에서 즉시** 멈춘다. 등록된 호출은 모두 취소되고 칸 안에 빨간 비상등이 켜진다.
+2. 천장 탈출구를 바라보고 상호작용하면 열린다. 한 번 더 상호작용하면 자동으로 칸 위로 올라간다. 전력이 있을 때는 잠겨 있다.
+3. 칸 위에서 층 고정문을 바라보고 상호작용하면 강제로 열린다(`강제로 열기`). 복도 쪽에서는 열 수 없다.
+4. 문 위치에 따라 그냥 걸어 나가거나, 앉아서 나가거나, 점프해서 기어오른다.
+
+탈출이 막히지 않도록 다음 처리를 추가했다.
+
+- 칸 위에서 닿는 층 고정문이 없는 위치(예: 최상층 바로 아래)에서는 칸의 `<>` 버튼이 `문 강제로 열기`로 바뀐다. 문이 열린 뒤 한 번 더 누르면 `밖으로 나가기`로 그 틈을 통해 나간다.
+- 층에 서 있는 상태에서 정전되면 `<>` 버튼으로 문을 강제로 열 수 있다. 닫히던 문은 다시 열린다.
+
+### 전력 복구
+
+칸은 멈춘 자리에서 버튼을 누를 때까지 기다린다. 버튼을 누르면 탈출구와 강제로 열린 문을 먼저 닫고 출발한다. **칸 위에 플레이어가 있으면 움직이지 않고**, 내려가는 길에 플레이어가 있으면 그 앞에서 멈춘다.
+
+### 파괴
+
+- 엘리베이터 체력(기본 1000)이 0이 되면 칸은 사라지지 않고 그 자리에서 영구 고장 난다. 탈출 방법은 정전 때와 같다. 전력이 돌아와도 움직이지 않는다.
+- 층 고정문(기본 체력 200)이 파괴되어도 엘리베이터는 계속 운행한다. 그 층은 승강로가 뚫린 상태가 된다.
+
+### 탑승자, 적, 저장
+
+- 플레이어, 적, 바닥에 떨어진 아이템이 칸과 함께 이동한다.
+- 적은 엘리베이터를 부르거나 층 고정문을 열지 않는다. 칸 안에 있으면 함께 이동한다.
+- 위치, 문과 탈출구 상태, 남은 호출을 저장한다. 이동 중에 저장하면 불러온 뒤 이어서 이동한다. 저장 후 `Floors` 개수를 바꾸면 그 저장의 엘리베이터 상태는 무시된다.
+
+## 4. 주요 속성 (ADestructibleElevator)
+
+| 카테고리 | 속성 | 기본값 | 설명 |
+|---|---|---|---|
+| Elevator | `Floors` | 없음 | 층 목록. `DisplayName`(비우면 층 번호), `LandingDoor`, `StopLocation`, `bUseLandingDoorHeight` |
+| Elevator | `StartFloor` | 0 | 시작 층. 0이 첫 항목이다 |
+| Movement | `MaxSpeed` / `Acceleration` | 200 / 100 | 최고 속도(cm/s)와 가속도 |
+| Movement | `bUseTrackSpline` | false | 켜면 `TrackSpline`을 따라간다. 꺼져 있으면 층 사이를 직선으로 이동한다 |
+| Doors | `CabDoorDuration` | 1.5 | 칸 문이 열리는 시간(초) |
+| Doors | `MinimumOpenTime` | 3 | 남은 호출이 있어도 문을 열어 두는 최소 시간(초) |
+| Doors | `DepartureDelay` | 1 | 버튼을 누른 뒤 문이 닫히기 시작할 때까지의 시간(초) |
+| Doors | `CabDoorLeftSlide` / `CabDoorRightSlide` | Y -50 / +50 | 칸 문이 밀리는 거리 |
+| Hatch | `HatchOpenRotation`, `HatchDuration` | Pitch 90, 1초 | 탈출구가 열리는 각도와 시간 |
+| Hatch | `ClimbSpeed` | 180 | 올라가는 속도(cm/s) |
+| Hatch | `EscapeReachHeight` | 120 | 칸 지붕에서 닿을 수 있다고 보는 문턱 높이(cm). 점프나 기어오르기 높이를 바꾸면 함께 조정한다 |
+| Hatch | `MinimumEscapeOpening` | 90 | 탈출구로 인정하는 최소 틈(cm). 앉은 플레이어는 80cm다 |
+| Buttons | `ButtonClass` | `AElevatorButton` | 버튼 BP를 만들어 바꿀 수 있다 |
+| Buttons | `bCreateCabButtons` / `bCreateHallButtons` | true | 버튼 자동 생성 |
+| Sound | 6개 | 없음 | 이동, 도착, 칸 문, 버튼, 비상 정지, 탈출구 소리 |
+
+층 고정문의 이동 방향, 시간, 소리는 부모인 `ADestructibleDoor`의 속성에서 설정한다.
+
+## 5. 메시 바꾸기
+
+- **칸**: `IntactMesh`에 메시를 넣으면 큐브 벽, 바닥, 지붕이 자동으로 숨는다. 메시에는 출입구와 **천장 구멍**이 있어야 하고, 충돌에도 그 부분이 뚫려 있어야 한다. 구멍은 플레이어 캡슐(지름 80cm)보다 커야 한다.
+- **칸 문**: `CabDoorLeft`, `CabDoorRight`의 메시와 위치를 바꾼다. 에디터에 놓인 위치가 닫힌 위치다.
+- **탈출구**: `HatchMesh`를 바꾸고, `HatchPivot`을 경첩 위치에 둔다.
+- **칸 크기를 바꿨다면** `CabVolume`(칸 안), `RoofVolume`(지붕 위, 아래 면이 지붕 표면), `CabDoorway`(문 사이), `CabPanel`(버튼 위치), `HatchCenter`(구멍 중심), `RoofExitPoint`(올라선 위치)를 맞춘다.
+- **층 고정문**: `IntactMesh`를 바꾸고 `InteractionVolume`을 문 구멍 크기에 맞춘다. 복도 버튼 위치는 `HallPanel`이다.
+- **버튼**: `AElevatorButton` BP에서 `ButtonMesh`, `LitMaterial`, 글자색을 설정한다. 더 복잡한 연출은 `OnLitChanged` 이벤트를 쓴다.
+
+버튼을 직접 배치하려면 자동 생성을 끄고, 레벨에 놓은 버튼에 `Elevator`, `ButtonType`, `FloorIndex`를 지정한다. 탈출구의 상호작용 영역은 이 설정과 관계없이 자동으로 만들어진다.
+
+## 6. 블루프린트 API
+
+| 이름 | 설명 |
+|---|---|
+| `PressButton(Type, Floor, Presser)` / `CanPressButton` | 이벤트나 스크립트에서 버튼을 누른다 |
+| `SetExternalPowerAvailable(bool)` | 전력 공급과 차단. 발전기가 호출한다 |
+| `GetElevatorState`, `GetCurrentFloor`, `GetNearestFloor`, `GetTravelDirection` | 층 표시기용. `GetCurrentFloor`는 층 사이에서 -1이다 |
+| `IsOutOfService`, `IsHatchOpen`, `IsActorInCab`, `IsActorOnRoof` | 상태 확인 |
+| `OnElevatorStateChanged`, `OnFloorReached`, `OnServiceChanged` | 이벤트 |
+
+## 7. 확인한 것과 남은 것
+
+자동화 테스트 `FPS.Elevator` 9개가 통과한다. 실제 `BP_PlayerCharacter`를 층 간격 4m의 임시 월드에 놓고 확인했다.
+
+- 호출과 탑승, 두 가지 문 순서, 호출 처리 순서, 문 옵션과 끼임 방지
+- 이동 중 플레이어와 적이 칸 바닥에서 떨어지지 않는 것
+- 발전기 파괴로 인한 정지, 탈출구, 층 고정문 강제 개방, 전력 복구
+- 30cm 간격의 정지 높이마다 탈출 경로가 있는 것, 대표 높이 5곳에서 실제 이동 입력으로 복도까지 나가는 것
+- 파괴, 저장과 불러오기
+
+아직 확인하지 못한 것은 다음과 같다.
+
+- **PIE에서 직접 플레이한 느낌**: 카메라 흔들림, 속도, 버튼 크기와 위치, 소리
+- 실제 메시와 BP, 실제 레벨 배치
+- 게임의 실제 저장 파일을 통한 저장과 불러오기(테스트는 저장 전후 함수를 직접 호출했다)
+- `bUseTrackSpline`을 켠 곡선 이동
+
+제약: 적 AI의 길찾기는 엘리베이터를 층 사이의 경로로 쓰지 않는다. 한 엘리베이터를 여러 발전기에 연결하면 마지막으로 상태를 보낸 발전기를 따른다.

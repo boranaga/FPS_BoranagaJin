@@ -6,6 +6,7 @@
 #include "GameFramework/Pawn.h"
 #include "Objects/DestructibleDoor.h"
 #include "Objects/DestructibleLight.h"
+#include "Objects/ElevatorLandingDoor.h"
 #include "Objects/EmergencyLight.h"
 #include "Objects/ExitDoor.h"
 
@@ -36,6 +37,8 @@ namespace EnemyEnvironment
 		if (Actor->ActorHasTag(BlockedTag)) { return true; }
 		// Built-in protection: the way out and the emergency lighting are never AI tools (E02).
 		if (Actor->IsA<AExitDoor>() || Actor->IsA<AEmergencyLight>()) { return true; }
+		// Only the elevator itself moves its landing doors.
+		if (Actor->IsA<AElevatorLandingDoor>()) { return true; }
 		const IEnemyTacticalInteractable* Interface = FindInterface(Actor);
 		return Interface && Interface->IsEnemyInteractionBlocked();
 	}

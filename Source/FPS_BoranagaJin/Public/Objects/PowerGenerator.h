@@ -6,6 +6,7 @@
 
 class APowerGenerator;
 class ADestructibleLight;
+class ADestructibleElevator;
 class AEmergencyLight;
 class UAudioComponent;
 class USoundBase;
@@ -19,7 +20,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnGeneratorPowerChanged,
  * Supplies power to the assigned ADestructibleLights. When the generator fails
  * (for now: only when it is destroyed), those lights lose external power and go
  * dark without being destroyed, and the assigned AEmergencyLights switch on
- * in the same call.
+ * in the same call. The assigned ADestructibleElevators stop where they are.
  */
 UCLASS()
 class FPS_BORANAGAJIN_API APowerGenerator : public ADestructibleObject
@@ -38,7 +39,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Generator")
 	bool IsGeneratorPowered() const { return bIsPowered; }
 
-	/** Re-send the current power state to every assigned light. */
+	/** Re-send the current power state to every assigned light and elevator. */
 	UFUNCTION(BlueprintCallable, Category = "Generator")
 	void ApplyPowerStateToLinkedActors();
 
@@ -67,6 +68,10 @@ protected:
 	/** Lights powered by this generator. They turn off (not break) on failure. */
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Generator|Links")
 	TArray<TObjectPtr<ADestructibleLight>> PoweredLights;
+
+	/** Elevators powered by this generator. They stop where they are on failure. */
+	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Generator|Links")
+	TArray<TObjectPtr<ADestructibleElevator>> PoweredElevators;
 
 	/** Emergency lights switched on when this generator fails. */
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Generator|Links")

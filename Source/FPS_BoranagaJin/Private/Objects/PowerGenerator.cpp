@@ -1,4 +1,5 @@
 ﻿#include "Objects/PowerGenerator.h"
+#include "Objects/DestructibleElevator.h"
 #include "Objects/DestructibleLight.h"
 #include "Objects/EmergencyLight.h"
 #include "Components/AudioComponent.h"
@@ -92,6 +93,11 @@ void APowerGenerator::ApplyPowerStateToLinkedActors()
 		// Only the power supply changes: the light keeps its switch, health and
 		// mesh, and comes back by itself when power returns.
 		Light->SetExternalPowerAvailable(bIsPowered);
+	}
+
+	for (ADestructibleElevator* Elevator : PoweredElevators)
+	{
+		if (IsValid(Elevator)) Elevator->SetExternalPowerAvailable(bIsPowered);
 	}
 
 	for (AEmergencyLight* EmergencyLight : EmergencyLights)
