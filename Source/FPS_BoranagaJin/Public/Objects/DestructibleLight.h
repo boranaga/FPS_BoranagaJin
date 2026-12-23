@@ -39,6 +39,14 @@ public:
 	int32 MaterialIndex = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Light|Material", meta = (ClampMin = "0.0"))
 	float EmissiveIntensity = 20.f;
+	/** Set this slot's emissive color. Off = keep the material's own color (or LightColor, see bEmissiveColorFollowsLightColor). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Light|Material", meta = (InlineEditConditionToggle))
+	bool bOverrideEmissiveColor = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Light|Material", meta = (EditCondition = "bOverrideEmissiveColor"))
+	FLinearColor EmissiveColor = FLinearColor::White;
+	/** Color parameter of this slot's material. None = use EmissiveColorParameterName of the light. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Light|Material")
+	FName ColorParameterNameOverride = NAME_None;
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> DynamicMaterial = nullptr;
 };
@@ -111,6 +119,9 @@ public:
 	void SetLightIntensity(float NewIntensity);
 	UFUNCTION(BlueprintCallable, Category = "Light")
 	void SetLightColor(const FLinearColor& NewColor);
+	/** Override the emissive color of every EmissiveMaterials slot at runtime. */
+	UFUNCTION(BlueprintCallable, Category = "Light|Material")
+	void SetEmissiveColor(const FLinearColor& NewColor);
 	UFUNCTION(BlueprintPure, Category = "Light")
 	bool IsLightOn() const;
 	UFUNCTION(BlueprintPure, Category = "Light")
@@ -165,6 +176,7 @@ protected:
 protected:
 	void InitializeEmissiveMaterials();
 	void UpdateEmissiveMaterials();
+	void ApplyEmissiveColors();
 	UMeshComponent* GetEmissiveTargetMesh() const;
 #pragma endregion
 
@@ -221,6 +233,12 @@ protected:
 	bool bUseEmissiveMaterial = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Light|Material")
 	FName EmissiveIntensityParameterName = TEXT("LightIntensity");
+	/** Vector parameter that holds the emissive color. Most project light materials use "Light Color". */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Light|Material")
+	FName EmissiveColorParameterName = TEXT("Light Color");
+	/** Slots without bOverrideEmissiveColor take LightColor, so the glow matches the light. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Light|Material")
+	bool bEmissiveColorFollowsLightColor = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Light|Material")
 	TArray<FLightEmissiveMaterial> EmissiveMaterials;
 #pragma endregion

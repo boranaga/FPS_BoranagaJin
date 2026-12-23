@@ -153,7 +153,45 @@ void ADestructibleLight::InitializeEmissiveMaterials()
 			TargetMesh->CreateAndSetMaterialInstanceDynamic(MaterialData.MaterialIndex);
 	}
 
+	ApplyEmissiveColors();
 	UpdateEmissiveMaterials();
+}
+
+void ADestructibleLight::ApplyEmissiveColors()
+{
+	// Color does not change with on/off, so it is set once here; intensity does the switching.
+	for (const FLightEmissiveMaterial& MaterialData : EmissiveMaterials)
+	{
+		UMaterialInstanceDynamic* Material = MaterialData.DynamicMaterial.Get();
+		if (!IsValid(Material)) { continue; }
+		if (!MaterialData.bOverrideEmissiveColor && !bEmissiveColorFollowsLightColor) { continue; }
+
+		const FName ParameterName = MaterialData.ColorParameterNameOverride.IsNone()
+			? EmissiveColorParameterName : MaterialData.ColorParameterNameOverride;
+		FLinearColor Current;
+		if (!Material->GetVectorParameterValue(FHashedMaterialParameterInfo(ParameterName), Current))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Emissive color parameter not found. Actor=%s Index=%d Parameter=%s"),
+				*GetName(), MaterialData.MaterialIndex, *ParameterName.ToString());
+			continue;
+		}
+		Material->SetVectorParameterValue(ParameterName,
+			MaterialData.bOverrideEmissiveColor ? MaterialData.EmissiveColor : LightColor);
+	}
+}
+
+void ADestructibleLight::SetEmissiveColor(const FLinearColor& NewColor)
+{
+	if (!FMath::IsFinite(NewColor.R) || !FMath::IsFinite(NewColor.G) ||
+		!FMath::IsFinite(NewColor.B) || !FMath::IsFinite(NewColor.A)) {
+		return;
+	}
+	for (FLightEmissiveMaterial& MaterialData : EmissiveMaterials)
+	{
+		MaterialData.bOverrideEmissiveColor = true;
+		MaterialData.EmissiveColor = NewColor;
+	}
+	ApplyEmissiveColors();
 }
 
 void ADestructibleLight::UpdateEmissiveMaterials()
@@ -251,6 +289,7 @@ void ADestructibleLight::SetLightColor(const FLinearColor& NewColor)
 	}
 	LightColor = NewColor;
 	ApplyCommonLightSettings();
+	if (bEmissiveColorFollowsLightColor) { ApplyEmissiveColors(); }
 }
 
 bool ADestructibleLight::IsLightOn() const
