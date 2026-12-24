@@ -22,6 +22,7 @@ class UThrowableWeaponInventoryWidget;
 class UQuickSlotWidget;
 class UInteractionWidget;
 class UPickupNoticeWidget;
+class UControlPanelAimWidget;
 enum class EPickupNoticeStyle : uint8;
 class UExitDoorWidget;
 class AExitDoor;
@@ -240,6 +241,8 @@ public:
     void PlayPopUpInteractionWidgetAnim();
     void ConfigurePickupNotice(EPickupNoticeStyle Style, TSubclassOf<UPickupNoticeWidget> WidgetClass, float Duration);
     void ShowPickupNotice(const FText& Message);
+    void ConfigureControlPanelAim(TSubclassOf<UControlPanelAimWidget> WidgetClass);
+    void UpdateControlPanelAim(bool bVisible, bool bOnButton);
     void UpdateInteractionUI(bool bFlag = false, FVector NewLocation = FVector::ZeroVector);
 
 
@@ -278,6 +281,13 @@ private:
     TSubclassOf<UPickupNoticeWidget> PickupNoticeWidgetClass;
     EPickupNoticeStyle PickupNoticeStyle{};
     float PickupNoticeDuration = 2.f;
+
+    void ReleaseControlPanelAim();
+
+    UPROPERTY()
+    TObjectPtr<UControlPanelAimWidget> ControlPanelAimWidget;
+    UPROPERTY()
+    TSubclassOf<UControlPanelAimWidget> ControlPanelAimWidgetClass;
 };
 
 

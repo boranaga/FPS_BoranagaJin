@@ -7,6 +7,7 @@
 
 class ADestructibleElevator;
 class UBoxComponent;
+class UControlPanelButtonComponent;
 class UInteractionPointComponent;
 class UStaticMeshComponent;
 class UTextRenderComponent;
@@ -27,11 +28,12 @@ enum class EElevatorButtonType : uint8
 };
 
 /**
- * One elevator control. The interaction system targets whole actors, so every
- * button is its own small actor.
+ * One elevator control. Buttons are pressed through a control panel (UControlPanelComponent) by aiming at them.
+ * Only the hatch is a normal interactable with a prompt.
  *
  * ADestructibleElevator spawns the buttons it needs. To place one by hand, turn off
  * the elevator's automatic buttons and set Elevator, ButtonType and FloorIndex here.
+ * Attach such buttons below one UControlPanelComponent to group them; alone, a button is its own panel.
  */
 UCLASS()
 class FPS_BORANAGAJIN_API AElevatorButton : public AActor, public IInteractableInterface
@@ -47,6 +49,8 @@ public:
 
 	/** Show whether the request behind this button is registered. */
 	void SetLit(bool bNewLit);
+
+	UControlPanelButtonComponent* GetPanelButton() const { return PanelButton; }
 
 	EElevatorButtonType GetButtonType() const { return ButtonType; }
 	int32 GetFloorIndex() const { return FloorIndex; }
@@ -76,9 +80,13 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Component")
 	TObjectPtr<UTextRenderComponent> Label;
 
-	/** The area hit by the interaction trace. */
+	/** The size of the area to aim at. Only the hatch uses it as collision for the interaction trace. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Component")
 	TObjectPtr<UBoxComponent> HitArea;
+
+	/** Takes its place and size from HitArea. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Component")
+	TObjectPtr<UControlPanelButtonComponent> PanelButton;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Component")
 	TObjectPtr<UInteractionPointComponent> InteractionPoint;
@@ -107,6 +115,11 @@ protected:
 	int32 HighlightStencilValue = 1;
 
 private:
+	UFUNCTION()
+	void HandlePanelPressed(UControlPanelButtonComponent* Button, AActor* Presser);
+	UFUNCTION()
+	void HandlePanelAimed(UControlPanelButtonComponent* Button, bool bAimed);
+
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInterface> UnlitMaterial;
 

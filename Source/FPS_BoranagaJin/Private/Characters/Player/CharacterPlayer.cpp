@@ -554,6 +554,7 @@ void ACharacterPlayer::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 				&ACharacterPlayer::InputInteract
 			);
 		}
+		if (InteractionComponent) { InteractionComponent->SetupControlPanelInput(EnhancedInputComponent); }
 
 		if (EscapeInputAction)
 		{

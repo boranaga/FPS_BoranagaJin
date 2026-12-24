@@ -7,6 +7,8 @@
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/PlayerMovementComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/ControlPanelButtonComponent.h"
+#include "Components/ControlPanelComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
@@ -172,10 +174,15 @@ namespace DestructibleElevatorTests
 			Controller->PlayerCameraManager->bUseClientSideCameraUpdates = false;
 			Controller->PlayerCameraManager->UpdateCamera(0.02f);
 			Player->GetInteractionComponent()->UpdateInteractionTarget();
+			if (const UControlPanelButtonComponent* Button = Player->GetInteractionComponent()->GetAimedPanelButton()) return Button->GetOwner();
 			return Player->GetInteractionComponent()->GetCurrentInteractionTarget();
 		}
 
-		void Interact() const { Player->GetInteractionComponent()->TryInteract(); }
+		void Interact() const
+		{
+			if (UControlPanelComponent* Panel = Player->GetInteractionComponent()->GetCurrentControlPanel()) Panel->InputMode = EControlPanelInputOverride::InteractKey;
+			Player->GetInteractionComponent()->TryInteract();
+		}
 
 		void BreakGenerator() const
 		{
@@ -206,6 +213,7 @@ bool FElevatorCallTest::RunTest(const FString& Parameters)
 	TestNull(TEXT("No up button at the top"), Scope.FindButton(EElevatorButtonType::HallUp, 2));
 	TestTrue(TEXT("The landing door cannot be used from the hall"), Scope.LookAt(FVector(125, 0, 120)) != Scope.Doors[0]);
 	if (!TestTrue(TEXT("The trace finds the hall button"), Scope.LookAt(Button->GetActorLocation()) == Button)) return false;
+	TestNull(TEXT("No prompt target"), Scope.Player->GetInteractionComponent()->GetCurrentInteractionTarget());
 	Scope.Interact();
 	TestTrue(TEXT("Button lit"), Button->IsLit());
 
@@ -268,6 +276,31 @@ bool FElevatorRideTest::RunTest(const FString& Parameters)
 		return Scope.Elevator->GetElevatorState() == EElevatorState::Opening && Scope.Elevator->GetCurrentFloor() == 0;
 	}, 30.f));
 	TestTrue(FString::Printf(TEXT("Feet stay on the way down (worst gap %.2f)"), WorstGap), WorstGap < 3.0);
+	return true;
+}
+
+ELEVATOR_TEST(FElevatorPanelTest, "EveryButtonCanBeAimedAt")
+bool FElevatorPanelTest::RunTest(const FString& Parameters)
+{
+	FScope Scope(InCab, nullptr, 6);
+	for (int32 Floor = 0; Floor < 6; ++Floor)
+	{
+		AElevatorButton* Button = Scope.FindButton(EElevatorButtonType::Floor, Floor);
+		TestTrue(FString::Printf(TEXT("Floor %d"), Floor), Button && Scope.LookAt(Button->GetActorLocation()) == Button);
+	}
+	const UControlPanelComponent* CabPanel = Scope.Player->GetInteractionComponent()->GetCurrentControlPanel();
+	AElevatorButton* Open = Scope.FindButton(EElevatorButtonType::DoorOpen, INDEX_NONE);
+	TestTrue(TEXT("Door open"), Open && Scope.LookAt(Open->GetActorLocation()) == Open);
+	TestTrue(TEXT("One panel for the whole cab"), CabPanel && CabPanel == Scope.Player->GetInteractionComponent()->GetCurrentControlPanel());
+	Scope.LookAt(Open->GetActorLocation() - FVector(0, 0, 9));
+	TestTrue(TEXT("The margin still shows the dot"), Scope.Player->GetInteractionComponent()->GetCurrentControlPanel() == CabPanel);
+
+	// A button placed by hand, without any panel around it.
+	AElevatorButton* Single = Scope.World->SpawnActorDeferred<AElevatorButton>(AElevatorButton::StaticClass(), FTransform::Identity);
+	*FScope::Value<TObjectPtr<ADestructibleElevator>>(Single, TEXT("Elevator")) = Scope.Elevator;
+	const FTransform Place(FRotator(0, 180, 0), Scope.Player->GetCameraComponent()->GetComponentLocation() + FVector(60, -20, 0));
+	Single->FinishSpawning(Place);
+	TestTrue(TEXT("A single button is its own panel"), Scope.LookAt(Place.GetLocation()) == Single);
 	return true;
 }
 

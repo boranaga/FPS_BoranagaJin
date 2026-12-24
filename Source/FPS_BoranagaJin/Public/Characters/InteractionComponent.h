@@ -9,6 +9,12 @@ class APlayerController;
 class UPlayerUISubsystem;
 class AItemPickUp;
 class UInteractionPointComponent;
+class UControlPanelComponent;
+class UControlPanelButtonComponent;
+class UEnhancedInputComponent;
+class UEnhancedInputLocalPlayerSubsystem;
+class UInputAction;
+class UInputMappingContext;
 enum class EPickupResult : uint8;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
@@ -59,6 +65,17 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Interaction|Widget")
     void RefreshInteractionPrompt();
 
+    /** Called by CharacterPlayer. Binds the mouse click used on control panels. */
+    void SetupControlPanelInput(UEnhancedInputComponent* InputComponent);
+
+    /** The control panel the player is looking at. While it is set there is no interaction target. */
+    UFUNCTION(BlueprintPure, Category = "Interaction|Control Panel")
+    UControlPanelComponent* GetCurrentControlPanel() const;
+
+    /** The pressable button under the aim dot. */
+    UFUNCTION(BlueprintPure, Category = "Interaction|Control Panel")
+    UControlPanelButtonComponent* GetAimedPanelButton() const;
+
 protected:
     bool PerformInteractionTrace(FHitResult& OutHitResult) const;
 
@@ -77,6 +94,11 @@ protected:
     bool CanInteractWithActor(AActor* TargetActor) const;
     FVector GetTraceStart() const;
     FVector GetTraceDirection() const;
+
+    void SetControlPanel(UControlPanelComponent* NewPanel);
+    void HandleControlPanelClick();
+    /** While a panel is used by mouse click, the left button must not reach the weapon. */
+    void UpdateControlPanelClickCapture();
 
     /** Player UI lookup stays inside the interaction/input boundary. */
     UPlayerUISubsystem* ResolvePlayerUISubsystem() const;
@@ -143,4 +165,14 @@ private:
     FTimerHandle InteractionTraceTimerHandle;
 
     TWeakObjectPtr<UInteractionPointComponent> SelectedInteractionPoint;
+
+    TWeakObjectPtr<UControlPanelComponent> CurrentControlPanel;
+    TWeakObjectPtr<UControlPanelButtonComponent> AimedPanelButton;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UInputAction> PanelClickAction;
+    UPROPERTY(Transient)
+    TObjectPtr<UInputMappingContext> PanelClickContext;
+    /** Where PanelClickContext is active now. */
+    TWeakObjectPtr<UEnhancedInputLocalPlayerSubsystem> PanelClickSubsystem;
 };

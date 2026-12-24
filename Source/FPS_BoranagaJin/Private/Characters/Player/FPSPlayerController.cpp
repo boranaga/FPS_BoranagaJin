@@ -176,6 +176,7 @@ void AFPSPlayerController::InitPlayerUISubsystem()
 
 	PlayerUISubsystem->InitInteractionWidget(InteractionWidgetClass);
 	PlayerUISubsystem->ConfigurePickupNotice(PickupNoticeStyle, PickupNoticeWidgetClass, PickupNoticeDuration);
+	PlayerUISubsystem->ConfigureControlPanelAim(ControlPanelAimWidgetClass);
 	PlayerUISubsystem->InitInventoryUI(PlayerDisplayWidgetClass);
 
 	PlayerUISubsystem->InitThrowableWeaponInventoryUI(ThrowableWeaponInventoryWidgetClass);

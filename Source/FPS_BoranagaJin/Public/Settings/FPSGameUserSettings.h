@@ -11,6 +11,14 @@ enum class EHoldToggleMode : uint8
 	Toggle
 };
 
+/** 조작 패널(UControlPanelComponent)에서 조준한 버튼을 누르는 방법 */
+UENUM(BlueprintType)
+enum class EControlPanelInputMode : uint8
+{
+	MouseClick,
+	InteractKey
+};
+
 struct FFPSSettingRange
 {
 	float Min;
@@ -108,6 +116,7 @@ public:
 	UPROPERTY(Config) EHoldToggleMode CrouchMode;
 	UPROPERTY(Config) EHoldToggleMode SprintMode;
 	UPROPERTY(Config) EHoldToggleMode LeanMode;
+	UPROPERTY(Config) EControlPanelInputMode ControlPanelInput;
 
 	// ---- 오디오 ----
 	UPROPERTY(Config) float MasterVolume;

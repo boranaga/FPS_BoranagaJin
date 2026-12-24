@@ -243,6 +243,11 @@ TArray<FSettingRow> USettingsMenuWidget::BuildRows(ESettingsTab Tab)
 		Rows.Add(HoldToggle(LOCTEXT("CrouchMode", "앉기 방식"), &FSettings::CrouchMode, LOCTEXT("CrouchModeDesc", "토글로 앉은 상태에서 점프나 달리기를 누르면 일어섭니다.")));
 		Rows.Add(HoldToggle(LOCTEXT("SprintMode", "달리기 방식"), &FSettings::SprintMode, LOCTEXT("SprintModeDesc", "토글은 이동을 멈추면 풀립니다.")));
 		Rows.Add(HoldToggle(LOCTEXT("LeanMode", "기울이기 방식"), &FSettings::LeanMode, LOCTEXT("LeanModeDesc", "토글은 같은 방향을 다시 누르면 풀립니다.")));
+		Rows.Add(Header(LOCTEXT("PanelHeader", "조작 패널")));
+		Rows.Add(Choice(LOCTEXT("PanelInput", "버튼 누르기"), { LOCTEXT("PanelClick", "마우스 클릭"), LOCTEXT("PanelInteract", "상호작용 키") },
+			LOCTEXT("PanelInputDesc", "엘리베이터 같은 조작 패널에서 조준한 버튼을 누르는 방법입니다. 마우스 클릭을 고르면 패널을 보는 동안 왼쪽 버튼으로 사격하지 않습니다."),
+			[](const FSettings& Settings) { return static_cast<int32>(Settings.ControlPanelInput); },
+			[](FSettings& Settings, int32 Index) { Settings.ControlPanelInput = static_cast<EControlPanelInputMode>(Index); }));
 		break;
 
 	case ESettingsTab::Keys:

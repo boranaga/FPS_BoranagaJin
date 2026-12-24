@@ -1,6 +1,8 @@
 ﻿#include "Objects/ElevatorButton.h"
 
 #include "Components/BoxComponent.h"
+#include "Components/ControlPanelButtonComponent.h"
+#include "Components/ControlPanelComponent.h"
 #include "Components/InteractionPointComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -32,16 +34,19 @@ AElevatorButton::AElevatorButton()
 	Label->SetWorldSize(6.f);
 	Label->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	// Only the interaction trace sees a button. It never blocks movement or bullets.
+	// Without collision, except for the hatch.
 	HitArea = CreateDefaultSubobject<UBoxComponent>(TEXT("HitArea"));
 	HitArea->SetupAttachment(SceneRoot);
 	HitArea->SetBoxExtent(FVector(2.f, 5.f, 5.f));
-	HitArea->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	HitArea->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	HitArea->SetCollisionObjectType(ECC_WorldDynamic);
 	HitArea->SetCollisionResponseToAllChannels(ECR_Ignore);
 	HitArea->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 	HitArea->SetGenerateOverlapEvents(false);
 	HitArea->SetCanEverAffectNavigation(false);
+
+	PanelButton = CreateDefaultSubobject<UControlPanelButtonComponent>(TEXT("PanelButton"));
+	PanelButton->SetupAttachment(HitArea);
 
 	InteractionPoint = CreateDefaultSubobject<UInteractionPointComponent>(TEXT("InteractionPoint"));
 	InteractionPoint->SetupAttachment(SceneRoot);
@@ -50,9 +55,40 @@ AElevatorButton::AElevatorButton()
 
 void AElevatorButton::BeginPlay()
 {
+	// A Blueprint may still hold the old collision setting.
+	HitArea->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	PanelButton->SetBoxExtent(HitArea->GetUnscaledBoxExtent());
+	PanelButton->OnPressed.AddDynamic(this, &AElevatorButton::HandlePanelPressed);
+	PanelButton->OnAimed.AddDynamic(this, &AElevatorButton::HandlePanelAimed);
+	PanelButton->PressCheck.BindWeakLambda(this, [this](const AActor* Presser)
+	{
+		return IInteractableInterface::Execute_CanInteract(this, const_cast<AActor*>(Presser));
+	});
 	Super::BeginPlay();
-	// A button placed by hand. A spawned one is set up and registered by its elevator.
-	if (IsValid(Elevator)) Elevator->RegisterButton(this);
+
+	// A button placed by hand. A spawned one is set up, registered and put on a panel by its elevator.
+	if (!IsValid(Elevator)) return;
+	Elevator->RegisterButton(this);
+	if (ButtonType == EElevatorButtonType::Hatch) HitArea->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	else if (!UControlPanelComponent::FindParentPanel(SceneRoot))
+	{
+		UControlPanelComponent* Panel = NewObject<UControlPanelComponent>(this, NAME_None, RF_Transient);
+		Panel->SetupAttachment(SceneRoot);
+		Panel->RegisterComponent();
+		Panel->AddButton(PanelButton);
+		Panel->FitToButtons(2.f);
+	}
+}
+
+void AElevatorButton::HandlePanelPressed(UControlPanelButtonComponent* Button, AActor* Presser)
+{
+	IInteractableInterface::Execute_Interact(this, Presser);
+}
+
+void AElevatorButton::HandlePanelAimed(UControlPanelButtonComponent* Button, bool bAimed)
+{
+	if (bAimed) IInteractableInterface::Execute_BeginFocus(this, nullptr);
+	else IInteractableInterface::Execute_EndFocus(this, nullptr);
 }
 
 void AElevatorButton::SetupButton(ADestructibleElevator* InElevator, EElevatorButtonType InType, int32 InFloor, const FText& InLabel)
@@ -69,6 +105,7 @@ void AElevatorButton::MakeInvisibleArea(const FVector& Extent, const FVector& Pr
 	ButtonMesh->SetVisibility(false);
 	Label->SetVisibility(false);
 	HitArea->SetBoxExtent(Extent);
+	HitArea->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	InteractionPoint->SetRelativeLocation(PromptOffset);
 }
 

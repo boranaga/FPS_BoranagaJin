@@ -11,6 +11,7 @@ class AElevatorLandingDoor;
 class UArrowComponent;
 class UAudioComponent;
 class UBoxComponent;
+class UControlPanelComponent;
 class UPointLightComponent;
 class USoundBase;
 class USplineComponent;
@@ -319,6 +320,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Elevator|Buttons", meta = (ClampMin = "1.0", Units = "cm"))
 	float ButtonSpacing = 13.f;
 
+	/** How far the control panels reach beyond the outer buttons. Looking at a panel shows the aim dot. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Elevator|Buttons", meta = (ClampMin = "0.0", Units = "cm"))
+	float PanelMargin = 6.f;
+
 	/** Loop while the cab moves. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Elevator|Sound")
 	TObjectPtr<USoundBase> MovingLoopSound;
@@ -351,6 +356,8 @@ private:
 
 	void CreateButtons();
 	AElevatorButton* SpawnButton(USceneComponent* Parent, const FVector& Offset, EElevatorButtonType Type, int32 Floor, const FText& Text);
+	/** One control panel around the buttons spawned on Parent. */
+	void CreatePanel(USceneComponent* Parent);
 	void RefreshButtons();
 	FText GetFloorName(int32 Floor) const;
 
@@ -428,6 +435,8 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AElevatorButton>> SpawnedButtons;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UControlPanelComponent>> SpawnedPanels;
 	TArray<TWeakObjectPtr<AElevatorButton>> Buttons;
 
 	UPROPERTY(Transient)

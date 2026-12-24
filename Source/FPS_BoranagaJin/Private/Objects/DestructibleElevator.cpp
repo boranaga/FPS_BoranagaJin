@@ -6,6 +6,7 @@
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/ControlPanelComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SplineComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -230,6 +231,12 @@ void ADestructibleElevator::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	SpawnedButtons.Reset();
 	Buttons.Reset();
+	// Hall panels belong to the landing doors and would outlive the elevator.
+	for (UControlPanelComponent* Panel : SpawnedPanels)
+	{
+		if (IsValid(Panel)) Panel->DestroyComponent();
+	}
+	SpawnedPanels.Reset();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -399,6 +406,7 @@ void ADestructibleElevator::CreateButtons()
 			const FVector Offset(0.f, ((Columns - 1) * 0.5f - Floor % Columns) * ButtonSpacing, (1 + Floor / Columns) * ButtonSpacing);
 			SpawnButton(CabPanel, Offset, EElevatorButtonType::Floor, Floor, GetFloorName(Floor));
 		}
+		CreatePanel(CabPanel);
 	}
 
 	if (!bCreateHallButtons) return;
@@ -410,7 +418,21 @@ void ADestructibleElevator::CreateButtons()
 			SpawnButton(Door->GetHallPanel(), FVector(0.f, 0.f, ButtonSpacing * 0.5f), EElevatorButtonType::HallUp, Floor, FText::FromString(TEXT("UP")));
 		if (Floor > 0)
 			SpawnButton(Door->GetHallPanel(), FVector(0.f, 0.f, -ButtonSpacing * 0.5f), EElevatorButtonType::HallDown, Floor, FText::FromString(TEXT("DN")));
+		CreatePanel(Door->GetHallPanel());
 	}
+}
+
+void ADestructibleElevator::CreatePanel(USceneComponent* Parent)
+{
+	UControlPanelComponent* Panel = NewObject<UControlPanelComponent>(Parent->GetOwner(), NAME_None, RF_Transient);
+	Panel->SetupAttachment(Parent);
+	Panel->RegisterComponent();
+	for (const AElevatorButton* Button : SpawnedButtons)
+	{
+		if (IsValid(Button) && Button->GetRootComponent()->GetAttachParent() == Parent) Panel->AddButton(Button->GetPanelButton());
+	}
+	Panel->FitToButtons(PanelMargin);
+	SpawnedPanels.Add(Panel);
 }
 
 void ADestructibleElevator::RegisterButton(AElevatorButton* Button)

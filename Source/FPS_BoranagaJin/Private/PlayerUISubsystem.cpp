@@ -15,6 +15,7 @@
 #include "UI/ThrowableWeaponInventoryWidget.h"
 #include "UI/InteractionWidget.h"
 #include "UI/PickupNoticeWidget.h"
+#include "UI/ControlPanelAimWidget.h"
 #include "UI/QuickSlotWidget.h"
 #include "UI/ExitDoorWidget.h"
 #include "UI/SettingsMenuWidget.h"
@@ -659,6 +660,7 @@ void UPlayerUISubsystem::ReleaseCharacterWidgets(bool bIncludeVitals)
 {
     ReleaseWidgetsOfType(EUIType::Interaction);
     ReleasePickupNotice();
+    ReleaseControlPanelAim();
     ReleaseWidgetsOfType(EUIType::Inventory);
     ReleaseWidgetsOfType(EUIType::ThrowableWeaponInventory);
     ReleaseWidgetsOfType(EUIType::QuickSlot);
@@ -1684,6 +1686,38 @@ void UPlayerUISubsystem::ShowPickupNotice(const FText& Message)
         PickupNoticeWidget->AddToPlayerScreen(GetUIZOrder(EUIType::Interaction));
     }
     PickupNoticeWidget->ShowNotice(Message, PickupNoticeDuration);
+}
+
+void UPlayerUISubsystem::ConfigureControlPanelAim(TSubclassOf<UControlPanelAimWidget> WidgetClass)
+{
+    ReleaseControlPanelAim();
+    ControlPanelAimWidgetClass = WidgetClass;
+}
+
+void UPlayerUISubsystem::ReleaseControlPanelAim()
+{
+    if (IsValid(ControlPanelAimWidget)) { ControlPanelAimWidget->RemoveFromParent(); }
+    ControlPanelAimWidget = nullptr;
+}
+
+void UPlayerUISubsystem::UpdateControlPanelAim(bool bVisible, bool bOnButton)
+{
+    if (!bVisible)
+    {
+        if (IsValid(ControlPanelAimWidget)) { ControlPanelAimWidget->HideAim(); }
+        return;
+    }
+    if (!IsValid(ControlPanelAimWidget))
+    {
+        APlayerController* PlayerController = GetCustomPlayerController();
+        if (!IsValid(PlayerController)) { return; }
+        const TSubclassOf<UControlPanelAimWidget> WidgetClass = ControlPanelAimWidgetClass
+            ? ControlPanelAimWidgetClass : TSubclassOf<UControlPanelAimWidget>(UControlPanelAimWidget::StaticClass());
+        ControlPanelAimWidget = CreateWidget<UControlPanelAimWidget>(PlayerController, WidgetClass);
+        if (!IsValid(ControlPanelAimWidget)) { return; }
+        ControlPanelAimWidget->AddToPlayerScreen(GetUIZOrder(EUIType::WeaponAim));
+    }
+    ControlPanelAimWidget->ShowAim(bOnButton);
 }
 
 void UPlayerUISubsystem::UpdateInteractionUI(bool bFlag, FVector NewLocation)

@@ -5,6 +5,7 @@
 
 // #include "InterchangeResult.h"
 #include "Items/Projectile/Projectile.h"
+#include "Characters/InteractionComponent.h"
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/PlayerMovementComponent.h"
 
@@ -75,6 +76,11 @@ void UWeaponAimUIWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTi
     Super::NativeTick(MyGeometry, InDeltaTime);
 
     UpdateHitIndicator(InDeltaTime);
+
+    // The control panel's aim dot takes the place of the crosshair.
+    const ACharacterPlayer* Player = Cast<ACharacterPlayer>(GetOwningPlayerPawn());
+    const UInteractionComponent* Interaction = Player ? Player->GetInteractionComponent() : nullptr;
+    SetRenderOpacity(Interaction && Interaction->GetCurrentControlPanel() ? 0.f : 1.f);
 }
 
 #pragma region ThrowableFireMode

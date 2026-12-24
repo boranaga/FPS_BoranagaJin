@@ -6,13 +6,19 @@
 #include "Items/ItemPickUp.h"
 #include "Items/Weapons/Weapon.h"
 #include "Objects/ExitDoor.h"
+#include "Components/ControlPanelButtonComponent.h"
+#include "Components/ControlPanelComponent.h"
 #include "Components/InteractionPointComponent.h"
 
 #include "DrawDebugHelpers.h"
 #include "GameFramework/Actor.h"
 #include "Engine/EngineTypes.h"
 #include "Engine/LocalPlayer.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
 #include "GameFramework/PlayerController.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
 #include "Interface/InteractableInterface.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "TimerManager.h"
@@ -52,6 +58,7 @@ void UInteractionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
     {
         World->GetTimerManager().ClearTimer(InteractionTraceTimerHandle);
     }
+    SetControlPanel(nullptr);
     ClearInteractionTarget();
     Super::EndPlay(EndPlayReason);
 }
@@ -60,6 +67,13 @@ void UInteractionComponent::TickComponent(float DeltaTime, ELevelTick TickType,
     FActorComponentTickFunction* ThisTickFunction)
 {
     Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+    // Aiming at small buttons has to follow the camera every frame.
+    if (CurrentControlPanel.IsValid())
+    {
+        UpdateInteractionTarget();
+        return;
+    }
 
     // The expensive sphere query is timer-driven, but the existing world-space
     // interaction HUD should follow its target smoothly every rendered frame.
@@ -96,6 +110,12 @@ void UInteractionComponent::TryInteract()
 
     // Revalidate at the moment of input rather than relying on an old timer result.
     UpdateInteractionTarget();
+    if (const UControlPanelComponent* Panel = CurrentControlPanel.Get())
+    {
+        UControlPanelButtonComponent* Button = AimedPanelButton.Get();
+        if (Button && Panel->GetInputMode() == EControlPanelInputMode::InteractKey) { Button->Press(GetOwner()); }
+        return;
+    }
     AActor* Target = CurrentInteractionTarget.Get();
     if (!IsValid(Target)) { return; }
 
@@ -228,6 +248,7 @@ void UInteractionComponent::UpdateInteractionTarget()
 
     if (IsWorldInteractionBlocked())
     {
+        SetControlPanel(nullptr);
         ClearInteractionTarget();
         UpdateInteractionPrompt();
         return;
@@ -237,7 +258,18 @@ void UInteractionComponent::UpdateInteractionTarget()
     // If no valid interface actor is hit, reuse the legacy nearby-item search.
     AActor* NextTarget = nullptr;
     FHitResult HitResult;
-    if (PerformInteractionTrace(HitResult))
+    const bool bHit = PerformInteractionTrace(HitResult);
+
+    // A control panel replaces the whole prompt system with its own aim dot.
+    UControlPanelComponent* Panel = bHit ? Cast<UControlPanelComponent>(HitResult.GetComponent()) : nullptr;
+    SetControlPanel(Panel);
+    if (Panel)
+    {
+        ClearInteractionTarget();
+        return;
+    }
+
+    if (bHit)
     {
         AActor* HitActor = HitResult.GetActor();
         if (IsActorInteractable(HitActor) && CanInteractWithActor(HitActor))
@@ -254,6 +286,83 @@ void UInteractionComponent::UpdateInteractionTarget()
     SetInteractionTarget(NextTarget);
     UpdateInteractionPrompt();
 }
+
+#pragma region ControlPanel
+void UInteractionComponent::SetupControlPanelInput(UEnhancedInputComponent* InputComponent)
+{
+    if (!PanelClickAction)
+    {
+        PanelClickAction = NewObject<UInputAction>(this, NAME_None, RF_Transient);
+        PanelClickContext = NewObject<UInputMappingContext>(this, NAME_None, RF_Transient);
+        PanelClickContext->MapKey(PanelClickAction, EKeys::LeftMouseButton);
+    }
+    InputComponent->BindAction(PanelClickAction, ETriggerEvent::Started, this, &UInteractionComponent::HandleControlPanelClick);
+}
+
+UControlPanelComponent* UInteractionComponent::GetCurrentControlPanel() const
+{
+    return CurrentControlPanel.Get();
+}
+
+UControlPanelButtonComponent* UInteractionComponent::GetAimedPanelButton() const
+{
+    return AimedPanelButton.Get();
+}
+
+void UInteractionComponent::SetControlPanel(UControlPanelComponent* NewPanel)
+{
+    CurrentControlPanel = NewPanel;
+
+    UControlPanelButtonComponent* NewButton = nullptr;
+    if (NewPanel)
+    {
+        const FVector Start = GetTraceStart();
+        NewButton = NewPanel->FindAimedButton(Start, Start + GetTraceDirection() * InteractionDistance, GetOwner());
+    }
+    if (UControlPanelButtonComponent* OldButton = AimedPanelButton.Get(); OldButton != NewButton)
+    {
+        AimedPanelButton = NewButton;
+        if (OldButton) { OldButton->SetAimed(false); }
+        if (NewButton) { NewButton->SetAimed(true); }
+    }
+
+    UpdateControlPanelClickCapture();
+    if (UPlayerUISubsystem* UI = ResolvePlayerUISubsystem()) { UI->UpdateControlPanelAim(NewPanel != nullptr, NewButton != nullptr); }
+}
+
+void UInteractionComponent::HandleControlPanelClick()
+{
+    if (IsWorldInteractionBlocked()) { return; }
+
+    UpdateInteractionTarget();
+    const UControlPanelComponent* Panel = CurrentControlPanel.Get();
+    UControlPanelButtonComponent* Button = AimedPanelButton.Get();
+    if (Panel && Button && Panel->GetInputMode() == EControlPanelInputMode::MouseClick) { Button->Press(GetOwner()); }
+}
+
+void UInteractionComponent::UpdateControlPanelClickCapture()
+{
+    const UControlPanelComponent* Panel = CurrentControlPanel.Get();
+    const APlayerController* Controller = IsValid(OwnerCharacter) ? Cast<APlayerController>(OwnerCharacter->GetController()) : nullptr;
+    UEnhancedInputLocalPlayerSubsystem* Subsystem = nullptr;
+    if (Panel && PanelClickContext && Controller && Panel->GetInputMode() == EControlPanelInputMode::MouseClick)
+    {
+        Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(Controller->GetLocalPlayer());
+    }
+
+    UEnhancedInputLocalPlayerSubsystem* Active = PanelClickSubsystem.Get();
+    if (Subsystem == Active) { return; }
+    // A weapon that is firing or charging still needs the release of the button.
+    if (Subsystem && Controller->IsInputKeyDown(EKeys::LeftMouseButton)) { return; }
+
+    // The higher priority context consumes the button, so the weapon's mappings on it are inactive.
+    // Enhanced Input ignores a button that is still held when the context goes away, so leaving the panel does not fire.
+    constexpr int32 ClickPriority = 100;
+    if (Active) { Active->RemoveMappingContext(PanelClickContext); }
+    if (Subsystem) { Subsystem->AddMappingContext(PanelClickContext, ClickPriority); }
+    PanelClickSubsystem = Subsystem;
+}
+#pragma endregion
 
 AItemPickUp* UInteractionComponent::SearchItems() const
 {
