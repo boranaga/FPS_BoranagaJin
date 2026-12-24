@@ -9,6 +9,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/ControlPanelButtonComponent.h"
 #include "Components/ControlPanelComponent.h"
+#include "Components/ElevatorDisplayComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
@@ -22,6 +23,7 @@
 #include "Misc/AutomationTest.h"
 #include "Objects/ElevatorLandingDoor.h"
 #include "Objects/PowerGenerator.h"
+#include "UI/ElevatorDisplayWidget.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -301,6 +303,60 @@ bool FElevatorPanelTest::RunTest(const FString& Parameters)
 	const FTransform Place(FRotator(0, 180, 0), Scope.Player->GetCameraComponent()->GetComponentLocation() + FVector(60, -20, 0));
 	Single->FinishSpawning(Place);
 	TestTrue(TEXT("A single button is its own panel"), Scope.LookAt(Place.GetLocation()) == Single);
+	return true;
+}
+
+ELEVATOR_TEST(FElevatorDisplayTest, "DisplayFollowsCab")
+bool FElevatorDisplayTest::RunTest(const FString& Parameters)
+{
+	FScope Scope(InCab, [](FScope& S)
+	{
+		(*FScope::Value<TArray<FElevatorFloor>>(S.Elevator, TEXT("Floors")))[0].DisplayName = FText::FromString(TEXT("B1"));
+	});
+	const UElevatorDisplayComponent* Component = Scope.Elevator->FindComponentByClass<UElevatorDisplayComponent>();
+	const UElevatorDisplayWidget* Display = Component ? Cast<UElevatorDisplayWidget>(Component->GetUserWidgetObject()) : nullptr;
+	if (!TestNotNull(TEXT("Display"), Display)) return false;
+	const auto Check = [&](const TCHAR* What, const TCHAR* Floor, int32 Direction, EElevatorDisplayStatus Status)
+	{
+		TestEqual(FString(What) + TEXT(": floor"), Display->GetFloor().ToString(), Floor);
+		TestEqual(FString(What) + TEXT(": direction"), Display->GetDirection(), Direction);
+		TestTrue(FString(What) + TEXT(": status"), Display->GetStatus() == Status);
+	};
+	Check(TEXT("Waiting"), TEXT("B1"), 0, EElevatorDisplayStatus::None);
+
+	Scope.Press(EElevatorButtonType::Floor, 2);
+	if (!TestTrue(TEXT("Departs"), Scope.WaitFor(EElevatorState::Moving))) return false;
+	Scope.Tick(0.1f);
+	Check(TEXT("Going up"), TEXT("B1"), 1, EElevatorDisplayStatus::GoingUp);
+	TestTrue(TEXT("Passes the second floor"), Scope.TickUntil([&] { return Scope.CabZ() > 300.0; }));
+	Check(TEXT("Passing"), TEXT("2"), 1, EElevatorDisplayStatus::GoingUp);
+	Scope.WaitFor(EElevatorState::Opening);
+	Scope.Tick(0.1f);
+	Check(TEXT("Arrived"), TEXT("3"), 0, EElevatorDisplayStatus::DoorOpening);
+	Scope.WaitForOpenAt(2);
+	Scope.Tick(0.1f);
+	Check(TEXT("Open"), TEXT("3"), 0, EElevatorDisplayStatus::None);
+
+	Scope.Press(EElevatorButtonType::Floor, 0);
+	Scope.WaitFor(EElevatorState::Closing);
+	Scope.Tick(0.1f);
+	TestTrue(TEXT("Closing"), Display->GetStatus() == EElevatorDisplayStatus::DoorClosing);
+	Scope.WaitFor(EElevatorState::Moving);
+	TestTrue(TEXT("On the way down"), Scope.TickUntil([&] { return Scope.CabZ() < 500.0; }));
+	Check(TEXT("Going down"), TEXT("2"), -1, EElevatorDisplayStatus::GoingDown);
+
+	Scope.BreakGenerator();
+	Scope.Tick(0.1f);
+	Check(TEXT("Power failure"), TEXT("2"), 0, EElevatorDisplayStatus::OutOfService);
+	Scope.Elevator->SetExternalPowerAvailable(true);
+	Scope.Tick(0.1f);
+	Check(TEXT("Power restored"), TEXT("2"), 0, EElevatorDisplayStatus::None);
+
+	// The display must not cover the buttons of a tall building.
+	FScope Tall(InCab, nullptr, 14);
+	const UElevatorDisplayComponent* High = Tall.Elevator->FindComponentByClass<UElevatorDisplayComponent>();
+	const AElevatorButton* Top = Tall.FindButton(EElevatorButtonType::Floor, 13);
+	TestTrue(TEXT("Above the top button"), Top && High->Bounds.GetBox().Min.Z > Top->GetActorLocation().Z + 4.0);
 	return true;
 }
 

@@ -1,6 +1,6 @@
 # 엘리베이터(ADestructibleElevator)
 
-작성일: 2026-12-22 / 갱신: 2026-12-24 (버튼 조작을 조작 패널 방식으로 변경)
+작성일: 2026-12-22 / 갱신: 2026-12-24 (버튼 조작을 조작 패널 방식으로 변경, 칸 내부 층 표시기 추가)
 
 ## 1. 개요
 
@@ -12,8 +12,10 @@
 | `AElevatorLandingDoor` | `ADestructibleDoor` | 층마다 고정된 바깥문. 평소에는 엘리베이터만 움직일 수 있다 |
 | `AElevatorButton` | `AActor` | 버튼 하나. 엘리베이터가 자동으로 만들고 조작 패널로 묶는다 |
 | `UControlPanelComponent` | `UBoxComponent` | 버튼을 묶은 조작 패널. 다른 기계장치도 쓰는 공용 기능이다. [ControlPanel_Interaction.md](ControlPanel_Interaction.md) 참고 |
+| `UElevatorDisplayComponent` | `UWidgetComponent` | 층 표시기. 엘리베이터 상태를 읽어 화면에 보낸다 |
+| `UElevatorDisplayWidget` | `UUserWidget` | 표시기 화면(층, 화살표, 문구) |
 
-파일은 `Source/FPS_BoranagaJin/Public/Objects`와 `Private/Objects`에 클래스 이름대로 있다. 테스트는 `Private/Objects/DestructibleElevatorTests.cpp`다.
+파일은 `Source/FPS_BoranagaJin/Public`과 `Private`의 `Objects`(엘리베이터, 층 고정문, 버튼), `Components`(패널, 표시기), `UI`(표시기 화면) 폴더에 클래스 이름대로 있다. 테스트는 `Private/Objects/DestructibleElevatorTests.cpp`다.
 
 처음 구현할 때 기존 파일은 두 곳을 수정했다.
 
@@ -61,6 +63,19 @@
 4. 시선이 패널을 벗어나거나 멀어지면 점이 사라진다.
 
 마우스 클릭 방식에서는 패널을 보는 동안 왼쪽 버튼으로 사격하지 않는다. 천장 탈출구와 층 고정문 강제 개방은 패널 버튼이 아니므로 기존 상호작용 위젯과 상호작용 키를 쓴다.
+
+### 층 표시기
+
+칸 안의 버튼 위에 표시기가 있다. 자동으로 생기므로 기존 BP와 레벨 배치를 고칠 필요가 없다.
+
+| 상황 | 층 | 화살표 | 문구 |
+|---|---|---|---|
+| 대기, 문이 열린 상태 | 현재 층 | 다음 목적지가 남아 있으면 그 방향, 없으면 꺼짐 | 없음 |
+| 이동 중 | 가장 가까운 층. 지나가면서 바뀐다 | 진행 방향으로 흐른다 | 올라갑니다 / 내려갑니다 |
+| 문이 열리는 중 / 닫히는 중 | 현재 층 | 대기와 같다 | 문이 열립니다 / 문이 닫힙니다 |
+| 정전, 고장 | 가장 가까운 층(빨간색) | 꺼짐 | 운행 정지 |
+
+층 이름은 버튼과 같이 `Floors`의 `DisplayName`을 쓰고, 비어 있으면 1부터 센 층 번호가 나온다. 긴 이름은 칸에 맞게 줄어든다. 정전 때는 칸의 비상등처럼 배터리로 켜져 있는 것으로 보고 화면을 끄지 않는다.
 
 ### 문 순서
 
@@ -131,6 +146,15 @@
 - **층 고정문**: `IntactMesh`를 바꾸고 `InteractionVolume`을 문 구멍 크기에 맞춘다. 복도 버튼 위치는 `HallPanel`이다.
 - **버튼**: `AElevatorButton` BP에서 `ButtonMesh`, `LitMaterial`, 글자색을 설정한다. 조준 영역은 `HitArea`의 크기를 따른다. 더 복잡한 연출은 `OnLitChanged` 이벤트를 쓴다.
 
+- **층 표시기**: `CabDisplay`의 위치와 크기(Scale)를 바꾼다. `CabPanel`에 붙어 있어 버튼과 함께 움직인다. 기본 크기는 30 x 20cm다. 버튼 줄이 많아 겹치면 자동으로 그 위로 올라간다. 필요 없으면 `CabDisplay`의 `Visible`을 끈다.
+
+표시기의 모양은 `UElevatorDisplayWidget`을 부모로 위젯 BP를 만들어 `CabDisplay`의 `Widget Class`에 지정해서 바꾼다.
+
+- 색, 문구, 화살표 속도만 바꾸려면 `NormalColor`, `OutOfServiceColor`, `StatusMessages`, `ArrowScrollTime`을 수정한다.
+- 배치까지 바꾸려면 `FloorText`, `UpArrow`, `DownArrow`, `StatusText`라는 이름의 TextBlock을 둔다. 필요 없는 항목은 빼도 된다. 추가 연출은 `OnDisplayChanged` 이벤트를 쓴다. 화면 크기는 `CabDisplay`의 `Draw Size`에 맞춘다.
+
+표시기를 더 두려면(예: 문 위) 엘리베이터 BP에 `Elevator Display` 컴포넌트를 추가한다. 엘리베이터가 아닌 액터에 붙이면 레벨에 놓은 액터의 Details에서 `Elevator`를 지정한다. 복도 표시기도 이 방법으로 만들 수 있다.
+
 버튼을 직접 배치하려면 자동 생성을 끄고, 레벨에 놓은 버튼에 `Elevator`, `ButtonType`, `FloorIndex`를 지정한다. 이렇게 놓은 버튼은 하나씩 독립된 패널이 된다. 한 패널로 묶으려면 `UControlPanelComponent` 아래에 붙인다. 탈출구의 상호작용 영역은 이 설정과 관계없이 자동으로 만들어진다.
 
 ## 6. 블루프린트 API
@@ -140,12 +164,13 @@
 | `PressButton(Type, Floor, Presser)` / `CanPressButton` | 이벤트나 스크립트에서 버튼을 누른다 |
 | `SetExternalPowerAvailable(bool)` | 전력 공급과 차단. 발전기가 호출한다 |
 | `GetElevatorState`, `GetCurrentFloor`, `GetNearestFloor`, `GetTravelDirection` | 층 표시기용. `GetCurrentFloor`는 층 사이에서 -1이다 |
+| `GetFloorName(Floor)` | 버튼과 표시기에 나오는 층 이름 |
 | `IsOutOfService`, `IsHatchOpen`, `IsActorInCab`, `IsActorOnRoof` | 상태 확인 |
 | `OnElevatorStateChanged`, `OnFloorReached`, `OnServiceChanged` | 이벤트 |
 
 ## 7. 확인한 것과 남은 것
 
-자동화 테스트 `FPS.Elevator` 10개가 통과한다. 실제 `BP_PlayerCharacter`를 층 간격 4m의 임시 월드에 놓고 확인했다.
+자동화 테스트 `FPS.Elevator` 11개가 통과한다. 실제 `BP_PlayerCharacter`를 층 간격 4m의 임시 월드에 놓고 확인했다.
 
 - 호출과 탑승, 두 가지 문 순서, 호출 처리 순서, 문 옵션과 끼임 방지
 - 이동 중 플레이어와 적이 칸 바닥에서 떨어지지 않는 것
@@ -153,8 +178,9 @@
 - 30cm 간격의 정지 높이마다 탈출 경로가 있는 것, 대표 높이 5곳에서 실제 이동 입력으로 복도까지 나가는 것
 - 파괴, 저장과 불러오기
 - 칸의 모든 층 버튼과 문 열기 버튼을 조준할 수 있는 것, 직접 배치한 버튼
+- 층 표시기가 대기, 이동, 도착, 문 여닫기, 정전, 복구에 맞게 바뀌는 것
 
-마우스 클릭과 사격 차단은 실제 게임에서 임시 패널로 따로 확인했다(`FPS.ControlPanelRuntime`).
+마우스 클릭과 사격 차단은 실제 게임에서 임시 패널로 따로 확인했다(`FPS.ControlPanelRuntime`). 층 표시기의 모양은 `LV_1`에 배치된 `BP_DestructibleElevator`를 게임에서 실행한 화면으로 확인했다.
 
 아직 확인하지 못한 것은 다음과 같다.
 

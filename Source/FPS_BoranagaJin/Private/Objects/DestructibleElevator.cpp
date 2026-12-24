@@ -7,6 +7,7 @@
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/ControlPanelComponent.h"
+#include "Components/ElevatorDisplayComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SplineComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -157,6 +158,10 @@ ADestructibleElevator::ADestructibleElevator()
 	CabPanel = CreateDefaultSubobject<UArrowComponent>(TEXT("CabPanel"));
 	CabPanel->SetupAttachment(CabRoot);
 	CabPanel->SetRelativeLocationAndRotation(FVector(98.f, 78.f, 110.f), FRotator(0.f, 180.f, 0.f));
+
+	CabDisplay = CreateDefaultSubobject<UElevatorDisplayComponent>(TEXT("CabDisplay"));
+	CabDisplay->SetupAttachment(CabPanel);
+	CabDisplay->SetRelativeLocation(FVector(0.f, 0.f, 60.f));
 
 	CabLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("CabLight"));
 	CabLight->SetupAttachment(CabRoot);
@@ -407,6 +412,7 @@ void ADestructibleElevator::CreateButtons()
 			SpawnButton(CabPanel, Offset, EElevatorButtonType::Floor, Floor, GetFloorName(Floor));
 		}
 		CreatePanel(CabPanel);
+		KeepDisplayAboveButtons();
 	}
 
 	if (!bCreateHallButtons) return;
@@ -433,6 +439,18 @@ void ADestructibleElevator::CreatePanel(USceneComponent* Parent)
 	}
 	Panel->FitToButtons(PanelMargin);
 	SpawnedPanels.Add(Panel);
+}
+
+void ADestructibleElevator::KeepDisplayAboveButtons()
+{
+	// Only where the display hangs over the buttons; a display placed elsewhere stays there.
+	if (CabDisplay->GetAttachParent() != CabPanel) return;
+	const FVector Location = CabDisplay->GetRelativeLocation();
+	const FVector HalfSize = FVector(0.0, CabDisplay->GetDrawSize().X, CabDisplay->GetDrawSize().Y) * CabDisplay->GetRelativeScale3D() * 0.5;
+	const int32 Columns = FMath::Max(1, CabButtonColumns);
+	const float Top = (FMath::DivideAndRoundUp(Floors.Num(), Columns) + 0.5f) * ButtonSpacing;
+	if (Location.Z < 0.0 || FMath::Abs(Location.Y) > HalfSize.Y + Columns * ButtonSpacing * 0.5f) return;
+	CabDisplay->SetRelativeLocation(FVector(Location.X, Location.Y, FMath::Max(Location.Z, Top + HalfSize.Z)));
 }
 
 void ADestructibleElevator::RegisterButton(AElevatorButton* Button)

@@ -12,6 +12,7 @@ class UArrowComponent;
 class UAudioComponent;
 class UBoxComponent;
 class UControlPanelComponent;
+class UElevatorDisplayComponent;
 class UPointLightComponent;
 class USoundBase;
 class USplineComponent;
@@ -141,6 +142,9 @@ public:
 	/** For floor displays: valid while moving too. */
 	UFUNCTION(BlueprintPure, Category = "Elevator")
 	int32 GetNearestFloor() const;
+	/** Text of the buttons and displays. */
+	UFUNCTION(BlueprintPure, Category = "Elevator")
+	FText GetFloorName(int32 Floor) const;
 	/** 1 up, -1 down, 0 no direction. */
 	UFUNCTION(BlueprintPure, Category = "Elevator")
 	int32 GetTravelDirection() const { return Direction; }
@@ -219,6 +223,10 @@ protected:
 	/** Where the cab buttons appear. Local +X is the side that is pressed. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Component")
 	TObjectPtr<UArrowComponent> CabPanel;
+
+	/** Floor, direction and status, above the cab buttons. Moves up when more rows of buttons need the space. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Component")
+	TObjectPtr<UElevatorDisplayComponent> CabDisplay;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Component")
 	TObjectPtr<UPointLightComponent> CabLight;
@@ -358,8 +366,8 @@ private:
 	AElevatorButton* SpawnButton(USceneComponent* Parent, const FVector& Offset, EElevatorButtonType Type, int32 Floor, const FText& Text);
 	/** One control panel around the buttons spawned on Parent. */
 	void CreatePanel(USceneComponent* Parent);
+	void KeepDisplayAboveButtons();
 	void RefreshButtons();
-	FText GetFloorName(int32 Floor) const;
 
 	void SetState(EElevatorState NewState);
 	void BeginOpening(int32 Floor, EElevatorDoorOrder Order);
