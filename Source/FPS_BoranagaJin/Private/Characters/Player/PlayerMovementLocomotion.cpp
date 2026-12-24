@@ -20,7 +20,13 @@ void UPlayerMovementComponent::TickMove(float DeltaTime)
 		TryPrimaryJump();
 		return;
 	}
-	if (Input.bCrouchHeld)
+	if (bProneWanted || bProneTransition)
+	{
+		// Prone owns the capsule until it is down, or back at the crouch / standing height. No slide from it.
+		bIsRunning = false;
+		TickProneCapsule(DeltaTime);
+	}
+	else if (Input.bCrouchHeld)
 	{
 		bIsCrouching = true;
 		bIsRunning = false;
@@ -80,7 +86,8 @@ void UPlayerMovementComponent::TickAirborne(float DeltaTime)
 		SetMovementState(EMovementState::EMS_Downed);
 		return;
 	}
-	if (Input.bCrouchHeld) CrouchCapsule(DeltaTime);
+	if (bProneWanted || bProneTransition) TickProneCapsule(DeltaTime);
+	else if (Input.bCrouchHeld) CrouchCapsule(DeltaTime);
 	else UnCrouchCapsule(DeltaTime);
 	if (bCoyoteTimeActivated && GetMovementTime() - JumpRuntime.AirborneStartTime > CoyoteTime)
 	{
@@ -217,15 +224,73 @@ float UPlayerMovementComponent::GetCrouchAlpha() const
 	return FMath::Clamp((DefaultCapsuleHalfHeight - Capsule->GetUnscaledCapsuleHalfHeight()) / Range, 0.f, 1.f);
 }
 
+float UPlayerMovementComponent::GetProneHalfHeight() const
+{
+	return FMath::Clamp(ProneSettings.ProneCapsuleHalfHeight, 1.f, CrouchCapsuleHalfHeight);
+}
+
+float UPlayerMovementComponent::GetProneRadius() const
+{
+	return FMath::Clamp(ProneSettings.ProneCapsuleRadius, 1.f, FMath::Min(DefaultCapsuleRadius, GetProneHalfHeight()));
+}
+
+float UPlayerMovementComponent::GetRadiusForHalfHeight(float HalfHeight) const
+{
+	// Linear between (prone height, prone radius) and (crouch height, standing radius): the half height never gets
+	// below the radius on the way, and from the crouch height up the radius is the standing one again.
+	const float Low = GetProneHalfHeight();
+	const float High = FMath::Max(CrouchCapsuleHalfHeight, Low);
+	if (High - Low <= KINDA_SMALL_NUMBER) return HalfHeight < High ? GetProneRadius() : DefaultCapsuleRadius;
+	return FMath::Lerp(GetProneRadius(), DefaultCapsuleRadius, FMath::Clamp((HalfHeight - Low) / (High - Low), 0.f, 1.f));
+}
+
+void UPlayerMovementComponent::TickProneCapsule(float DeltaTime)
+{
+	UCapsuleComponent* Capsule = CharacterPlayer->GetCapsuleComponent();
+	const float Current = Capsule->GetUnscaledCapsuleHalfHeight();
+	// Getting up ends in the crouch while the crouch input is held (or toggled), else standing.
+	const float Target = bProneWanted ? GetProneHalfHeight() : (Input.bCrouchHeld ? CrouchCapsuleHalfHeight : DefaultCapsuleHalfHeight);
+	const float Remaining = FMath::Abs(Target - Current);
+	if (Remaining > 0.01f && DeltaTime > 0.f)
+	{
+		const float Speed = Current > Target ? ProneSettings.GoDownSpeed : ProneSettings.GetUpSpeed;
+		// Constant speed, slower over the last EaseDistance so the view settles instead of stopping dead.
+		const float Ease = ProneSettings.EaseDistance > KINDA_SMALL_NUMBER ? FMath::Clamp(Remaining / ProneSettings.EaseDistance, 0.25f, 1.f) : 1.f;
+		float Next = FMath::FInterpConstantTo(Current, Target, DeltaTime, Speed * Ease);
+		if (FMath::Abs(Next - Target) <= 0.1f) Next = Target;
+		// Blocked above: stay at this height and try again next tick, like the crouch.
+		ResizeCapsuleSafely(Next, GetRadiusForHalfHeight(Next));
+	}
+	const float Now = Capsule->GetUnscaledCapsuleHalfHeight();
+	bIsProne = bProneWanted || Now < CrouchCapsuleHalfHeight - 0.01f;
+	bIsCrouching = Now < DefaultCapsuleHalfHeight - 0.01f;
+	bProneTransition = FMath::Abs(Now - Target) > 0.01f;
+}
+
+float UPlayerMovementComponent::GetProneAlpha() const
+{
+	const UCapsuleComponent* Capsule = IsValid(CharacterPlayer) ? CharacterPlayer->GetCapsuleComponent() : nullptr;
+	const float Low = GetProneHalfHeight();
+	const float Range = CrouchCapsuleHalfHeight - Low;
+	if (!IsValid(Capsule) || Range <= KINDA_SMALL_NUMBER) return bIsProne ? 1.f : 0.f;
+	return FMath::Clamp((CrouchCapsuleHalfHeight - Capsule->GetUnscaledCapsuleHalfHeight()) / Range, 0.f, 1.f);
+}
+
 float UPlayerMovementComponent::GetGroundWishSpeed() const
 {
+	if (bIsProne)
+	{
+		// Lying down or getting up is slow, like a real body.
+		const float Scale = bProneTransition ? ProneSettings.TransitionMoveScale : 1.f;
+		return ProneSettings.ProneSpeed * Scale * GetVoluntarySpeedMultiplier();
+	}
 	const float Gait = bIsCrouching ? CrouchSpeed : (bIsRunning ? RunSpeed : WalkSpeed);
 	return Gait * GetVoluntarySpeedMultiplier();
 }
 
 float UPlayerMovementComponent::GetAirControlSpeed() const
 {
-	const float Gait = bIsCrouching ? CrouchSpeed : (bIsRunning ? RunSpeed : WalkSpeed);
+	const float Gait = bIsProne ? ProneSettings.ProneSpeed : (bIsCrouching ? CrouchSpeed : (bIsRunning ? RunSpeed : WalkSpeed));
 	const float ControlSpeed = JumpRuntime.bWallJumpAirBoost ? FMath::Max(Gait, WallRunJumpAirSpeed2D) : Gait;
 	return ControlSpeed * GetVoluntarySpeedMultiplier();
 }
@@ -238,6 +303,8 @@ void UPlayerMovementComponent::BeginGroundFall()
 		JumpRuntime.bShouldKeepSlideSpeed = true;
 
 	}
+	// Crawling over an edge gets the player up: the capsule grows back on the way down.
+	if (bProneWanted) { bProneWanted = false; bProneTransition = true; }
 	// Coyote time is available only after losing actual ground support, not after a jump or wall exit.
 	JumpRuntime.AirborneStartTime = GetMovementTime();
 	bCoyoteTimeActivated = CoyoteTime > 0.f && CurrentJumpCount == 0;
@@ -248,7 +315,7 @@ void UPlayerMovementComponent::BeginGroundFall()
 
 bool UPlayerMovementComponent::TryPrimaryJump()
 {
-	if (!HasBufferedJump() || CurrentJumpCount >= MaxJumpCount || DamageRuntime.bDownedDamage) return false;
+	if (!HasBufferedJump() || CurrentJumpCount >= MaxJumpCount || DamageRuntime.bDownedDamage || bIsProne) return false;
 	const bool bSlide = CurrentMovementState == EMovementState::EMS_Slide;
 	const bool bGround = (CurrentMovementState == EMovementState::EMS_Move || bSlide) && IsGrounded();
 	const bool bCoyote = CurrentMovementState == EMovementState::EMS_Airborne && bCoyoteTimeActivated &&

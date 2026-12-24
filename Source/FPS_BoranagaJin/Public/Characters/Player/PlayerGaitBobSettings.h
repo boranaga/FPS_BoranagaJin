@@ -58,4 +58,17 @@ struct FPS_BORANAGAJIN_API FPlayerGaitBobSettings
 		S.BobRotation = FRotator(0.2f, 0.2f, 0.5f);
 		return S;
 	}
+
+	/** Crawl: slow, wide shoulder roll and sway, a small push on each arm pull. */
+	static FPlayerGaitBobSettings MakeProneDefault()
+	{
+		FPlayerGaitBobSettings S;
+		S.StrideLength = 75.f;
+		S.MinSpeed = 10.f;
+		S.BlendInSpeed = 4.f;
+		S.BlendOutSpeed = 5.f;
+		S.BobLocation = FVector(0.6f, 1.2f, 0.7f);
+		S.BobRotation = FRotator(0.5f, 0.8f, 1.6f);
+		return S;
+	}
 };

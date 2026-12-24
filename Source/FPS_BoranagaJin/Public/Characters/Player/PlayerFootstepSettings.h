@@ -95,6 +95,10 @@ struct FPS_BORANAGAJIN_API FPlayerFootstepSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footstep|Gait")
 	FPlayerFootstepGaitSettings Sprint = FPlayerFootstepGaitSettings::Make(1.f, 1.05f, 1.6f);
 
+	/** Crawl: played on each hand plant, under that hand. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footstep|Gait")
+	FPlayerFootstepGaitSettings Prone = FPlayerFootstepGaitSettings::Make(0.25f, 0.85f, 0.2f);
+
 	/**
 	 * Landing sound (Player_Land, through the SoundSystem) on a landing harder than LandMinFallSpeed. It replaces
 	 * ACharacterPlayer::OnLand's PlayerSound_DataAsset->LandSound while on. Without a Player_Land sound the

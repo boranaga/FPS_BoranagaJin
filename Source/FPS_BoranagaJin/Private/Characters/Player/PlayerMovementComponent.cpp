@@ -286,6 +286,12 @@ void UPlayerMovementComponent::SetMovementState(EMovementState NewState)
 void UPlayerMovementComponent::OnMovementStateChanged(EMovementState OldState, EMovementState NewState)
 {
 	const uint32 StateRevision = ResetRuntime.MovementResetRevision;
+	// Prone lives in EMS_Move. Downed, death, a slide or a wall run end the wish; the capsule gets up once back in EMS_Move.
+	if (bProneWanted && NewState != EMovementState::EMS_Move)
+	{
+		bProneWanted = false;
+		bProneTransition = true;
+	}
 	switch (OldState)
 	{
 	case EMovementState::EMS_Move:
@@ -562,8 +568,13 @@ void UPlayerMovementComponent::ClearDeathMovementState()
 	// Keep the actual capsule size: standing up under a ceiling is unsafe.
 	if (IsValid(CharacterPlayer) && IsValid(CharacterPlayer->GetCapsuleComponent()))
 	{
-		bIsCrouching = CharacterPlayer->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()
+		const UCapsuleComponent* Capsule = CharacterPlayer->GetCapsuleComponent();
+		bIsCrouching = Capsule->GetUnscaledCapsuleHalfHeight()
 			< DefaultCapsuleHalfHeight - KINDA_SMALL_NUMBER;
+		// A prone capsule gets up by itself where there is room (also back to the standing radius).
+		bProneWanted = false;
+		bIsProne = Capsule->GetUnscaledCapsuleHalfHeight() < CrouchCapsuleHalfHeight - 0.01f;
+		bProneTransition = bIsProne || Capsule->GetUnscaledCapsuleRadius() < DefaultCapsuleRadius - 0.01f;
 	}
 	if (IsValid(StaminaComponent))
 	{

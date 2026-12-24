@@ -679,6 +679,60 @@ private:
 	bool bPickupHandle = false;
 #pragma endregion
 
+#pragma region Prone
+protected:
+	// Arm crawl while prone (AnimSettings.ProneSettings, Docs/Prone_System.md). With bare hands both arms crawl and rest flat
+	// in front when the player stops. With an item in the right hand only the left arm crawls, and only while moving; the
+	// item is carried low on its side. The output drives the prone layer in ABP_PlayerCharacter, between the pick-up layer
+	// and ThrowingSlot.
+
+	/** 0 = other poses, 1 = prone layer. Never leaves [0, 1], so it can be used as a node alpha. */
+	UPROPERTY(BlueprintReadOnly, Category = "Prone")
+	float ProneLeftAlpha = 0.f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Prone")
+	float ProneRightAlpha = 0.f;
+
+	/** TwoBoneIK effectors, hand rotations and joint targets, ArmMesh component space. */
+	UPROPERTY(BlueprintReadOnly, Category = "Prone")
+	FVector ProneLeftLocation = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Prone")
+	FRotator ProneLeftRotation = FRotator::ZeroRotator;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Prone")
+	FVector ProneLeftElbow = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Prone")
+	FVector ProneRightLocation = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Prone")
+	FRotator ProneRightRotation = FRotator::ZeroRotator;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Prone")
+	FVector ProneRightElbow = FVector::ZeroVector;
+
+	/** Weight of the low carry pose of the item in the right hand. Applied to ConvertedCurrentRecoil or the throw outputs. */
+	UPROPERTY(BlueprintReadOnly, Category = "Prone")
+	float ProneCarryAlpha = 0.f;
+
+	/** Last of the arm regions: reads the shoulders of the last pose, and moves the right hand item of this frame. */
+	void UpdateProneCrawl(float DeltaTime);
+
+private:
+	/** Moves a hand transform (ArmMesh component space) by an offset in camera axes around a pivot in hand space. */
+	FTransform OffsetHandInCameraAxes(const FTransform& Hand, const FVector& PivotOffset, const FVector& OffsetLocation, const FRotator& OffsetRotation) const;
+
+	float ProneLayerAlpha = 0.f;
+	float ProneLayerVelocity = 0.f;
+	/** 1 = the item allows the crawl (not firing, aiming, reloading or throwing). */
+	float ProneFreeAlpha = 0.f;
+	float ProneFreeVelocity = 0.f;
+	/** 1 = both arms crawl (bare hands), 0 = only the left one. Blends when an item is taken out or put away while prone. */
+	float ProneBareAlpha = 0.f;
+	float ProneBareVelocity = 0.f;
+#pragma endregion
+
 #pragma region SkillWeapon
 protected:
 	// Socket and recoil of a skill weapon, the same way as the right hand and its recoil.

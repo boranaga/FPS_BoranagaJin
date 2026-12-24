@@ -364,6 +364,62 @@ struct FPlayerLeanSettings
 	}
 };
 
+/** Prone and crawl (see Docs/Prone_System.md). A low posture inside EMS_Move, below the crouch. Distances are cm. */
+USTRUCT(BlueprintType)
+struct FPlayerProneSettings
+{
+	GENERATED_BODY()
+
+	/** False = the prone input does nothing. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Prone")
+	bool bEnableProne = true;
+
+	/** Crawl speed. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Prone", meta = (ClampMin = "10.0", ClampMax = "600.0", Units = "cm/s"))
+	float ProneSpeed = 90.f;
+
+	/** Half height of the capsule while prone. The capsule is 2x this tall. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Prone|Capsule", meta = (ClampMin = "10.0", ClampMax = "40.0", Units = "cm"))
+	float ProneCapsuleHalfHeight = 30.f;
+
+	/** Radius while prone. It returns to the standing radius on the way up to the crouch height. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Prone|Capsule", meta = (ClampMin = "10.0", ClampMax = "40.0", Units = "cm"))
+	float ProneCapsuleRadius = 30.f;
+
+	/** Speed of the capsule going down. Standing to prone (90 -> 30) takes about 0.55 s. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Prone|Transition", meta = (ClampMin = "10.0", ClampMax = "1000.0", Units = "cm/s"))
+	float GoDownSpeed = 110.f;
+
+	/** Speed of the capsule going up. Prone to standing (30 -> 90) takes about 0.7 s. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Prone|Transition", meta = (ClampMin = "10.0", ClampMax = "1000.0", Units = "cm/s"))
+	float GetUpSpeed = 90.f;
+
+	/** The capsule slows down over this last part of the change, so the camera does not stop with a jolt. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Prone|Transition", meta = (ClampMin = "0.0", ClampMax = "40.0", Units = "cm"))
+	float EaseDistance = 12.f;
+
+	/** Crawl speed share while the capsule is still going down or up (0 = no movement during the change). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Prone|Transition", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float TransitionMoveScale = 0.5f;
+
+	/** Replaces values outside the editor ranges (or NaN) with the defaults. */
+	void Validate()
+	{
+		auto Fix = [](float& Value, float Fallback, float Min, float Max)
+		{
+			if (!FMath::IsFinite(Value) || Value < Min || Value > Max) Value = Fallback;
+		};
+		Fix(ProneSpeed, 90.f, 10.f, 600.f);
+		Fix(ProneCapsuleHalfHeight, 30.f, 10.f, 40.f);
+		Fix(ProneCapsuleRadius, 30.f, 10.f, 40.f);
+		ProneCapsuleRadius = FMath::Min(ProneCapsuleRadius, ProneCapsuleHalfHeight);
+		Fix(GoDownSpeed, 110.f, 10.f, 1000.f);
+		Fix(GetUpSpeed, 90.f, 10.f, 1000.f);
+		Fix(EaseDistance, 12.f, 0.f, 40.f);
+		Fix(TransitionMoveScale, 0.5f, 0.f, 1.f);
+	}
+};
+
 USTRUCT(BlueprintType)
 struct FPS_BORANAGAJIN_API FPlayerMovementRow : public FTableRowBase
 {
@@ -556,6 +612,10 @@ struct FPS_BORANAGAJIN_API FPlayerMovementRow : public FTableRowBase
 	// Always applied, with or without bUseGroupedSettings: there is no legacy copy of these.
 	UPROPERTY(EditAnywhere, Category = "Lean")
 	FPlayerLeanSettings Lean;
+
+	// Always applied, like Lean.
+	UPROPERTY(EditAnywhere, Category = "Prone")
+	FPlayerProneSettings Prone;
 
 	// Explicit migration helper for editor tooling. Does not enable grouped settings automatically.
 	// Phase 2-4 component-only values must be copied from the actual BP instance separately.

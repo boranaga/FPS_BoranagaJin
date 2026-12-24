@@ -189,6 +189,27 @@ public:
 	/** From the DataTable row (FPlayerMovementRow::Lean), validated. Used by the camera. */
 	const FPlayerLeanSettings& GetLeanSettings() const { return LeanSettings; }
 
+	// ----------------------------------------------------------------
+	// Prone (see Docs/Prone_System.md). A posture below the crouch inside EMS_Move, not a movement state.
+	// ----------------------------------------------------------------
+	/** Asks to lie down (true) or to get up (false). Lying down is refused when CanEnterProne() is false. Returns the new wish. */
+	bool SetProneWanted(bool bWanted);
+	/** The wish of the toggle input, also while the capsule is still on its way. */
+	bool IsProneWanted() const { return bProneWanted; }
+	/** Ground, EMS_Move, no dash, no gameplay block. */
+	bool CanEnterProne() const;
+	/** True while the capsule is lower than the crouch capsule or lying down was asked for. Crawl speed, no jump, sprint, dash or lean. */
+	UFUNCTION(BlueprintPure, Category = "Movement|Prone")
+	bool IsProne() const { return bIsProne; }
+	/** 0 = crouch capsule (or higher), 1 = prone capsule. Follows the capsule while it changes. */
+	UFUNCTION(BlueprintPure, Category = "Movement|Prone")
+	float GetProneAlpha() const;
+	/** True while the capsule is still going down to or up from the prone capsule. */
+	bool IsProneTransitioning() const { return bProneTransition; }
+	UFUNCTION(BlueprintCallable)
+	float GetProneSpeed() const { return ProneSettings.ProneSpeed; }
+	const FPlayerProneSettings& GetProneSettings() const { return ProneSettings; }
+
 	// Unscaled dimensions, matching UCapsuleComponent::SetCapsuleSize.
 	void SetDefaultCapsuleValues(float Radius, float HalfHeight)
 	{
@@ -506,6 +527,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Movement|Lean")
 	FPlayerLeanSettings LeanSettings;
 
+	/** Prone and crawl. Overwritten by the DataTable row when MovementDataTable is set. */
+	UPROPERTY(EditAnywhere, Category = "Movement|Prone")
+	FPlayerProneSettings ProneSettings;
+
 	UPROPERTY(EditAnywhere, Category = "Movement|Jump")
 	float PrimaryJumpHeight = 200.f;
 
@@ -587,6 +612,14 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Movement")
 	bool bIsCrouching = false;
 
+	UPROPERTY(VisibleAnywhere, Category = "Movement|Prone")
+	bool bProneWanted = false;
+	UPROPERTY(VisibleAnywhere, Category = "Movement|Prone")
+	bool bIsProne = false;
+	/** The prone code drives the capsule until it reaches the prone, crouch or standing height. */
+	UPROPERTY(VisibleAnywhere, Category = "Movement|Prone")
+	bool bProneTransition = false;
+
 	// The legacy hit is kept synchronized for existing state logic.
 	FHitResult GroundHit;
 
@@ -610,7 +643,8 @@ protected:
 	bool TryStepUp(const FHitResult& BarrierHit, const FVector& RemainingDelta);
 	void FinishMovement(const FVector& PreMoveVelocity, const FVector& PreMoveTotalVelocity);
 	void FinishLanding(const FVector& PreMoveVelocity, const FVector& PreMoveTotalVelocity);
-	bool ResizeCapsuleSafely(float NewUnscaledHalfHeight);
+	/** NewUnscaledRadius < 0 keeps the radius. The lower pole stays where it is. */
+	bool ResizeCapsuleSafely(float NewUnscaledHalfHeight, float NewUnscaledRadius = -1.f);
 	virtual bool ResolvePenetrationImpl(const FVector& Adjustment, const FHitResult& Hit,
 		const FQuat& NewRotation) override;
 
@@ -898,6 +932,14 @@ protected:
 	void CrouchCapsule(float DeltaTime);
 
 	void UnCrouchCapsule(float DeltaTime);
+
+	/** Moves the capsule towards prone (wished) or back to the crouch / standing height. Updates bIsProne and bIsCrouching. */
+	void TickProneCapsule(float DeltaTime);
+	/** Prone half height and radius, kept inside the crouch / standing capsule. */
+	float GetProneHalfHeight() const;
+	float GetProneRadius() const;
+	/** Radius belonging to a half height: the standing radius from the crouch height up, the prone radius at the bottom. */
+	float GetRadiusForHalfHeight(float HalfHeight) const;
 
 private:
 	struct FMovementSpeedBlend

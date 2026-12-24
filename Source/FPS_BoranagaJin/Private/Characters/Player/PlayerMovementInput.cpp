@@ -50,7 +50,34 @@ bool UPlayerMovementComponent::CanLean() const
 {
 	// Lean is a camera-only action, not a locomotion mode. Allow idle, walk and crouch.
 	return CanAcceptLeanInput() && LocomotionMode == EPlayerLocomotionMode::Grounded &&
-		!bIsDashing && !bIsRunning;
+		!bIsDashing && !bIsRunning && !bIsProne;
+}
+
+bool UPlayerMovementComponent::CanEnterProne() const
+{
+	if (!ProneSettings.bEnableProne || !IsValid(CharacterPlayer) || !IsValid(CharacterPlayer->GetController()) ||
+		ResetRuntime.bRuntimeResetRequested || ResetRuntime.bResettingMovement || IsGameplayActionBlocked())
+	{
+		return false;
+	}
+	// Only from the ground: no prone in the air, out of a slide, a dash, a wall run or a mantle.
+	return CurrentMovementState == EMovementState::EMS_Move && LocomotionMode == EPlayerLocomotionMode::Grounded &&
+		ActionState == EPlayerActionState::Normal && !DamageRuntime.bDownedDamage && !bIsDashing;
+}
+
+bool UPlayerMovementComponent::SetProneWanted(bool bWanted)
+{
+	if (bWanted == bProneWanted) return bProneWanted;
+	if (bWanted && !CanEnterProne()) return bProneWanted;
+	bProneWanted = bWanted;
+	// The prone code takes over the capsule now; crawl speed and the blocks start at once.
+	bProneTransition = true;
+	if (bWanted)
+	{
+		bIsProne = true;
+		bIsRunning = false;
+	}
+	return bProneWanted;
 }
 
 void UPlayerMovementComponent::SetLeanLeftPressed(bool bPressed)

@@ -4,6 +4,7 @@
 #include "Engine/DataTable.h"
 #include "Characters/Player/BareHandSwingSettings.h"
 #include "Characters/Player/PickupMotionSettings.h"
+#include "Characters/Player/ProneCrawlSettings.h"
 #include "Characters/Player/ThrowMotionSettings.h"
 #include "Items/Weapons/WeaponSprintSettings.h"
 #include "PlayerAnimationData.generated.h"
@@ -233,6 +234,13 @@ struct FPS_BORANAGAJIN_API FPlayerAnimationData : public FTableRowBase
 	FPickupMotionSettings PickupSettings;
 
 	//--------------------------------------------------------------
+	// Prone
+
+	/** Arm crawl while prone, bare hands or with an item in the right hand. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Prone")
+	FProneCrawlSettings ProneSettings;
+
+	//--------------------------------------------------------------
 	// Not read by any code.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Unused")
 	FRotator RotationWhenCrouching_Hand_R = FRotator();
@@ -263,5 +271,6 @@ struct FPS_BORANAGAJIN_API FPlayerAnimationData : public FTableRowBase
 		HarriesSettings.Sanitize();
 		ThrowSettings.Sanitize();
 		PickupSettings.Sanitize();
+		ProneSettings.Sanitize();
 	}
 };

@@ -95,6 +95,12 @@ public:
 	float GetSprintBobWeight();
 	/** Per-gait weight x speed ratio (no zoom scaling). The weapon uses the same weights for its own cycle. */
 	void GetGaitMotionWeights(float& OutWalk, float& OutCrouch, float& OutSprint);
+	/** Crawl weight x speed ratio, like GetGaitMotionWeights. */
+	float GetProneMotionWeight();
+	/** Crawl gait weight without the speed ratio (0..1), so a stop keeps the hands planted. */
+	float GetProneBobWeight();
+	/** Distance of one crawl cycle (one pull of each arm), cm. */
+	float GetProneStrideLength() const { return FMath::Max(ProneBob.StrideLength, 10.f); }
 
 	/** Every player footstep (stride plants and landings), also when no sound is registered. */
 	DECLARE_MULTICAST_DELEGATE_OneParam(FOnPlayerFootstep, const FPlayerFootstepEvent&);
@@ -144,6 +150,9 @@ protected:
 	FMovementCameraData FallCameraData;
 	UPROPERTY(EditDefaultsOnly, Category = "Camera Transition")
 	FMovementCameraData CrouchCameraData;
+	/** Camera position (relative to the capsule center) while prone. The other prone camera values come from CrouchCameraData. Eye height = prone half height + Z. */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera Transition|Prone")
+	FVector ProneCameraPosition = FVector(0.f, 0.f, 14.f);
 
 	// =========================================================================
 	// Sprint Bob (procedural, synced with the weapon sprint cycle)
@@ -197,8 +206,11 @@ protected:
 	FPlayerGaitBobSettings WalkBob;
 	UPROPERTY(EditDefaultsOnly, Category = "Camera|Gait Bob")
 	FPlayerGaitBobSettings CrouchBob = FPlayerGaitBobSettings::MakeCrouchDefault();
+	/** Crawl: one stride = one pull of each arm. The phase drives the arm crawl in UPlayerCharacterAnimInstance too. */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Gait Bob")
+	FPlayerGaitBobSettings ProneBob = FPlayerGaitBobSettings::MakeProneDefault();
 
-	enum EGaitIndex : int32 { GaitIndex_Walk = 0, GaitIndex_Crouch, GaitIndex_Sprint, GaitIndex_Num };
+	enum EGaitIndex : int32 { GaitIndex_Walk = 0, GaitIndex_Crouch, GaitIndex_Sprint, GaitIndex_Prone, GaitIndex_Num };
 
 	// =========================================================================
 	// Footsteps: played on the foot plants of the same stride phase (see Docs/PlayerFootstep_Design.md)
@@ -226,8 +238,8 @@ private:
 	void ResetLocomotionBob();
 
 	uint64 LocomotionBobFrame = MAX_uint64;
-	float GaitBobWeight[GaitIndex_Num] = { 0.f, 0.f, 0.f };
-	float GaitMotionWeight[GaitIndex_Num] = { 0.f, 0.f, 0.f };
+	float GaitBobWeight[GaitIndex_Num] = { 0.f, 0.f, 0.f, 0.f };
+	float GaitMotionWeight[GaitIndex_Num] = { 0.f, 0.f, 0.f, 0.f };
 	FTransform LocomotionBobOffset = FTransform::Identity;
 
 
@@ -271,6 +283,12 @@ private:
 	/** The crouch or stand-up counts as finished this close to the end (0..1 of the capsule change). The capsule eases in, so the exact end comes late. */
 	UPROPERTY(EditDefaultsOnly, Category = "Camera Shake|Crouch", meta = (ClampMin = "0", ClampMax = "0.5"))
 	float CrouchShakeEndMargin = 0.05f;
+	/** The body touches the ground (prone capsule reached). Empty = none. The crouch shakes do not play while going prone or getting up from it. */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera Shake|Prone")
+	TSubclassOf<UCameraShakeBase> ProneDownCameraShake;
+	/** Pushing off the ground to get up. Empty = none. */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera Shake|Prone")
+	TSubclassOf<UCameraShakeBase> ProneUpCameraShake;
 	UPROPERTY(EditDefaultsOnly, Category = "Camera Shake|One Shot")
 	TSubclassOf<UCameraShakeBase> DoubleJumpCameraShake;
 	UPROPERTY(EditDefaultsOnly, Category = "Camera Shake|One Shot")
@@ -402,6 +420,8 @@ protected:
 	/** +1 going down, -1 going up, 0 not moved yet. Kept after the end so the eased tail does not count as a new start. */
 	int32 CrouchTransitionDirection = 0;
 	bool bCrouchTransitionEnded = true;
+	bool bWasProneWanted = false;
+	bool bProneDownShakePlayed = true;
 
 	void InterpCameraData(const FMovementCameraData& InData, float DeltaTime);
 

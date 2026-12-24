@@ -186,15 +186,16 @@ bool UPlayerMovementComponent::ResolvePenetrationImpl(const FVector& Adjustment,
 	return bResolved;
 }
 
-bool UPlayerMovementComponent::ResizeCapsuleSafely(float NewUnscaledHalfHeight)
+bool UPlayerMovementComponent::ResizeCapsuleSafely(float NewUnscaledHalfHeight, float NewUnscaledRadius)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(PlayerMovement_ResizeCapsuleSafely);
 	UCapsuleComponent* Capsule = Cast<UCapsuleComponent>(UpdatedComponent);
-	if (!IsValid(Capsule) || !GetWorld() || !FMath::IsFinite(NewUnscaledHalfHeight)) return false;
-	const float Radius = Capsule->GetUnscaledCapsuleRadius();
+	if (!IsValid(Capsule) || !GetWorld() || !FMath::IsFinite(NewUnscaledHalfHeight) || !FMath::IsFinite(NewUnscaledRadius)) return false;
+	const float OldRadius = Capsule->GetUnscaledCapsuleRadius();
+	const float Radius = NewUnscaledRadius > KINDA_SMALL_NUMBER ? NewUnscaledRadius : OldRadius;
 	const float OldHeight = Capsule->GetUnscaledCapsuleHalfHeight();
 	const float NewHeight = FMath::Max(NewUnscaledHalfHeight, Radius);
-	if (FMath::IsNearlyEqual(OldHeight, NewHeight)) return true;
+	if (FMath::IsNearlyEqual(OldHeight, NewHeight) && FMath::IsNearlyEqual(OldRadius, Radius)) return true;
 	const float Scale = Capsule->GetShapeScale();
 	if (Scale <= SMALL_NUMBER) return false;
 	const FVector Start = Capsule->GetComponentLocation();
@@ -202,7 +203,8 @@ bool UPlayerMovementComponent::ResizeCapsuleSafely(float NewUnscaledHalfHeight)
 	// The capsule axis is used so the lower pole remains at the same position.
 	FVector Delta = Rotation.GetUpVector() * ((NewHeight - OldHeight) * Scale);
 	FVector Target = Start + Delta;
-	const bool bExpanding = NewHeight > OldHeight;
+	// Growing in either direction can hit something. Shrinking both with a fixed lower pole stays inside the old shape.
+	const bool bExpanding = NewHeight > OldHeight || Radius > OldRadius + KINDA_SMALL_NUMBER;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlayerCapsuleResize), false, PawnOwner);
 	FCollisionResponseParams Responses;
 	InitCollisionParams(Params, Responses);
@@ -232,7 +234,7 @@ bool UPlayerMovementComponent::ResizeCapsuleSafely(float NewUnscaledHalfHeight)
 		FScopedMovementUpdate Scope(Capsule, EScopedUpdate::DeferredUpdates);
 		// Shrink before lowering the center; raise before expanding. Do not
 		// request depenetration: a blocked posture change must be rolled back.
-		if (!bExpanding) Capsule->SetCapsuleHalfHeight(NewHeight, false);
+		if (!bExpanding) Capsule->SetCapsuleSize(Radius, NewHeight, false);
 		FHitResult Hit;
 		MoveUpdatedComponent(Delta, Rotation, true, &Hit);
 		const bool bReached = !Hit.bBlockingHit && Capsule->GetComponentLocation().Equals(Target, 0.01);
@@ -243,11 +245,11 @@ bool UPlayerMovementComponent::ResizeCapsuleSafely(float NewUnscaledHalfHeight)
 		if (!bReached && !bShrinkFloorContact)
 		{
 			Scope.RevertMove();
-			if (!bExpanding) Capsule->SetCapsuleHalfHeight(OldHeight, false);
+			if (!bExpanding) Capsule->SetCapsuleSize(OldRadius, OldHeight, false);
 		}
 		else
 		{
-			if (bExpanding) Capsule->SetCapsuleHalfHeight(NewHeight, false);
+			if (bExpanding) Capsule->SetCapsuleSize(Radius, NewHeight, false);
 			bSuccess = true;
 		}
 	}

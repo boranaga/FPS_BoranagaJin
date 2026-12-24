@@ -503,6 +503,11 @@ void ACharacterPlayer::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		EnhancedInputComponent->BindAction(CrouchAction, ETriggerEvent::Started, this, &ACharacterPlayer::StartCrouchInput);
 		EnhancedInputComponent->BindAction(CrouchAction, ETriggerEvent::Completed, this, &ACharacterPlayer::StopCrouchInput);
 		EnhancedInputComponent->BindAction(CrouchAction, ETriggerEvent::Canceled, this, &ACharacterPlayer::StopCrouchInput);
+		if (IsValid(ProneAction))
+		{
+			// Toggle on every press, there is no hold mode.
+			EnhancedInputComponent->BindAction(ProneAction, ETriggerEvent::Started, this, &ACharacterPlayer::StartProneInput);
+		}
 
 
 		if (IsValid(LeanLeftAction))
@@ -847,6 +852,12 @@ void ACharacterPlayer::StartJumpInput()
 	}
 	// 점프하거나 달리면 앉기 토글을 푼다.
 	if (IsToggleMode(&UFPSGameUserSettings::CrouchMode)) { MovementComponent->SetCrouchPressed(false); }
+	// 엎드린 상태의 점프는 일어서기만 한다.
+	if (MovementComponent->IsProneWanted())
+	{
+		MovementComponent->SetProneWanted(false);
+		return;
+	}
 	MovementComponent->SetJumpPressed(true);
 }
 
@@ -868,6 +879,8 @@ void ACharacterPlayer::StartShiftInput()
 		return;
 	}
 	if (IsToggleMode(&UFPSGameUserSettings::CrouchMode)) { MovementComponent->SetCrouchPressed(false); }
+	// 엎드린 상태에서 달리기를 누르면 일어선다. 대시는 일어선 뒤부터 된다.
+	MovementComponent->SetProneWanted(false);
 	MovementComponent->SetShiftPressed(!IsToggleMode(&UFPSGameUserSettings::SprintMode) || !MovementComponent->IsShiftPressed());
 }
 
@@ -889,7 +902,24 @@ void ACharacterPlayer::StartCrouchInput()
 		//UE_LOG(LogTemp, Error, TEXT("Player movement component is not valid!"));
 		return;
 	}
+	// 엎드린 상태의 앉기 키는 앉은 자세까지만 일어선다.
+	if (MovementComponent->IsProneWanted())
+	{
+		MovementComponent->SetProneWanted(false);
+		MovementComponent->SetCrouchPressed(true);
+		return;
+	}
 	MovementComponent->SetCrouchPressed(!IsToggleMode(&UFPSGameUserSettings::CrouchMode) || !MovementComponent->IsCrouchPressed());
+}
+
+void ACharacterPlayer::StartProneInput()
+{
+	if (!IsValid(MovementComponent)) { return; }
+	// 엎드리면 앉기 토글을 풀어, 다시 Z로 일어설 때 선 자세까지 일어선다.
+	if (MovementComponent->SetProneWanted(!MovementComponent->IsProneWanted()) && IsToggleMode(&UFPSGameUserSettings::CrouchMode))
+	{
+		MovementComponent->SetCrouchPressed(false);
+	}
 }
 
 void ACharacterPlayer::StopCrouchInput()

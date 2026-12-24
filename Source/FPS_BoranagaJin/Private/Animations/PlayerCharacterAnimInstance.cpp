@@ -3,6 +3,7 @@
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/PickupMotionComponent.h"
 #include "Characters/Player/PlayerCameraComponent.h"
+#include "Characters/Player/PlayerMovementComponent.h"
 
 #include "Items/InventorySystemComponent.h"
 #include "Items/FlashlightItem.h"
@@ -147,6 +148,10 @@ void UPlayerCharacterAnimInstance::NativeUpdateAnimation(float DeltaTime)
 
 			// <Pickup> same, for the pick-up layer. Reads the shoulders of the last pose.
 			UpdatePickupPose(DeltaTime);
+
+			// <Prone> last: its own outputs for the prone layer, plus the low carry of the right hand item, which it
+			// applies to the final right hand of this frame (after ADS, camera bob and the throw pose).
+			UpdateProneCrawl(DeltaTime);
 		}
 	}
 }
@@ -1617,6 +1622,114 @@ void UPlayerCharacterAnimInstance::UpdatePickupPose(float DeltaTime)
 	PickupRightLocation = ToComponent.TransformPosition(PickupRightArm.Blend.Shown.Hand);
 	PickupRightRotation = (ToComponent.GetRotation() * PickupRightArm.Blend.Shown.Rotation).Rotator();
 	PickupRightElbow = ToComponent.TransformPosition(PickupRightArm.Blend.Shown.Elbow);
+}
+#pragma endregion
+
+#pragma region Prone
+void UPlayerCharacterAnimInstance::UpdateProneCrawl(float DeltaTime)
+{
+	const UInventorySystemComponent* Inventory = PlayerCharacter ? PlayerCharacter->GetInventorySystemComponent() : nullptr;
+	UPlayerCameraComponent* CameraMovement = PlayerCharacter ? PlayerCharacter->GetPlayerCameraComponent() : nullptr;
+	const UPlayerMovementComponent* Movement = PlayerCharacter ? PlayerCharacter->GetPlayerMovementComponent() : nullptr;
+	if (!IsValid(Inventory) || !IsValid(CameraMovement) || !IsValid(Movement) || DeltaTime <= 0.f || !FMath::IsFinite(DeltaTime)) { return; }
+	const FProneCrawlSettings& Settings = AnimSettings.ProneSettings;
+
+	// --- What is in the hands. After the last throw the weapon stays selected, but the hand is empty.
+	const AThrowableWeapon* Throwable = Inventory->GetHeldThrowableWeapon();
+	const bool bThrewLast = Throwable && AnimSettings.ThrowSettings.bEnable && Throwable->IsHandEmpty();
+	const bool bBare = Inventory->IsBareHanded() || bThrewLast;
+	// The throw layer drives the right arm while a throwable is in the hand. Without it the throwable has its montages.
+	const bool bThrowableArm = Throwable && !bThrewLast && AnimSettings.ThrowSettings.bEnable;
+	bool bBusy = false;
+	if (bThrowableArm)
+	{
+		bBusy = Throwable->IsAiming() || Throwable->IsFiring();
+	}
+	else if (!bBare)
+	{
+		// Firing, reloading or switching: both hands go back to the item. ADS always wins.
+		if (const AWeapon* Weapon = GetAdsWeapon())
+		{
+			const EWeaponStateType State = Weapon->GetCurrentState();
+			bBusy = State != EWeaponStateType::WeaponStateType_Idle && State != EWeaponStateType::WeaponStateType_None;
+		}
+		bBusy = bBusy || bIsZoomIn || AdsAlpha > 0.f;
+	}
+
+	const bool bWantLayer = Settings.bEnable && Movement->IsProne() && MovementState == EMovementState::EMS_Move;
+	UpdateLayerAlpha(ProneLayerAlpha, ProneLayerVelocity, bWantLayer, Settings.EnterHalfLife, Settings.ExitHalfLife, DeltaTime);
+	UpdateLayerAlpha(ProneFreeAlpha, ProneFreeVelocity, !bBusy, Settings.BusyHalfLife, Settings.BusyHalfLife, DeltaTime);
+	UpdateLayerAlpha(ProneBareAlpha, ProneBareVelocity, bBare, Settings.EnterHalfLife, Settings.EnterHalfLife, DeltaTime);
+	if (ProneLayerAlpha <= 0.f)
+	{
+		ProneLeftAlpha = ProneRightAlpha = ProneCarryAlpha = 0.f;
+		return;
+	}
+
+	// --- Same phase as the camera crawl bob and the hand plant sounds. The crawl weight is the camera's crawl gait weight
+	// without the speed ratio: a slow crawl is still a full crawl, only slower, and a stop blends to the rest pose.
+	const float Phase = CameraMovement->GetStridePhase();
+	const float Stride = CameraMovement->GetProneStrideLength();
+	const float Crawl = CameraMovement->GetProneBobWeight();
+
+	// Bare hands: both arms, rest pose when stopped. Item in the right hand: the left arm crawls only while moving and free.
+	const float ItemLeft = Crawl * ProneFreeAlpha;
+	ProneLeftAlpha = ProneLayerAlpha * FMath::Lerp(ItemLeft, 1.f, ProneBareAlpha) * (1.f - PickupLeftAlpha);
+	ProneRightAlpha = ProneLayerAlpha * ProneBareAlpha * (1.f - PickupRightAlpha);
+	ProneCarryAlpha = ProneLayerAlpha * (1.f - ProneBareAlpha) * ItemLeft * (1.f - PickupRightAlpha);
+
+	const USkeletalMeshComponent* ArmMesh = PlayerCharacter->GetArmMesh();
+	const UCameraComponent* Camera = PlayerCharacter->GetCameraComponent();
+	FTransform ToComponent;
+	if (!IsValid(ArmMesh) || !IsValid(Camera) || !GetCameraToArmMesh(Settings.CameraBobFollow, ToComponent)) { return; }
+
+	// --- Crawl frame: the view yaw and part of its pitch, so the hands stay near the ground when looking up or down.
+	const FRotator View = Camera->GetComponentRotation();
+	const FRotator CrawlRotation(View.Pitch * Settings.ViewPitchFollow, View.Yaw, 0.f);
+	const FTransform CrawlInWorld(CrawlRotation, Camera->GetComponentLocation());
+	const FTransform CrawlToComponent = FTransform(View.Quaternion().Inverse() * CrawlRotation.Quaternion()) * ToComponent;
+
+	const auto Solve = [&](float Side, float CrawlWeight, FVector& OutLocation, FRotator& OutRotation, FVector& OutElbow)
+	{
+		FThrowArmPose Pose = Settings.Evaluate(Side, Phase, Stride, CrawlWeight);
+		// The shoulders turn with the view: keep the hand within reach of the real shoulder.
+		const FVector Shoulder = CrawlInWorld.InverseTransformPosition(ArmMesh->GetSocketLocation(Side > 0.f ? TEXT("upperarm_r") : TEXT("upperarm_l")));
+		Pose.Hand = Shoulder + (Pose.Hand - Shoulder).GetClampedToMaxSize(Settings.MaxReach);
+		OutLocation = CrawlToComponent.TransformPosition(Pose.Hand);
+		OutRotation = (CrawlToComponent.GetRotation() * Pose.Rotation).Rotator();
+		OutElbow = CrawlToComponent.TransformPosition(Pose.Elbow);
+	};
+	if (ProneLeftAlpha > 0.f) { Solve(-1.f, ProneBareAlpha > 0.f ? FMath::Lerp(1.f, Crawl, ProneBareAlpha) : 1.f, ProneLeftLocation, ProneLeftRotation, ProneLeftElbow); }
+	if (ProneRightAlpha > 0.f) { Solve(1.f, Crawl, ProneRightLocation, ProneRightRotation, ProneRightElbow); }
+
+	// --- Item in the right hand: carried low on its side, moving with the right arm.
+	if (ProneCarryAlpha <= 0.f) { return; }
+	FVector CarryLocation;
+	FRotator CarryRotation;
+	Settings.EvaluateCarry(Phase, Stride, ProneCarryAlpha, CarryLocation, CarryRotation);
+	if (bThrowableArm)
+	{
+		const FTransform Moved = OffsetHandInCameraAxes(FTransform(ThrowRightRotation, ThrowRightLocation), FVector::ZeroVector, CarryLocation, CarryRotation);
+		ThrowRightLocation = Moved.GetLocation();
+		ThrowRightRotation = Moved.Rotator();
+	}
+	else if (const FWeaponSprintSettings* Sprint = GetSprintSettings())
+	{
+		const FTransform Moved = OffsetHandInCameraAxes(FTransform(ConvertedCurrentRecoil_Rot, ConvertedCurrentRecoil_Vec), Sprint->PivotOffset, CarryLocation, CarryRotation);
+		ConvertedCurrentRecoil_Rot = Moved.Rotator();
+		ConvertedCurrentRecoil_Vec = Moved.GetLocation();
+	}
+}
+
+FTransform UPlayerCharacterAnimInstance::OffsetHandInCameraAxes(const FTransform& Hand, const FVector& PivotOffset, const FVector& OffsetLocation, const FRotator& OffsetRotation) const
+{
+	const USkeletalMeshComponent* ArmMesh = PlayerCharacter->GetArmMesh();
+	const UCameraComponent* Camera = PlayerCharacter->GetCameraComponent();
+	if (!IsValid(ArmMesh) || !IsValid(Camera)) { return Hand; }
+	// Same pivot technique as ApplySprintToRightHand: turn around the item's center with camera axes.
+	const FQuat CameraRotation = Camera->GetComponentTransform().GetRelativeTransform(ArmMesh->GetComponentTransform()).GetRotation();
+	const FTransform Pivot(CameraRotation, Hand.TransformPosition(PivotOffset));
+	return Hand.GetRelativeTransform(Pivot) * FTransform(OffsetRotation, OffsetLocation) * Pivot;
 }
 #pragma endregion
 

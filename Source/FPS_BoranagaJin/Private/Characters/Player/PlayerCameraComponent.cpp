@@ -427,9 +427,16 @@ void UPlayerCameraComponent::TickMoveStateCamera(float DeltaTime)
 			}
 
 			// The camera height follows the capsule, so standing up raises both together in one motion.
+			// Prone continues below the crouch on the same capsule, so stand, crouch and prone blend in one line.
 			FMovementCameraData Data = CrouchCameraData;
 			Data.TargetCameraPosition = FMath::Lerp(IdleCameraData.TargetCameraPosition, CrouchCameraData.TargetCameraPosition,
 				MovementComponent->GetCrouchAlpha());
+			Data.TargetCameraPosition = FMath::Lerp(Data.TargetCameraPosition, ProneCameraPosition, MovementComponent->GetProneAlpha());
+			if (MovementComponent->IsProne() && !MovementComponent->GetActualVelocity().IsNearlyZero(0.5))
+			{
+				// The crawl bob replaces the crouch walk shake, like the walk / crouch bobs do.
+				ChangeCameraLoopShake((bGaitBobReplacesMoveShakes && ProneBob.bEnable) ? nullptr : CrouchMoveCameraShake);
+			}
 			InterpCameraData(Data, DeltaTime);
 		}
 		else
@@ -469,6 +476,30 @@ void UPlayerCameraComponent::TickMoveStateCamera(float DeltaTime)
 
 void UPlayerCameraComponent::TickCrouchTransitionShakes()
 {
+	// Prone: one shake when the body touches the ground, one when pushing off it. The crouch shakes stay out of it.
+	const bool bProneWanted = MovementComponent->IsProneWanted();
+	const bool bProneOnGround = MovementComponent->GetMovementState() == EMovementState::EMS_Move;
+	if (bProneWanted != bWasProneWanted)
+	{
+		bWasProneWanted = bProneWanted;
+		bProneDownShakePlayed = !bProneWanted;
+		// Getting up from the ground, not from halfway down.
+		if (!bProneWanted && bProneOnGround && MovementComponent->GetProneAlpha() >= 1.f - CrouchShakeEndMargin) PlayOneShotCameraShake(ProneUpCameraShake);
+	}
+	if (!bProneDownShakePlayed && MovementComponent->GetProneAlpha() >= 1.f - CrouchShakeEndMargin)
+	{
+		bProneDownShakePlayed = true;
+		if (bProneOnGround) PlayOneShotCameraShake(ProneDownCameraShake);
+	}
+	if (bProneWanted || MovementComponent->IsProneTransitioning())
+	{
+		// The crouch logic restarts from wherever the capsule is when prone lets go of it, without a start shake.
+		LastCrouchAlpha = MovementComponent->GetCrouchAlpha();
+		CrouchTransitionDirection = 0;
+		bCrouchTransitionEnded = true;
+		return;
+	}
+
 	const float Alpha = MovementComponent->GetCrouchAlpha();
 	if (LastCrouchAlpha < 0.f)
 	{
@@ -1078,7 +1109,7 @@ void UPlayerCameraComponent::TickFootsteps(float PreviousPhase, float Advance, i
 	if (Now - LastFootstepTime < Steps.MinInterval) return;
 
 	const FPlayerFootstepGaitSettings& Gait = ActiveGait == GaitIndex_Crouch ? Steps.Crouch
-		: (ActiveGait == GaitIndex_Sprint ? Steps.Sprint : Steps.Walk);
+		: (ActiveGait == GaitIndex_Sprint ? Steps.Sprint : (ActiveGait == GaitIndex_Prone ? Steps.Prone : Steps.Walk));
 	// Slower than the gait speed = softer steps (e.g. a light analog stick push).
 	const float SpeedRatio = ReferenceSpeed > KINDA_SMALL_NUMBER ? FMath::Clamp(Speed / ReferenceSpeed, 0.f, 1.f) : 1.f;
 
@@ -1146,6 +1177,12 @@ void UPlayerCameraComponent::PlayPlayerFootstep(FPlayerFootstepEvent& Event, flo
 	const float Spacing = FMath::Clamp(FootstepSettings.FootSpacing, 0.f, 40.f);
 	Event.FootLocation = Capsule->GetComponentLocation() - FVector::UpVector * Capsule->GetScaledCapsuleHalfHeight()
 		+ Right * (Spacing * SideSign);
+	if (Event.Gait == GaitIndex_Prone)
+	{
+		// Crawling: the plant is a hand in front of the head, a shoulder width apart.
+		const FVector Forward = FRotationMatrix(FRotator(0.f, Yaw, 0.f)).GetUnitAxis(EAxis::X);
+		Event.FootLocation += Forward * 35.f + Right * ((25.f - Spacing) * SideSign);
+	}
 
 	UFootstepComponent* Footstep = PlayerRef->GetFootstepComponent();
 	Event.bPlayed = IsValid(Footstep) && (Event.bLanding
@@ -1172,6 +1209,18 @@ float UPlayerCameraComponent::GetSprintBobWeight()
 {
 	UpdateLocomotionBob();
 	return GaitBobWeight[GaitIndex_Sprint];
+}
+
+float UPlayerCameraComponent::GetProneMotionWeight()
+{
+	UpdateLocomotionBob();
+	return GaitMotionWeight[GaitIndex_Prone];
+}
+
+float UPlayerCameraComponent::GetProneBobWeight()
+{
+	UpdateLocomotionBob();
+	return GaitBobWeight[GaitIndex_Prone];
 }
 
 void UPlayerCameraComponent::GetGaitMotionWeights(float& OutWalk, float& OutCrouch, float& OutSprint)
@@ -1233,15 +1282,16 @@ void UPlayerCameraComponent::UpdateLocomotionBob()
 	const float HorizontalSpeed = static_cast<float>(FVector(Velocity.X, Velocity.Y, 0.f).Size());
 
 	const FPlayerGaitBobSettings SprintSettings = MakeSprintGaitBobSettings();
-	const FPlayerGaitBobSettings* Gaits[GaitIndex_Num] = { &WalkBob, &CrouchBob, &SprintSettings };
+	const FPlayerGaitBobSettings* Gaits[GaitIndex_Num] = { &WalkBob, &CrouchBob, &SprintSettings, &ProneBob };
 	const float ReferenceSpeeds[GaitIndex_Num] = {
-		MovementComponent->GetWalkSpeed(), MovementComponent->GetCrouchSpeed(), MovementComponent->GetRunSpeed() };
+		MovementComponent->GetWalkSpeed(), MovementComponent->GetCrouchSpeed(), MovementComponent->GetRunSpeed(), MovementComponent->GetProneSpeed() };
 
 	int32 ActiveGait = INDEX_NONE;
 	if (bGrounded)
 	{
-		ActiveGait = MovementComponent->IsCrouching() ? GaitIndex_Crouch
-			: (MovementComponent->IsRunning() ? GaitIndex_Sprint : GaitIndex_Walk);
+		ActiveGait = MovementComponent->IsProne() ? GaitIndex_Prone
+			: (MovementComponent->IsCrouching() ? GaitIndex_Crouch
+			: (MovementComponent->IsRunning() ? GaitIndex_Sprint : GaitIndex_Walk));
 	}
 
 	// --- Gait weights. Exactly one gait is targeted, the others fade out, so transitions cross-blend.

@@ -267,6 +267,9 @@ protected:
 	TObjectPtr<UInputAction> ShiftAction;
 	UPROPERTY(EditAnywhere, Category = "Editor Assign")
 	TObjectPtr<UInputAction> CrouchAction;
+	// Digital Enhanced Input action: Z lies down or gets up (toggle). See Docs/Prone_System.md.
+	UPROPERTY(EditAnywhere, Category = "Editor Assign")
+	TObjectPtr<UInputAction> ProneAction;
 
 	// Digital Enhanced Input actions: hold Q/E to peek left/right.
 	UPROPERTY(EditAnywhere, Category = "Editor Assign|Lean")
@@ -316,6 +319,7 @@ protected:
 	void StopShiftInput();
 	void StartCrouchInput();
 	void StopCrouchInput();
+	void StartProneInput();
 	void StartLeanLeftInput();
 	void StopLeanLeftInput();
 	void StartLeanRightInput();
