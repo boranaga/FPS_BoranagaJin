@@ -1,6 +1,6 @@
 # 화재와 폭발 시스템 분석
 
-분석 기준은 Git HEAD `a7c740f` 시점의 작업 폴더 C++ 및 `Config/DefaultEngine.ini`다. 수치는 클래스 또는 데이터 구조체 초기값이며 BP, 데이터 테이블 행, 레벨 인스턴스에서 달라질 수 있다. 아래 PIE 절차는 재현용이며 실행 결과는 아니다.
+**2026-12-24 시각 효과 구현** — 현재 적용한 연소·폭발 프리셋과 애셋 생성 방법은 [6절](#fire-visuals)을 참고한다. 1~5절의 원래 분석 기준은 Git HEAD `a7c740f` 시점의 작업 폴더 C++ 및 `Config/DefaultEngine.ini`다. 수치는 클래스 또는 데이터 구조체 초기값이며 BP, 데이터 테이블 행, 레벨 인스턴스에서 달라질 수 있다. 아래 PIE 절차는 재현용이며 실행 결과는 아니다.
 
 ## 1. 어디에서 무엇을 처리하는가
 
@@ -150,3 +150,41 @@ ApplyBurnDamage 안의 `EGameDamageType::Fire;`는 값 대입이 아니다. Appl
 3. **전파 분리** — 상자의 bCanBurn만 켜고 자동 발화는 끈다. 첫 영역 피해 후에도 Ignite로 불이 붙는지 확인한다. 역전파 영향을 없애려면 상자의 bIgniteOtherDestructibleObjects를 끄고 FireAreaDamage를 0으로 둔다.
 4. **폭발 감쇠** — 폭발형 한 개와 단일 충돌체를 가진 일반 상자를 사용한다. 상자의 MaxHealth를 200으로 두고 원점 간 거리를 250 cm로 맞춘다. 상자가 WorldDynamic 채널을 Block하고 한 번 검출되면 잔여 체력은 140이다. 연쇄 폭발 테스트는 재진입 방어를 적용한 뒤 진행하는 편이 안전하다.
 5. **차폐 및 저장** — 수류탄과 대상 사이에 Visibility를 막는 벽을 두고 시야 옵션을 비교한다. 별도로 연소 도중 저장 후 로드하여 잔여 연소 시간, 다음 자체 피해 시점, 영역 주기의 재시작을 각각 확인한다.
+
+
+<a id="fire-visuals"></a>
+
+## 6. 화염과 폭발 시각 효과 (2026-12-24)
+
+[FireVisualLibrary.cpp](../Source/FPS_BoranagaJin/Private/Objects/FireVisualLibrary.cpp)의 Looks 배열에서 여섯 종류를 관리한다. 프로젝트에 포함된 Fire_EXP_Vol01_Free의 Niagara 시스템을 사용한다. 연소는 소화할 때까지 유지되고 폭발은 한 번 재생된다. 연기와 불티는 각 시스템 안에서 조절한다. 파괴 시 BreakEffect는 재질별 파편용으로 남겨 같은 폭발을 두 번 재생하지 않도록 한다.
+
+| 프리셋 | 추천 대상과 표현 | 크기 | 화염 강도 | 연기 강도 | 불티 발생량 |
+|---|---|---:|---:|---:|---:|
+| SmallBurn | 소형 장치, 밝은 황색 불꽃과 옅은 연기 | 0.80 | 1.05 | 0.50 | 0.35 |
+| CargoBurn | 화물 상자, 주황색 불꽃과 회색 연기 | 0.95 | 1.15 | 0.78 | 0.65 |
+| HeavyBurn | 대형 설비, 주홍색 불꽃과 짙은 연기 | 1.08 | 1.25 | 1.05 | 0.90 |
+| ProjectileBlast | 폭발탄, 밝은 황백색 섬광과 적은 연기 | 0.85 | 1.35 | 0.45 | 0.45 |
+| GrenadeBlast | 수류탄, 주황색 폭발과 불티 | 0.97 | 1.20 | 0.75 | 0.85 |
+| TankBlast | 폭발형 파괴물, 붉은 화염과 짙은 연기 | 1.10 | 1.30 | 1.05 | 1.00 |
+
+표의 값은 소형·중형·대형 **각 원본의 기본값에 곱하는 배율**이다. 크기는 Flame_Size, Smoke_Size, EXP_Size, Glow_Size 중 시스템에 있는 항목에 적용한다. 불티는 Spark_Rate 또는 Spark_Spawn에 적용한다. 색상은 개별 선형 RGB 값으로 지정한다. 지원하는 타입과 일치하는 파라미터만 조정한다. 크기를 바꿔도 피해 반경은 유지된다.
+
+### 런타임에서 사용하는 방법
+
+1. 파괴물 BP에서 Can Burn을 켠다. Fire Effect를 비우고 Burn Visual Preset으로 연소 종류를 선택한다. 기본은 SmallBurn이다. Ignite를 호출하면 IntactMesh에 붙고 StopBurning 시 비활성화된다.
+2. 폭발형 오브젝트의 Explosion Effect가 비어 있으면 TankBlast를 사용한다. 투사체 데이터에서 bIsExplosive가 켜져 있고 Explosion Effect가 비어 있으면 일반 폭발탄은 ProjectileBlast, 투척 수류탄은 GrenadeBlast를 사용한다. 일반 폭발탄은 ApplyExplosiveDamage 진입 시 폭심에 효과를 생성한다. 유도 종료 시에는 같은 효과를 중복 호출하지 않는다.
+3. **지정된 효과가 우선한다.** 여섯 원본 중 같은 종류의 시스템을 명시하면 그 원본에 대응하는 프리셋으로 조절한다. 다른 Niagara나 아래에서 생성한 독립 애셋은 그대로 재생한다. 의도적으로 효과를 숨기기 위해 빈 슬롯을 쓰던 경우에는 이제 기본 효과가 나타난다.
+4. 원본은 변경하지 않는다. 컴포넌트 활성화 전에 색상과 배율을 적용한다. 비어 있는 슬롯의 원본은 처음 필요할 때 동기 로드하므로 첫 재생에서 지연이 있는지 점검한다. 패키징에서 누락되지 않도록 DefaultGame.ini에 원본 Loop와 EXP 폴더를 포함했다.
+
+### 별도 편집 가능한 Niagara 애셋 만들기
+
+독립 애셋은 원하는 효과를 Niagara Editor에서 추가로 변경할 때 사용한다. 런타임 프리셋만 사용하려면 이 과정은 생략할 수 있다.
+
+1. Development Editor 빌드 후 에디터를 닫고 프로젝트 루트의 [CreateFireEffects.cmd](../Tools/CreateFireEffects.cmd)를 실행한다. 기본 설치 경로는 C 드라이브 Epic Games의 UE_5.7이다.
+2. [create_fire_effects.py](../Tools/Python/create_fire_effects.py)가 원본을 복제하고 C++ BakeFirePreset을 호출한다. 생성 경로는 `/Game/BORANAGA/Effect/Fire/NS_BJ_<프리셋명>`이다. 같은 이름의 파일은 덮어쓰지 않는다. 생성 태그가 다르면 중단한다. 배율이 중복 적용되므로 이미 완료된 애셋에 BakeFirePreset을 다시 호출하지 않는다.
+3. 배치 파일은 별도 에디터 프로세스에서 여섯 시스템을 다시 로드하고 타입과 생성 태그를 확인한다. 성공하면 `Saved/FireEffects/verify.ok`에 여섯 경로가 기록된다. 실패하면 create.log 또는 verify.log를 확인한다. 로그도 없으면 Python 실행 전 에디터 시작 단계에서 멈췄을 수 있다.
+4. 생성한 시스템을 조정했다면 해당 BP 또는 데이터 테이블의 Fire Effect / Explosion Effect에 직접 지정해야 수정한 값이 반영된다. 생성 스크립트는 BP나 데이터 테이블을 수정하지 않는다.
+
+### 검증 범위
+
+Development Editor 빌드 성공, 여섯 원본 파일과 주요 User 파라미터 이름 확인, Python 구문 검사 완료. 작업 환경에서 에디터가 생성 로그 및 완료 파일 없이 종료되어 독립 애셋 저장과 재로드, PIE 화면은 확인하지 못했다. PIE에서는 각 연소 효과가 소화되는지, 폭발을 연속 재생해도 같은 설정이 유지되는지, 사용자 지정 효과가 보존되는지 확인한다. 4절에 기록된 기존 피해 및 연쇄 폭발 로직은 이번 시각 효과 작업에서 수정하지 않았다.

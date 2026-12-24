@@ -1,4 +1,5 @@
 #include "Objects/ExplosiveDestructibleObject.h"
+#include "Objects/FireVisualLibrary.h"
 #include "Characters/GameDamageType.h" //TODO: 경로 변경 필요
 #include "Interface/DamageInterface.h"
 
@@ -98,14 +99,7 @@ void AExplosiveDestructibleObject::Explode(const FVector& ExplosionLocation)
 		}
 	}
 
-	if (ExplosionEffect)
-	{
-		UNiagaraFunctionLibrary::SpawnSystemAtLocation(
-			GetWorld(),
-			ExplosionEffect,
-			ExplosionLocation
-		);
-	}
+	UFireVisualLibrary::Blast(this, ExplosionLocation, ExplosionEffect, EFireVisualPreset::TankBlast);
 
 	if (ExplosionSound)
 	{

@@ -6,6 +6,7 @@
 #include "Objects/DestructionMeshType.h"
 #include "Interface/DamageInterface.h"
 #include "Interface/SaveableActorInterface.h"
+#include "Objects/FireVisualLibrary.h"
 #include "DestructibleObject.generated.h"
 
 class UFireAreaComponent;
@@ -263,6 +264,9 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fire")
 	UNiagaraSystem* FireEffect;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fire", meta=(ValidEnumValues="SmallBurn,CargoBurn,HeavyBurn"))
+	EFireVisualPreset BurnVisualPreset = EFireVisualPreset::SmallBurn;
 
 	UPROPERTY()
 	UNiagaraComponent* ActiveFireEffect;

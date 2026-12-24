@@ -1,4 +1,5 @@
 #include "Objects/DestructibleObject.h"
+#include "Objects/FireVisualLibrary.h"
 #include "Objects/FireAreaComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
@@ -621,18 +622,7 @@ void ADestructibleObject::StartBurning(AActor* FireCauser)
 		FireAreaComponent->ActivateFireArea(FireCauser);
 	}
 
-	if (FireEffect)
-	{
-		ActiveFireEffect = UNiagaraFunctionLibrary::SpawnSystemAttached(
-			FireEffect,
-			IntactMesh,
-			NAME_None,
-			FVector::ZeroVector,
-			FRotator::ZeroRotator,
-			EAttachLocation::KeepRelativeOffset,
-			true
-		);
-	}
+	ActiveFireEffect = UFireVisualLibrary::StartFire(IntactMesh, FireEffect, BurnVisualPreset);
 
 	if (FireStartSound)
 	{

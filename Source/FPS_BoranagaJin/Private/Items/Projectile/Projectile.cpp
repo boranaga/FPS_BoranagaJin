@@ -2,6 +2,7 @@
 
 
 #include "Items/Projectile/Projectile.h"
+#include "Objects/FireVisualLibrary.h"
 #include "Objects/Gas/GasPipe.h"
 #include "Objects/DestructibleWindow.h"
 #include "Objects/Gas/GasImpactLibrary.h"
@@ -475,6 +476,7 @@ void AProjectile::ApplyExplosiveDamage(bool bCanExplosiveDamage, FVector CenterL
 {
 	if (bCanExplosiveDamage)
 	{
+		SpawnExplosionEffect(CenterLocation);
 		TArray<AActor*> OverlappedActors;
 		if (SearchOverlappedActor(CenterLocation, MaxExplosionRadius, OverlappedActors))
 		{
@@ -856,10 +858,9 @@ void AProjectile::SpawnImpactEffect(FVector SpawnLocation, FRotator SpawnRotatio
 }
 void AProjectile::SpawnExplosionEffect(FVector SpawnLocation)
 {
-	if (ExplosionEffect)
+	if (ExplosionEffect || bIsExplosive)
 	{
-		UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), ExplosionEffect, SpawnLocation,
-			FRotator::ZeroRotator, FVector(1.0f), true, true, ENCPoolMethod::AutoRelease);
+		UFireVisualLibrary::Blast(this, SpawnLocation, ExplosionEffect, EFireVisualPreset::ProjectileBlast);
 	}
 }
 void AProjectile::SpawnTrailEffect(bool bShouldAttachedToWeapon) //TODO: Rocket Trail ����� �̻���. �պ�����
@@ -1465,7 +1466,7 @@ void AProjectile::UpdateTargetInfo()
 		if (!IsTargetValid() || IsTargetWithInRange()) // TODO:
 		{
 			//UE_LOG(LogTemp, Error, TEXT("Target is not valid!!!"));
-			SpawnExplosionEffect(GetActorLocation());
+			if (!bIsExplosive) SpawnExplosionEffect(GetActorLocation());
 			ApplyExplosiveDamage(bIsExplosive, GetActorLocation());
 			//Destroy();
 			DeactiveProjectile();
