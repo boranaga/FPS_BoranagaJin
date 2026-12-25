@@ -49,11 +49,23 @@ C++ 구현, 자동화 테스트, 정지 화면 확인까지 끝났다. **실제 
 
 ![문의 구멍](Images/CabinetDoorVent_Result.png)
 
-`BP_DestructibleCabinet`에 새 문을 넣고 찍은 정지 화면이다.
+새 문을 넣고 찍은 정지 화면이다 (문 위치는 아래 배치를 적용하기 전이다).
 
 문 메시 `SM_Furn_SteelLocker_DoorL_Vent`는 `SM_Furn_SteelLocker_DoorL`의 복사본이다. 검은 막대 10개(위 5개, 아래 5개)를 없애고 그 자리에 같은 크기의 끝이 둥근 구멍을 뚫었다. 원본 메시와 원본 머티리얼은 바꾸지 않았다.
 
-**적용**: `BP_DestructibleCabinet`의 `IntactMesh`와 `BrokenMesh`에 `SM_Furn_SteelLocker_DoorL_Vent`를 넣는다. 위치와 크기는 그대로 두면 된다. **아직 Blueprint에는 넣지 않았다** (작업할 때 에디터가 파일을 열고 있어 저장할 수 없었다).
+**적용**: `BP_DestructibleCabinet`의 `IntactMesh`와 `BrokenMesh`에 넣었다. 이때 문이 원래 사물함처럼 몸체 앞면을 덮도록 네 컴포넌트의 배치를 다시 맞췄다.
+
+![새 문 배치](Images/CabinetDoorInstall_Result.png)
+
+| 컴포넌트 | Location | Rotation (Yaw) | Scale |
+| --- | --- | --- | --- |
+| `CabinetMesh` | (-67.5, 0, -12.475) | -90 | (1.725, 2.7, 1.2475) |
+| `DoorPivot` | (1.1, 68.31, 0) | 0 | 1 |
+| `IntactMesh`, `BrokenMesh` (`DoorPivot` 기준) | (0, 0, 112.275) | -90 | (3.5211, 1, 1.2475) |
+
+- 몸체 앞면이 액터 원점(X=0)에, 바닥면이 Z=0에 온다. 폭 138cm와 뒷면 위치(X=-135)는 이전과 같고, 깊이는 150cm에서 135cm로 줄었다.
+- 회전축은 문의 경첩 중심과 일치한다. 이전에는 경첩 쪽이 약 6cm 벌어져 있었고, 문이 앞면보다 10cm 안쪽에 있었고, 몸체가 원점보다 2.5cm 떠 있었다.
+- 레벨에 놓은 캐비넷 33개(`LV_1`, `LV_Boranaga_5`, `LV_Boranaga_5_3Deck`)에도 그대로 적용된다.
 
 **높이 조절**: `BP_DestructibleCabinet`이나 레벨에 놓은 캐비넷의 Details에서 `Cabinet > Vent`의 두 값을 바꾼다. 뷰포트에 바로 보이고, 캐비넷마다 다르게 정할 수 있다. 5개 한 묶음이 함께 움직인다.
 
@@ -63,8 +75,8 @@ C++ 구현, 자동화 테스트, 정지 화면 확인까지 끝났다. **실제 
 | `Lower Vent Height` | 31 cm | 아래쪽 묶음의 중심. 원본 메시의 위치 그대로다 |
 
 - 높이는 액터 원점(바닥)에서 잰다. 실행 중에는 Blueprint에서 `Set Vent Heights`로 바꾼다.
-- 현재 문 크기에서 위쪽은 215 cm까지, 아래쪽은 15 cm부터 쓸 수 있다. 문을 벗어나거나 두 묶음이 겹치는 값은 가장 가까운 위치로 맞춘다.
-- 위쪽 묶음을 약 **165~189 cm**에 두면 이름표가 구멍 일부를 가린다. 이름표는 움직이지 않는다.
+- 현재 문 크기에서 위쪽은 213 cm까지, 아래쪽은 11 cm부터 쓸 수 있다. 문을 벗어나거나 두 묶음이 겹치는 값은 가장 가까운 위치로 맞춘다.
+- 위쪽 묶음을 약 **163~186 cm**에 두면 이름표가 구멍 일부를 가린다. 이름표는 움직이지 않는다.
 - 구멍은 **보이기만 한다.** 콜리전은 원본과 같은 막힌 상자다. 총알은 구멍을 지나가지 못하고, 적도 구멍으로 안에 숨은 플레이어를 보지 못한다.
 - 높이를 바꿔도 메시를 다시 만들지 않는다. 구멍 주변의 정점을 머티리얼(World Position Offset)이 옮긴다. 그래서 문의 0번 머티리얼은 `MI_Furn_LockerDoorVent`이거나, 부모가 `M_Furn_LockerDoorVent`인 인스턴스여야 한다. 다른 머티리얼을 넣으면 구멍이 메시의 원래 위치(199 cm, 31 cm)에 머문다.
 - 하드웨어 레이 트레이싱(반사, Lumen)에는 옮긴 높이가 아니라 메시의 원래 높이로 보일 수 있다. 화면에 직접 보이는 모습과 그림자에는 영향이 없다.
@@ -155,6 +167,7 @@ Blueprint나 AI에서는 `Is Actor Inside`와 `Get Current Sequence`를 쓸 수 
 | `DestructibleCabinet.h/.cpp` | `UpperVentHeight`, `LowerVentHeight`, `SetVentHeights()`, `PlaceVents()` |
 | `DestructibleCabinetTests.cpp` | `FPS.Cabinet.VentHeight` 추가 |
 | `Content/Fab/Furniture/SM_Furn_SteelLocker_DoorL_Vent` (신규) | 구멍 뚫린 문. 소켓 `VentUpper`, `VentLower`가 구멍의 원래 높이를 나타낸다 |
+| `BP_DestructibleCabinet` | 새 문으로 교체하고 몸체, 문, 회전축의 배치를 조정 |
 | `Content/Fab/Furniture/Materials/M_Furn_LockerDoorVent`, `MI_Furn_LockerDoorVent` (신규) | 구멍을 옮기는 머티리얼. `M_Furn_Master`의 복사본이다 |
 | `Tools/Furniture/make_locker_door_vent.py` (신규) | 위 메시와 머티리얼을 만드는 스크립트 |
 
@@ -198,7 +211,8 @@ Blueprint나 AI에서는 `Is Actor Inside`와 `Get Current Sequence`를 쓸 수 
 
 ### PIE에서 확인할 것
 
-- [ ] `BP_DestructibleCabinet`에 새 문을 넣은 뒤, 안에서 구멍으로 밖이 충분히 보이는지, 높이가 알맞은지 (`Upper Vent Height`)
+- [ ] 문이 열리고 닫힐 때 플레이어 몸을 지나가는 것이 거슬리지 않는지. 이전 배치에도 있던 현상이며, `OutsidePoint`의 X를 120에서 180으로 옮기면 나올 때는 거의 사라지고 들어갈 때는 줄어든다
+- [ ] 안에서 구멍으로 밖이 충분히 보이는지, 높이가 알맞은지 (`Upper Vent Height`)
 - [ ] 실제 메시로 들어가고 나올 때 카메라가 문이나 벽을 뚫고 보이지 않는지
 - [ ] 손을 뻗고 쥐는 동작이 자연스러운지 (`HandleReachTime`, `HandleGripTime`)
 - [ ] 전체 시간이 길게 느껴지지 않는지 (`Door Ramp Time`, `Sequence Move Speed`)

@@ -307,7 +307,7 @@ bool FCabinetInterruptTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-// 실제 Blueprint의 크기로 놓은 문의 구멍이 지정한 높이로 옮겨지고, 문을 벗어나거나 겹치지 않는다.
+// 실제 Blueprint의 문 구멍이 지정한 높이로 옮겨지고, 문을 벗어나거나 겹치지 않는다.
 CABINET_TEST(FCabinetVentTest, "VentHeight")
 bool FCabinetVentTest::RunTest(const FString& Parameters)
 {
@@ -319,8 +319,7 @@ bool FCabinetVentTest::RunTest(const FString& Parameters)
 
 	for (const TCHAR* Name : { TEXT("IntactMesh"), TEXT("BrokenMesh") })
 	{
-		UStaticMeshComponent* Mesh = CastChecked<UStaticMeshComponent>(Cabinet->GetDefaultSubobjectByName(Name));
-		Mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Fab/Furniture/SM_Furn_SteelLocker_DoorL_Vent.SM_Furn_SteelLocker_DoorL_Vent")));
+		const UStaticMeshComponent* Mesh = CastChecked<UStaticMeshComponent>(Cabinet->GetDefaultSubobjectByName(Name));
 		if (!TestTrue(FString::Printf(TEXT("%s has vents"), Name), Mesh->DoesSocketExist(TEXT("VentUpper")) && Mesh->DoesSocketExist(TEXT("VentLower")))) return false;
 		const auto Height = [&](const TCHAR* Socket, int32 Index)
 		{
@@ -336,9 +335,9 @@ bool FCabinetVentTest::RunTest(const FString& Parameters)
 		};
 		Check(160.f, 31.f, 160.0, 31.0);
 		Check(120.f, 60.f, 120.0, 60.0);
-		// 문은 4.9~225.1cm이고, 묶음 중심은 문 끝에서 9.9cm, 서로 19.8cm 이상 떨어진다.
-		Check(500.f, -500.f, 215.2, 14.8);
-		Check(100.f, 150.f, 100.0, 80.2);
+		// 문은 1.2~223.3cm이고, 묶음 중심은 문 끝에서 10cm, 서로 20cm 이상 떨어진다.
+		Check(500.f, -500.f, 213.3, 11.2);
+		Check(100.f, 150.f, 100.0, 80.0);
 	}
 	return true;
 }
