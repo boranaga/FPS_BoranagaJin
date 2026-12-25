@@ -11,6 +11,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshSocket.h"
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
 #include "Items/ItemPickUp.h"
@@ -73,12 +74,14 @@ void ADestructibleCabinet::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
 	PlaceHandles();
+	PlaceVents();
 }
 
 void ADestructibleCabinet::BeginPlay()
 {
 	// 레벨에 이미 배치된 액터는 실행 중에 OnConstruction이 다시 불리지 않는다. 부모가 문을 열어 두기 전에 계산한다.
 	PlaceHandles();
+	PlaceVents();
 	Super::BeginPlay();
 }
 
@@ -376,6 +379,43 @@ void ADestructibleCabinet::PlaceHandles()
 	Place(OutsideHandle, Box.Max.X + Gap, FreeEnd);
 	// 열린 문의 끝은 안에서 손이 닿지 않는다.
 	Place(InsideHandle, Box.Min.X - Gap, FMath::Lerp(HingeEnd, FreeEnd, 0.45));
+}
+
+void ADestructibleCabinet::SetVentHeights(float NewUpperHeight, float NewLowerHeight)
+{
+	UpperVentHeight = NewUpperHeight;
+	LowerVentHeight = NewLowerHeight;
+	PlaceVents();
+}
+
+void ADestructibleCabinet::PlaceVents()
+{
+	// 구멍 중심에서 묶음 끝까지의 절반 높이 7에 여유 1을 더한 값. 문 메시 기준이다.
+	constexpr double HalfSize = 8.0;
+	for (UStaticMeshComponent* Mesh : { IntactMesh, BrokenMesh })
+	{
+		const UStaticMesh* Door = IsValid(Mesh) ? Mesh->GetStaticMesh() : nullptr;
+		const UStaticMeshSocket* Upper = Door ? Door->FindSocket(TEXT("VentUpper")) : nullptr;
+		const UStaticMeshSocket* Lower = Door ? Door->FindSocket(TEXT("VentLower")) : nullptr;
+		if (!Upper || !Lower) continue; // 구멍이 없는 문
+
+		// BrokenMesh는 부서질 때 IntactMesh의 위치로 맞춰지므로 항상 IntactMesh로 계산한다.
+		const FTransform& ToWorld = IntactMesh->GetComponentTransform();
+		const auto ToMesh = [&](const UStaticMeshSocket* Socket, float Height)
+		{
+			FVector Point = ToWorld.TransformPosition(Socket->RelativeLocation);
+			Point.Z = GetActorLocation().Z + Height;
+			return ToWorld.InverseTransformPosition(Point).Z;
+		};
+		const FBox Box = Door->GetBoundingBox();
+		const double UpperZ = FMath::Clamp(ToMesh(Upper, UpperVentHeight), Box.Min.Z + HalfSize * 3.0, Box.Max.Z - HalfSize);
+		const double LowerZ = FMath::Clamp(ToMesh(Lower, LowerVentHeight), Box.Min.Z + HalfSize, UpperZ - HalfSize * 2.0);
+
+		// 정점은 문 안에서 고정된 거리만 움직이므로 그림자를 매 프레임 다시 그릴 필요가 없다.
+		Mesh->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid;
+		Mesh->SetScalarParameterForDefaultCustomPrimitiveData(TEXT("VentUpperOffset"), UpperZ - Upper->RelativeLocation.Z);
+		Mesh->SetScalarParameterForDefaultCustomPrimitiveData(TEXT("VentLowerOffset"), LowerZ - Lower->RelativeLocation.Z);
+	}
 }
 
 UPickupMotionComponent* ADestructibleCabinet::GetHandMotion() const

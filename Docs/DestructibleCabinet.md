@@ -4,7 +4,9 @@
 
 문을 열고 닫을 때 손이 손잡이를 잡고 문과 함께 움직인다 (2026-12-21 추가, 1.1절).
 
-C++ 구현, 자동화 테스트, 정지 화면 확인까지 끝났다. **실제 플레이(PIE) 확인은 남아 있다.** `BP_DestructibleCabinet`은 아직 임시 큐브 메시이고 손잡이 메시가 없다.
+C++ 구현, 자동화 테스트, 정지 화면 확인까지 끝났다. **실제 플레이(PIE) 확인은 남아 있다.**
+
+`BP_DestructibleCabinet`은 철제 사물함 메시를 쓴다. 문의 검은 가로줄을 실제로 뚫어 안에서 밖을 볼 수 있는 문 메시가 있고, 구멍의 높이를 조절할 수 있다 (2026-12-25 추가, 1.2절).
 
 ## 1. 동작
 
@@ -42,6 +44,32 @@ C++ 구현, 자동화 테스트, 정지 화면 확인까지 끝났다. **실제 
 - 시선은 손잡이 쪽으로 조금 돌아가고, 손을 놓으면 정면으로 돌아온다.
 - 바깥 손잡이는 문이 열리면 문 뒤쪽으로 돌아간다. 이때 손이 문을 뚫지 않도록 **문 끝(경첩 반대쪽 모서리)으로 잡는 곳을 옮긴다.** 닫을 때는 반대로 문 끝에서 손잡이로 옮긴다.
 - 손잡이가 손에서 너무 멀어지면 손을 놓고 문은 혼자 마저 움직인다. 안쪽으로 열리는 문이 여기에 해당한다.
+
+### 1.2 문의 구멍
+
+![문의 구멍](Images/CabinetDoorVent_Result.png)
+
+`BP_DestructibleCabinet`에 새 문을 넣고 찍은 정지 화면이다.
+
+문 메시 `SM_Furn_SteelLocker_DoorL_Vent`는 `SM_Furn_SteelLocker_DoorL`의 복사본이다. 검은 막대 10개(위 5개, 아래 5개)를 없애고 그 자리에 같은 크기의 끝이 둥근 구멍을 뚫었다. 원본 메시와 원본 머티리얼은 바꾸지 않았다.
+
+**적용**: `BP_DestructibleCabinet`의 `IntactMesh`와 `BrokenMesh`에 `SM_Furn_SteelLocker_DoorL_Vent`를 넣는다. 위치와 크기는 그대로 두면 된다. **아직 Blueprint에는 넣지 않았다** (작업할 때 에디터가 파일을 열고 있어 저장할 수 없었다).
+
+**높이 조절**: `BP_DestructibleCabinet`이나 레벨에 놓은 캐비넷의 Details에서 `Cabinet > Vent`의 두 값을 바꾼다. 뷰포트에 바로 보이고, 캐비넷마다 다르게 정할 수 있다. 5개 한 묶음이 함께 움직인다.
+
+| 값 | 기본값 | 설명 |
+| --- | --- | --- |
+| `Upper Vent Height` | 160 cm | 위쪽 묶음의 중심. 선 플레이어의 눈높이다 (원본 메시의 위치는 199 cm) |
+| `Lower Vent Height` | 31 cm | 아래쪽 묶음의 중심. 원본 메시의 위치 그대로다 |
+
+- 높이는 액터 원점(바닥)에서 잰다. 실행 중에는 Blueprint에서 `Set Vent Heights`로 바꾼다.
+- 현재 문 크기에서 위쪽은 215 cm까지, 아래쪽은 15 cm부터 쓸 수 있다. 문을 벗어나거나 두 묶음이 겹치는 값은 가장 가까운 위치로 맞춘다.
+- 위쪽 묶음을 약 **165~189 cm**에 두면 이름표가 구멍 일부를 가린다. 이름표는 움직이지 않는다.
+- 구멍은 **보이기만 한다.** 콜리전은 원본과 같은 막힌 상자다. 총알은 구멍을 지나가지 못하고, 적도 구멍으로 안에 숨은 플레이어를 보지 못한다.
+- 높이를 바꿔도 메시를 다시 만들지 않는다. 구멍 주변의 정점을 머티리얼(World Position Offset)이 옮긴다. 그래서 문의 0번 머티리얼은 `MI_Furn_LockerDoorVent`이거나, 부모가 `M_Furn_LockerDoorVent`인 인스턴스여야 한다. 다른 머티리얼을 넣으면 구멍이 메시의 원래 위치(199 cm, 31 cm)에 머문다.
+- 하드웨어 레이 트레이싱(반사, Lumen)에는 옮긴 높이가 아니라 메시의 원래 높이로 보일 수 있다. 화면에 직접 보이는 모습과 그림자에는 영향이 없다.
+
+구멍의 크기, 개수, 간격을 바꾸려면 `Tools/Furniture/make_locker_door_vent.py`의 값을 고치고 다시 실행한다. 새 메시와 새 머티리얼을 지우고 다시 만드는 스크립트이므로 에디터를 닫고 실행한다.
 
 ### 들어갈 수 없는 경우
 
@@ -92,6 +120,7 @@ C++ 구현, 자동화 테스트, 정지 화면 확인까지 끝났다. **실제 
 | `Handle Height` | 115 cm | 자동으로 놓는 손잡이 높이 (액터 원점 기준) |
 | `Handle Stand Distance` | 45 cm | 손잡이와 플레이어 중심의 수평 거리 |
 | `Door Ramp Time` | 0.9초 | 손으로 움직이는 문이 원래 속도에 도달하는 시간. 줄이면 문이 빨라진다 |
+| `Upper/Lower Vent Height` | 160 / 31 cm | 문 구멍의 높이 (1.2절) |
 | `Exit View Half Angle` | 60도 | 안에서 나오기가 가능한 시선 각도 |
 | `Enter/Exit Interaction Text` | 들어가기 / 나오기 | 안내 문구 |
 | `Open/Close Interp Speed` (부모) | 4 | 문 속도. 전체 동작 시간에 가장 크게 영향을 준다 |
@@ -118,6 +147,18 @@ Blueprint나 AI에서는 `Is Actor Inside`와 `Get Current Sequence`를 쓸 수 
 | `DestructibleDoor.h/.cpp` | 문 속도를 자식이 바꿀 수 있게 `GetDoorInterpSpeed()`로 분리. 일반 문의 동작은 같다 |
 | `PickupMotionComponent`, `PickupMotionSettings` | `HoldHandle()`, `ReleaseHandle()`, `IsHandleGripped()`와 손잡이 자세 |
 | `PlayerCharacterAnimInstance` | `UpdatePickupPose()`가 손잡이 자세도 계산한다 |
+
+문의 구멍을 추가하면서 바꾼 파일이다.
+
+| 파일 | 내용 |
+| --- | --- |
+| `DestructibleCabinet.h/.cpp` | `UpperVentHeight`, `LowerVentHeight`, `SetVentHeights()`, `PlaceVents()` |
+| `DestructibleCabinetTests.cpp` | `FPS.Cabinet.VentHeight` 추가 |
+| `Content/Fab/Furniture/SM_Furn_SteelLocker_DoorL_Vent` (신규) | 구멍 뚫린 문. 소켓 `VentUpper`, `VentLower`가 구멍의 원래 높이를 나타낸다 |
+| `Content/Fab/Furniture/Materials/M_Furn_LockerDoorVent`, `MI_Furn_LockerDoorVent` (신규) | 구멍을 옮기는 머티리얼. `M_Furn_Master`의 복사본이다 |
+| `Tools/Furniture/make_locker_door_vent.py` (신규) | 위 메시와 머티리얼을 만드는 스크립트 |
+
+`PlaceVents()`는 두 소켓이 있는 문에서만 동작한다. 다른 문 메시를 쓰는 캐비넷에는 영향이 없다.
 
 ### 스크립트 이동
 
@@ -150,8 +191,14 @@ Blueprint나 AI에서는 `Is Actor Inside`와 `Get Current Sequence`를 쓸 수 
 - 실제 `BP_DestructibleCabinet`으로 여섯 가지 손 상태에서 들어가고 나오며, 0.12초 간격으로 손바닥과 잡는 지점의 거리를 쟀다. 손전등, 투척 무기, 맨손은 0.3cm 이내, 소총과 권총은 최대 4cm였다. 왼손에 손전등이 있으면 손가락으로 쥐지 않고 대기만 하므로 이 값으로 판단하지 않았다.
 - 들어가기는 약 7초, 나오기는 약 6초 걸린다 (2m 앞에서 시작할 때).
 
+### 문의 구멍 (2026-12-25)
+
+- 프로젝트 사본에서 Editor 빌드 성공, `FPS.Cabinet` 5개 모두 통과. `VentHeight`는 지정한 높이, 문을 벗어난 값, 서로 겹치는 값을 확인한다.
+- 정지 화면으로 확인한 것: 원본과 같은 칠 무늬, 높이를 옮겨도 무늬가 늘어나지 않음, 안에서 구멍으로 밖의 물체가 보임.
+
 ### PIE에서 확인할 것
 
+- [ ] `BP_DestructibleCabinet`에 새 문을 넣은 뒤, 안에서 구멍으로 밖이 충분히 보이는지, 높이가 알맞은지 (`Upper Vent Height`)
 - [ ] 실제 메시로 들어가고 나올 때 카메라가 문이나 벽을 뚫고 보이지 않는지
 - [ ] 손을 뻗고 쥐는 동작이 자연스러운지 (`HandleReachTime`, `HandleGripTime`)
 - [ ] 전체 시간이 길게 느껴지지 않는지 (`Door Ramp Time`, `Sequence Move Speed`)

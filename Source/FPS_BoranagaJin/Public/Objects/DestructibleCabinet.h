@@ -30,12 +30,15 @@ enum class ECabinetSequence : uint8
  * 문은 부모의 DoorPivot/IntactMesh를, 몸체는 CabinetMesh를 사용한다.
  * CabinetMesh의 콜리전은 속이 비어 있어야 플레이어가 안에 들어갈 수 있다.
  */
-UCLASS()
+UCLASS(HideCategories = ("Door|Control Panel"))
 class FPS_BORANAGAJIN_API ADestructibleCabinet : public ADestructibleDoor
 {
 	GENERATED_BODY()
 public:
 	ADestructibleCabinet();
+
+	/** This door has its own way of opening. */
+	virtual bool SupportsControlPanel() const override { return false; }
 
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;
@@ -49,6 +52,10 @@ public:
 	virtual void Interact_Implementation(AActor* Interactor) override;
 	virtual bool CanInteract_Implementation(AActor* Interactor) const override;
 	virtual FText GetInteractionText_Implementation(AActor* Interactor) const override;
+
+	/** 문 구멍의 높이를 실행 중에 바꾼다. 액터 원점에서 잰 두 묶음의 중심이다. */
+	UFUNCTION(BlueprintCallable, Category = "Cabinet|Vent")
+	void SetVentHeights(float NewUpperHeight, float NewLowerHeight);
 
 	UFUNCTION(BlueprintPure, Category = "Cabinet")
 	ECabinetSequence GetCurrentSequence() const { return Sequence; }
@@ -113,6 +120,14 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cabinet|Hand", meta = (EditCondition = "bUseHandMotion && !bBackOutOnExit"))
 	bool bTurnBackToCloseDoor = true;
 
+	/** 문 위쪽 구멍 묶음의 중심 높이(액터 원점 기준). 구멍 뚫린 문 메시(SM_Furn_SteelLocker_DoorL_Vent)에서만 쓴다. 기본값은 선 플레이어의 눈높이다. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cabinet|Vent", meta = (Units = "cm"))
+	float UpperVentHeight = 160.f;
+
+	/** 문 아래쪽 구멍 묶음의 중심 높이(액터 원점 기준) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cabinet|Vent", meta = (Units = "cm"))
+	float LowerVentHeight = 31.f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cabinet", meta = (ClampMin = "1.0", Units = "cm/s"))
 	float SequenceMoveSpeed = 180.f;
 
@@ -155,6 +170,8 @@ private:
 	FVector GetStandingLocation(ACharacterPlayer* Player, const FVector& Location) const;
 
 	void PlaceHandles();
+	/** 두 높이를 문 머티리얼에 전달해 구멍을 옮긴다. 문을 벗어나거나 서로 겹치는 값은 가장 가까운 위치로 맞춘다. */
+	void PlaceVents();
 	/** 이번 동작에서 손을 쓸 수 있으면 플레이어의 모션 컴포넌트 */
 	UPickupMotionComponent* GetHandMotion() const;
 	bool IsPlayerInside() const;

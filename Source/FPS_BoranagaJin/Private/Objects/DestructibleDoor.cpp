@@ -8,8 +8,10 @@
 #include "Components/SceneComponent.h"
 #include "Components/InteractionPointComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/ChildActorComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "GeometryCollection/GeometryCollectionComponent.h"
+#include "Objects/DoorControlPanel.h"
 
 ADestructibleDoor::ADestructibleDoor()
 {
@@ -46,6 +48,16 @@ ADestructibleDoor::ADestructibleDoor()
 	InteractionVolume->SetGenerateOverlapEvents(false);
 	InteractionVolume->SetCanEverAffectNavigation(false);
 
+	ControlPanelClass = ADoorControlPanel::StaticClass();
+	FrontPanel = CreateDefaultSubobject<UChildActorComponent>(TEXT("FrontPanel"));
+	FrontPanel->SetupAttachment(SceneRoot);
+	FrontPanel->SetUsingAbsoluteScale(true);
+	FrontPanel->SetRelativeLocation(FVector(15.f, 90.f, 110.f));
+	BackPanel = CreateDefaultSubobject<UChildActorComponent>(TEXT("BackPanel"));
+	BackPanel->SetupAttachment(SceneRoot);
+	BackPanel->SetUsingAbsoluteScale(true);
+	BackPanel->SetRelativeLocationAndRotation(FVector(-15.f, 90.f, 110.f), FRotator(0.f, 180.f, 0.f));
+
 	/*
 	 * 기존 ADestructibleObject에서는 IntactMesh와 BrokenMesh가
 	 * SceneRoot에 붙어 있습니다.
@@ -73,6 +85,121 @@ void ADestructibleDoor::OnConstruction(const FTransform& Transform)
 	}
 	SynchronizeDestructionMeshTransforms();
 	UpdateInteractionVolumeCollision();
+	UpdateControlPanels();
+}
+
+void ADestructibleDoor::UpdateControlPanels()
+{
+	if (UsesControlPanel() && bAutoPlacePanels) { PlaceControlPanels(); }
+
+	const auto Update = [this](UChildActorComponent* Component, bool bCreate)
+	{
+		if (!IsValid(Component)) { return; }
+		const TSubclassOf<AActor> Wanted = bCreate && UsesControlPanel() ? TSubclassOf<AActor>(ControlPanelClass) : nullptr;
+		// Setting the class spawns the actor again, even when it is the same.
+		if (Component->GetChildActorClass() != Wanted) { Component->SetChildActorClass(Wanted); }
+	};
+	Update(FrontPanel, bCreateFrontPanel);
+	Update(BackPanel, bCreateBackPanel);
+}
+
+void ADestructibleDoor::PlaceControlPanels()
+{
+	if (!IsValid(IntactMesh) || !IntactMesh->GetStaticMesh() || !IsValid(SceneRoot) || !IsValid(DoorPivot)) { return; }
+
+	const FTransform Root = SceneRoot->GetComponentTransform();
+	const auto GetBox = [&Root](const UStaticMeshComponent* Mesh)
+	{
+		return Mesh->GetStaticMesh()->GetBoundingBox().TransformBy(Mesh->GetComponentTransform().GetRelativeTransform(Root));
+	};
+	const FBox DoorBox = GetBox(IntactMesh);
+	// A frame made in Blueprint is usually thicker than the door.
+	FBox FrameBox = DoorBox;
+	TInlineComponentArray<UStaticMeshComponent*> Meshes(this);
+	for (const UStaticMeshComponent* Mesh : Meshes)
+	{
+		if (Mesh != BrokenMesh && Mesh->GetStaticMesh() && Mesh->IsVisible()) { FrameBox += GetBox(Mesh); }
+	}
+
+	const FVector Scale = Root.GetScale3D().GetAbs().ComponentMax(FVector(0.01));
+	const FVector Size = DoorBox.GetSize() * Scale;
+	const int32 Thin = Size.X <= Size.Y ? 0 : 1;
+	const int32 Wide = 1 - Thin;
+
+	double Side = 1.0;
+	if (DoorOpenType == EDoorOpenType::Slide)
+	{
+		if (SlideOffset[Wide] > 1.0) { Side = -1.0; }
+	}
+	else if (DoorPivot->GetRelativeLocation()[Wide] > DoorBox.GetCenter()[Wide] + 1.0)
+	{
+		Side = -1.0;
+	}
+	if (bFlipPanelSide) { Side = -Side; }
+
+	FVector Location;
+	Location[Wide] = (Side > 0.0 ? DoorBox.Max : DoorBox.Min)[Wide] + Side * PanelSideDistance / Scale[Wide];
+	Location.Z = DoorBox.Min.Z + PanelHeight / Scale.Z;
+	const auto Place = [&](UChildActorComponent* Component, bool bFront)
+	{
+		if (!IsValid(Component)) { return; }
+		const double Sign = bFront ? 1.0 : -1.0;
+		FVector Normal = FVector::ZeroVector;
+		Normal[Thin] = Sign;
+		Location[Thin] = (bFront ? FrameBox.Max : FrameBox.Min)[Thin];
+		const double Wall = FindWallInFront(Root.TransformPosition(Location), Root.TransformVectorNoScale(Normal));
+		Location[Thin] += Sign * (Wall + PanelWallOffset) / Scale[Thin];
+		Component->SetRelativeLocationAndRotation(Location, Normal.Rotation());
+	};
+	Place(FrontPanel, true);
+	Place(BackPanel, false);
+}
+
+double ADestructibleDoor::FindWallInFront(const FVector& Surface, const FVector& Outward) const
+{
+	const UWorld* World = GetWorld();
+	if (!World || PanelWallSearchDistance <= 0.f) { return 0.0; }
+
+	double Best = 0.0;
+	// The complex shape is what the player sees, the simple one is what stops the interaction trace.
+	for (const bool bComplex : { true, false })
+	{
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(DoorPanelWall), bComplex, this);
+		TArray<AActor*> Attached;
+		GetAttachedActors(Attached, true, true);
+		Params.AddIgnoredActors(Attached);
+		// Skip a few movable things. Starting inside a mesh says nothing about its surface.
+		for (int32 Try = 0; Try < 8; ++Try)
+		{
+			FHitResult Hit;
+			if (!World->LineTraceSingleByChannel(Hit, Surface + Outward * PanelWallSearchDistance, Surface, ECC_Visibility, Params)) { break; }
+			const UPrimitiveComponent* Component = Hit.GetComponent();
+			if (!Component) { break; }
+			if (!Hit.bStartPenetrating && Component->IsA<UStaticMeshComponent>() && Component->Mobility != EComponentMobility::Movable)
+			{
+				Best = FMath::Max(Best, FVector::DotProduct(Hit.ImpactPoint - Surface, Outward));
+				break;
+			}
+			Params.AddIgnoredComponent(Component);
+		}
+	}
+	return Best;
+}
+
+ADoorControlPanel* ADestructibleDoor::GetFrontControlPanel() const
+{
+	return FrontPanel ? Cast<ADoorControlPanel>(FrontPanel->GetChildActor()) : nullptr;
+}
+
+ADoorControlPanel* ADestructibleDoor::GetBackControlPanel() const
+{
+	return BackPanel ? Cast<ADoorControlPanel>(BackPanel->GetChildActor()) : nullptr;
+}
+
+bool ADestructibleDoor::CanUseControlPanel(bool bOpen) const
+{
+	return SupportsControlPanel() && !bDestroyed && !bIsMoving && IsValid(DoorPivot) && bIsOpen != bOpen &&
+		!(bOpen && bEmergencyLocked);
 }
 
 void ADestructibleDoor::SetInteractionVolumeEnabled(bool bEnabled)
@@ -92,7 +219,8 @@ void ADestructibleDoor::UpdateInteractionVolumeCollision()
 	InteractionVolume->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 	InteractionVolume->SetGenerateOverlapEvents(false);
 
-	const bool bShouldTrace = bEnableInteractionVolume && !bDestroyed && !bIsMoving &&
+	// In ControlPanel mode the box would only cover the buttons beside the door.
+	const bool bShouldTrace = bEnableInteractionVolume && !UsesControlPanel() && !bDestroyed && !bIsMoving &&
 		(bInteractionVolumeActiveWhenOpen || !bIsOpen);
 	InteractionVolume->SetCollisionEnabled(
 		bShouldTrace ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
@@ -128,6 +256,7 @@ void ADestructibleDoor::BeginPlay()
 
 	OpenRelativeLocation = ClosedRelativeLocation + SlideOffset;
 	OpenRelativeRotation = ClosedRelativeRotation + GetRotationOffset();
+	UpdateControlPanels();
 
 	bIsOpen = bStartsOpen;
 	bIsMoving = false;
@@ -152,6 +281,7 @@ void ADestructibleDoor::BeginPlay()
 	SetActorTickEnabled(false);
 	SynchronizeDestructionMeshTransforms();
 	UpdateInteractionVolumeCollision();
+	OnDoorStateChanged.Broadcast(); // Panels may have started before the door.
 }
 
 void ADestructibleDoor::Tick(float DeltaTime)
@@ -233,6 +363,9 @@ void ADestructibleDoor::FinishDoorMovement()
 
 void ADestructibleDoor::RefreshDoorInteraction(bool bOnlyCurrentTarget)
 {
+	// Every change of the door state comes through here.
+	OnDoorStateChanged.Broadcast();
+
 	UWorld* World = GetWorld();
 	if (!World || !HasActorBegunPlay()) { return; }
 
@@ -550,7 +683,7 @@ void ADestructibleDoor::Interact_Implementation(AActor* Interactor)
 
 bool ADestructibleDoor::CanInteract_Implementation(AActor* Interactor) const
 {
-	return !bDestroyed && !bIsMoving && !bEmergencyLocked && IsValid(DoorPivot) && IsValid(Interactor);
+	return !UsesControlPanel() && !bDestroyed && !bIsMoving && !bEmergencyLocked && IsValid(DoorPivot) && IsValid(Interactor);
 }
 
 FText ADestructibleDoor::GetInteractionText_Implementation(AActor* Interactor) const

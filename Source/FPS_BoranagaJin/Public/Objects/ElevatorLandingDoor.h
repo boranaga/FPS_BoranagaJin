@@ -13,12 +13,15 @@ class ADestructibleElevator;
  * inside the shaft while the elevator has no power or is broken.
  * Place it with local +X toward the hall and its origin at floor level.
  */
-UCLASS()
+UCLASS(HideCategories = ("Door|Control Panel"))
 class FPS_BORANAGAJIN_API AElevatorLandingDoor : public ADestructibleDoor
 {
 	GENERATED_BODY()
 public:
 	AElevatorLandingDoor();
+
+	/** This door has its own way of opening. */
+	virtual bool SupportsControlPanel() const override { return false; }
 
 	void SetElevator(ADestructibleElevator* InElevator, int32 InFloor);
 

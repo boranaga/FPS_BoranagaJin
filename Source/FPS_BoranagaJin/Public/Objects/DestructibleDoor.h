@@ -6,7 +6,9 @@
 #include "DestructibleDoor.generated.h"
 
 class USceneComponent;
+class ADoorControlPanel;
 class UBoxComponent;
+class UChildActorComponent;
 class UInteractionPointComponent;
 
 UENUM(BlueprintType)
@@ -22,6 +24,16 @@ enum class EDoorRotationAxis : uint8
 	X	UMETA(DisplayName = "X Axis"),
 	Y	UMETA(DisplayName = "Y Axis"),
 	Z	UMETA(DisplayName = "Z Axis")
+};
+
+/** How the player operates a door. */
+UENUM(BlueprintType)
+enum class EDoorInteractionType : uint8
+{
+	/** Look at the door and press the interact key. */
+	Prompt	UMETA(DisplayName = "Interaction Prompt"),
+	/** Aim at the open and close buttons on the wall. The door itself does not react. */
+	ControlPanel	UMETA(DisplayName = "Control Panel")
 };
 
 /** Runtime movement is owned by DestructibleDoor, not ExitDoor.
@@ -69,6 +81,25 @@ public:
 	bool IsDoorOpen() const;
 	UFUNCTION(BlueprintPure, Category = "Door")
 	bool IsDoorMoving() const;
+
+	/** False for doors that something other than the player's hand controls. They always keep their own interaction. */
+	virtual bool SupportsControlPanel() const { return true; }
+
+	UFUNCTION(BlueprintPure, Category = "Door|Control Panel")
+	bool UsesControlPanel() const { return InteractionType == EDoorInteractionType::ControlPanel && SupportsControlPanel(); }
+
+	/** Whether the open (or close) button of a control panel does anything now. */
+	UFUNCTION(BlueprintPure, Category = "Door|Control Panel")
+	bool CanUseControlPanel(bool bOpen) const;
+
+	/** The panels this door created, in ControlPanel mode. Either can be null. */
+	UFUNCTION(BlueprintPure, Category = "Door|Control Panel")
+	ADoorControlPanel* GetFrontControlPanel() const;
+	UFUNCTION(BlueprintPure, Category = "Door|Control Panel")
+	ADoorControlPanel* GetBackControlPanel() const;
+
+	/** The door started or stopped moving, broke, was restored, loaded or locked. */
+	FSimpleMulticastDelegate OnDoorStateChanged;
 
 	UFUNCTION(BlueprintPure, Category = "Door|Emergency")
 	bool IsEmergencyLocked() const { return bEmergencyLocked; }
@@ -125,6 +156,13 @@ protected:
 	/** Finish interpolation and release the interaction lock. */
 	void FinishDoorMovement();
 
+	/** Create or remove the panel actors to match the settings. */
+	void UpdateControlPanels();
+	/** Expects the door in its closed pose. */
+	void PlaceControlPanels();
+	/** How far static level geometry sticks out in front of a surface point of the door, up to PanelWallSearchDistance. */
+	double FindWallInFront(const FVector& Surface, const FVector& Outward) const;
+
 	/** Re-evaluate local interaction targets after movement/destruction changes. */
 	void RefreshDoorInteraction(bool bOnlyCurrentTarget);
 
@@ -171,6 +209,66 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Interaction",
 		meta = (EditCondition = "bEnableInteractionVolume"))
 	bool bInteractionVolumeActiveWhenOpen = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|Control Panel")
+	EDoorInteractionType InteractionType = EDoorInteractionType::Prompt;
+
+	/** The buttons. Use a Blueprint child for other meshes. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|Control Panel",
+		meta = (EditCondition = "InteractionType == EDoorInteractionType::ControlPanel"))
+	TSubclassOf<ADoorControlPanel> ControlPanelClass;
+
+	/** Create the panel on the front: the +X or +Y side, whichever is the thin side of the door. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|Control Panel",
+		meta = (EditCondition = "InteractionType == EDoorInteractionType::ControlPanel"))
+	bool bCreateFrontPanel = true;
+
+	/** Create the panel on the back (-X or -Y). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|Control Panel",
+		meta = (EditCondition = "InteractionType == EDoorInteractionType::ControlPanel"))
+	bool bCreateBackPanel = true;
+
+	/**
+	 * Put the panels beside the door, from the size of its meshes: next to the handle of a rotating door, away from the
+	 * slide direction of a sliding one. Off: place the FrontPanel and BackPanel components by hand.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|Control Panel",
+		meta = (EditCondition = "InteractionType == EDoorInteractionType::ControlPanel"))
+	bool bAutoPlacePanels = true;
+
+	/** Use the other side of the doorway. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|Control Panel",
+		meta = (EditCondition = "InteractionType == EDoorInteractionType::ControlPanel && bAutoPlacePanels"))
+	bool bFlipPanelSide = false;
+
+	/** From the edge of the door to the center of the panel. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|Control Panel",
+		meta = (EditCondition = "InteractionType == EDoorInteractionType::ControlPanel && bAutoPlacePanels", Units = "cm"))
+	float PanelSideDistance = 30.f;
+
+	/** From the bottom of the door to the center of the panel. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|Control Panel",
+		meta = (EditCondition = "InteractionType == EDoorInteractionType::ControlPanel && bAutoPlacePanels", Units = "cm"))
+	float PanelHeight = 110.f;
+
+	/** Moves both panels out of the wall (positive) or toward it (negative). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|Control Panel",
+		meta = (EditCondition = "InteractionType == EDoorInteractionType::ControlPanel && bAutoPlacePanels", Units = "cm"))
+	float PanelWallOffset = 0.f;
+
+	/**
+	 * A wall or frame of the level may cover the door's own surface. The panels move out to the static mesh in front of it,
+	 * up to this far. 0: stay on the surface of the door and its Blueprint frame.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|Control Panel",
+		meta = (EditCondition = "InteractionType == EDoorInteractionType::ControlPanel && bAutoPlacePanels", ClampMin = "0.0", Units = "cm"))
+	float PanelWallSearchDistance = 100.f;
+
+	/** Local +X is the side that is pressed. The panels do not move with the door and keep their size if the door is scaled. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Door|Control Panel")
+	TObjectPtr<UChildActorComponent> FrontPanel;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Door|Control Panel")
+	TObjectPtr<UChildActorComponent> BackPanel;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door")
 	EDoorOpenType DoorOpenType = EDoorOpenType::Rotate;

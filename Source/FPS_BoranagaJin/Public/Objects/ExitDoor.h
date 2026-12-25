@@ -56,13 +56,16 @@ struct FPS_BORANAGAJIN_API FExitRequirementSlot
  * - While locked, DoorVolume intercepts interaction traces and the overridden
  *   SetDoorOpen prevents opening through the parent door API.
  */
-UCLASS()
+UCLASS(HideCategories = ("Door|Control Panel"))
 class FPS_BORANAGAJIN_API AExitDoor : public ADestructibleDoor
 {
 	GENERATED_BODY()
 	friend class UPlayerUISubsystem;
 public:
 	AExitDoor();
+
+	/** This door has its own way of opening. */
+	virtual bool SupportsControlPanel() const override { return false; }
 
 protected:
 	virtual void BeginPlay() override;

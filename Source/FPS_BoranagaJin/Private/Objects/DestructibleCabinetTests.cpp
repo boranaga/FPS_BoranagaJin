@@ -9,6 +9,7 @@
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
+#include "Engine/StaticMeshSocket.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/WorldSettings.h"
@@ -302,6 +303,42 @@ bool FCabinetInterruptTest::RunTest(const FString& Parameters)
 		if (Case == 2) Scope.Cabinet->Destroy();
 		TestFalse(FString::Printf(TEXT("Lets go %d"), Case), Motion->IsPlaying());
 		if (Case == 0) TestTrue(TEXT("Goes on without the door"), Scope.WaitUntilDone() && Scope.Cabinet->IsActorInside(Scope.Player));
+	}
+	return true;
+}
+
+// 실제 Blueprint의 크기로 놓은 문의 구멍이 지정한 높이로 옮겨지고, 문을 벗어나거나 겹치지 않는다.
+CABINET_TEST(FCabinetVentTest, "VentHeight")
+bool FCabinetVentTest::RunTest(const FString& Parameters)
+{
+	DestructibleCabinetTests::FScope Scope;
+	const FVector Origin(1000.f, 0.f, 50.f);
+	ADestructibleCabinet* Cabinet = Scope.World->SpawnActor<ADestructibleCabinet>(LoadClass<ADestructibleCabinet>(nullptr,
+		TEXT("/Game/BORANAGA/Objects/Cabinet/BP_DestructibleCabinet.BP_DestructibleCabinet_C")), FTransform(FRotator(0, 90, 0), Origin));
+	if (!TestNotNull(TEXT("Cabinet"), Cabinet)) return false;
+
+	for (const TCHAR* Name : { TEXT("IntactMesh"), TEXT("BrokenMesh") })
+	{
+		UStaticMeshComponent* Mesh = CastChecked<UStaticMeshComponent>(Cabinet->GetDefaultSubobjectByName(Name));
+		Mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Fab/Furniture/SM_Furn_SteelLocker_DoorL_Vent.SM_Furn_SteelLocker_DoorL_Vent")));
+		if (!TestTrue(FString::Printf(TEXT("%s has vents"), Name), Mesh->DoesSocketExist(TEXT("VentUpper")) && Mesh->DoesSocketExist(TEXT("VentLower")))) return false;
+		const auto Height = [&](const TCHAR* Socket, int32 Index)
+		{
+			const FVector Local = Mesh->GetStaticMesh()->FindSocket(Socket)->RelativeLocation;
+			const TArray<float>& Data = Mesh->GetCustomPrimitiveData().Data;
+			return Data.IsValidIndex(Index) ? Mesh->GetComponentTransform().TransformPosition(Local + FVector(0, 0, Data[Index])).Z - Origin.Z : -1.0;
+		};
+		const auto Check = [&](float Upper, float Lower, double ExpectedUpper, double ExpectedLower)
+		{
+			Cabinet->SetVentHeights(Upper, Lower);
+			TestEqual(FString::Printf(TEXT("%s upper %.0f"), Name, Upper), Height(TEXT("VentUpper"), 0), ExpectedUpper, 0.1);
+			TestEqual(FString::Printf(TEXT("%s lower %.0f"), Name, Lower), Height(TEXT("VentLower"), 1), ExpectedLower, 0.1);
+		};
+		Check(160.f, 31.f, 160.0, 31.0);
+		Check(120.f, 60.f, 120.0, 60.0);
+		// 문은 4.9~225.1cm이고, 묶음 중심은 문 끝에서 9.9cm, 서로 19.8cm 이상 떨어진다.
+		Check(500.f, -500.f, 215.2, 14.8);
+		Check(100.f, 150.f, 100.0, 80.2);
 	}
 	return true;
 }
