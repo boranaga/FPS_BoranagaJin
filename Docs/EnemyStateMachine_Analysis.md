@@ -2,7 +2,8 @@
 
 > 프로젝트: FPS_BoranagaJin (Unreal Engine C++)  
 > 분석일: 2026-12-19 · Git 기준: `8af2420` + 현재 작업 트리  
-> 범위: BORANAGA의 C++ Enemy AI 구현. 소스 정적 분석이며, Blueprint 그래프·DataTable의 실제 Row 값 및 PIE 동작은 검증하지 않았다. 본문 수치는 별도 표시가 없으면 C++의 기본값이다. 거리와 속도의 단위는 각각 cm, cm/s, 시간은 s이다.
+> 범위: BORANAGA의 C++ Enemy AI 구현. 소스 정적 분석이며, Blueprint 그래프·DataTable의 실제 Row 값 및 PIE 동작은 검증하지 않았다. 본문 수치는 별도 표시가 없으면 C++의 기본값이다. 거리와 속도의 단위는 각각 cm, cm/s, 시간은 s이다.  
+> 갱신: 2026-12-26 · Flee 고착 수정 반영(§4.10–4.12, §5, §6 매개변수 표, 위험 목록, 검증 표). 다른 절은 분석일 기준 그대로다.
 
 ## 목차
 
@@ -465,8 +466,10 @@ flowchart TD
     F -->|"아니오"| Normal["정상 Chase 피격 반응 / 기억·총성 판단"]
     F -->|"예"| Begin["BeginFlee<br/>이전 상태 · 회복 상한 · 은신 위치"]
     Begin --> Flee["Flee"]
-    Flee -->|"미도착 / 노출"| Flee
+    Flee -->|"노출 / 1초 정체: 다음 은신점"| Flee
     Flee -->|"도착 + 가려짐"| Hide["Hide"]
+    Flee -->|"갈 곳 없음 / 정체 3회 / 12초 초과"| NoCover["엄폐 실패 종료<br/>6초간 재도주 금지"]
+    NoCover --> Return
     Hide -->|"위협에게 노출"| Flee
     Hide -->|"3초 전"| Hide
     Hide -->|"3초 이상 + 체력 미달"| Recover["Recover"]
@@ -478,7 +481,20 @@ flowchart TD
     Return -->|"그 외"| Patrol["Patrol"]
 ```
 
-**Flee**: NotifyDamageReceived의 피해 누적 후 ShouldFlee로 진입. 단순히 HP가 낮아졌다는 지속 Tick 검사만으로 진입하는 것은 아니다. BeginFlee는 ThreatActor를 직접 TargetActor에 기록하고 비방어 상태였으면 StateBeforeFlee 저장, 회복 상한을 계산한다. 은신점 탐색 실패 시 Enter에서 위협 반대 방향으로 최소 이격 거리만큼 이동하는 fallback이 있다. 위치 도착 시 가려졌으면 Hide, 가려지지 않았으면 새 은신점을 찾는다.
+**Flee**: NotifyDamageReceived의 피해 누적 후 ShouldFlee로 진입. 단순히 HP가 낮아졌다는 지속 Tick 검사만으로 진입하는 것은 아니다. BeginFlee는 가해자를 `ThreatActor`에 기록하고(시각 타깃과 분리), 비방어 상태였으면 StateBeforeFlee를 저장한 뒤 회복 상한을 계산한다.
+
+은신점은 적 주변 링에서 뽑은 후보 중 **완전 경로로 도달 가능한 곳만** 고른다. 가려진 곳이 우선이고, 없으면 노출돼 있어도 위협에서 100cm 이상 더 먼 곳을 고른다. 도착한 뒤에는 Enemy가 실제로 서 있는 위치가 가려졌는지 보고 Hide로 간다. 노출돼 있거나 1초 동안 진행이 없으면 그 은신점을 버리고 다음 곳을 찾는다.
+
+**Flee의 종료 보장 (2026-12-26 수정)**: Flee는 Hide, 엄폐 실패 종료, 사망 중 하나로 반드시 끝난다. 갈 수 있는 은신점이 없거나, 세 곳을 연속으로 시도해도 움직이지 못하거나, 누적 도주 시간이 `MaximumFleeTime`(12초)을 넘으면 `EndFleeWithoutCover`가 방어 복귀 규칙으로 보낸다. 그 뒤 `FleeRetryCooldown`(6초) 동안은 다시 도주하지 않으므로 막다른 곳의 Enemy는 싸운다. 도주 시간은 Hide에서 노출돼 다시 도주할 때 이어지고, Recover에 들어가면 초기화된다.
+
+수정 전 고착 원인:
+
+| 원인 | 수정 전 동작 | 수정 |
+| --- | --- | --- |
+| 도달할 수 없는 은신점 선택 (주원인) | 닫힌 문이나 벽 너머의 점도 NavMesh 투영과 차폐 검사만 통과하면 선택됐다. MoveTo가 부분 경로로 문 앞까지 간 뒤 멈추고, 매 Tick 같은 요청을 반복했다 | `IsReachableByCompletePath`로 완전 경로만 허용. 이동 요청도 부분 경로 금지(`MoveToExactLocationPoint`) |
+| 도착 판정 불일치 | 엔진은 허용 반경에 캡슐 반경의 1.1배를 더해 도착으로 보는데(130 + 49.5cm), FSM은 130cm만 허용해 그 사이에 서면 미도착으로 남았다 | 이동 요청에서 캡슐 반경을 빼고 정확히 접근. 다른 층의 같은 2D 위치도 제외 |
+| 은신점을 못 찾을 때 출구 없음 | 재검색만 반복하며 Flee 유지 | 엄폐 실패 종료 |
+| Flee와 Hide의 노출 검사 높이 차이 | Flee는 바닥, Hide는 캡슐 중심 기준이라 낮은 엄폐물에서 두 상태를 오갈 수 있었다 | 둘 다 발 위치 기준 |
 
 **Hide**: 이동을 멈추고 HideStartTime 기록. 위협 시점부터 은신점으로 Visibility Trace가 차단되어야 한다. 노출되면 은신점 재검색 후 Flee. 최소 3초가 지나면 체력에 따라 Recover 또는 복귀.
 
@@ -528,6 +544,7 @@ flowchart TD
 | EvadeImpact | P/I | 완료 후 SP, 안전한 조사 단서/혈흔 복귀 조건 없음 | FinishImpactEvasion |
 | 모든 살아 있는 상태(방어 포함) | Flee | 실제 적용 피해 >0, HP ≤30% 또는 누적 피해 ≥35 | NotifyDamageReceived / BeginFlee |
 | Flee | Hide | 은신 위치 도착 및 위협의 시야에서 가려짐 | UpdateFlee |
+| Flee | Chase / 이전 평상시 상태 / Patrol | 도달 가능한 은신점 없음, 3곳 연속 정체, 또는 누적 도주 시간 ≥ 12초 | EndFleeWithoutCover |
 | Hide | Flee | 은신 중 노출 | UpdateHide |
 | Hide | Recover | 최소 은신 시간 경과, 회복 목표보다 HP 낮음 | UpdateHide |
 | Hide | Chase / 이전 평상시 상태 / Patrol | 최소 은신 시간 경과, 회복 목표 이상 | ReturnToPreviousBehavior |
@@ -656,6 +673,7 @@ HealAmount = min(8 × DeltaTime, RecoveryHealthCap - HP)
 | 지그재그 | DirectChaseOverrideDistance / CombatDodgeThreatMemory / HazardRadius | 600 / 2.8 / 620 |
 | 문 파괴 | DoorBreachDetectionRadius / DetourRatio / MaximumDuration / FailureCooldown | 750 / 1.85 / 12 / 5 |
 | 방어 | FleeHealthThresholdPercent / BurstDamageThreshold / BurstDamageWindow | 0.3 / 35 / 1.5 |
+| 도주 제한 | MaximumFleeTime / FleeStuckTime / FleeRetryCooldown | 12 / 1 / 6 |
 | 회복 | MinimumHideTime / MaximumHideTime / RecoveryHealthPerSecond / RecoveryHealthCapPercent | 3 / 8 / 8 / 0.65 |
 | 경로 | ChaseMoveAcceptanceRadius / RetryInterval / StuckTime / ProgressThreshold | 75 / 0.65 / 2.25 / 10 |
 
@@ -690,7 +708,7 @@ HealAmount = min(8 × DeltaTime, RecoveryHealthCap - HP)
 | 높음 | 타깃과 시각 기억의 정합성 | BeginFlee는 TargetActor 직접 대입, SetTarget은 바뀐 Actor의 기억을 정리하되 visible 플래그 자체는 초기화하지 않음 | ThreatActor와 시각 Target을 별도 참조로 분리. 다른 Instigator에서 위치 기억 권한이 전달되지 않는지 검증 |
 | 중간 | 기억 추적 만료 콜백 | OnTargetMissed의 Timer가 StopChase 호출, StopChase는 먼저 ClearTarget 후 상태 검사, Dead 진입 시 타이머 전체 정리 없음 | 방어/특수 상태 중 위협 참조 소실 여부 확인. 상태별 타이머 소유권 및 Dead 가드 정리 |
 | 중간 | EvadeImpact 후 혈흔 복귀 실패 | ExitState(TrackBlood)가 ClearBloodTrail, FinishImpactEvasion은 유효 CurrentBloodStain 요구 | 이어서 추적하려면 중단 컨텍스트 별도 보존 또는 복귀 분기 제거 |
-| 중간 | 은신 위치를 못 찾으면 Flee 장기 고착 | FindHideLocation_Upgrade는 투영/차폐만 검사, UpdateFlee에는 이동 최대시간 없음 | 완전 경로 확인, 제한된 재요청/정체시간, 안전한 fallback 필요. Threat 참조 없을 때도 대응 |
+| 해결됨 (2026-12-26) | 은신 위치를 못 찾거나 도달하지 못하면 Flee 장기 고착 | 완전 경로 검사, 정체·시간 제한, 엄폐 실패 종료 추가 (§4.10) | 재검색 한 번에 후보 수만큼 동기 경로 탐색이 생길 수 있음(최대 36회). 여러 Enemy가 동시에 도주할 때 프로파일 필요 |
 | 중간 | 많은 Enemy에서 경로/혈흔 탐색 비용 | 혈흔 World actor iterator 반복, Flee·TrackBlood는 위치 MoveTo 반복, 은신 후보마다 투영/Trace, 지그재그 및 문 파괴는 동기식 NavPath | Unreal Insights/AI 디버깅으로 프로파일, 혈흔 공간 인덱스, 이동 재요청 제한, 후보 계산 예산 검토 |
 | 중간 | 위치 기반 이동과 도착 판정 불일치 | Patrol MoveTo는 기본 acceptance 사용하나 StateMachine은 3D 100; Investigate는 바닥 투영 목표와 원래 3D 거리 검사 | 동일한 투영 좌표와 acceptance 기준 사용, 수직 차이가 큰 위치 테스트 |
 | 중간 | 초기 Controller 부재 시 Patrol 이동 누락 | BeginPlay Patrol Enter의 MoveTo가 Controller null이면 return, 후속 Tick은 포인터 재획득만 수행 | OnPossess/Controller 복구 시 현재 상태의 이동 요청을 재개 |
@@ -728,6 +746,7 @@ PIE에서는 실제 Row 값을 확인한 뒤 Enemy 위 디버그 상태 표시, 
 | 16 | 닫힌 AI 피해 가능 문 + 확인된 목표 + 우회 불가 | BreachDoor → 문 공격 → 조건별 복귀 |
 | 17 | 일반 발소리만으로 문 뒤 조사 | 기본 규칙상 조사 문 파괴 불가 |
 | 18 | 피해 후 HP 30% 이하 또는 1.5초 누적 35 이상 | Flee → Hide → Recover, 회복 한도 검사 |
+| 18-1 | 문이 닫힌 방에서 도주 (갈 수 있는 엄폐 없음) | Flee에 멈춰 있지 않고 Chase 또는 Patrol로 복귀 |
 | 19 | Hide/Recover 중 가림 제거 | Flee 재진입. 시야 인식 자체로 Chase가 되지 않는지 확인 |
 | 20 | Chase/Attack 스태미나 부족, 비용 0 | 상태 반복 및 회복 가능 여부 점검 |
 | 21 | Enemy 사망 | Dead, 이동/상태 Tick 정지. 감지/충돌/Ragdoll/LifeSpan 실제 연결도 별도 검사 |

@@ -452,6 +452,7 @@ FEnemyDecisionContext UEnemyDecisionComponent::BuildContext() const
 	Context.bCanAttack = Context.bSightConfirmed && SM.IsTargetInAttackRange();
 	Context.bImmediateDanger = SM.IsDefensiveState() || SM.CurrentState == EEnemyStateType::EvadeImpact;
 	Context.bChaseAllowed = !SM.bChaseExhausted;
+	Context.bRetreatAllowed = !SM.IsFleeOnCooldown();
 
 	const UHealthComponent* Health = Enemy->GetHealthComponent();
 	Context.SelfHealth01 = Health && Health->GetMaxHealth() > 0.f

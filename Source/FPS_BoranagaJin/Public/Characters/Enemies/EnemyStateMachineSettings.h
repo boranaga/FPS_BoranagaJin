@@ -425,6 +425,18 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flee")
     int32 HideLocationSampleCount = 12;
 
+    /** Total running time of one retreat. After this the Enemy stops fleeing. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flee", meta = (ClampMin = "1.0", Units = "s"))
+    float MaximumFleeTime = 12.f;
+
+    /** No progress for this long: the hide location is given up. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flee", meta = (ClampMin = "0.2", Units = "s"))
+    float FleeStuckTime = 1.f;
+
+    /** After a retreat without cover, fight or patrol this long before fleeing again. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flee", meta = (ClampMin = "0.0", Units = "s"))
+    float FleeRetryCooldown = 6.f;
+
     // Hide
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hide")
     float MinimumHideTime = 3.f;

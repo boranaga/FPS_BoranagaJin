@@ -130,6 +130,8 @@ struct FEnemyDecisionContext
 	bool bCanAttack = false;
 	bool bImmediateDanger = false;
 	bool bChaseAllowed = true;
+	/** False for a while after a retreat that found no cover. */
+	bool bRetreatAllowed = true;
 	bool bHasAmbushCandidate = false;
 	bool bHasRevealCandidate = false;
 	bool bHasRetreatCandidate = false;

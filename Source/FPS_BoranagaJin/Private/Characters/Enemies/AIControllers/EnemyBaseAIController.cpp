@@ -705,6 +705,20 @@ void AEnemyBaseAIController::MoveToLocationPoint(const FVector& Location, float 
     MoveTo(Request, &Path);
 }
 
+bool AEnemyBaseAIController::MoveToExactLocationPoint(const FVector& Location, float AcceptanceRadius)
+{
+    ResetChaseMoveCache();
+    FAIMoveRequest Request;
+    Request.SetGoalLocation(Location);
+    Request.SetProjectGoalLocation(true);
+    Request.SetAcceptanceRadius(FMath::Max(0.f, AcceptanceRadius));
+    Request.SetReachTestIncludesAgentRadius(false);
+    Request.SetUsePathfinding(true);
+    Request.SetAllowPartialPath(false);
+    FNavPathSharedPtr Path;
+    return MoveTo(Request, &Path).Code != EPathFollowingRequestResult::Failed;
+}
+
 FAIRequestID AEnemyBaseAIController::MoveToLocationPoint_Upgrade(
     const FVector& Location, float AcceptanceRadius)
 {

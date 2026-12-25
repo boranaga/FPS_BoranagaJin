@@ -686,6 +686,12 @@ private:
 	bool HasMaximumHideTimeElapsed() const;
 
 	void BeginFlee(AActor* NewThreat);
+	bool IsFleeOnCooldown() const;
+	/** Take a new hide location and move there. False: no reachable location is left. */
+	bool SelectNextHideLocation();
+	/** No cover, stuck or out of time: leave Flee instead of standing in it. */
+	void EndFleeWithoutCover(const TCHAR* Why);
+	bool IsReachableByCompletePath(const FVector& Location) const;
 	void ReturnToPreviousBehavior();
 	void StopChase();
 
@@ -1042,8 +1048,31 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Enemy|Flee")
 	int32 HideLocationSampleCount = 12;
 
+	/** Total running time of one retreat. After this the Enemy stops fleeing. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Flee", meta = (ClampMin = "1.0", Units = "s"))
+	float MaximumFleeTime = 12.f;
+
+	/** No progress for this long: the hide location is given up. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Flee", meta = (ClampMin = "0.2", Units = "s"))
+	float FleeStuckTime = 1.f;
+
+	/** After a retreat without cover, fight or patrol this long before fleeing again. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Flee", meta = (ClampMin = "0.0", Units = "s"))
+	float FleeRetryCooldown = 6.f;
+
 	FVector HideLocation = FVector::ZeroVector;
 	bool bHasValidHideLocation = false;
+
+	/** Running time of the current retreat; Hide -> Flee continues it, Recover restarts it. */
+	float FleeElapsed = 0.f;
+	float FleeProgressTime = 0.f;
+	FVector FleeProgressLocation = FVector::ZeroVector;
+	/** Locations given up in a row without moving: the Enemy itself is wedged. */
+	int32 FleeBlockedCount = 0;
+	float LastHideMoveTime = -BIG_NUMBER;
+	float FleeCooldownUntil = -BIG_NUMBER;
+	/** Hide locations that failed during this retreat. */
+	TArray<FVector> RejectedHideLocations;
 
 	UPROPERTY(EditAnywhere, Category = "Enemy|Hide")
 	float MinimumHideTime = 3.f;

@@ -85,6 +85,7 @@ const TCHAR* FEnemyUtilityEvaluator::CheckRequirements(EEnemyStrategy Strategy,
 		return Context.bChaseAllowed ? nullptr : TEXT("exhausted");
 
 	case EEnemyStrategy::GenuineRetreat:
+		if (!Context.bRetreatAllowed) { return TEXT("no cover lately"); }
 		if (!Context.bSightConfirmed && !Context.bHasLastVisualMemory) { return TEXT("no threat"); }
 		return Context.SelfHealth01 <= 0.35f || Context.Risk01 >= 0.8f ? nullptr : TEXT("not hurt");
 

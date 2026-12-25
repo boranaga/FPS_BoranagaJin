@@ -170,6 +170,9 @@ bool UEnemyStateMachineComponent::ReloadSettingsFromDataTable()
 	MinimumFleeDistanceFromPlayer = Row->MinimumFleeDistanceFromPlayer;
 	HideAcceptanceRadius = Row->HideAcceptanceRadius;
 	HideLocationSampleCount = Row->HideLocationSampleCount;
+	MaximumFleeTime = Row->MaximumFleeTime;
+	FleeStuckTime = Row->FleeStuckTime;
+	FleeRetryCooldown = Row->FleeRetryCooldown;
 	MinimumHideTime = Row->MinimumHideTime;
 	MaximumHideTime = Row->MaximumHideTime;
 	RecoveryHealthPerSecond = Row->RecoveryHealthPerSecond;
@@ -1330,35 +1333,15 @@ void UEnemyStateMachineComponent::EnterState(EEnemyStateType NewState)
 	case EEnemyStateType::Flee:
 	{
 		AccumulatedBurstDamage = 0.f;
+		FleeBlockedCount = 0;
+		FleeProgressTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+		FleeProgressLocation = Enemy ? Enemy->GetActorLocation() : FVector::ZeroVector;
 
-		if (!bHasValidHideLocation)
-		{
-			bHasValidHideLocation = FindHideLocationFromThreat(HideLocation);
-		}
-
+		// Without a location UpdateFlee searches again, or ends the retreat.
 		if (bHasValidHideLocation)
 		{
-
 			Task_MoveToHideLocation();
 		}
-		else
-		{
-			FVector ThreatView;
-			const AActor* IgnoreActor = nullptr;
-			if (Enemy && GetThreatViewLocation(ThreatView, IgnoreActor))
-			{
-				FVector AwayDirection = Enemy->GetActorLocation() - ThreatView;
-
-				AwayDirection.Z = 0.f;
-				AwayDirection.Normalize();
-
-				HideLocation = Enemy->GetActorLocation() + AwayDirection * MinimumFleeDistanceFromPlayer;
-
-				bHasValidHideLocation = true;
-				Task_MoveToHideLocation();
-			}
-		}
-
 		break;
 	}
 
@@ -1369,6 +1352,9 @@ void UEnemyStateMachineComponent::EnterState(EEnemyStateType NewState)
 
 	case EEnemyStateType::Recover:
 		Task_StopMovement();
+		// Real cover was found: a later exposure starts a fresh retreat.
+		FleeElapsed = 0.f;
+		RejectedHideLocations.Reset();
 		break;
 
 	case EEnemyStateType::Attack:
@@ -2099,40 +2085,97 @@ void UEnemyStateMachineComponent::UpdateFlee(float DeltaTime)
 		return;
 	}
 
-	if (!bHasValidHideLocation)
+	// Every way out of Flee is bounded: cover reached, no location left, or time over.
+	const float Now = GetWorld()->GetTimeSeconds();
+	FleeElapsed += DeltaTime;
+	if (FleeElapsed >= MaximumFleeTime)
 	{
-		if (!FindHideLocationFromThreat(HideLocation))
-		{
-			return;
-		}
-
-		bHasValidHideLocation = true;
-		Task_MoveToHideLocation();
-	}
-
-	FVector TargetLocation = Enemy->GetActorLocation() + Enemy->GetVelocity();
-	RotateToTargetDirection(DeltaTime, TargetLocation);
-
-	if (!IsAtHideLocation())
-	{
-		Task_MoveToHideLocation();
+		EndFleeWithoutCover(TEXT("time over"));
 		return;
 	}
 
-	Task_StopMovement();
+	if (!bHasValidHideLocation && !SelectNextHideLocation())
+	{
+		EndFleeWithoutCover(TEXT("no reachable hide location"));
+		return;
+	}
 
-	if (!IsLocationExposedToThreat(HideLocation))
+	RotateToTargetDirection(DeltaTime, Enemy->GetActorLocation() + Enemy->GetVelocity());
+
+	// Judge the spot where the Enemy really stands, the same way Hide does.
+	if (IsAtHideLocation() && !IsLocationExposedToThreat(Enemy->GetNavAgentLocation()))
 	{
 		RequestStateTransition(EEnemyStateType::Hide, EEnemyTransitionReason::HideReached, EEnemyTransitionPriority::Survival);
 		return;
 	}
 
-	bHasValidHideLocation = FindHideLocationFromThreat(HideLocation);
+	if (FVector::DistSquared2D(Enemy->GetActorLocation(), FleeProgressLocation) > FMath::Square(50.f))
+	{
+		FleeProgressLocation = Enemy->GetActorLocation();
+		FleeProgressTime = Now;
+		FleeBlockedCount = 0;
+	}
 
-	if (bHasValidHideLocation)
+	const bool bMoving = IsValid(AIController) && AIController->IsFollowingAPath();
+	const bool bArrivedExposed = !bMoving && IsAtHideLocation();
+	if (bArrivedExposed || Now - FleeProgressTime >= FleeStuckTime)
+	{
+		// Still visible there, or the way is blocked: never wait at this location.
+		RejectedHideLocations.Add(HideLocation);
+		if (!bArrivedExposed && ++FleeBlockedCount >= 3)
+		{
+			EndFleeWithoutCover(TEXT("cannot move"));
+		}
+		else if (!SelectNextHideLocation())
+		{
+			EndFleeWithoutCover(TEXT("no reachable hide location"));
+		}
+		return;
+	}
+
+	if (!bMoving && Now - LastHideMoveTime >= 0.25f)
 	{
 		Task_MoveToHideLocation();
 	}
+}
+
+bool UEnemyStateMachineComponent::SelectNextHideLocation()
+{
+	bHasValidHideLocation = FindHideLocationFromThreat(HideLocation);
+	if (!bHasValidHideLocation) { return false; }
+
+	FleeProgressTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+	FleeProgressLocation = Enemy ? Enemy->GetActorLocation() : FVector::ZeroVector;
+	Task_MoveToHideLocation();
+	return true;
+}
+
+void UEnemyStateMachineComponent::EndFleeWithoutCover(const TCHAR* Why)
+{
+	UE_LOG(LogEnemyAI, Verbose, TEXT("[%s] Flee ended without cover: %s (%.1fs)"),
+		*GetNameSafe(Enemy), Why, FleeElapsed);
+
+	FleeCooldownUntil = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f) + FleeRetryCooldown;
+	Task_StopMovement();
+	ReturnToPreviousBehavior();
+}
+
+bool UEnemyStateMachineComponent::IsFleeOnCooldown() const
+{
+	return GetWorld() && GetWorld()->GetTimeSeconds() < FleeCooldownUntil;
+}
+
+bool UEnemyStateMachineComponent::IsReachableByCompletePath(const FVector& Location) const
+{
+	UNavigationSystemV1* NavigationSystem = UNavigationSystemV1::GetCurrent(GetWorld());
+	if (!Enemy || !NavigationSystem) { return false; }
+
+	const FVector Start = Enemy->GetNavAgentLocation();
+	const ANavigationData* NavData = NavigationSystem->GetNavDataForProps(Enemy->GetNavAgentPropertiesRef(), Start);
+	if (!NavData) { return false; }
+
+	const FPathFindingResult Result = NavigationSystem->FindPathSync(FPathFindingQuery(Enemy, *NavData, Start, Location));
+	return Result.IsSuccessful() && Result.Path.IsValid() && !Result.Path->IsPartial();
 }
 
 void UEnemyStateMachineComponent::UpdateHide(float DeltaTime)
@@ -2148,7 +2191,7 @@ void UEnemyStateMachineComponent::UpdateHide(float DeltaTime)
 		return;
 	}
 
-	if (IsLocationExposedToThreat(Enemy->GetActorLocation()))
+	if (IsLocationExposedToThreat(Enemy->GetNavAgentLocation()))
 	{
 		bHasValidHideLocation = FindHideLocationFromThreat(HideLocation);
 
@@ -2183,7 +2226,7 @@ void UEnemyStateMachineComponent::UpdateRecover(float DeltaTime)
 		return;
 	}
 
-	if (IsLocationExposedToThreat(Enemy->GetActorLocation()))
+	if (IsLocationExposedToThreat(Enemy->GetNavAgentLocation()))
 	{
 		bHasValidHideLocation = FindHideLocationFromThreat(HideLocation);
 
@@ -2268,7 +2311,7 @@ bool UEnemyStateMachineComponent::ShouldLoseTarget() const
 
 bool UEnemyStateMachineComponent::ShouldFlee() const
 {
-	if (!HealthComponent || HealthComponent->IsDead())
+	if (!HealthComponent || HealthComponent->IsDead() || IsFleeOnCooldown())
 	{
 		return false;
 	}
@@ -2407,10 +2450,15 @@ bool UEnemyStateMachineComponent::FindHideLocation_Upgrade(const FVector& Threat
 
 	const FVector EnemyLocation = Enemy->GetActorLocation();
 	const FVector ThreatLocation = ThreatViewLocation;
+	const float CurrentDistanceFromThreat = FVector::Dist2D(EnemyLocation, ThreatLocation);
 
-	bool bFoundLocation = false;
-	float BestScore = -FLT_MAX;
-	FVector BestLocation = FVector::ZeroVector;
+	struct FHideCandidate
+	{
+		FVector Location;
+		float Score;
+		bool bHidden;
+	};
+	TArray<FHideCandidate> Candidates;
 
 	const float AngleStep = 360.f / static_cast<float>(HideLocationSampleCount);
 
@@ -2484,8 +2532,22 @@ bool UEnemyStateMachineComponent::FindHideLocation_Upgrade(const FVector& Threat
 				continue;
 			}
 
+			if (RejectedHideLocations.ContainsByPredicate([&CandidateLocation](const FVector& Rejected)
+				{ return FVector::DistSquared(Rejected, CandidateLocation) <= FMath::Square(150.f); }))
+			{
+				continue;
+			}
+
+			const float DistanceFromEnemy = FVector::Dist2D(CandidateLocation, EnemyLocation);
+			const float Score = DistanceFromThreat - DistanceFromEnemy * 0.25f;
+
 			if (!IsLocationHiddenFromPoint(CandidateLocation, ThreatViewLocation, IgnoreActor))
 			{
+				// Second choice only: visible, but clearly farther from the threat.
+				if (DistanceFromThreat > CurrentDistanceFromThreat + 100.f)
+				{
+					Candidates.Add({ CandidateLocation, Score, false });
+				}
 #if ENABLE_DRAW_DEBUG
 				DrawDebugSphere(
 					GetWorld(),
@@ -2501,10 +2563,7 @@ bool UEnemyStateMachineComponent::FindHideLocation_Upgrade(const FVector& Threat
 				continue;
 			}
 
-			const float DistanceFromEnemy = FVector::Dist2D(CandidateLocation, EnemyLocation);
-
-
-			const float Score = DistanceFromThreat - DistanceFromEnemy * 0.25f;
+			Candidates.Add({ CandidateLocation, Score, true });
 
 #if ENABLE_DRAW_DEBUG
 			DrawDebugSphere(
@@ -2517,23 +2576,29 @@ bool UEnemyStateMachineComponent::FindHideLocation_Upgrade(const FVector& Threat
 				3.f
 			);
 #endif
-
-			if (Score > BestScore)
-			{
-				BestScore = Score;
-				BestLocation = CandidateLocation;
-				bFoundLocation = true;
-			}
 		}
 	}
 
-	if (!bFoundLocation)
+	Candidates.Sort([](const FHideCandidate& A, const FHideCandidate& B)
 	{
-		UE_LOG(LogEnemyAI, Verbose, TEXT("FindHideLocation failed: no valid hide location found"));
+		return A.bHidden != B.bHidden ? A.bHidden : A.Score > B.Score;
+	});
+
+	// A point behind a closed door or a wall projects onto the NavMesh too, but only a
+	// partial path leads there. Walking it left the Enemy standing in Flee forever.
+	const FHideCandidate* Best = Candidates.FindByPredicate([this](const FHideCandidate& Candidate)
+	{
+		return IsReachableByCompletePath(Candidate.Location);
+	});
+
+	if (!Best)
+	{
+		UE_LOG(LogEnemyAI, Verbose, TEXT("FindHideLocation failed: no reachable hide location (%d candidates)"),
+			Candidates.Num());
 		return false;
 	}
 
-	OutLocation = BestLocation;
+	OutLocation = Best->Location;
 
 #if ENABLE_DRAW_DEBUG
 	DrawDebugSphere(
@@ -2780,10 +2845,10 @@ bool UEnemyStateMachineComponent::IsAtHideLocation() const
 		return false;
 	}
 
-	return FVector::Dist2D(
-		Enemy->GetActorLocation(),
-		HideLocation
-	) <= HideAcceptanceRadius;
+	// Same 2D spot on another floor is not the hide location.
+	const FVector Feet = Enemy->GetNavAgentLocation();
+	return FVector::Dist2D(Feet, HideLocation) <= HideAcceptanceRadius &&
+		FMath::Abs(Feet.Z - HideLocation.Z) <= 150.f;
 }
 
 bool UEnemyStateMachineComponent::IsRecoveryComplete() const
@@ -2823,15 +2888,24 @@ void UEnemyStateMachineComponent::BeginFlee(AActor* NewThreat)
 {
 	if (!Enemy || !HealthComponent) { return; }
 	if (CurrentState == EEnemyStateType::Dead) { return; }
+	if (!IsDefensiveState() && IsFleeOnCooldown()) { return; }
 
 	// The damage instigator is a threat to hide from, NOT a visual target (B4).
 	RecordThreat(NewThreat);
 
-	if (!IsDefensiveState()) { StateBeforeFlee = CurrentState; }
+	if (!IsDefensiveState())
+	{
+		StateBeforeFlee = CurrentState;
+		FleeElapsed = 0.f;
+		RejectedHideLocations.Reset();
+	}
 
 	RecoveryHealthCap = HealthComponent->GetMaxHealth() * RecoveryHealthCapPercent;
 
 	RecoveryHealthCap = FMath::Max(RecoveryHealthCap, HealthComponent->GetCurrentHealth());
+
+	// UpdateFlee owns the destination: hits while running must not change it.
+	if (CurrentState == EEnemyStateType::Flee) { return; }
 
 	bHasValidHideLocation = FindHideLocationFromThreat(HideLocation);
 
@@ -2932,10 +3006,8 @@ void UEnemyStateMachineComponent::Task_MoveToHideLocation()
 		return;
 	}
 
-	AIController->MoveToLocationPoint(
-		HideLocation,
-		HideAcceptanceRadius
-	);
+	LastHideMoveTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+	AIController->MoveToExactLocationPoint(HideLocation);
 }
 
 void UEnemyStateMachineComponent::Task_StopMovement()

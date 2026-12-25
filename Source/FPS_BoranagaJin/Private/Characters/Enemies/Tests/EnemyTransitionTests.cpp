@@ -180,6 +180,38 @@ bool FEnemyDeadTerminalTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// The bare world has no NavMesh, so no hide location is ever reachable.
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEnemyFleeWithoutCoverTest, FTransitionTestBase, "FPS.EnemyAI.Flee.EndsWithoutCover", TransitionTestFlags)
+
+bool FEnemyFleeWithoutCoverTest::RunTest(const FString& Parameters)
+{
+	FTransitionScope Scope;
+	UEnemyStateMachineComponent* SM = Scope.StateMachine;
+	UHealthComponent* Health = Scope.Enemy ? Scope.Enemy->FindComponentByClass<UHealthComponent>() : nullptr;
+	if (!TestNotNull(TEXT("State machine"), SM) || !TestNotNull(TEXT("Health"), Health)) { return false; }
+
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AEnemyBase* Attacker = Scope.World->SpawnActor<AEnemyBase>(AEnemyBase::StaticClass(),
+		FTransform(FVector(600.f, 0.f, 100.f)), Params);
+	Scope.Tick(0.1f);
+
+	SM->NotifyDamageReceived(1000.f, Attacker);
+	TestEqual(TEXT("Burst damage starts Flee"), SM->GetCurrentState(), EEnemyStateType::Flee);
+	TestFalse(TEXT("Still alive"), Health->IsDead());
+
+	Scope.Tick(0.5f);
+	TestNotEqual(TEXT("Never stands in Flee without cover"), SM->GetCurrentState(), EEnemyStateType::Flee);
+
+	SM->NotifyDamageReceived(1000.f, Attacker);
+	TestNotEqual(TEXT("No new Flee during the cooldown"), SM->GetCurrentState(), EEnemyStateType::Flee);
+
+	Scope.Tick(6.5f);
+	SM->NotifyDamageReceived(1000.f, Attacker);
+	TestEqual(TEXT("Flee is possible again after the cooldown"), SM->GetCurrentState(), EEnemyStateType::Flee);
+	return true;
+}
+
 IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEnemyDeathPathTest, FTransitionTestBase, "FPS.EnemyAI.Death.SinglePath", TransitionTestFlags)
 
 bool FEnemyDeathPathTest::RunTest(const FString& Parameters)
