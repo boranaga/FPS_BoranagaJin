@@ -7,6 +7,7 @@
 
 class USceneComponent;
 class ADoorControlPanel;
+class UDoorNavLinkComponent;
 class UBoxComponent;
 class UChildActorComponent;
 class UInteractionPointComponent;
@@ -98,6 +99,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Door|Control Panel")
 	ADoorControlPanel* GetBackControlPanel() const;
 
+	/** Every panel of this door reports here, also one placed by hand. */
+	void RegisterControlPanel(ADoorControlPanel* Panel);
+	void UnregisterControlPanel(ADoorControlPanel* Panel);
+	/** The nearest panel that faces From and whose open button Presser can press now, or null. */
+	ADoorControlPanel* FindOpenPanel(const FVector& From, const AActor* Presser) const;
+
 	/** The door started or stopped moving, broke, was restored, loaded or locked. */
 	FSimpleMulticastDelegate OnDoorStateChanged;
 
@@ -128,6 +135,10 @@ public:
 protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Enemy AI")
 	bool bAllowEnemyBreach = true;
+
+	/** From the surface of the door to the NavMesh points on both sides that Enemies walk between when they open it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Enemy AI", meta = (ClampMin = "40.0", Units = "cm"))
+	float EnemyPassageDistance = 90.f;
 
 	// Absolute remaining durability threshold (health points). Negative disables.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Enemy AI", meta = (ClampMin = "-1.0"))
@@ -160,6 +171,10 @@ protected:
 	void UpdateControlPanels();
 	/** Expects the door in its closed pose. */
 	void PlaceControlPanels();
+	/** In the space of SceneRoot. Frame includes the visible meshes added in Blueprint. */
+	bool GetPanelBoxes(FBox& OutDoor, FBox& OutFrame) const;
+	/** Lets paths of Enemies lead through the closed door from every side that has a panel. */
+	void UpdateNavLink();
 	/** How far static level geometry sticks out in front of a surface point of the door, up to PanelWallSearchDistance. */
 	double FindWallInFront(const FVector& Surface, const FVector& Outward) const;
 
@@ -361,6 +376,13 @@ protected:
 	FDestructibleDoorRuntimeSaveState SavedDoorRuntimeState;
 
 private:
+	TArray<TWeakObjectPtr<ADoorControlPanel>> ControlPanels;
+	UPROPERTY(Transient)
+	TObjectPtr<UDoorNavLinkComponent> NavLink;
+	/** In front of and behind the closed door, on the floor. Relative to the actor, set in BeginPlay. */
+	FVector NavLinkFront = FVector::ZeroVector;
+	FVector NavLinkBack = FVector::ZeroVector;
+
 	FVector ClosedRelativeLocation = FVector::ZeroVector;
 	FRotator ClosedRelativeRotation = FRotator::ZeroRotator;
 

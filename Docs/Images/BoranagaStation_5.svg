@@ -15,20 +15,15 @@
 <rect x="475" y="204" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="394" y="315" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="655" y="204" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
-<rect x="754" y="315" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="1195" y="204" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="1294" y="315" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="295" y="404" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="169" y="475" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
-<rect x="475" y="404" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="574" y="475" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
-<rect x="835" y="404" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="754" y="475" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
-<rect x="1195" y="404" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="1339" y="475" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="295" y="564" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="169" y="635" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
-<rect x="475" y="564" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="574" y="635" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="754" y="635" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="1339" y="635" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
@@ -44,110 +39,106 @@
 <rect x="140" y="100" width="160" height="220" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="220" y="179" fill="#ff9987" font-size="20" text-anchor="middle">501  위험</text>
 <text x="220" y="220" fill="#edf4fa" font-size="23" text-anchor="middle">격리실</text>
-<text x="220" y="255" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
+<text x="220" y="255" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
 <rect x="320" y="100" width="160" height="220" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="400" y="179" fill="#a2d1ed" font-size="20" text-anchor="middle">502</text>
 <text x="400" y="220" fill="#edf4fa" font-size="23" text-anchor="middle">소독실</text>
-<text x="400" y="255" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
+<text x="400" y="255" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
 <rect x="500" y="100" width="160" height="220" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="580" y="179" fill="#a2d1ed" font-size="20" text-anchor="middle">503</text>
 <text x="580" y="220" fill="#edf4fa" font-size="23" text-anchor="middle">관찰실</text>
-<text x="580" y="255" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
-<rect x="680" y="100" width="160" height="220" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
-<text x="760" y="179" fill="#a2d1ed" font-size="20" text-anchor="middle">504</text>
-<text x="760" y="220" fill="#edf4fa" font-size="23" text-anchor="middle">검사실</text>
-<text x="760" y="255" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
+<text x="580" y="255" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
+<rect x="1040" y="100" width="160" height="220" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
+<text x="1120" y="179" fill="#a2d1ed" font-size="20" text-anchor="middle">504</text>
+<text x="1120" y="220" fill="#edf4fa" font-size="23" text-anchor="middle">검사실</text>
+<text x="1120" y="255" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
 <rect x="1220" y="100" width="160" height="220" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="1300" y="179" fill="#a2d1ed" font-size="20" text-anchor="middle">507</text>
 <text x="1300" y="220" fill="#edf4fa" font-size="23" text-anchor="middle">표본고</text>
-<text x="1300" y="255" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
+<text x="1300" y="255" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
 <rect x="50" y="340" width="250" height="140" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="175" y="379" fill="#a2d1ed" font-size="20" text-anchor="middle">508</text>
 <text x="175" y="420" fill="#edf4fa" font-size="23" text-anchor="middle">폐기실</text>
-<text x="175" y="455" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
-<rect x="320" y="340" width="160" height="140" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
-<text x="400" y="379" fill="#aec3d8" font-size="20" text-anchor="middle">509</text>
-<text x="400" y="420" fill="#edf4fa" font-size="23" text-anchor="middle">제독실</text>
-<text x="400" y="455" fill="#aec3d8" font-size="17" text-anchor="middle">288 m²</text>
-<rect x="500" y="340" width="160" height="140" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
-<text x="580" y="379" fill="#aec3d8" font-size="20" text-anchor="middle">510</text>
-<text x="580" y="420" fill="#edf4fa" font-size="23" text-anchor="middle">전처리실</text>
-<text x="580" y="455" fill="#aec3d8" font-size="17" text-anchor="middle">288 m²</text>
-<rect x="680" y="340" width="160" height="140" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
-<text x="760" y="379" fill="#aec3d8" font-size="20" text-anchor="middle">511</text>
-<text x="760" y="420" fill="#edf4fa" font-size="23" text-anchor="middle">연구홀</text>
-<text x="760" y="455" fill="#aec3d8" font-size="17" text-anchor="middle">288 m²</text>
-<rect x="860" y="100" width="340" height="380" fill="#12393f" stroke="#66e4d5" stroke-width="2" rx="10" />
-<text x="1030" y="216" fill="#66e4d5" font-size="24" text-anchor="middle">512   /   2 × 2 대형실</text>
-<text x="1030" y="278" fill="#edf4fa" font-size="32" text-anchor="middle">생체분석 연구홀</text>
-<text x="1030" y="329" fill="#66e4d5" font-size="22" text-anchor="middle">36 × 40 m   ·   1,440 m²</text>
-<text x="1030" y="379" fill="#aec3d8" font-size="19" text-anchor="middle">한 공간 · 내부 격벽 없음</text>
+<text x="175" y="455" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
+<rect x="320" y="340" width="340" height="140" fill="#12393f" stroke="#66e4d5" stroke-width="2" rx="10" />
+<text x="490" y="377" fill="#66e4d5" font-size="21" text-anchor="middle">509   /   2 × 1</text>
+<text x="490" y="420" fill="#edf4fa" font-size="27" text-anchor="middle">제독·전처리실</text>
+<text x="490" y="457" fill="#66e4d5" font-size="18" text-anchor="middle">32.2 × 14.31 m · 460.8 m²</text>
+<rect x="1040" y="340" width="160" height="140" fill="#110f21" stroke="#d4afff" stroke-width="2" rx="10" stroke-dasharray="8 5"/>
+<text x="1120" y="373" fill="#d4afff" font-size="18" text-anchor="middle">511  /  VOID</text>
+<text x="1120" y="417" fill="#edf4fa" font-size="20" text-anchor="middle">압축실 상부</text>
+<text x="1120" y="455" fill="#d4afff" font-size="17" text-anchor="middle">바닥 없음</text>
+<rect x="680" y="100" width="340" height="380" fill="#12393f" stroke="#66e4d5" stroke-width="2" rx="10" />
+<text x="850" y="216" fill="#66e4d5" font-size="24" text-anchor="middle">512   /   2 × 2 대형실</text>
+<text x="850" y="278" fill="#edf4fa" font-size="32" text-anchor="middle">생체분석 연구홀</text>
+<text x="850" y="329" fill="#66e4d5" font-size="18" text-anchor="middle">32.2 × 35.78 m · 1,152 m²</text>
+<text x="850" y="379" fill="#aec3d8" font-size="19" text-anchor="middle">한 공간 · 내부 격벽 없음</text>
 <rect x="1220" y="340" width="250" height="140" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="1345" y="379" fill="#a2d1ed" font-size="20" text-anchor="middle">514</text>
 <text x="1345" y="420" fill="#edf4fa" font-size="23" text-anchor="middle">현미경실</text>
-<text x="1345" y="455" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
+<text x="1345" y="455" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
 <rect x="50" y="500" width="250" height="140" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="175" y="539" fill="#8dbbff" font-size="20" text-anchor="middle">515  ↕</text>
 <text x="175" y="580" fill="#edf4fa" font-size="23" text-anchor="middle">서계단</text>
-<text x="175" y="615" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
-<rect x="320" y="500" width="160" height="140" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
-<text x="400" y="539" fill="#aec3d8" font-size="20" text-anchor="middle">516</text>
-<text x="400" y="580" fill="#edf4fa" font-size="23" text-anchor="middle">방역대</text>
-<text x="400" y="615" fill="#aec3d8" font-size="17" text-anchor="middle">288 m²</text>
-<rect x="500" y="500" width="160" height="140" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
-<text x="580" y="539" fill="#aec3d8" font-size="20" text-anchor="middle">517</text>
-<text x="580" y="580" fill="#edf4fa" font-size="23" text-anchor="middle">서측통로</text>
-<text x="580" y="615" fill="#aec3d8" font-size="17" text-anchor="middle">288 m²</text>
+<text x="175" y="615" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
+<rect x="320" y="500" width="340" height="140" fill="#12393f" stroke="#66e4d5" stroke-width="2" rx="10" />
+<text x="490" y="537" fill="#66e4d5" font-size="21" text-anchor="middle">516   /   2 × 1</text>
+<text x="490" y="580" fill="#edf4fa" font-size="27" text-anchor="middle">서측 방역실</text>
+<text x="490" y="617" fill="#66e4d5" font-size="18" text-anchor="middle">32.2 × 14.31 m · 460.8 m²</text>
 <rect x="680" y="500" width="160" height="140" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
-<text x="760" y="539" fill="#8dbbff" font-size="20" text-anchor="middle">518  ↕</text>
-<text x="760" y="580" fill="#edf4fa" font-size="23" text-anchor="middle">승강장</text>
-<text x="760" y="615" fill="#aec3d8" font-size="17" text-anchor="middle">288 m²</text>
+<text x="760" y="524" fill="#8dbbff" font-size="17" text-anchor="middle">518  ↕</text>
+<circle cx="760" cy="569" r="35.41" fill="#050f1c" stroke="#71e0df" stroke-width="2"/>
+<polygon points="741,531 760,550 741,569 722,550" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
+<polygon points="779,531 798,550 779,569 760,550" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
+<polygon points="741,569 760,588 741,607 722,588" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
+<polygon points="779,569 798,588 779,607 760,588" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
+<text x="760" y="631" fill="#c6d6e4" font-size="17" text-anchor="middle">승강기 4대</text>
 <rect x="860" y="500" width="340" height="300" fill="#110f21" stroke="#d4afff" stroke-width="2" rx="10" stroke-dasharray="9 6"/>
 <text x="1030" y="576" fill="#d4afff" font-size="24" text-anchor="middle">D5   /   VOID</text>
 <text x="1030" y="638" fill="#edf4fa" font-size="32" text-anchor="middle">아트리움 개구부</text>
-<text x="1030" y="689" fill="#d4afff" font-size="22" text-anchor="middle">36 × 32 m   ·   1,152 m²</text>
+<text x="1030" y="689" fill="#d4afff" font-size="18" text-anchor="middle">32.2 × 28.62 m · 921.6 m²</text>
 <text x="1030" y="739" fill="#aec3d8" font-size="19" text-anchor="middle">난간 밖 통행 불가</text>
 <rect x="1220" y="500" width="250" height="140" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="1345" y="539" fill="#8dbbff" font-size="20" text-anchor="middle">521  ↕</text>
 <text x="1345" y="580" fill="#edf4fa" font-size="23" text-anchor="middle">동계단</text>
-<text x="1345" y="615" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
+<text x="1345" y="615" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
 <rect x="50" y="660" width="250" height="140" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="175" y="699" fill="#a2d1ed" font-size="20" text-anchor="middle">522</text>
 <text x="175" y="740" fill="#edf4fa" font-size="23" text-anchor="middle">약품고</text>
-<text x="175" y="775" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
+<text x="175" y="775" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
 <rect x="320" y="660" width="160" height="140" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
 <text x="400" y="699" fill="#aec3d8" font-size="20" text-anchor="middle">523</text>
 <text x="400" y="740" fill="#edf4fa" font-size="23" text-anchor="middle">조제실</text>
-<text x="400" y="775" fill="#aec3d8" font-size="17" text-anchor="middle">288 m²</text>
+<text x="400" y="775" fill="#aec3d8" font-size="17" text-anchor="middle">230.4 m²</text>
 <rect x="500" y="660" width="340" height="380" fill="#12393f" stroke="#66e4d5" stroke-width="2" rx="10" />
 <text x="670" y="776" fill="#66e4d5" font-size="24" text-anchor="middle">524   /   2 × 2 대형실</text>
 <text x="670" y="838" fill="#edf4fa" font-size="32" text-anchor="middle">응급의료홀</text>
-<text x="670" y="889" fill="#66e4d5" font-size="22" text-anchor="middle">36 × 40 m   ·   1,440 m²</text>
+<text x="670" y="889" fill="#66e4d5" font-size="18" text-anchor="middle">32.2 × 35.78 m · 1,152 m²</text>
 <text x="670" y="939" fill="#aec3d8" font-size="19" text-anchor="middle">한 공간 · 내부 격벽 없음</text>
 <rect x="1220" y="660" width="250" height="140" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="1345" y="699" fill="#a2d1ed" font-size="20" text-anchor="middle">528</text>
 <text x="1345" y="740" fill="#edf4fa" font-size="23" text-anchor="middle">간호실</text>
-<text x="1345" y="775" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
+<text x="1345" y="775" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
 <rect x="140" y="820" width="160" height="220" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="220" y="899" fill="#a2d1ed" font-size="20" text-anchor="middle">529</text>
 <text x="220" y="940" fill="#edf4fa" font-size="23" text-anchor="middle">응급창고</text>
-<text x="220" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
+<text x="220" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
 <rect x="320" y="820" width="160" height="220" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="400" y="899" fill="#a2d1ed" font-size="20" text-anchor="middle">530</text>
 <text x="400" y="940" fill="#edf4fa" font-size="23" text-anchor="middle">처치실</text>
-<text x="400" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
+<text x="400" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
 <rect x="860" y="820" width="160" height="220" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="940" y="899" fill="#a2d1ed" font-size="20" text-anchor="middle">533</text>
 <text x="940" y="940" fill="#edf4fa" font-size="23" text-anchor="middle">면담실</text>
-<text x="940" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
+<text x="940" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
 <rect x="1040" y="820" width="160" height="220" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="1120" y="899" fill="#a2d1ed" font-size="20" text-anchor="middle">534</text>
 <text x="1120" y="940" fill="#edf4fa" font-size="23" text-anchor="middle">대기실</text>
-<text x="1120" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
+<text x="1120" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
 <rect x="1220" y="820" width="160" height="220" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="1300" y="899" fill="#a2d1ed" font-size="20" text-anchor="middle">535</text>
 <text x="1300" y="940" fill="#edf4fa" font-size="23" text-anchor="middle">기록고</text>
-<text x="1300" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
+<text x="1300" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
 <text x="135" y="1102" fill="#a2d1ed" font-size="22" text-anchor="middle">외곽  1.5배</text>
 <text x="385" y="1102" fill="#66e4d5" font-size="22" text-anchor="middle">대형실</text>
 <text x="635" y="1102" fill="#d4afff" font-size="22" text-anchor="middle">아트리움</text>
@@ -155,4 +146,5 @@
 <text x="1135" y="1102" fill="#ff9987" font-size="22" text-anchor="middle">위험 구역</text>
 <text x="1385" y="1102" fill="#8dbbff" font-size="22" text-anchor="middle">↕  층간 이동</text>
 <text x="760" y="1156" fill="#aec3d8" font-size="20" text-anchor="middle">실선으로 연결된 방만 이동 가능   ·   모서리 설비 공간은 비통행 구역</text>
+<rect x="1015" y="204" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 </svg>

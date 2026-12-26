@@ -74,6 +74,8 @@ void UEnemyDebugPanelSubsystem::DescribeEnemy(const AEnemyBase& Enemy, TArray<FS
 		OutLines.Add(StateLine);
 	}
 
+	if (StateMachine->IsOpeningDoor()) { OutLines.Add(TEXT("Door      ") + StateMachine->DescribeDoorOpen()); }
+
 	const UHealthComponent* Health = Enemy.FindComponentByClass<UHealthComponent>();
 	const UStaminaComponent* Stamina = Enemy.FindComponentByClass<UStaminaComponent>();
 	if (Health && Stamina)

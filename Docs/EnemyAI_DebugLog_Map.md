@@ -29,14 +29,14 @@ PIE 콘솔(`~`)에서 `ai.Enemy.Debug 1`처럼 입력한다. 모든 Enemy에 적
 | 콘솔 변수 | 기본값 | 하는 일 | 등록 | 사용 위치 |
 | --- | --- | --- | --- | --- |
 | `ai.Enemy.StrategicAI` | 1 | 0이면 모든 Enemy가 기존 FSM만 사용한다. 출력이 아니라 동작을 바꾼다 | [EnemyAITypes.cpp:9](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyAITypes.cpp#L9) | `IsStrategicAIAllowed()` |
-| `ai.Enemy.LogTransitions` | 0 | 상태 전환 요청을 이유, 우선순위, 거부 여부와 함께 기록 | [EnemyAITypes.cpp:14](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyAITypes.cpp#L14) | [EnemyStateMachineComponent.cpp:1109](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L1109) |
-| `ai.Enemy.LogDecisions` | 0 | 전략 결정, 에피소드, 계획 종료를 기록 | [EnemyAITypes.cpp:19](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyAITypes.cpp#L19) | [EnemyDecisionComponent.cpp:944](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Decision/EnemyDecisionComponent.cpp#L944), [EnemyDecisionComponent.cpp:1002](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Decision/EnemyDecisionComponent.cpp#L1002), [EnemyStateMachineComponent_Strategic.cpp:403](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Strategic.cpp#L403) |
+| `ai.Enemy.LogTransitions` | 0 | 상태 전환 요청을 이유, 우선순위, 거부 여부와 함께 기록 | [EnemyAITypes.cpp:14](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyAITypes.cpp#L14) | [EnemyStateMachineComponent.cpp:1112](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L1112) |
+| `ai.Enemy.LogDecisions` | 0 | 전략 결정, 에피소드, 계획 종료를 기록 | [EnemyAITypes.cpp:19](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyAITypes.cpp#L19) | [EnemyDecisionComponent.cpp:944](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Decision/EnemyDecisionComponent.cpp#L944), [EnemyDecisionComponent.cpp:1002](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Decision/EnemyDecisionComponent.cpp#L1002), [EnemyStateMachineComponent_Strategic.cpp:404](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Strategic.cpp#L404) |
 | `ai.Enemy.Debug` | 0 | 머리 위에 전략, 계획 번호, 상위 점수 표시 | [EnemyAITypes.cpp:24](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyAITypes.cpp#L24) | [EnemyDecisionComponent.cpp:1013](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Decision/EnemyDecisionComponent.cpp#L1013) |
 | `ai.Enemy.DrawMemory` | 0 | 단서 기억과 방별 추정 확률 표시 | [EnemyAITypes.cpp:29](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyAITypes.cpp#L29) | [EnemyMemoryComponent.cpp:88](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Cognition/EnemyMemoryComponent.cpp#L88) |
 | `ai.Enemy.DrawRoomGraph` | 0 | 방 그래프와 방 사이 연결 표시 | [EnemyAITypes.cpp:34](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyAITypes.cpp#L34) | [EnemyTacticalSubsystem.cpp:429](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Tactics/EnemyTacticalSubsystem.cpp#L429) |
 | `ai.Enemy.DrawTacticalPoints` | 0 | 전술 지점과 예약 상태 표시 | [EnemyAITypes.cpp:39](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyAITypes.cpp#L39) | [EnemyTacticalSubsystem.cpp:448](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Tactics/EnemyTacticalSubsystem.cpp#L448) |
-| `ai.Enemy.InfoPanel` | 1 | 전략·상태 패널 표시(N) | [EnemyAITypes.cpp:44](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyAITypes.cpp#L44) | [EnemyDebugPanelSubsystem.cpp:114](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Debug/EnemyDebugPanelSubsystem.cpp#L114) |
-| `ai.Enemy.DrawOverhead` | 1 | 머리 위 글자와 은신처 검색 표시(M) | [EnemyAITypes.cpp:49](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyAITypes.cpp#L49) | [EnemyStateMachineComponent.cpp:2463](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2463) |
+| `ai.Enemy.InfoPanel` | 1 | 전략·상태 패널 표시(N) | [EnemyAITypes.cpp:44](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyAITypes.cpp#L44) | [EnemyDebugPanelSubsystem.cpp:116](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Debug/EnemyDebugPanelSubsystem.cpp#L116) |
+| `ai.Enemy.DrawOverhead` | 1 | 머리 위 글자와 은신처 검색 표시(M) | [EnemyAITypes.cpp:49](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyAITypes.cpp#L49) | [EnemyStateMachineComponent.cpp:2446](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2446) |
 
 값을 읽는 함수는 `EnemyAIConsole` 네임스페이스에 모여 있다(선언 [EnemyAITypes.h:97](../Source/FPS_BoranagaJin/Public/Characters/Enemies/EnemyAITypes.h#L97)부터, 구현 [EnemyAITypes.cpp:78](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyAITypes.cpp#L78)부터).
 
@@ -46,11 +46,11 @@ DataTable 행이나 블루프린트 기본값으로 켠다. DataTable 행이 지
 
 | 플래그 | C++ 기본값 | 하는 일 | 컴포넌트 선언 | DataTable 필드 | 사용 위치 |
 | --- | --- | --- | --- | --- | --- |
-| `bLogChaseHitReaction` | false | 추격 중 피격 반응 로그 | [EnemyStateMachineComponent.h:169](../Source/FPS_BoranagaJin/Public/Characters/Enemies/EnemyStateMachineComponent.h#L169) | [EnemyStateMachineSettings.h:360](../Source/FPS_BoranagaJin/Public/Characters/Enemies/EnemyStateMachineSettings.h#L360) | [EnemyStateMachineComponent.cpp:568](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L568), [EnemyStateMachineComponent.cpp:622](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L622) |
-| `bDrawDoorBreachDebug` | false | 문 부수기 목표 표시 | [EnemyStateMachineComponent.h:768](../Source/FPS_BoranagaJin/Public/Characters/Enemies/EnemyStateMachineComponent.h#L768) | [EnemyStateMachineSettings.h:192](../Source/FPS_BoranagaJin/Public/Characters/Enemies/EnemyStateMachineSettings.h#L192) | [EnemyStateMachineComponent.cpp:1902](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L1902) |
-| `bDrawPlayerMemoryDebug` | false | 기억한 플레이어 위치 표시 | [EnemyStateMachineComponent.h:926](../Source/FPS_BoranagaJin/Public/Characters/Enemies/EnemyStateMachineComponent.h#L926) | [EnemyStateMachineSettings.h:305](../Source/FPS_BoranagaJin/Public/Characters/Enemies/EnemyStateMachineSettings.h#L305) | [EnemyStateMachineComponent.cpp:4306](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4306) |
-| `bDrawCombatDodgeDebug` | **true** | 지그재그 회피 경로 표시 | [EnemyStateMachineComponent.h:1014](../Source/FPS_BoranagaJin/Public/Characters/Enemies/EnemyStateMachineComponent.h#L1014) | [EnemyStateMachineSettings.h:400](../Source/FPS_BoranagaJin/Public/Characters/Enemies/EnemyStateMachineSettings.h#L400) | [EnemyStateMachineComponent.cpp:4336](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4336) |
-| `bLogChaseMoveDiagnostics` | **true** | 추격 이동 실패 진단 로그 | [EnemyBaseAIController.h:165](../Source/FPS_BoranagaJin/Public/Characters/Enemies/AIControllers/EnemyBaseAIController.h#L165) | [EnemyAIControllerSettings.h:160](../Source/FPS_BoranagaJin/Public/Characters/Enemies/AIControllers/EnemyAIControllerSettings.h#L160) | [EnemyBaseAIController.cpp:445](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L445), [EnemyBaseAIController.cpp:525](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L525) |
+| `bLogChaseHitReaction` | false | 추격 중 피격 반응 로그 | [EnemyStateMachineComponent.h:170](../Source/FPS_BoranagaJin/Public/Characters/Enemies/EnemyStateMachineComponent.h#L170) | [EnemyStateMachineSettings.h:382](../Source/FPS_BoranagaJin/Public/Characters/Enemies/EnemyStateMachineSettings.h#L382) | [EnemyStateMachineComponent.cpp:574](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L574), [EnemyStateMachineComponent.cpp:628](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L628) |
+| `bDrawDoorBreachDebug` | false | 문 부수기 목표 표시 | [EnemyStateMachineComponent.h:779](../Source/FPS_BoranagaJin/Public/Characters/Enemies/EnemyStateMachineComponent.h#L779) | [EnemyStateMachineSettings.h:192](../Source/FPS_BoranagaJin/Public/Characters/Enemies/EnemyStateMachineSettings.h#L192) | [EnemyStateMachineComponent.cpp:1910](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L1910) |
+| `bDrawPlayerMemoryDebug` | false | 기억한 플레이어 위치 표시 | [EnemyStateMachineComponent.h:987](../Source/FPS_BoranagaJin/Public/Characters/Enemies/EnemyStateMachineComponent.h#L987) | [EnemyStateMachineSettings.h:327](../Source/FPS_BoranagaJin/Public/Characters/Enemies/EnemyStateMachineSettings.h#L327) | [EnemyStateMachineComponent.cpp:4290](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4290) |
+| `bDrawCombatDodgeDebug` | **true** | 지그재그 회피 경로 표시 | [EnemyStateMachineComponent.h:1075](../Source/FPS_BoranagaJin/Public/Characters/Enemies/EnemyStateMachineComponent.h#L1075) | [EnemyStateMachineSettings.h:422](../Source/FPS_BoranagaJin/Public/Characters/Enemies/EnemyStateMachineSettings.h#L422) | [EnemyStateMachineComponent.cpp:4320](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4320) |
+| `bLogChaseMoveDiagnostics` | **true** | 추격 이동 실패 진단 로그 | [EnemyBaseAIController.h:165](../Source/FPS_BoranagaJin/Public/Characters/Enemies/AIControllers/EnemyBaseAIController.h#L165) | [EnemyAIControllerSettings.h:160](../Source/FPS_BoranagaJin/Public/Characters/Enemies/AIControllers/EnemyAIControllerSettings.h#L160) | [EnemyBaseAIController.cpp:443](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L443), [EnemyBaseAIController.cpp:523](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L523) |
 | `bDrawLightObservationDebug` | false | 감지한 손전등 빛의 추정 위치 표시 | [EnemyBaseAIController.h:134](../Source/FPS_BoranagaJin/Public/Characters/Enemies/AIControllers/EnemyBaseAIController.h#L134) | [EnemyAIControllerSettings.h:120](../Source/FPS_BoranagaJin/Public/Characters/Enemies/AIControllers/EnemyAIControllerSettings.h#L120) | [EnemyBaseAIController.cpp:1006](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L1006) |
 
 ### 1.3 로그 카테고리
@@ -67,16 +67,20 @@ DataTable 행이나 블루프린트 기본값으로 켠다. DataTable 행이 지
 | --- | --- | --- | --- | --- |
 | [EnemyStateMachineComponent.cpp:41](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L41) | DataTable 설정 적용 | Error | DataTable 행 구조체가 다름 | 항상 |
 | [EnemyStateMachineComponent.cpp:50](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L50) | DataTable 설정 적용 | Warning | 행을 찾지 못함 | 항상 |
-| [EnemyStateMachineComponent.cpp:201](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L201) | DataTable 설정 적용 | Log | 적용한 테이블과 행 이름 | 항상 |
-| [EnemyStateMachineComponent.cpp:237](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L237) | 순찰 태그 해석 | Warning | 순찰 태그와 일치하는 지점이 1개가 아님 | 항상 |
-| [EnemyStateMachineComponent.cpp:570](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L570) | 추격 중 피격 반응 | Log | 지그재그 중이라 감속을 무시함 | `bLogChaseHitReaction` |
-| [EnemyStateMachineComponent.cpp:624](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L624) | 추격 중 피격 반응 | Log | 피격 감속 발동(피해량, 속도 배율) | `bLogChaseHitReaction` |
-| [EnemyStateMachineComponent.cpp:1111](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L1111) | `RequestStateTransition` | Log | `이전 -> 다음 (이유, 우선순위)`, 거부되면 `REJECTED` | `ai.Enemy.LogTransitions` |
-| [EnemyStateMachineComponent.cpp:2177](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2177) | `EndFleeWithoutCover` | Verbose | 숨지 못하고 Flee가 끝난 이유와 시간 | Verbose |
-| [EnemyStateMachineComponent.cpp:2384](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2384), [EnemyStateMachineComponent.cpp:2393](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2393) | `FindHideLocation` | Warning | `FindHideLocation Error 1`, `Error 2` | 호출하는 C++ 코드 없음(§5) |
-| [EnemyStateMachineComponent.cpp:2484](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2484), [EnemyStateMachineComponent.cpp:2492](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2492), [EnemyStateMachineComponent.cpp:2498](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2498) | `FindHideLocation_Upgrade` | Warning | Enemy·World 없음, 내비게이션 없음, 검색 설정값 오류 | 항상 |
-| [EnemyStateMachineComponent.cpp:2659](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2659) | `FindHideLocation_Upgrade` | Verbose | 갈 수 있는 은신 지점 없음(후보 수) | Verbose |
-| [EnemyStateMachineComponent.cpp:3117](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L3117) | Patrol 이동 | Warning | `Patrol: nowhere to walk`. Enemy가 NavMesh 밖에 있을 가능성 | 땅에 서 있을 때 한 번 |
+| [EnemyStateMachineComponent.cpp:207](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L207) | DataTable 설정 적용 | Log | 적용한 테이블과 행 이름 | 항상 |
+| [EnemyStateMachineComponent.cpp:243](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L243) | 순찰 태그 해석 | Warning | 순찰 태그와 일치하는 지점이 1개가 아님 | 항상 |
+| [EnemyStateMachineComponent.cpp:576](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L576) | 추격 중 피격 반응 | Log | 지그재그 중이라 감속을 무시함 | `bLogChaseHitReaction` |
+| [EnemyStateMachineComponent.cpp:630](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L630) | 추격 중 피격 반응 | Log | 피격 감속 발동(피해량, 속도 배율) | `bLogChaseHitReaction` |
+| [EnemyStateMachineComponent.cpp:1114](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L1114) | `RequestStateTransition` | Log | `이전 -> 다음 (이유, 우선순위)`, 거부되면 `REJECTED` | `ai.Enemy.LogTransitions` |
+| [EnemyStateMachineComponent.cpp:2185](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2185) | `EndFleeWithoutCover` | Verbose | 숨지 못하고 Flee가 끝난 이유와 시간 | Verbose |
+| [EnemyStateMachineComponent.cpp:2367](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2367), [EnemyStateMachineComponent.cpp:2376](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2376) | `FindHideLocation` | Warning | `FindHideLocation Error 1`, `Error 2` | 호출하는 C++ 코드 없음(§5) |
+| [EnemyStateMachineComponent.cpp:2467](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2467), [EnemyStateMachineComponent.cpp:2475](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2475), [EnemyStateMachineComponent.cpp:2481](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2481) | `FindHideLocation_Upgrade` | Warning | Enemy·World 없음, 내비게이션 없음, 검색 설정값 오류 | 항상 |
+| [EnemyStateMachineComponent.cpp:2642](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2642) | `FindHideLocation_Upgrade` | Verbose | 갈 수 있는 은신 지점 없음(후보 수) | Verbose |
+| [EnemyStateMachineComponent.cpp:3100](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L3100) | Patrol 이동 | Warning | `Patrol: nowhere to walk`. Enemy가 NavMesh 밖에 있을 가능성 | 땅에 서 있을 때 한 번 |
+| [EnemyStateMachineComponent_Door.cpp:149](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Door.cpp#L149) | ControlPanel로 문 열기 | Log | `cannot reach the panel of X`. 패널 앞까지 갈 수 없어 이 문을 10초 제외 | 사건마다 |
+| [EnemyStateMachineComponent_Door.cpp:164](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Door.cpp#L164) | ControlPanel로 문 열기 | Verbose | `goes to the panel of X`. 문 열기 시작 | 사건마다 |
+| [EnemyStateMachineComponent_Door.cpp:260](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Door.cpp#L260) | ControlPanel로 문 열기 | Log | `opens X with its panel`. OPEN 버튼을 누름 | 사건마다 |
+| [EnemyStateMachineComponent_Door.cpp:287](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Door.cpp#L287) | ControlPanel로 문 열기 | Log | `could not open X`. 잠김 또는 8초 초과로 실패 | 사건마다 |
 
 ### 2.2 전략 결정
 
@@ -85,7 +89,7 @@ DataTable 행이나 블루프린트 기본값으로 켠다. DataTable 행이 지
 | [EnemyDecisionComponent.cpp:36](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Decision/EnemyDecisionComponent.cpp#L36) | 설정 검증 | Warning | 전략 설정의 잘못된 값을 보정함 | 항상 |
 | [EnemyDecisionComponent.cpp:946](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Decision/EnemyDecisionComponent.cpp#L946) | `RecordEpisode` | Log | 행동에 대한 플레이어 반응 기록 | `ai.Enemy.LogDecisions` |
 | [EnemyDecisionComponent.cpp:1004](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Decision/EnemyDecisionComponent.cpp#L1004) | `LogDecision` | Log | 선택한 전략, 상위 3개 점수, 제외 사유, 판단 입력값 | `ai.Enemy.LogDecisions` |
-| [EnemyStateMachineComponent_Strategic.cpp:405](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Strategic.cpp#L405) | `FinishActivePlan` | Log | 계획 종료 결과 | `ai.Enemy.LogDecisions` |
+| [EnemyStateMachineComponent_Strategic.cpp:406](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Strategic.cpp#L406) | `FinishActivePlan` | Log | 계획 종료 결과 | `ai.Enemy.LogDecisions` |
 | [EnemyTacticalSubsystem.cpp:206](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Tactics/EnemyTacticalSubsystem.cpp#L206) | 방 그래프 생성 | Log | 노드와 연결 개수 | 항상 |
 
 ### 2.3 AI Controller
@@ -96,22 +100,22 @@ DataTable 행이나 블루프린트 기본값으로 켠다. DataTable 행이 지
 | [EnemyBaseAIController.cpp:55](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L55) | DataTable 설정 적용 | LogTemp / Error | 행 구조체가 다름 | 항상 |
 | [EnemyBaseAIController.cpp:64](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L64) | DataTable 설정 적용 | LogTemp / Warning | 행을 찾지 못함 | 항상 |
 | [EnemyBaseAIController.cpp:103](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L103) | DataTable 설정 적용 | LogTemp / Log | 적용한 테이블과 행 이름 | 항상 |
-| [EnemyBaseAIController.cpp:467](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L467) | `LogChaseMoveFailure` | LogTemp / Warning | 추격 이동 실패 이유, 위치, NavMesh 여부, 속도 | `bLogChaseMoveDiagnostics`, 1.5초에 한 번 |
-| [EnemyBaseAIController.cpp:527](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L527) | `TryChaseNavmeshFallback` | LogTemp / Log | 대체 경로 이동을 받아들임 | `bLogChaseMoveDiagnostics` |
-| [EnemyBaseAIController.cpp:645](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L645) | `OnMoveCompleted` | LogEnemyAI / Verbose | 위치 이동이 성공하지 못하고 끝난 결과 | Verbose |
+| [EnemyBaseAIController.cpp:465](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L465) | `LogChaseMoveFailure` | LogTemp / Warning | 추격 이동 실패 이유, 위치, NavMesh 여부, 속도 | `bLogChaseMoveDiagnostics`, 1.5초에 한 번 |
+| [EnemyBaseAIController.cpp:525](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L525) | `TryChaseNavmeshFallback` | LogTemp / Log | 대체 경로 이동을 받아들임 | `bLogChaseMoveDiagnostics` |
+| [EnemyBaseAIController.cpp:643](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L643) | `OnMoveCompleted` | LogEnemyAI / Verbose | 위치 이동이 성공하지 못하고 끝난 결과 | Verbose |
 | [EnemyBaseAIController.cpp:730](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L730) | `MoveToLocationPoint_Upgrade` | LogEnemyAI / Verbose | 목표 근처에 걸을 수 있는 지점 없음 | Verbose |
 
 `LogChaseMoveFailure`를 부르는 곳과 이유:
 
 | 위치 | 이유 문구 |
 | --- | --- |
-| [EnemyBaseAIController.cpp:486](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L486) | NavigationSystem missing |
-| [EnemyBaseAIController.cpp:494](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L494) | Target cannot be projected onto NavMesh |
-| [EnemyBaseAIController.cpp:502](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L502) | Projected goal is too far from player |
-| [EnemyBaseAIController.cpp:517](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L517) | Projected-position MoveTo failed |
-| [EnemyBaseAIController.cpp:570](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L570) | Stalled while following chase path |
-| [EnemyBaseAIController.cpp:629](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L629) | Actor MoveTo FAILED; trying NavMesh fallback |
-| [EnemyBaseAIController.cpp:658](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L658) | Chase path finished unsuccessfully |
+| [EnemyBaseAIController.cpp:484](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L484) | NavigationSystem missing |
+| [EnemyBaseAIController.cpp:492](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L492) | Target cannot be projected onto NavMesh |
+| [EnemyBaseAIController.cpp:500](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L500) | Projected goal is too far from player |
+| [EnemyBaseAIController.cpp:515](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L515) | Projected-position MoveTo failed |
+| [EnemyBaseAIController.cpp:568](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L568) | Stalled while following chase path |
+| [EnemyBaseAIController.cpp:627](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L627) | Actor MoveTo FAILED; trying NavMesh fallback |
+| [EnemyBaseAIController.cpp:656](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L656) | Chase path finished unsuccessfully |
 
 ### 2.4 Enemy 본체와 공용 컴포넌트
 
@@ -139,32 +143,32 @@ DataTable 행이나 블루프린트 기본값으로 켠다. DataTable 행이 지
 
 ### 3.1 상태 머신 오버레이
 
-[EnemyBase.cpp:71](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyBase.cpp#L71) (`AEnemyBase::Tick`)가 매 프레임 [EnemyStateMachineComponent.cpp:4244](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4244) (`UEnemyStateMachineComponent::DrawDebug`)를 부른다.
+[EnemyBase.cpp:71](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyBase.cpp#L71) (`AEnemyBase::Tick`)가 매 프레임 [EnemyStateMachineComponent.cpp:4228](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4228) (`UEnemyStateMachineComponent::DrawDebug`)를 부른다.
 
 | 위치 | 표시 | 색 | 조건 |
 | --- | --- | --- | --- |
-| [EnemyStateMachineComponent.cpp:4261](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4261) | `State : 상태 이름` | 청록 | `ai.Enemy.DrawOverhead` (M) |
-| [EnemyStateMachineComponent.cpp:4273](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4273) | `HP : 현재 / 최대` | 초록 | `ai.Enemy.DrawOverhead` (M) |
-| [EnemyStateMachineComponent.cpp:4290](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4290) | `ST : 현재 / 최대` | 노랑 | `ai.Enemy.DrawOverhead` (M) |
-| [EnemyStateMachineComponent.cpp:4311](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4311) | 기억한 플레이어 위치와 연결선 | 자홍 | `bDrawPlayerMemoryDebug` |
-| [EnemyStateMachineComponent.cpp:4320](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4320) | 추정한 총성 위치 | 청록 | 최근 총성 기억이 있을 때 |
-| [EnemyStateMachineComponent.cpp:4325](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4325) | 피해야 할 착탄 위치 | 빨강 | EvadeImpact 상태 |
-| [EnemyStateMachineComponent.cpp:4329](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4329) | 회피 목표와 연결선 | 초록 | EvadeImpact 상태 |
-| [EnemyStateMachineComponent.cpp:4341](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4341) | 지그재그 이동 목표와 연결선 | 청록 | `bDrawCombatDodgeDebug`, Chase |
-| [EnemyStateMachineComponent.cpp:4345](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4345) | 착탄 위험 반경 | 주황 | `bDrawCombatDodgeDebug`, 최근 착탄 |
+| [EnemyStateMachineComponent.cpp:4245](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4245) | `State : 상태 이름` | 청록 | `ai.Enemy.DrawOverhead` (M) |
+| [EnemyStateMachineComponent.cpp:4257](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4257) | `HP : 현재 / 최대` | 초록 | `ai.Enemy.DrawOverhead` (M) |
+| [EnemyStateMachineComponent.cpp:4274](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4274) | `ST : 현재 / 최대` | 노랑 | `ai.Enemy.DrawOverhead` (M) |
+| [EnemyStateMachineComponent.cpp:4295](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4295) | 기억한 플레이어 위치와 연결선 | 자홍 | `bDrawPlayerMemoryDebug` |
+| [EnemyStateMachineComponent.cpp:4304](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4304) | 추정한 총성 위치 | 청록 | 최근 총성 기억이 있을 때 |
+| [EnemyStateMachineComponent.cpp:4309](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4309) | 피해야 할 착탄 위치 | 빨강 | EvadeImpact 상태 |
+| [EnemyStateMachineComponent.cpp:4313](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4313) | 회피 목표와 연결선 | 초록 | EvadeImpact 상태 |
+| [EnemyStateMachineComponent.cpp:4325](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4325) | 지그재그 이동 목표와 연결선 | 청록 | `bDrawCombatDodgeDebug`, Chase |
+| [EnemyStateMachineComponent.cpp:4329](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4329) | 착탄 위험 반경 | 주황 | `bDrawCombatDodgeDebug`, 최근 착탄 |
 
 ### 3.2 문 부수기, 은신처 검색, 빛 감지
 
 | 위치 | 함수 | 표시 | 유지 시간 | 조건 |
 | --- | --- | --- | --- | --- |
-| [EnemyStateMachineComponent.cpp:1904](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L1904) | 문 부수기 갱신 | 문 표면과 접근 지점(주황) | 0.15초 | `bDrawDoorBreachDebug` |
-| [EnemyStateMachineComponent.cpp:2465](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2465) | `FindHideLocation` | 고른 은신처(파랑) | 5초 | 호출하는 C++ 코드 없음(§5) |
-| [EnemyStateMachineComponent.cpp:2553](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2553) | `FindHideLocation_Upgrade` | NavMesh에 없는 후보(빨강) | 10초 | `ai.Enemy.DrawOverhead` (M) |
-| [EnemyStateMachineComponent.cpp:2577](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2577) | `FindHideLocation_Upgrade` | 위협과 너무 가까운 후보(주황) | 10초 | `ai.Enemy.DrawOverhead` (M) |
-| [EnemyStateMachineComponent.cpp:2611](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2611) | `FindHideLocation_Upgrade` | 가려지지 않는 후보(노랑) | 2초 | `ai.Enemy.DrawOverhead` (M) |
-| [EnemyStateMachineComponent.cpp:2631](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2631) | `FindHideLocation_Upgrade` | 가려지는 후보(초록) | 3초 | `ai.Enemy.DrawOverhead` (M) |
-| [EnemyStateMachineComponent.cpp:2669](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2669), [EnemyStateMachineComponent.cpp:2681](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2681) | `FindHideLocation_Upgrade` | 고른 은신처와 연결선(파랑) | 5초 | `ai.Enemy.DrawOverhead` (M) |
-| [EnemyStateMachineComponent.cpp:2742](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2742) | `IsLocationHiddenFromPoint` | 시야 검사 선(초록 = 가려짐, 빨강 = 보임) | 10초 | `ai.Enemy.DrawOverhead` (M) |
+| [EnemyStateMachineComponent.cpp:1912](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L1912) | 문 부수기 갱신 | 문 표면과 접근 지점(주황) | 0.15초 | `bDrawDoorBreachDebug` |
+| [EnemyStateMachineComponent.cpp:2448](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2448) | `FindHideLocation` | 고른 은신처(파랑) | 5초 | 호출하는 C++ 코드 없음(§5) |
+| [EnemyStateMachineComponent.cpp:2536](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2536) | `FindHideLocation_Upgrade` | NavMesh에 없는 후보(빨강) | 10초 | `ai.Enemy.DrawOverhead` (M) |
+| [EnemyStateMachineComponent.cpp:2560](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2560) | `FindHideLocation_Upgrade` | 위협과 너무 가까운 후보(주황) | 10초 | `ai.Enemy.DrawOverhead` (M) |
+| [EnemyStateMachineComponent.cpp:2594](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2594) | `FindHideLocation_Upgrade` | 가려지지 않는 후보(노랑) | 2초 | `ai.Enemy.DrawOverhead` (M) |
+| [EnemyStateMachineComponent.cpp:2614](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2614) | `FindHideLocation_Upgrade` | 가려지는 후보(초록) | 3초 | `ai.Enemy.DrawOverhead` (M) |
+| [EnemyStateMachineComponent.cpp:2652](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2652), [EnemyStateMachineComponent.cpp:2664](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2664) | `FindHideLocation_Upgrade` | 고른 은신처와 연결선(파랑) | 5초 | `ai.Enemy.DrawOverhead` (M) |
+| [EnemyStateMachineComponent.cpp:2725](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2725) | `IsLocationHiddenFromPoint` | 시야 검사 선(초록 = 가려짐, 빨강 = 보임) | 10초 | `ai.Enemy.DrawOverhead` (M) |
 | [EnemyBaseAIController.cpp:1008](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L1008) | 손전등 빛 관찰 | 추정 위치(노랑 = 광원 직접, 청록 = 표면의 빛) | 관찰 간격 + 0.2초 | `bDrawLightObservationDebug` |
 
 ### 3.3 전략 AI
@@ -193,8 +197,8 @@ DataTable 행이나 블루프린트 기본값으로 켠다. DataTable 행이 지
 | 링 버퍼 `FEnemyTransitionLog` | [EnemyAITypes.h:75](../Source/FPS_BoranagaJin/Public/Characters/Enemies/EnemyAITypes.h#L75), 구현 [EnemyAITypes.cpp:55](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyAITypes.cpp#L55) |
 | 전환 이유 `EEnemyTransitionReason` | [EnemyAITypes.h:26](../Source/FPS_BoranagaJin/Public/Characters/Enemies/EnemyAITypes.h#L26) |
 | 이름을 문자열로 바꾸는 `EnemyAIText` | [EnemyAITypes.h:117](../Source/FPS_BoranagaJin/Public/Characters/Enemies/EnemyAITypes.h#L117) |
-| 기록하는 곳 | [EnemyStateMachineComponent.cpp:1107](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L1107), [EnemyStateMachineComponent.cpp:1155](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L1155) |
-| 읽는 함수 `GetTransitionLog()` | [EnemyStateMachineComponent.h:387](../Source/FPS_BoranagaJin/Public/Characters/Enemies/EnemyStateMachineComponent.h#L387) |
+| 기록하는 곳 | [EnemyStateMachineComponent.cpp:1110](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L1110), [EnemyStateMachineComponent.cpp:1158](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L1158) |
+| 읽는 함수 `GetTransitionLog()` | [EnemyStateMachineComponent.h:388](../Source/FPS_BoranagaJin/Public/Characters/Enemies/EnemyStateMachineComponent.h#L388) |
 | 테스트 `FPS.EnemyAI.Transition.LogRingBuffer` | [EnemyTransitionTests.cpp:101](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Tests/EnemyTransitionTests.cpp#L101) |
 
 지금 `GetTransitionLog()`를 쓰는 곳은 자동화 테스트뿐이다.
@@ -204,7 +208,7 @@ DataTable 행이나 블루프린트 기본값으로 켠다. DataTable 행이 지
 | 위치 | 상태 |
 | --- | --- |
 | [EnemyDecisionComponent.cpp:1024](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Decision/EnemyDecisionComponent.cpp#L1024) (선언 [EnemyDecisionComponent.h:115](../Source/FPS_BoranagaJin/Public/Characters/Enemies/Decision/EnemyDecisionComponent.h#L115)) | 본문이 비어 있고 부르는 곳이 없다. 표시는 `LogDecision`이 한다 |
-| [EnemyStateMachineComponent.cpp:2380](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2380) | 부르는 C++ 코드가 없는 이전 버전. 실제로는 `FindHideLocation_Upgrade`를 쓴다 |
+| [EnemyStateMachineComponent.cpp:2363](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2363) | 부르는 C++ 코드가 없는 이전 버전. 실제로는 `FindHideLocation_Upgrade`를 쓴다 |
 | [EnemyBase.cpp:175](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyBase.cpp#L175), [BTD_IsWithinIdealRadius.cpp:23](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Decorators/BTD_IsWithinIdealRadius.cpp#L23), [BTS_CalculateDistanceToAttackTarget.cpp:45](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Services/BTS_CalculateDistanceToAttackTarget.cpp#L45), [BTS_CalculateDistanceToAttackTarget.cpp:48](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Services/BTS_CalculateDistanceToAttackTarget.cpp#L48) | 주석 처리된 로그 |
 
 ## 6. 정리할 때 참고할 점

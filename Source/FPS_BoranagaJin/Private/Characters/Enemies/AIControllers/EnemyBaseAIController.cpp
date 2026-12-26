@@ -396,30 +396,28 @@ bool AEnemyBaseAIController::FindGroundNavLocation(
     UWorld* World = GetWorld();
     if (!World) return false;
 
-    const FVector TraceStart = InputLocation + FVector::UpVector * GroundTraceHeight;
     const FVector TraceEnd = InputLocation - FVector::UpVector * GroundTraceDepth;
     FCollisionQueryParams Params(SCENE_QUERY_STAT(AIMoveGroundTrace), false);
     if (const APawn* pawn = GetPawn()) Params.AddIgnoredActor(pawn);
 
-    FHitResult GroundHit;
-    if (!World->LineTraceSingleByChannel(
-        GroundHit, TraceStart, TraceEnd, ECC_Visibility, Params))
-    {
-        return false;
-    }
-
     UNavigationSystemV1* Nav = UNavigationSystemV1::GetCurrent(World);
     if (!Nav) return false;
 
-    FNavLocation Projected;
-    if (!Nav->ProjectPointToNavigation(
-        GroundHit.ImpactPoint, Projected, NavProjectionExtent))
+    // Under a low ceiling the first trace starts above it and hits its top side,
+    // so the second one starts at the location itself.
+    for (const float StartHeight : { GroundTraceHeight, 0.f })
     {
-        return false;
+        FHitResult GroundHit;
+        FNavLocation Projected;
+        if (World->LineTraceSingleByChannel(GroundHit, InputLocation + FVector::UpVector * StartHeight,
+                TraceEnd, ECC_Visibility, Params) &&
+            Nav->ProjectPointToNavigation(GroundHit.ImpactPoint, Projected, NavProjectionExtent))
+        {
+            OutLocation = Projected.Location;
+            return true;
+        }
     }
-
-    OutLocation = Projected.Location;
-    return true;
+    return false;
 }
 
 AEnemyBase* AEnemyBaseAIController::GetEnemyCharacter() const
@@ -687,6 +685,8 @@ bool AEnemyBaseAIController::MoveToDoorBreachPosition(const FVector& Location, f
     Request.SetProjectGoalLocation(false); // projected by state machine
     Request.SetAllowPartialPath(false);
     Request.SetAcceptanceRadius(FMath::Max(20.f, AcceptanceRadius));
+    // Otherwise the capsule radius is added and the Enemy stops out of reach of the door.
+    Request.SetReachTestIncludesAgentRadius(false);
 
     FNavPathSharedPtr Path;
     const FPathFollowingRequestResult Result = MoveTo(Request, &Path);

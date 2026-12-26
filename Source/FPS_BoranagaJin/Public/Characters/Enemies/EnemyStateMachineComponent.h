@@ -30,6 +30,7 @@ class ABloodStainActor;
 class AEnemyTacticalPoint;
 class UEnemyTacticalSubsystem;
 class ADestructibleDoor;
+class ADoorControlPanel;
 struct FEnemyStateMachineSettings;
 
 enum class EEnemyIdleLookPhase : uint8
@@ -405,6 +406,13 @@ public:
 	FOnEnemyPlanFinished OnPlanFinished;
 	/** States only the strategy layer enters and leaves (Observe / Stalk / Relocate / AmbushWait). */
 	static bool IsStrategyOwnedState(EEnemyStateType State);
+
+	/** Asked by the door's NavMesh link: paths of this Enemy may lead through the closed door now. */
+	bool CanPlanPathThroughDoor(const ADestructibleDoor* Door) const;
+	/** The Enemy is on its way to a door panel, presses it or waits for the door. The state is only paused. */
+	bool IsOpeningDoor() const { return DoorOpenStep != EEnemyDoorOpenStep::None; }
+	/** One line for the debug displays, empty when no door is being opened. */
+	FString DescribeDoorOpen() const;
 	bool IsSightDecisionPending() const { return bSightDecisionPending; }
 	/** A sound or other clue arrived while a strategy state runs: let Decision rethink. */
 	void RequestStrategyEvaluation(EEnemyTransitionReason Reason);
@@ -556,6 +564,8 @@ private:
 	FAIRequestID StrategicMoveRequestID;
 	bool bStrategicMoveFailed = false;
 	float LastStrategicMoveTime = -BIG_NUMBER;
+	FVector LastStrategicGoal = FVector::ZeroVector;
+	float LastStrategicAcceptance = 60.f;
 
 	float StrategyStateStartTime = 0.f;
 	float StrategyStateDuration = 0.f;
@@ -708,8 +718,9 @@ private:
 	bool SelectNextHideLocation();
 	/** No cover, stuck or out of time: leave Flee instead of standing in it. */
 	void EndFleeWithoutCover(const TCHAR* Why);
-	bool IsReachableByCompletePath(const FVector& Location) const;
-	bool IsClosedDoorOnPath(const FNavigationPath& Path) const;
+	/** bMayOpenDoors: closed doors that this Enemy can open with their panel do not count as closed. */
+	bool IsReachableByCompletePath(const FVector& Location, bool bMayOpenDoors = false) const;
+	bool IsClosedDoorOnPath(const FNavigationPath& Path, bool bMayOpenDoors) const;
 	void ReturnToPreviousBehavior();
 	void StopChase();
 
@@ -789,6 +800,56 @@ private:
 	bool FindDoorBreachApproachPosition(const ADestructibleDoor* Door, FVector& OutLocation) const;
 	void FinishDoorBreach(bool bFailed);
 	void ResetDoorBreachProgress();
+
+	// <Door open: use the control panel of a door in the way, EnemyStateMachineComponent_Door.cpp>
+private:
+	enum class EEnemyDoorOpenStep : uint8 { None, Approach, Press, Wait };
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Door Open")
+	bool bEnableDoorOpen = true;
+
+	/** How far ahead on its path the Enemy reacts to a closed door. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Door Open", meta = (ClampMin = "100.0", Units = "cm"))
+	float DoorOpenTriggerDistance = 350.f;
+
+	/** From the Enemy's center to the panel, horizontally. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Door Open", meta = (ClampMin = "80.0", Units = "cm"))
+	float DoorOpenReach = 150.f;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Door Open", meta = (ClampMin = "0.0", Units = "s"))
+	float DoorOpenPressDelay = 0.4f;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Door Open", meta = (ClampMin = "1.0", Units = "s"))
+	float DoorOpenMaximumDuration = 8.f;
+
+	/** A door that could not be opened is left to BreachDoor or another route for this long. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Door Open", meta = (ClampMin = "1.0", Units = "s"))
+	float DoorOpenFailureCooldown = 10.f;
+
+	EEnemyDoorOpenStep DoorOpenStep = EEnemyDoorOpenStep::None;
+	TWeakObjectPtr<ADestructibleDoor> DoorToOpen;
+	TWeakObjectPtr<ADoorControlPanel> DoorOpenPanel;
+	TMap<TWeakObjectPtr<const ADestructibleDoor>, float> DoorOpenBlockedUntil;
+	FVector DoorOpenStandLocation = FVector::ZeroVector;
+	float DoorOpenStartedAt = 0.f;
+	float DoorOpenPressAt = 0.f;
+	float LastDoorOpenMoveAt = -BIG_NUMBER;
+	float LastDoorAheadCheckAt = -BIG_NUMBER;
+
+	static bool CanOpenDoorsInState(EEnemyStateType State);
+	bool MayUseDoorPanel(const ADestructibleDoor* Door) const;
+	/** The Enemy could press an open button of this door from the side that From is on. */
+	bool CanOpenDoorFrom(const ADestructibleDoor* Door, const FVector& From) const;
+	ADestructibleDoor* FindClosedDoorOnSegment(const FVector& Start, const FVector& End, FVector* OutHit = nullptr) const;
+	/** The next closed door on the path being followed, within DoorOpenTriggerDistance. */
+	ADestructibleDoor* FindDoorAhead() const;
+	bool FindPanelStandLocation(const ADoorControlPanel& Panel, FVector& OutLocation) const;
+	bool TryBeginDoorOpen(ADestructibleDoor* Door);
+	/** True while the current state has to wait. */
+	bool UpdateDoorOpen(float DeltaTime);
+	void CancelDoorOpen();
+	/** Continue the move of the current state. */
+	void FinishDoorOpen(bool bOpened);
 
 	// <Patrol Point>
 private:

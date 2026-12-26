@@ -11,7 +11,9 @@
 #include "Components/ChildActorComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "GeometryCollection/GeometryCollectionComponent.h"
+#include "Components/ControlPanelButtonComponent.h"
 #include "Objects/DoorControlPanel.h"
+#include "Objects/DoorNavLinkComponent.h"
 
 ADestructibleDoor::ADestructibleDoor()
 {
@@ -103,23 +105,31 @@ void ADestructibleDoor::UpdateControlPanels()
 	Update(BackPanel, bCreateBackPanel);
 }
 
-void ADestructibleDoor::PlaceControlPanels()
+bool ADestructibleDoor::GetPanelBoxes(FBox& OutDoor, FBox& OutFrame) const
 {
-	if (!IsValid(IntactMesh) || !IntactMesh->GetStaticMesh() || !IsValid(SceneRoot) || !IsValid(DoorPivot)) { return; }
+	if (!IsValid(IntactMesh) || !IntactMesh->GetStaticMesh() || !IsValid(SceneRoot) || !IsValid(DoorPivot)) { return false; }
 
 	const FTransform Root = SceneRoot->GetComponentTransform();
 	const auto GetBox = [&Root](const UStaticMeshComponent* Mesh)
 	{
 		return Mesh->GetStaticMesh()->GetBoundingBox().TransformBy(Mesh->GetComponentTransform().GetRelativeTransform(Root));
 	};
-	const FBox DoorBox = GetBox(IntactMesh);
+	OutDoor = GetBox(IntactMesh);
 	// A frame made in Blueprint is usually thicker than the door.
-	FBox FrameBox = DoorBox;
+	OutFrame = OutDoor;
 	TInlineComponentArray<UStaticMeshComponent*> Meshes(this);
 	for (const UStaticMeshComponent* Mesh : Meshes)
 	{
-		if (Mesh != BrokenMesh && Mesh->GetStaticMesh() && Mesh->IsVisible()) { FrameBox += GetBox(Mesh); }
+		if (Mesh != BrokenMesh && Mesh->GetStaticMesh() && Mesh->IsVisible()) { OutFrame += GetBox(Mesh); }
 	}
+	return true;
+}
+
+void ADestructibleDoor::PlaceControlPanels()
+{
+	FBox DoorBox, FrameBox;
+	if (!GetPanelBoxes(DoorBox, FrameBox)) { return; }
+	const FTransform Root = SceneRoot->GetComponentTransform();
 
 	const FVector Scale = Root.GetScale3D().GetAbs().ComponentMax(FVector(0.01));
 	const FVector Size = DoorBox.GetSize() * Scale;
@@ -196,6 +206,73 @@ ADoorControlPanel* ADestructibleDoor::GetBackControlPanel() const
 	return BackPanel ? Cast<ADoorControlPanel>(BackPanel->GetChildActor()) : nullptr;
 }
 
+void ADestructibleDoor::RegisterControlPanel(ADoorControlPanel* Panel)
+{
+	ControlPanels.AddUnique(Panel);
+	UpdateNavLink();
+}
+
+void ADestructibleDoor::UnregisterControlPanel(ADoorControlPanel* Panel)
+{
+	ControlPanels.Remove(Panel);
+	if (HasActorBegunPlay() && !IsActorBeingDestroyed()) { UpdateNavLink(); }
+}
+
+ADoorControlPanel* ADestructibleDoor::FindOpenPanel(const FVector& From, const AActor* Presser) const
+{
+	ADoorControlPanel* Best = nullptr;
+	double BestDistance = TNumericLimits<double>::Max();
+	for (const TWeakObjectPtr<ADoorControlPanel>& Entry : ControlPanels)
+	{
+		ADoorControlPanel* Panel = Entry.Get();
+		if (!IsValid(Panel) || !Panel->GetOpenButton()->CanPress(Presser)) { continue; }
+		const FVector ToFrom = From - Panel->GetActorLocation();
+		if (FVector::DotProduct(ToFrom, Panel->GetActorForwardVector()) <= 0.0) { continue; }
+		if (ToFrom.SizeSquared() < BestDistance)
+		{
+			BestDistance = ToFrom.SizeSquared();
+			Best = Panel;
+		}
+	}
+	return Best;
+}
+
+void ADestructibleDoor::UpdateNavLink()
+{
+	// Panels may start before the door does; BeginPlay comes back here.
+	if (NavLinkFront == NavLinkBack || !IsValid(SceneRoot)) { return; }
+
+	const FVector Front = SceneRoot->GetComponentTransform().TransformVectorNoScale(NavLinkFront - NavLinkBack);
+	bool bFront = false;
+	bool bBack = false;
+	for (const TWeakObjectPtr<ADoorControlPanel>& Entry : ControlPanels)
+	{
+		if (!Entry.IsValid()) { continue; }
+		(FVector::DotProduct(Entry->GetActorForwardVector(), Front) > 0.0 ? bFront : bBack) = true;
+	}
+	if (!SupportsControlPanel() || (!bFront && !bBack))
+	{
+		if (NavLink) { NavLink->DestroyComponent(); }
+		NavLink = nullptr;
+		return;
+	}
+
+	const ENavLinkDirection::Type Direction = bFront && bBack ? ENavLinkDirection::BothWays
+		: bFront ? ENavLinkDirection::LeftToRight : ENavLinkDirection::RightToLeft;
+	if (!NavLink)
+	{
+		// Made at runtime only, so maps and door Blueprints are not touched.
+		NavLink = NewObject<UDoorNavLinkComponent>(this, NAME_None, RF_Transient);
+		NavLink->Setup(NavLinkFront, NavLinkBack, Direction);
+		NavLink->RegisterComponent();
+		return;
+	}
+	FVector Start, End;
+	ENavLinkDirection::Type Current;
+	NavLink->GetLinkData(Start, End, Current);
+	if (Current != Direction) { NavLink->Setup(NavLinkFront, NavLinkBack, Direction); }
+}
+
 bool ADestructibleDoor::CanUseControlPanel(bool bOpen) const
 {
 	return SupportsControlPanel() && !bDestroyed && !bIsMoving && IsValid(DoorPivot) && bIsOpen != bOpen &&
@@ -257,6 +334,18 @@ void ADestructibleDoor::BeginPlay()
 	OpenRelativeLocation = ClosedRelativeLocation + SlideOffset;
 	OpenRelativeRotation = ClosedRelativeRotation + GetRotationOffset();
 	UpdateControlPanels();
+
+	FBox DoorBox, FrameBox;
+	if (GetPanelBoxes(DoorBox, FrameBox))
+	{
+		const FVector Scale = SceneRoot->GetComponentScale().GetAbs().ComponentMax(FVector(0.01));
+		const FVector Size = DoorBox.GetSize() * Scale;
+		const int32 Thin = Size.X <= Size.Y ? 0 : 1;
+		NavLinkFront = NavLinkBack = FVector(DoorBox.GetCenter().X, DoorBox.GetCenter().Y, DoorBox.Min.Z);
+		NavLinkFront[Thin] = DoorBox.Max[Thin] + EnemyPassageDistance / Scale[Thin];
+		NavLinkBack[Thin] = DoorBox.Min[Thin] - EnemyPassageDistance / Scale[Thin];
+		UpdateNavLink();
+	}
 
 	bIsOpen = bStartsOpen;
 	bIsMoving = false;

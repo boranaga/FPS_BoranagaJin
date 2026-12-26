@@ -158,6 +158,7 @@ void UEnemyStateMachineComponent::BeginSearchPoint(int32 Index)
 void UEnemyStateMachineComponent::IssueSearchMove()
 {
 	if (!SearchPoints.IsValidIndex(SearchPointIndex)) { return; }
+	CancelDoorOpen(); // A new goal decides again whether a door is in the way.
 	if (!IsValid(AIController) && Enemy)
 	{
 		AIController = Cast<AEnemyBaseAIController>(Enemy->GetController());
@@ -520,6 +521,9 @@ bool UEnemyStateMachineComponent::IsPlayerLookingAtEnemy(float CosineThreshold) 
 
 bool UEnemyStateMachineComponent::IssueStrategicMove(const FVector& Goal, float AcceptanceRadius)
 {
+	CancelDoorOpen(); // A new goal decides again whether a door is in the way.
+	LastStrategicGoal = Goal;
+	LastStrategicAcceptance = AcceptanceRadius;
 	if (!IsValid(AIController) && Enemy)
 	{
 		AIController = Cast<AEnemyBaseAIController>(Enemy->GetController());

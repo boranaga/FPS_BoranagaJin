@@ -3,7 +3,7 @@
 > 프로젝트: FPS_BoranagaJin (Unreal Engine C++)  
 > 분석일: 2026-12-19 · Git 기준: `8af2420` + 현재 작업 트리  
 > 범위: BORANAGA의 C++ Enemy AI 구현. 소스 정적 분석이며, Blueprint 그래프·DataTable의 실제 Row 값 및 PIE 동작은 검증하지 않았다. 본문 수치는 별도 표시가 없으면 C++의 기본값이다. 거리와 속도의 단위는 각각 cm, cm/s, 시간은 s이다.  
-> 갱신: 2026-12-26 · Flee 고착 수정(§4.10–4.12, §5, §6 매개변수 표, 위험 목록, 검증 표)과 Patrol 정지 수정(§4.3, §6 매개변수 표, 위험 목록, 검증 표) 반영. 다른 절은 분석일 기준 그대로다.
+> 갱신: 2026-12-26 · Flee 고착 수정(§4.10–4.12, §5, §6 매개변수 표, 위험 목록, 검증 표)과 Patrol 정지 수정(§4.3, §6 매개변수 표, 위험 목록, 검증 표), ControlPanel로 문 열기(§2.2, §4.3, §4.4, §4.6, §4.7, §4.9, §5, §6.1, §7.2, §8, §10, §11) 반영. 다른 절은 분석일 기준 그대로다.
 
 ## 목차
 
@@ -125,9 +125,9 @@ flowchart TB
         Chase -->|"시야 기억 만료 + 단서 없음"| ReturnPassive
         Attack -->|"시야 기억 없음 + 단서"| Investigate
         Attack -->|"시야 기억 없음 + 무단서"| ReturnPassive
-        Chase -->|"유효 장애물"| BreachDoor["BreachDoor"]
-        Attack -->|"유효 장애물"| BreachDoor
-        Investigate -->|"최근 전투 소리·빛 + 장애물"| BreachDoor
+        Chase -->|"패널로 열 수 없는 문"| BreachDoor["BreachDoor"]
+        Attack -->|"패널로 열 수 없는 문"| BreachDoor
+        Investigate -->|"최근 전투 소리·빛 + 패널로 열 수 없는 문"| BreachDoor
         BreachDoor -->|"종료 + 확인 위치 기억"| Chase
         BreachDoor -->|"종료 + 단서만 있음"| Investigate
         BreachDoor -->|"종료 + 무단서"| ReturnPassive
@@ -159,6 +159,8 @@ flowchart TB
     class Flee,Hide,Recover defense
     class Dead terminal
 ```
+
+> ControlPanel로 문을 여는 동작은 별도 상태가 아니어서 그래프에 없다. 현재 상태를 유지한 채 이동만 잠시 멈춘다(§4.9).
 
 > 주의: 새 시야를 얻는 Controller 콜백은 방어 상태와 BreachDoor를 제외하고 즉시 Chase로 전환할 수 있다. 따라서 회피 완료를 기다리지 않고 EvadeImpact에서 Chase로 갈 수도 있다. Attack에서 기억이 없더라도 남은 조사 단서가 있다면 Investigate로 가며, TrackBlood 복귀 분기는 현재 정리 코드 때문에 사실상 도달하기 어려운 점이 §9에 설명되어 있다.
 
@@ -332,7 +334,7 @@ Controller는 주기적으로 활성 조명을 검사한다.
 
 ### 4.3 Patrol
 
-- Enter: 현재 순번부터 차례로, **완전 경로로 도달 가능한** 첫 PatrolPoint로 이동한다. 갈 수 없는 지점(닫힌 문 너머 등)과 이미 서 있는 지점은 건너뛴다. NavMesh가 닫힌 문을 통과하는 경로를 주는 경우도 있어, 경로 위에 닫힌 문이 있으면 갈 수 없는 것으로 본다(`IsClosedDoorOnPath`, Flee의 은신점 검색에도 적용).
+- Enter: 현재 순번부터 차례로, **완전 경로로 도달 가능한** 첫 PatrolPoint로 이동한다. 갈 수 없는 지점(ControlPanel로 열 수 없는 닫힌 문 너머 등)과 이미 서 있는 지점은 건너뛴다. NavMesh가 닫힌 문을 통과하는 경로를 주는 경우도 있어, 경로 위에 닫힌 문이 있으면 갈 수 없는 것으로 본다(`IsClosedDoorOnPath`, Flee의 은신점 검색에도 적용). 단, Patrol에서는 ControlPanel로 열 수 있는 문을 통과 가능으로 보고 이동 중에 연다(§4.9).
 - 갈 수 있는 순찰점이 하나도 없으면 `PatrolRoamRadius`(1500cm) 안의 갈 수 있는 임의 지점을 돌아다닌다(배회). 배회 지점에 도착할 때마다 순찰점을 다시 확인하므로, 문이 열리면 원래 순찰로 돌아간다.
 - 업데이트: 시각 기억 우선, 이후 혈흔 탐색. 순찰점이 비어 있으면 Idle.
 - 현재 속도 방향으로 Actor Yaw를 보간한다. **발 위치** 기준으로 목표와 수평 거리 100 이내, 높이 차 150 이내면 도착으로 보고 1.5초 기다린다.
@@ -354,7 +356,8 @@ Controller는 주기적으로 활성 조명을 검사한다.
 
 - Enter: 시작 시간 저장, 대기 플래그 초기화, LastHeardLocation으로 이동.
 - 실제 플레이어를 보지 못했지만 소리/빛/혈흔 등의 위치 단서를 확인하는 상태다.
-- Update 우선순위: 시각 기억 → 혈흔 탐색(활성 조사 좌표가 없을 때만) → 단서 유무 → 최근 전투 총성/빛이 있으면 문 파괴 진입 검사 → 이동 시간 초과 → 도착 대기 → 경로 재요청.
+- Update 우선순위: 시각 기억 → 혈흔 탐색(활성 조사 좌표가 없을 때만) → 단서 유무 → 최근 전투 총성/빛이 있으면 문 장애물 검사(패널로 열기, 불가하면 파괴) → 이동 시간 초과 → 도착 대기 → 경로 재요청.
+- 조사 경로를 막은 문은 일반 발소리 단서만으로도 ControlPanel로 연다. 여는 동안 조사 제한 시간은 멈춘다(§4.9).
 - 도착 기준 3D 거리 100, 대기 2초. 이동과 대기를 포함한 시작 이후 최대 12초를 검사한다.
 - 위치단서가 크게 바뀌는 전투 소리·빛은 대기 타이머 취소 및 조사 시작시간 리셋. 일반 Hearing 콜백은 좌표만 갱신하고 같은 Investigate의 진입 처리는 다시 실행하지 않는다.
 - 재경로: 시간 간격 충족 AND (위치가 충분히 이동 OR 활성 경로 없음). 총성은 0.65초/150cm, 빛 1.0초/160cm, 일반 0.85초/150cm.
@@ -386,12 +389,14 @@ flowchart TD
     S -->|"아니오"| Patrol["Patrol"]
     S -->|"예"| V{"타깃 보임?"}
     V -->|"아니오"| MM["마지막 확인 좌표만 사용"]
-    MM --> MD{"문 파괴 필요?"}
-    MD -->|"예"| Door["BreachDoor"]
+    MM --> MD{"문이 막음?"}
+    MD -->|"예"| Panel{"패널로 열 수 있음?"}
+    Panel -->|"예"| Open["패널로 열기 · Chase 유지"]
+    Panel -->|"아니오 + 파괴 조건 충족"| Door["BreachDoor"]
     MD -->|"아니오"| MoveMem["좌표 이동 / 도착 대기"]
     V -->|"예"| U["시각 기억 갱신 · 진행 거리 기록"]
-    U --> M{"문 파괴 필요?"}
-    M -->|"예"| Door
+    U --> M{"문이 막음?"}
+    M -->|"예"| Panel
     M -->|"아니오"| R{"공격 범위 + 즉시 위험 예외 없음?"}
     R -->|"예"| Attack["Attack"]
     R -->|"아니오"| Near{"가까운 직접 추적 우선?"}
@@ -405,7 +410,8 @@ flowchart TD
 - 초당 5 스태미나를 DeltaTime에 비례해 소비한다. 소비 실패 시 Patrol.
 - 시각 기억이 없는 경우 StopChase가 조사 단서가 있으면 Investigate, 아니면 Patrol/Idle로 분기.
 - 가까운 타깃 우선(기본 600cm, 2D)은 실제 시야가 있을 때만 적용. 기억 좌표 근처에 있는 경우에는 해당하지 않는다.
-- 문 파괴 검사는 근접 공격 및 지그재그보다 앞서 수행한다.
+- 문 장애물 검사는 근접 공격 및 지그재그보다 앞서 수행한다.
+- 문을 여는 동안 시각 기억 3초는 멈춘다. 열린 뒤 남은 시간만큼 마지막 확인 위치로 계속 추적한다.
 - 근접 공격 범위는 3D 거리(Enemy.AttackRange 200). 활성 지그재그의 최근 충돌 위험 반경 안에 있고 직접 추적 우선이 아니면 Attack보다 회피를 우선한다.
 - Exit: 지그재그, 기억 이동 캐시, 피격 반응 정리.
 
@@ -415,7 +421,7 @@ Enter 시 이동 중지. 매 Tick 먼저 visible 여부를 검사한다.
 
 - 시야 상실 + 기억 있음 → Chase(좌표 추적); 기억 없음 → StopChase.
 - TargetActor 무효 → Patrol. 범위 이탈 → Chase.
-- 유효 문 장애물이 공격 경로를 막으면 BreachDoor 진입 가능.
+- 문이 공격 경로를 막으면, ControlPanel로 열 수 있는 문은 Chase로 바꾼 뒤 열고 그렇지 않으면 BreachDoor 진입 가능.
 - 정지 후 Target 방향으로 Yaw 보간.
 - AttackCooldown 1.5초가 지나고 스태미나 20 소비 가능하면 `Task_AttackTarget` 실행, 공격 시간 기록, 오디오 알림 후 Enemy.AttackTarget 호출. 부족하면 Chase.
 - AEnemyBase는 AttackMontage를 재생하고 즉시 `ApplyAttackDamage`를 호출한다. 현재 C++ 기본 피해 10, Melee 타입, DamageableInterface를 통해 적용한다. AnimNotify의 실제 타격 프레임까지 기다리는 구조는 아니다.
@@ -456,14 +462,30 @@ flowchart TD
 
 ### 4.9 BreachDoor
 
-Enemy가 이미 알고 있는 Chase 목적지 또는 강한 조사 단서로 가는 경로가 닫힌 파괴 가능 문에 막힐 때 진입한다.
+#### 먼저 하는 일: ControlPanel로 열기 (2026-12-26 추가)
 
-- `FindDoorBlockingDestination`: Enemy 높이 +80에서 알려진 Goal 높이 +80까지 Visibility Trace. 첫 장애물이 ADestructibleObject → ADestructibleDoor이며 AI 피해 가능/문 파괴 가능/표면 거리 750 이내인지 검사한다.
-- `IsDoorSignificantObstacle`: NavMesh 완전 경로가 없거나 경로 길이가 직선의 1.85배 초과 또는 이동 정체(0.85초 동안 의미 있는 진행 45cm 미만).
+진로를 막은 문은 먼저 ControlPanel로 연다. 별도 상태가 아니라 현재 상태를 유지한 채 이동만 멈추는 단계다(`EnemyStateMachineComponent_Door.cpp`).
+
+- `UpdateState`가 상태별 처리보다 먼저 `UpdateDoorOpen`을 호출한다. 여는 중이면 그 Tick의 상태 처리는 건너뛴다.
+- 시작: 따라가는 경로에서 350cm 안에 닫힌 문이 있거나(`FindDoorAhead`, 0.15초 간격), 아래의 문 장애물 검사(`TryBeginDoorBreach`)에서 문을 찾았을 때.
+- 조건: Enemy 쪽 면에 누를 수 있는 OPEN 버튼이 있고, 패널 앞까지 완전 경로가 있으며, 보호 대상 문이 아니어야 한다.
+- 단계: Approach(패널 앞 이동) → Press(150cm 이내, 패널을 보고 0.4초 뒤 버튼 누름) → Wait(문이 다 열릴 때까지) → 같은 상태의 이동 재개(`FinishDoorOpen`).
+- 실패: 패널 도달 불가, 도중에 잠김, 8초 초과. 그 문은 10초 동안 경로와 시도에서 제외되고, 조건이 맞으면 BreachDoor가 이어받는다.
+- 상태가 바뀌면(`SetState`) 문 열기는 취소된다. Flee, Hide, Recover, EvadeImpact, Idle, AmbushWait, BreachDoor에서는 열지 않는다.
+- 문 너머로 가는 경로는 `UDoorNavLinkComponent`가 만든다. 닫힌 문은 지금 열 수 있는 Enemy에게만 통과를 허용한다.
+
+설계 이유와 측정 결과는 [설계서](EnemyAI_Design.md) §12.14에 있다.
+
+#### BreachDoor 상태
+
+Enemy가 이미 알고 있는 Chase 목적지 또는 강한 조사 단서로 가는 경로가 **ControlPanel로 열 수 없는** 닫힌 파괴 가능 문에 막힐 때 진입한다.
+
+- `FindDoorBlockingDestination`: Enemy 높이 +80에서 알려진 Goal 높이 +80까지 Visibility Trace. 첫 장애물이 ADestructibleDoor이며 패널로 열 수 있거나 문 파괴 가능/표면 거리 750 이내인지 검사한다.
+- `IsDoorSignificantObstacle`: NavMesh 완전 경로가 없거나 경로 길이가 직선의 1.85배 초과 또는 이동 정체(0.85초 동안 의미 있는 진행 45cm 미만). NavMesh 링크로 경로가 이어져 있어도 그 위의 문이 닫혀 있으면 장애로 본다.
 - 검색 0.45초 간격, 실패 후 5초 쿨다운. 일반 발소리 조사만으로는 문을 공격하지 않는다. CanEnemyBreachDoor는 파괴 허용, AI 피해 가능, 닫힘·비이동, 유효한 가시 IntactMesh와 Pawn Block 충돌, 잔여 내구도 조건을 요구한다. 기본 내구도 임계치는 최대 내구도의 50%이며 절대 수치 설정 시 이를 우선한다.
 - Enter: 기존 이동 중지, 시작 시각과 접근 상태 리셋.
 - Update: 문 파괴/열림/유효성 상실/공격 불가 → 정상 종료; 12초 초과 → 실패. 저장된 목표에 대해 첫 장애물이 여전히 해당 문인지 검사.
-- Enemy 쪽 문 표면의 접근 후보를 NavMesh에 투영하고 도달 가능한 완전 경로를 확인. 공격 거리 min(170, max(35, AttackRange)) 이내에서 이동 중지 및 문 방향 회전.
+- Enemy 쪽 문 표면의 접근 후보를 NavMesh에 투영하고 도달 가능한 완전 경로를 확인. 공격 거리 min(170, max(35, AttackRange)) 이내에서 이동 중지 및 문 방향 회전. 접근 이동의 허용 거리도 이 범위로 제한한다(이전에는 조금 먼 곳에서 멈춰 공격하지 못하는 경우가 있었다).
 - 기존 공격 쿨다운과 스태미나 비용 공유. 부족하면 실패 종료. 실제 DamageInterface 공격은 Enemy.AttackTarget(Door)를 호출.
 - 완료 후 시각 기억 → Chase, 조사 단서 → Investigate, 아니면 Patrol/Idle. 이전 상태를 무조건 복원하지 않는다.
 - 시각 기억이 만료되어도 진행 중인 문 공격은 완료 가능. 근처 위험음이나 Flee 피해 이벤트로 중단될 수도 있다.
@@ -542,7 +564,8 @@ flowchart TD
 | Chase, Attack | Investigate / P/I | 유효 시각 기억이 만료됨. 조사 좌표가 있으면 Investigate | StopChase |
 | Attack | Chase | 시야 상실 + SP, 공격 범위 이탈, 공격 비용 부족 | UpdateAttack |
 | Attack | Patrol | visible인데 Target 무효, ShouldLoseTarget 분기(현재 visible이면 거리 검사 false) | UpdateAttack |
-| Chase, Attack, Investigate | BreachDoor | 문 파괴 옵션 + 유효 첫 장애물 + 심각한 경로 장애. Investigate는 최근 총성/빛 필요 | TryBeginDoorBreach |
+| Chase, Attack, Investigate | BreachDoor | 문 파괴 옵션 + 유효 첫 장애물 + 심각한 경로 장애 + ControlPanel로 열 수 없음. Investigate는 최근 총성/빛 필요 | TryBeginDoorBreach |
+| Attack | Chase | 공격 경로를 막은 문을 ControlPanel로 열기 시작 | TryBeginDoorOpen |
 | BreachDoor | Chase / Investigate / P/I | 문 열림·파괴·불필요·실패 등 종료 시 SP/단서/순찰점 검사 | FinishDoorBreach |
 | Investigate | P/I | 단서 없음, 최대 조사 시간, 도착 후 대기 완료 | UpdateInvestigate / OnInvestigateWaitFinished |
 | TrackBlood | Investigate / Patrol | 혈흔 무효 또는 소실 대기 만료 + SP 없음; 마지막 위치 유무 | ReturnFromBloodTracking |
@@ -584,9 +607,9 @@ flowchart TD
 |---|---|---|
 | MoveToTarget | Actor | FAIMoveRequest, 완전 경로, 캐싱. 실패/정체 시 투영된 위치 fallback |
 | MoveToLocationPoint | FVector | 엔진 GoalLocation 투영, 위치 이동 |
-| MoveToLocationPoint_Upgrade | FVector | 수직 GroundTrace → NavMesh 투영 → 완전 경로 요청. 투영 실패 시 새 경로 요청 없음 |
+| MoveToLocationPoint_Upgrade | FVector | 수직 GroundTrace → NavMesh 투영 → 완전 경로 요청. 300cm 위에서 찾지 못하면(낮은 천장) 목표 높이에서 다시 Trace. 투영 실패 시 새 경로 요청 없음 |
 | MoveToCombatDodgeLocation | FVector | 미리 투영한 지그재그 waypoint, 부분 경로 금지 |
-| MoveToDoorBreachPosition | FVector | 미리 투영한 문 접근점, 부분 경로 금지 |
+| MoveToDoorBreachPosition | FVector | 미리 투영한 문 접근점 또는 ControlPanel 앞 지점, 부분 경로 금지, 도착 판정에 캡슐 반지름을 더하지 않음 |
 | StopAIMovement | 없음 | Chase 캐시 제거 후 StopMovement |
 
 Actor 목표 경로는 UE PathFollowing이 움직이는 Actor를 추적한다. 매 Tick 다시 MoveTo하면 기존 경로를 덮어쓰기 때문에 Controller는 대상, RequestID, 마지막 요청/진행 시각, 목표 도착 상태를 보존한다.
@@ -683,6 +706,7 @@ HealAmount = min(8 × DeltaTime, RecoveryHealthCap - HP)
 | 위험 회피 | ImpactReactionRadius / ImpactSafeDistance / ImpactEvadeMaximumTime | 1500 / 1650 / 6 |
 | 지그재그 | DirectChaseOverrideDistance / CombatDodgeThreatMemory / HazardRadius | 600 / 2.8 / 620 |
 | 문 파괴 | DoorBreachDetectionRadius / DetourRatio / MaximumDuration / FailureCooldown | 750 / 1.85 / 12 / 5 |
+| 문 열기 | bEnableDoorOpen / DoorOpenTriggerDistance / Reach / PressDelay / MaximumDuration / FailureCooldown | true / 350 / 150 / 0.4 / 8 / 10 |
 | 방어 | FleeHealthThresholdPercent / BurstDamageThreshold / BurstDamageWindow | 0.3 / 35 / 1.5 |
 | 도주 제한 | MaximumFleeTime / FleeStuckTime / FleeRetryCooldown | 12 / 1 / 6 |
 | 회복 | MinimumHideTime / MaximumHideTime / RecoveryHealthPerSecond / RecoveryHealthCapPercent | 3 / 8 / 8 / 0.65 |
@@ -704,7 +728,8 @@ HealAmount = min(8 × DeltaTime, RecoveryHealthCap - HP)
 | Weapon/Projectile | Weapon.cpp의 총성 보고와 일반 소리, Projectile.cpp 충돌 보고, ThrowableWeaponProjectile.cpp 충돌/페이로드 보고 |
 | Flashlight/장착형 조명 | FlashlightItem 및 WeaponLightAttachmentItem이 EnemyLightSourceSubsystem에 SpotLight 등록/해제 |
 | Gas | Controller의 Raw Sight 필터와 직접/간접 빛 차단 계산. 가스 피해가 Enemy.ReceiveDamage 경로에 들어오면 동일 피해 기반 판단을 따름(직접 Health 경로와는 구분) |
-| DestructibleDoor | AI 피해 가능, 닫힌 상태/파괴 가능 정책, 표면점 계산, 공격 DamageInterface |
+| DestructibleDoor | AI 피해 가능, 닫힌 상태/파괴 가능 정책, 표면점 계산, 공격 DamageInterface. 연결된 ControlPanel 목록과 `FindOpenPanel`, 패널이 있을 때의 NavMesh 링크 |
+| DoorControlPanel | 시작할 때 문에 자신을 등록. Enemy는 플레이어와 같은 OPEN 버튼을 누른다 |
 | Debug | AEnemyBase.Tick의 DrawDebug: 상태명, HP/ST, 기억 위치(자홍), 총성 기억(청록), 회피 충돌점(빨강)/목표(초록), 지그재그 waypoint 및 위험 반경 |
 
 ## 9. 잠재 문제 및 개선 방향
@@ -740,7 +765,8 @@ PIE에서는 실제 Row 값을 확인한 뒤 Enemy 위 디버그 상태 표시, 
 | 번호 | 테스트 | 기대 상태/관찰 |
 |---|---|---|
 | 1 | 순찰점 2개 이상 설정 | Patrol, 도착 후 1.5초 대기, 순환 |
-| 1-1 | 순찰점이 모두 닫힌 문 너머에 있음 | 방 안을 배회하고, 문이 열리면 순찰점으로 이동 |
+| 1-1 | 순찰점이 모두 ControlPanel로 열 수 없는 닫힌 문 너머에 있음 | 방 안을 배회하고, 문이 열리면 순찰점으로 이동 |
+| 1-2 | ControlPanel이 있는 닫힌 문 너머의 순찰점 | 패널로 문을 열고 순찰점으로 이동 |
 | 2 | 순찰점 없음 및 첫 스폰 | Idle 진입 타이머/주변 회전이 실제로 실행되는지 확인(초기 동일 상태 문제) |
 | 3 | 시야 범위 안 가시 플레이어 | Chase → 공격 범위에서 Attack |
 | 4 | Chase 중 벽 뒤로 이탈 | 약 3초 마지막 위치만 추적. 실제 Player 좌표를 계속 따라가지 않는지 확인 |
@@ -755,8 +781,9 @@ PIE에서는 실제 Row 값을 확인한 뒤 Enemy 위 디버그 상태 표시, 
 | 13 | 실제 지그재그 중 소량 피격 | 지그재그 피격 속도 반응 면제 여부 확인 |
 | 14 | 유효하고 오래되지 않은 Player 혈흔 연속 배치 | TrackBlood, 이후 혈흔 Sequence 증가 |
 | 15 | TrackBlood 중 가까운 충돌 후 회피 | 기존 혈흔 컨텍스트가 유지되는지 확인(Exit 정리 문제) |
-| 16 | 닫힌 AI 피해 가능 문 + 확인된 목표 + 우회 불가 | BreachDoor → 문 공격 → 조건별 복귀 |
-| 17 | 일반 발소리만으로 문 뒤 조사 | 기본 규칙상 조사 문 파괴 불가 |
+| 16 | 비상 잠금된 문(내구도 50% 이하) + 확인된 목표 + 우회 불가 | BreachDoor → 문 공격 → 조건별 복귀 |
+| 16-1 | ControlPanel이 있는 닫힌 문 + 확인된 목표 | Chase를 유지한 채 패널로 열고 추적 재개. BreachDoor로 가지 않음 |
+| 17 | 일반 발소리만으로 문 뒤 조사 | 문 파괴는 하지 않음. ControlPanel이 있으면 열고 조사 |
 | 18 | 피해 후 HP 30% 이하 또는 1.5초 누적 35 이상 | Flee → Hide → Recover, 회복 한도 검사 |
 | 18-1 | 문이 닫힌 방에서 도주 (갈 수 있는 엄폐 없음) | Flee에 멈춰 있지 않고 Chase 또는 Patrol로 복귀 |
 | 19 | Hide/Recover 중 가림 제거 | Flee 재진입. 시야 인식 자체로 Chase가 되지 않는지 확인 |
@@ -790,7 +817,9 @@ PIE에서는 실제 Row 값을 확인한 뒤 Enemy 위 디버그 상태 표시, 
 | [FootstepComponent.cpp](../Source/FPS_BoranagaJin/Private/SoundSystem/FootstepComponent.cpp) | 일반 Hearing 발소리 보고 |
 | [Weapon.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/Weapon.cpp) | 1953, 1980 주변 소음 보고 |
 | [Projectile.cpp](../Source/FPS_BoranagaJin/Private/Items/Projectile/Projectile.cpp) | 충돌음 보고 |
-| [DestructibleDoor.cpp](../Source/FPS_BoranagaJin/Private/Objects/DestructibleDoor.cpp) | AI 문 장애물/피해 처리 |
+| [DestructibleDoor.cpp](../Source/FPS_BoranagaJin/Private/Objects/DestructibleDoor.cpp) | AI 문 장애물/피해 처리, ControlPanel 등록과 NavMesh 링크 생성 |
+| [EnemyStateMachineComponent_Door.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Door.cpp) | ControlPanel로 문 열기 |
+| [DoorNavLinkComponent.cpp](../Source/FPS_BoranagaJin/Private/Objects/DoorNavLinkComponent.cpp) | 닫힌 문의 NavMesh 링크와 통과 허용 판단 |
 | [GasSystemSubsystem.cpp](../Source/FPS_BoranagaJin/Private/Objects/Gas/GasSystemSubsystem.cpp) | 시야 광학 차단 |
 
 ---

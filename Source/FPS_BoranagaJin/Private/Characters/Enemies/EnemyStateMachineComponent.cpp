@@ -117,6 +117,12 @@ bool UEnemyStateMachineComponent::ReloadSettingsFromDataTable()
 	DoorBreachMaximumDuration = Row->DoorBreachMaximumDuration;
 	DoorBreachFailureCooldown = Row->DoorBreachFailureCooldown;
 	bDrawDoorBreachDebug = Row->bDrawDoorBreachDebug;
+	bEnableDoorOpen = Row->bEnableDoorOpen;
+	DoorOpenTriggerDistance = FMath::Max(100.f, Row->DoorOpenTriggerDistance);
+	DoorOpenReach = FMath::Max(80.f, Row->DoorOpenReach);
+	DoorOpenPressDelay = FMath::Max(0.f, Row->DoorOpenPressDelay);
+	DoorOpenMaximumDuration = FMath::Max(1.f, Row->DoorOpenMaximumDuration);
+	DoorOpenFailureCooldown = FMath::Max(1.f, Row->DoorOpenFailureCooldown);
 	InvestigateAcceptanceRadius = Row->InvestigateAcceptanceRadius;
 	InvestigateWaitTime = Row->InvestigateWaitTime;
 	InvestigateMaximumTravelTime = Row->InvestigateMaximumTravelTime;
@@ -1031,11 +1037,8 @@ void UEnemyStateMachineComponent::OnTargetFound()
 	{
 		RegisterCombatThreat(true);
 	}
-	FTimerManager& TimerManager = GetWorld()->GetTimerManager();
-	if (TimerManager.IsTimerActive(TargetDurationTimerHandle))
-	{
-		TimerManager.ClearTimer(TargetDurationTimerHandle);
-	}
+	// Also when it is paused by a door being opened.
+	GetWorld()->GetTimerManager().ClearTimer(TargetDurationTimerHandle);
 }
 
 void UEnemyStateMachineComponent::OnTargetMissed()
@@ -1200,6 +1203,7 @@ void UEnemyStateMachineComponent::SetState(EEnemyStateType NewState)
 {
 	if (CurrentState == NewState) return;
 
+	CancelDoorOpen();
 	ExitState(CurrentState);
 	CurrentState = NewState;
 
@@ -1265,10 +1269,7 @@ void UEnemyStateMachineComponent::EnterState(EEnemyStateType NewState)
 		bForceCombatDodgeRepath = true;
 
 		//FTimerManager& TimerManager = GetWorld()->GetTimerManager();
-		if (GetWorld()->GetTimerManager().IsTimerActive(TargetDurationTimerHandle))
-		{
-			GetWorld()->GetTimerManager().ClearTimer(TargetDurationTimerHandle);
-		}
+		GetWorld()->GetTimerManager().ClearTimer(TargetDurationTimerHandle);
 
 		if (EnemyAudioComponent)
 		{
@@ -1473,6 +1474,7 @@ void UEnemyStateMachineComponent::UpdateState(float DeltaTime)
 	}
 
 	if (UpdateSightDecisionPending(DeltaTime)) { return; }
+	if (UpdateDoorOpen(DeltaTime)) { return; }
 
 	switch (CurrentState)
 	{
@@ -1716,12 +1718,10 @@ bool UEnemyStateMachineComponent::FindDoorBlockingDestination(
 	if (!GetWorld()->LineTraceSingleByChannel(
 		Hit, Start, End, ECC_Visibility, Params)) return false;
 
-	// ADestructibleDoor derives from ADestructibleObject. Recognize the
-	// damageable object first, then apply door-specific breach policy.
-	ADestructibleObject* Obstacle = Cast<ADestructibleObject>(Hit.GetActor());
-	if (!IsValid(Obstacle) || !Obstacle->CanBeDamagedByAI()) return false;
-	ADestructibleDoor* Candidate = Cast<ADestructibleDoor>(Obstacle);
-	if (!IsValid(Candidate) || !Candidate->CanEnemyBreachDoor()) return false;
+	// A door that can be opened with its panel, or one that is weak enough to be breached.
+	ADestructibleDoor* Candidate = Cast<ADestructibleDoor>(Hit.GetActor());
+	if (!IsValid(Candidate) || (!Candidate->CanEnemyBreachDoor() &&
+		!CanOpenDoorFrom(Candidate, Enemy->GetActorLocation()))) return false;
 	const FVector Surface = Candidate->GetEnemyBreachSurfacePoint(Enemy->GetActorLocation());
 	if (FVector::DistSquared2D(Enemy->GetActorLocation(), Surface) >
 		FMath::Square(DoorBreachDetectionRadius)) return false;
@@ -1744,6 +1744,8 @@ bool UEnemyStateMachineComponent::IsDoorSignificantObstacle(const FVector& Goal)
 	{
 		return true; // no complete NavMesh route to a tracked/investigated goal
 	}
+	// The link through a door with a panel makes the route complete although the door is closed.
+	if (Path->GetPath().IsValid() && IsClosedDoorOnPath(*Path->GetPath(), false)) { return true; }
 
 	float RouteLength = 0.f;
 	for (int32 Index = 1; Index < Path->PathPoints.Num(); ++Index)
@@ -1756,7 +1758,7 @@ bool UEnemyStateMachineComponent::IsDoorSignificantObstacle(const FVector& Goal)
 bool UEnemyStateMachineComponent::TryBeginDoorBreach(
 	const FVector& Goal, EEnemyStateType ReturnState)
 {
-	if (!bEnableDoorBreach || !Enemy || !GetWorld() ||
+	if ((!bEnableDoorBreach && !bEnableDoorOpen) || !Enemy || !GetWorld() ||
 		CurrentState == EEnemyStateType::BreachDoor || IsDefensiveState()) return false;
 	const float Now = GetWorld()->GetTimeSeconds();
 	if (Now - LastDoorBreachCheckAt < DoorBreachSearchInterval ||
@@ -1766,6 +1768,10 @@ bool UEnemyStateMachineComponent::TryBeginDoorBreach(
 	ADestructibleDoor* Found = nullptr;
 	if (!FindDoorBlockingDestination(Goal, Found) ||
 		!IsDoorSignificantObstacle(Goal)) return false;
+
+	// Breaking the door is only for doors whose panel cannot be used.
+	if (TryBeginDoorOpen(Found)) return true;
+	if (!bEnableDoorBreach || !Found->CanEnemyBreachDoor()) return false;
 
 	BreachDoorTarget = Found;
 	DoorBreachReturnState = ReturnState;
@@ -1889,7 +1895,9 @@ void UEnemyStateMachineComponent::UpdateBreachDoor(float DeltaTime)
 		if (!IsValid(AIController))
 			AIController = Cast<AEnemyBaseAIController>(Enemy->GetController());
 		if (!IsValid(AIController) ||
-			!AIController->MoveToDoorBreachPosition(Approach, DoorBreachApproachAcceptance))
+			// Stop close enough to hit the door from there.
+			!AIController->MoveToDoorBreachPosition(Approach, FMath::Min(DoorBreachApproachAcceptance,
+				(AttackReach - FVector::Dist2D(Approach, Door->GetEnemyBreachSurfacePoint(Approach))) * 0.7f)))
 		{
 			FinishDoorBreach(true);
 			return;
@@ -2187,7 +2195,7 @@ bool UEnemyStateMachineComponent::IsFleeOnCooldown() const
 	return GetWorld() && GetWorld()->GetTimeSeconds() < FleeCooldownUntil;
 }
 
-bool UEnemyStateMachineComponent::IsReachableByCompletePath(const FVector& Location) const
+bool UEnemyStateMachineComponent::IsReachableByCompletePath(const FVector& Location, bool bMayOpenDoors) const
 {
 	UNavigationSystemV1* NavigationSystem = UNavigationSystemV1::GetCurrent(GetWorld());
 	if (!Enemy || !NavigationSystem) { return false; }
@@ -2198,32 +2206,7 @@ bool UEnemyStateMachineComponent::IsReachableByCompletePath(const FVector& Locat
 
 	const FPathFindingResult Result = NavigationSystem->FindPathSync(FPathFindingQuery(Enemy, *NavData, Start, Location));
 	return Result.IsSuccessful() && Result.Path.IsValid() && !Result.Path->IsPartial() &&
-		!IsClosedDoorOnPath(*Result.Path);
-}
-
-bool UEnemyStateMachineComponent::IsClosedDoorOnPath(const FNavigationPath& Path) const
-{
-	// The NavMesh can lead through a closed door (its mesh does not always cut it).
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(EnemyPathDoorTrace), false, Enemy);
-	const FVector TraceHeight(0.f, 0.f, 80.f);
-	const TArray<FNavPathPoint>& Points = Path.GetPathPoints();
-	for (int32 Index = 1; Index < Points.Num(); ++Index)
-	{
-		TArray<FHitResult> Hits;
-		GetWorld()->LineTraceMultiByObjectType(Hits, Points[Index - 1].Location + TraceHeight,
-			Points[Index].Location + TraceHeight, FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllObjects), Params);
-		for (const FHitResult& Hit : Hits)
-		{
-			// Only parts that stop a pawn: not the interaction box or the button panels.
-			const ADestructibleDoor* Door = Cast<ADestructibleDoor>(Hit.GetActor());
-			if (Door && !Door->IsDoorOpen() && !Door->IsDead() && Hit.GetComponent() &&
-				Hit.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block)
-			{
-				return true;
-			}
-		}
-	}
-	return false;
+		!IsClosedDoorOnPath(*Result.Path, bMayOpenDoors);
 }
 
 void UEnemyStateMachineComponent::UpdateHide(float DeltaTime)
@@ -3127,7 +3110,7 @@ bool UEnemyStateMachineComponent::TryStartPatrolMove(const FVector& Goal)
 		!NavigationSystem->ProjectPointToNavigation(Goal, Projected, FVector(100.f, 100.f, 300.f)) ||
 		// Already there: with a single reachable point the Enemy would never leave it.
 		HasReachedPatrolGoal(Enemy->GetNavAgentLocation(), Projected.Location, PatrolAcceptanceRadius) ||
-		!IsReachableByCompletePath(Projected.Location) ||
+		!IsReachableByCompletePath(Projected.Location, true) ||
 		!AIController->MoveToExactLocationPoint(Projected.Location))
 	{
 		return false;
@@ -4126,6 +4109,7 @@ bool UEnemyStateMachineComponent::TryFindCombatDodgeWaypoint(FVector& OutWaypoin
 			UNavigationPath* Path = UNavigationSystemV1::FindPathToLocationSynchronously(
 				GetWorld(), Start, Candidate, Enemy);
 			if (!IsValid(Path) || !Path->IsValid() || Path->IsPartial()) continue;
+			if (Path->GetPath().IsValid() && IsClosedDoorOnPath(*Path->GetPath(), false)) continue;
 
 			float Score = Progress * 1.5f + (Side == CombatDodgeSide ? 180.f : 0.f)
 				- TravelDistance * 0.1f;

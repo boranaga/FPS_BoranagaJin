@@ -4,8 +4,8 @@
 | --- | --- |
 | 프로젝트 | Unreal Engine FPS (`FPS_BORANAGAJIN`) |
 | 목표 엔진 | Unreal Engine 5.7 / C++ 중심 |
-| 문서 버전 | 1.6 (Patrol 정지 수정 반영) |
-| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황), 2026-12-22 (v1.3 Phase 4), 2026-12-22 (v1.4 Phase 5), 2026-12-26 (v1.5 Flee 수정), 2026-12-26 (v1.6 Patrol 수정) |
+| 문서 버전 | 1.7 (ControlPanel로 문 열기 반영) |
+| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황), 2026-12-22 (v1.3 Phase 4), 2026-12-22 (v1.4 Phase 5), 2026-12-26 (v1.5 Flee 수정), 2026-12-26 (v1.6 Patrol 수정), 2026-12-26 (v1.7 문 열기) |
 | 코드 기준 | Git `c5a5159` (Enemy 관련 소스는 `8af2420` 이후 변경 없음) |
 | 대상 | 우주선 내부의 고지능 괴물 크리쳐 Enemy AI |
 | 권장 경로 | `Docs/EnemyAI_Design.md` |
@@ -41,7 +41,7 @@ v1.0은 저장소 없이 2026-11-22 스냅샷으로 작성했다. **v1.1에서�
 | 플레이어 조명 | `UEnemyLightSourceSubsystem` → Controller 빔 샘플링 → `NotifyPlayerLightObserved` | Evidence `LightCue`. 직접 발광원(0.5)/간접 패치(0.25) 보간 계수를 신뢰도 차등에 사용 |
 | 혈흔 | `ABloodStainActor`(`TrailOwner`, `SequenceIndex`), `SM::TryAcquireBloodTrail` | Evidence `BloodTrace`. 현재 `TActorIterator` 전역 순회는 Phase 0/2에서 비용 개선 |
 | 시야 기억 | `HasPriorityPlayerPositionMemory()`, `GetPriorityPlayerMemoryLocation()`, `TargetMemoryDuration 3s` | 의미 유지. Room belief의 초기값으로 사용 |
-| 문 파괴 | `TryBeginDoorBreach`, `ADestructibleDoor::CanEnemyBreachDoor`, `IsEmergencyLocked` | 이동 장애 처리 그대로 유지. 신규 State 이동 중에도 같은 함수 호출 |
+| 문 파괴 | `TryBeginDoorBreach`, `ADestructibleDoor::CanEnemyBreachDoor`, `IsEmergencyLocked` | 이동 장애 처리 유지. 단, ControlPanel로 열 수 있는 문은 먼저 연다(v1.7, §12.14). 신규 State 이동 중에도 같은 함수 호출 |
 | 방어 | `Flee/Hide/Recover`, `FindHideLocation_Upgrade`, `IsLocationHiddenFromActor` | `GenuineRetreat` 전략의 실행부. 단 §0.4의 라이브 위치 누출부터 수정 |
 | Room | `ARoom`(= `AOxygenVolume`): `Doors`, `ManualNeighbors`, `AutomaticNeighborDistance`, `OnEmergencyPhaseChanged()`, `ContainsObjectPoint()` / `UGasSystemSubsystem::FindRoomAt(Point)` | 공간 그래프의 노드와 Door 간선. 읽기 전용 getter만 추가 (§12 Step 2-1) |
 | 조명 | `ADestructibleLight::TurnOffLight/SetLightEnabled/IsLightOn`, `ADestructibleObject` 피해 경로 | 환경 조작(Phase 5)은 피해 또는 공개 API에 위임 |
@@ -750,6 +750,7 @@ $$S(q)=0.30\,Cover(q)+0.20\,Dark(q)+0.25\,Encounter(q)+0.15\,Escape(q)-0.10\,Tra
 - `SightConfirmed`인 기존 Chase는 Actor 추적 가능. SightLost에서 즉시 마지막 시각 확인 위치로 `MoveToLocation` 형태의 요청을 교체한다.
 - Stalk/Relocate/Ambush/Search는 공간 후보의 위치 값에 이동한다. 이동 목적지 변경 거리 임계값(150~250cm), 최소 재요청 간격(0.65~1.0초) 적용.
 - 기존 플레이어 NavMesh 장애물 문제와 문 이동/잠금 상태를 테스트한다. 장애물은 비정상적인 순간이동으로 해결하지 않는다.
+- 진로를 막은 닫힌 문은 ControlPanel로 먼저 열고, 열 수 없을 때만 `BreachDoor`를 쓴다(v1.7, §12.14).
 - `BreachDoor` 실행이 끝나면 이전 State의 이름만 보고 강제 복귀하지 않고 원래 목표/계획 유효성을 검증한다.
 - `TacticalPoint` 예약은 TTL과 소유 `PlanId`를 사용하며 취소/사망/레벨 종료 시 해제한다.
 - 후보가 없다면 비용이 적은 유효한 기존 수색, 순찰, 실제 후퇴 중 하나로 돌아간다.
@@ -787,7 +788,7 @@ struct FEnemyEnvironmentOffer {
 | --- | --- | --- |
 | Light | 일부 조명에 변화 유발, 밝은 영역 피해 이동 | `ADestructibleLight` 기존 훼손 API, 실제 위치 근처에서만 동작, 진행·안전용 광원 보호 |
 | (Generator) | v1.1: 발전기 클래스가 없어 범위에서 제외. v1.2: `APowerGenerator`·`AEmergencyLight`가 생겼으나 아직 범위 밖 | Phase 5에서 `APowerGenerator` 조작과 구역 전력 변화(`ADestructibleLight::SetExternalPowerAvailable`)를 함께 재검토 |
-| Door | 문 너머 탐색 여부 판단, 선택적으로 문과 상호작용 | 기존 이동 중 잠금/비상 잠금 및 `BreachDoor` 규칙 존중, 강제 통행 차단 금지 옵션 |
+| Door | 문 너머 탐색 여부 판단, 선택적으로 문과 상호작용. 진로를 막은 문을 ControlPanel로 여는 것은 환경 행동이 아니라 이동의 일부다(§12.14) | 기존 이동 중 잠금/비상 잠금 및 `BreachDoor` 규칙 존중, 강제 통행 차단 금지 옵션 |
 | Siren | 실제 경보 상태의 소음을 환경 단서로 활용 | 실제 존재하는 경보음만 발생. 자동 비상 시스템을 우회하지 않음 |
 | Window/GasPipe/Room | 현실감 있는 위험 상태를 인식하여 회피 또는 설정된 크리쳐 저항에 따라 이동 | 기존 농도·피해·유출·흡인력 시스템 그대로 사용, 첫 통합에서는 의도적으로 위험 상태를 생성하지 않음 |
 | Physics props | 접근 가능한 사물 접촉으로 공간 소리 발생 | 실제 물리/게임 상호작용, 임의 위치 오디오 생성 금지 |
@@ -1260,7 +1261,7 @@ Phase 5(환경 통합)의 코드 작업을 마쳤다. 전략 모드에서만 동
 
 - 조명·문에 인터페이스를 직접 넣지 않고 어댑터로 처리했다(§8.1 권장 방식). 두 클래스의 파일과 Save 형식은 그대로다.
 - `APowerGenerator` 조작은 넣지 않았다. 구역 전력 차단은 영향 범위가 커서 진행 보호 규칙을 먼저 정한 뒤 다룬다.
-- 문 상태는 그래프 간선 통행 여부로 따로 쓰지 않고, 기억과 실패 쿨다운으로만 쓴다. 길찾기는 계속 NavMesh와 기존 `BreachDoor` 규칙을 따른다.
+- 문 상태는 그래프 간선 통행 여부로 따로 쓰지 않고, 기억과 실패 쿨다운으로만 쓴다. 길찾기는 계속 NavMesh와 기존 `BreachDoor` 규칙을 따른다. (v1.7: 패널이 있는 문은 NavMesh 링크로 이어진다. §12.14)
 - 같은 소리를 Hearing과 EnvironmentalChange 양쪽에서 받는 경우의 `CorrelationId` 병합은 아직 없다.
 
 **에디터 작업 (E):** 맵별로 설정을 켜기 전에 진행·안전용 조명과 필수 경로 문에 `AI.Interaction.Blocked` 태그를 붙인다. 소품에는 `UEnemyDisturbablePropComponent`를 붙이고, 환경 행동 예고 애니메이션을 연결한 뒤 PIE P03·P07·P08·E01·E02를 확인한다.
@@ -1311,7 +1312,88 @@ Phase 5(환경 통합)의 코드 작업을 마쳤다. 전략 모드에서만 동
 
 새 테스트 `FPS.EnemyAI.Patrol.Arrival`을 포함해 `FPS.EnemyAI` 39개 모두 통과. 에디터 PIE에서 직접 플레이한 확인은 아직 하지 않았다.
 
-**남은 점:** Enemy는 순찰 중에 문을 열지 않는다. 여러 방을 도는 순찰은 문이 열려 있거나 부서졌을 때만 이어진다.
+**남은 점:** 이 수정까지는 Enemy가 순찰 중에 문을 열지 않았다. v1.7에서 ControlPanel이 있는 문을 열게 되었다(§12.14).
+
+### 12.14. ControlPanel로 문 열기 (2026-12-26, v1.7)
+
+**요구:** 진로를 막은 `ADestructibleDoor`를 Enemy가 ControlPanel로 연다. 문을 부수는 BreachDoor는 ControlPanel로 열 수 없는 문에만 쓴다.
+
+**설계 결정:** 새 State를 만들지 않고, 현재 State를 잠시 멈추는 단계로 넣었다. State를 바꾸면 혈흔 추적 정보, 수색 지점, 전략 계획(PlanId)이 정리되어 문을 연 뒤 하던 일을 이어갈 수 없기 때문이다.
+
+```mermaid
+flowchart LR
+    Move["현재 State의 이동"] -->|"경로 앞 350cm 안에 닫힌 문"| Q{"이쪽 면의 패널로<br/>열 수 있는가?"}
+    Q -->|"예"| A["Approach<br/>패널 앞으로 이동"]
+    A -->|"150cm 이내"| P["Press<br/>패널을 보고 0.4초 뒤 OPEN"]
+    P --> W["Wait<br/>문이 다 열릴 때까지 정지"]
+    W -->|"열림"| R["같은 State, 같은 목표로 이동 재개"]
+    A -->|"도달 불가 / 잠김 / 8초 초과"| F["이 문을 10초 동안 제외"]
+    Q -->|"아니오"| B{"BreachDoor 조건 충족?"}
+    F --> B
+    B -->|"예"| Br["BreachDoor"]
+    B -->|"아니오"| N["다른 경로 또는 기존 실패 처리"]
+```
+
+**경로 계획:** 닫힌 문은 NavMesh를 끊으므로 문 너머로 가는 경로 자체가 없었다. 패널이 있는 문은 실행 중에 양쪽을 잇는 NavMesh 링크(`UDoorNavLinkComponent`)를 만든다. 맵이나 Blueprint 에셋은 바뀌지 않는다.
+
+- 링크는 경로를 요청한 대상마다 허용 여부를 답한다. 닫힌 문은 지금 그 문을 열 수 있는 Enemy에게만 통과를 허용하고, 열렸거나 부서진 문은 모두에게 허용한다.
+- 링크를 지나는 비용이 300 추가되어, 짧은 우회로가 있으면 문을 열지 않고 돌아간다.
+- 패널이 한쪽 면에만 있으면 링크도 그 방향으로만 통한다.
+
+**State별 허용:**
+
+| 구분 | State |
+| --- | --- |
+| 문을 연다 | Patrol, Investigate, TrackBlood, Chase, Attack(Chase로 바꾼 뒤), Search, Observe, Stalk, Relocate, Deceive, InteractEnvironment |
+| 열지 않는다 | Flee, Hide, Recover, EvadeImpact(공격받는 중에 패널 앞에 멈추지 않도록), Idle, AmbushWait, BreachDoor, Dead |
+
+**규칙:**
+
+- 플레이어와 같은 OPEN 버튼을 누른다(`UControlPanelButtonComponent::Press`). 비상 잠금 등 버튼의 사용 조건과 램프 표시가 그대로 적용된다.
+- 태그 `AI.Interaction.Blocked`가 있는 문, ExitDoor, 엘리베이터 층 문은 열지 않는다(§8.1의 보호 정책과 같다).
+- 손으로 배치해 문에 연결한 패널도 사용한다.
+- 문을 여는 동안 조사·수색 제한 시간과 플레이어 시각 기억(3초)은 멈춘다. 멈추지 않으면 문이 열리는 순간 Chase가 끝난다.
+- Chase 중 플레이어가 문 이쪽의 공격 범위에 들어오면 문 열기를 취소하고 싸운다.
+- 지나간 뒤 문을 닫지 않으며, 버튼을 누르는 전용 애니메이션은 없다.
+
+**설정** (`FEnemyStateMachineSettings`, 분류 `DoorOpen`):
+
+| 이름 | 기본값 | 의미 |
+| --- | --- | --- |
+| `bEnableDoorOpen` | true | 기능 사용 |
+| `DoorOpenTriggerDistance` | 350cm | 경로상 이 거리 안의 닫힌 문에 반응 |
+| `DoorOpenReach` | 150cm | 버튼을 누를 수 있는 거리 |
+| `DoorOpenPressDelay` | 0.4초 | 패널 앞에서 누르기까지의 시간 |
+| `DoorOpenMaximumDuration` | 8초 | 넘으면 실패 |
+| `DoorOpenFailureCooldown` | 10초 | 실패한 문을 경로와 시도에서 제외하는 시간 |
+
+**함께 고친 문제:** 맵 측정 중에 찾았다.
+
+| 문제 | 수정 |
+| --- | --- |
+| 조사 위치의 바닥을 300cm 위에서 찾아, 천장이 낮은 곳에서는 천장 윗면에 걸려 이동하지 못했다 | 실패하면 조사 위치 높이에서 다시 찾는다(`EnemyBaseAIController.cpp`) |
+| BreachDoor가 문을 때리기에 조금 먼 곳에서 도착으로 처리되어 시간 초과까지 서 있었다 | 도착 판정에서 캡슐 반지름을 빼고, 허용 거리를 공격이 닿는 범위로 제한 |
+
+**검증:** 프로젝트 복사본을 빌드해 실제 맵을 화면 없이 실행했다. LV_Boranaga_5에서는 패널이 있는 문 35개를 양쪽에서 한 번씩, 상황마다 70회 시험했다.
+
+| 상황 | 문 너머 도달 | 도달하지 못한 경우 |
+| --- | --- | --- |
+| Investigate | 68 / 70 | 2회 모두 한쪽에 바닥이 없는 `BP_DestructibleDoor_Slide_C_18` |
+| Chase (문 너머에서 시야를 잃은 상태) | 65 / 70 | 2회는 위와 같은 문, 3회는 다른 문을 여는 도중 시험용 순간 이동을 한 영향 |
+| BreachDoor (비상 잠금 + 내구도 20%) | 63 / 70 | 1회는 바닥이 없는 문. 나머지는 문이 부서졌지만 25초 안에 도달하지 못했거나(2회) 문이 부서지지 않은 경우(4회). 이 중 문이 닫히던 중에 시작한 2회는 완전히 닫힌 뒤 다시 시험해 통과 |
+
+| Patrol 맵 | 시간 | 연 문 | 최장 정지 | 이동 거리 |
+| --- | --- | --- | --- | --- |
+| LV_Boranaga_5 | 150초 | 15회 | 1.9초 | 280m |
+| LV_Boranaga_4 / 1번 | 120초 | 3회 | 1.9초 | 295m |
+| LV_1 / 1번 | 120초 | 2회 | 1.9초 | 300m |
+
+새 테스트 `FPS.EnemyAI.Door.*` 4개를 포함해 `FPS` 테스트 113개 중 112개가 통과했다. 실패한 `FPS.Audio.UI.Assets`는 UI 사운드 에셋이 없어서이며 이 작업과 무관하다. 에디터 PIE에서 직접 플레이한 확인은 아직 하지 않았다.
+
+**남은 점:**
+
+- `InteractionType`이 `Prompt`인 문(LV_1의 `BP_DestructibleDoor_Rotate` 등)은 패널이 없어 Enemy가 열지 못한다. 열게 하려면 문에서 `ControlPanel`로 바꾼다.
+- BreachDoor의 기존 조건은 그대로다. 열 수 없는 문이라도 내구도가 50%를 넘으면 부수지 않는다.
 
 ## 13. 검증 계획 및 수용 기준
 
@@ -1355,6 +1437,8 @@ Phase 5(환경 통합)의 코드 작업을 마쳤다. 전략 모드에서만 동
 | P10 | 1/4/8/16 Enemy 및 장시간 실행 | 캐시/기억 크기 제한, 경로 요청/Trace 비용 확인, 같은 위치 예약 충돌 없음 |
 | P11 | 전투 중 Save/Load 및 맵 전환 | 포인터/이동/예약 정리, 유효한 기억만 복원 |
 | P12 | 기존 Chase/Attack/Flee/Hide/Recover와 신규 시스템 비교 | 피격 반응/지그재그/근접 추격/혈흔/문 등 기존 규칙 유지 |
+| P13 | ControlPanel이 있는 닫힌 문이 진로를 막음 | 패널 앞으로 가서 OPEN을 누르고, 열린 뒤 같은 State와 목표로 이동 |
+| P14 | 비상 잠금된 문이 진로를 막음 | 패널을 쓰지 않음. 내구도 50% 이하면 BreachDoor, 아니면 다른 경로 |
 
 ### 13.3. 플레이테스트 지표 (초기 목표)
 
@@ -1462,3 +1546,4 @@ v1.1 문서 작업에서 정적 분석으로 끝낸 항목은 체크했다. 나�
 | 1.4 | 2026-12-22 | Phase 5(환경 통합) 구현 반영: §12.11 추가(상호작용 인터페이스와 조명·문 어댑터, InteractEnvironment 커밋 구간, 물리 소품 소음, Room 위험 기억과 지점 점수 반영) |
 | 1.5 | 2026-12-26 | Flee 고착 수정: §12.12 추가(완전 경로 은신점, 정체·시간 제한, 엄폐 실패 종료와 재도주 쿨다운) |
 | 1.6 | 2026-12-26 | Patrol 정지 수정: §12.13 추가(도달 가능한 순찰점만 순회, 배회, 발 위치 도착 판정, 이동 재시도) |
+| 1.7 | 2026-12-26 | ControlPanel로 문 열기: §12.14 추가(NavMesh 링크, 패널 접근과 버튼 조작, BreachDoor는 열 수 없는 문에만 사용), 낮은 천장 아래 조사 이동과 BreachDoor 접근 거리 수정 |

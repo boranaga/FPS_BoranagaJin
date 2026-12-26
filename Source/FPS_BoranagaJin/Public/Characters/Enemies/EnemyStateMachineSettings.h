@@ -191,6 +191,28 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BreachDoor")
     bool bDrawDoorBreachDebug = false;
 
+    // Door open: use the control panel of a door in the way. BreachDoor is only for doors without a usable panel.
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DoorOpen")
+    bool bEnableDoorOpen = true;
+
+    /** How far ahead on its path the Enemy reacts to a closed door. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DoorOpen", meta = (ClampMin = "100.0", Units = "cm"))
+    float DoorOpenTriggerDistance = 350.f;
+
+    /** From the Enemy's center to the panel, horizontally. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DoorOpen", meta = (ClampMin = "80.0", Units = "cm"))
+    float DoorOpenReach = 150.f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DoorOpen", meta = (ClampMin = "0.0", Units = "s"))
+    float DoorOpenPressDelay = 0.4f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DoorOpen", meta = (ClampMin = "1.0", Units = "s"))
+    float DoorOpenMaximumDuration = 8.f;
+
+    /** A door that could not be opened is left to BreachDoor or another route for this long. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DoorOpen", meta = (ClampMin = "1.0", Units = "s"))
+    float DoorOpenFailureCooldown = 10.f;
+
     // Investigate
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Investigate")
     float InvestigateAcceptanceRadius = 100.f;

@@ -3,26 +3,26 @@
 <text x="44" y="56" fill="#d4afff" font-size="31" text-anchor="start">D4  /  D5     우현 아트리움</text>
 <text x="1470" y="55" fill="#aec3d8" font-size="21" text-anchor="end">좌현에서 우현 방향   ·   높이 기준 D4 바닥</text>
 <rect x="440" y="116" width="640" height="391" fill="#281f40" stroke="none" stroke-width="2" rx="8" />
-<text x="36" y="123" fill="#aec3d8" font-size="19" text-anchor="start">+23 m</text>
+<text x="36" y="123" fill="#aec3d8" font-size="19" text-anchor="start">+19 m</text>
 <rect x="162" y="116" width="278" height="9" fill="#aec3d8" stroke="none" stroke-width="2" rx="1" />
 <rect x="1080" y="116" width="278" height="9" fill="#aec3d8" stroke="none" stroke-width="2" rx="1" />
 <rect x="440" y="116" width="640" height="9" fill="#aec3d8" stroke="none" stroke-width="2" rx="1" />
-<text x="36" y="242" fill="#aec3d8" font-size="19" text-anchor="start">+16 m</text>
-<rect x="162" y="235" width="278" height="9" fill="#aec3d8" stroke="none" stroke-width="2" rx="1" />
-<rect x="1080" y="235" width="278" height="9" fill="#aec3d8" stroke="none" stroke-width="2" rx="1" />
+<text x="36" y="267" fill="#aec3d8" font-size="19" text-anchor="start">+12 m</text>
+<rect x="162" y="260" width="278" height="9" fill="#aec3d8" stroke="none" stroke-width="2" rx="1" />
+<rect x="1080" y="260" width="278" height="9" fill="#aec3d8" stroke="none" stroke-width="2" rx="1" />
 <text x="36" y="514" fill="#aec3d8" font-size="19" text-anchor="start">0 m</text>
 <rect x="162" y="507" width="278" height="9" fill="#aec3d8" stroke="none" stroke-width="2" rx="1" />
 <rect x="1080" y="507" width="278" height="9" fill="#aec3d8" stroke="none" stroke-width="2" rx="1" />
 <rect x="440" y="507" width="640" height="9" fill="#aec3d8" stroke="none" stroke-width="2" rx="1" />
-<rect x="433" y="210" width="7" height="25" fill="#d4afff" stroke="none" stroke-width="2" rx="1" />
-<rect x="1080" y="210" width="7" height="25" fill="#d4afff" stroke="none" stroke-width="2" rx="1" />
-<text x="300" y="182" fill="#edf4fa" font-size="24" text-anchor="middle">518 승강장</text>
-<text x="1220" y="182" fill="#edf4fa" font-size="24" text-anchor="middle">521 동계단</text>
-<text x="760" y="179" fill="#d4afff" font-size="22" text-anchor="middle">D5  ·  난간 안쪽에 통로 확보</text>
-<text x="760" y="247" fill="#edf4fa" font-size="27" text-anchor="middle">←     36 m 개방     →</text>
+<rect x="433" y="230" width="7" height="30" fill="#d4afff" stroke="none" stroke-width="2" rx="1" />
+<rect x="1080" y="230" width="7" height="30" fill="#d4afff" stroke="none" stroke-width="2" rx="1" />
+<text x="300" y="195" fill="#edf4fa" font-size="24" text-anchor="middle">518 승강장</text>
+<text x="1220" y="195" fill="#edf4fa" font-size="24" text-anchor="middle">521 동계단</text>
+<text x="760" y="192" fill="#d4afff" font-size="22" text-anchor="middle">D5  ·  난간 안쪽에 통로 확보</text>
+<text x="760" y="272" fill="#edf4fa" font-size="27" text-anchor="middle">←     32.2 m 개방     →</text>
 <text x="760" y="340" fill="#d4afff" font-size="25" text-anchor="middle">D4 천장과 D5 바닥을 비운다</text>
 <text x="760" y="465" fill="#edf4fa" font-size="29" text-anchor="middle">419  ·  아트리움 광장</text>
 <text x="300" y="465" fill="#edf4fa" font-size="22" text-anchor="middle">418 승강장</text>
 <text x="1220" y="465" fill="#edf4fa" font-size="22" text-anchor="middle">421 동계단</text>
-<text x="760" y="570" fill="#aec3d8" font-size="22" text-anchor="middle">D4 바닥 유지    /    D5 개구부 깊이 32 m    /    D6 바닥 유지</text>
+<text x="760" y="570" fill="#aec3d8" font-size="22" text-anchor="middle">D4 바닥 유지    /    D5 개구부 깊이 28.62 m    /    D6 바닥 유지</text>
 </svg>

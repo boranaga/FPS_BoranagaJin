@@ -7,7 +7,7 @@
 <text x="110" y="118" fill="#adc4d8" font-size="18" text-anchor="middle">갑판</text>
 <text x="325" y="118" fill="#adc4d8" font-size="18" text-anchor="middle">바닥 Z (m)</text>
 <text x="503" y="118" fill="#adc4d8" font-size="18" text-anchor="middle">15  서계단</text>
-<text x="665" y="118" fill="#adc4d8" font-size="18" text-anchor="middle">18  승강기</text>
+<text x="665" y="118" fill="#adc4d8" font-size="18" text-anchor="middle">18  승강기 ×4</text>
 <text x="827" y="118" fill="#adc4d8" font-size="18" text-anchor="middle">21  동계단</text>
 <text x="1070" y="118" fill="#adc4d8" font-size="18" text-anchor="middle">주요 지점</text>
 <rect x="498" y="165" width="10" height="500" fill="#81bcff" stroke="none" stroke-width="2" rx="8"/>
@@ -15,7 +15,7 @@
 <rect x="822" y="165" width="10" height="500" fill="#81bcff" stroke="none" stroke-width="2" rx="8"/>
 <rect x="40" y="140" width="1230" height="62" fill="#172b40" stroke="none" stroke-width="2" rx="8"/>
 <text x="60" y="179" fill="#f6da78" font-size="22" text-anchor="start">D7   도킹</text>
-<text x="325" y="179" fill="#edf4fa" font-size="20" text-anchor="middle">48</text>
+<text x="325" y="179" fill="#edf4fa" font-size="20" text-anchor="middle">36</text>
 <rect x="462" y="150" width="82" height="42" fill="#102234" stroke="#81bcff" stroke-width="2" rx="8"/>
 <text x="503" y="178" fill="#81bcff" font-size="20" text-anchor="middle">715</text>
 <rect x="624" y="150" width="82" height="42" fill="#102234" stroke="#68e6cc" stroke-width="2" rx="8"/>
@@ -25,7 +25,7 @@
 <text x="1070" y="179" fill="#ffdb79" font-size="20" text-anchor="middle">706 패널 → 707 탈출</text>
 <rect x="40" y="222" width="1230" height="62" fill="#172b40" stroke="none" stroke-width="2" rx="8"/>
 <text x="60" y="261" fill="#8cbaff" font-size="22" text-anchor="start">D6   물류</text>
-<text x="325" y="261" fill="#edf4fa" font-size="20" text-anchor="middle">32</text>
+<text x="325" y="261" fill="#edf4fa" font-size="20" text-anchor="middle">24</text>
 <rect x="462" y="232" width="82" height="42" fill="#102234" stroke="#81bcff" stroke-width="2" rx="8"/>
 <text x="503" y="260" fill="#81bcff" font-size="20" text-anchor="middle">615</text>
 <rect x="624" y="232" width="82" height="42" fill="#102234" stroke="#68e6cc" stroke-width="2" rx="8"/>
@@ -35,7 +35,7 @@
 <text x="1070" y="261" fill="#ffdb79" font-size="20" text-anchor="middle">623 배터리</text>
 <rect x="40" y="304" width="1230" height="62" fill="#172b40" stroke="none" stroke-width="2" rx="8"/>
 <text x="60" y="343" fill="#b7a2ff" font-size="22" text-anchor="start">D5   의료·연구</text>
-<text x="325" y="343" fill="#edf4fa" font-size="20" text-anchor="middle">16</text>
+<text x="325" y="343" fill="#edf4fa" font-size="20" text-anchor="middle">12</text>
 <rect x="462" y="314" width="82" height="42" fill="#102234" stroke="#81bcff" stroke-width="2" rx="8"/>
 <text x="503" y="342" fill="#81bcff" font-size="20" text-anchor="middle">515</text>
 <rect x="624" y="314" width="82" height="42" fill="#102234" stroke="#68e6cc" stroke-width="2" rx="8"/>
@@ -55,7 +55,7 @@
 <text x="1070" y="425" fill="#ffdb79" font-size="20" text-anchor="middle">432 시작 → 404 키카드</text>
 <rect x="40" y="468" width="1230" height="62" fill="#172b40" stroke="none" stroke-width="2" rx="8"/>
 <text x="60" y="507" fill="#74d799" font-size="22" text-anchor="start">D3   환경제어</text>
-<text x="325" y="507" fill="#edf4fa" font-size="20" text-anchor="middle">-16</text>
+<text x="325" y="507" fill="#edf4fa" font-size="20" text-anchor="middle">-12</text>
 <rect x="462" y="478" width="82" height="42" fill="#102234" stroke="#81bcff" stroke-width="2" rx="8"/>
 <text x="503" y="506" fill="#81bcff" font-size="20" text-anchor="middle">315</text>
 <rect x="624" y="478" width="82" height="42" fill="#102234" stroke="#68e6cc" stroke-width="2" rx="8"/>
@@ -65,7 +65,7 @@
 <text x="1070" y="507" fill="#adc4d8" font-size="20" text-anchor="middle">306 산소탱크</text>
 <rect x="40" y="550" width="1230" height="62" fill="#172b40" stroke="none" stroke-width="2" rx="8"/>
 <text x="60" y="589" fill="#ff927a" font-size="22" text-anchor="start">D2   정비</text>
-<text x="325" y="589" fill="#edf4fa" font-size="20" text-anchor="middle">-32</text>
+<text x="325" y="589" fill="#edf4fa" font-size="20" text-anchor="middle">-24</text>
 <rect x="462" y="560" width="82" height="42" fill="#102234" stroke="#81bcff" stroke-width="2" rx="8"/>
 <text x="503" y="588" fill="#81bcff" font-size="20" text-anchor="middle">215</text>
 <rect x="624" y="560" width="82" height="42" fill="#102234" stroke="#68e6cc" stroke-width="2" rx="8"/>
@@ -75,7 +75,7 @@
 <text x="1070" y="589" fill="#adc4d8" font-size="20" text-anchor="middle">212 용접실</text>
 <rect x="40" y="632" width="1230" height="62" fill="#172b40" stroke="none" stroke-width="2" rx="8"/>
 <text x="60" y="671" fill="#ffc069" font-size="22" text-anchor="start">D1   기관</text>
-<text x="325" y="671" fill="#edf4fa" font-size="20" text-anchor="middle">-48</text>
+<text x="325" y="671" fill="#edf4fa" font-size="20" text-anchor="middle">-36</text>
 <rect x="462" y="642" width="82" height="42" fill="#102234" stroke="#81bcff" stroke-width="2" rx="8"/>
 <text x="503" y="670" fill="#81bcff" font-size="20" text-anchor="middle">115</text>
 <rect x="624" y="642" width="82" height="42" fill="#102234" stroke="#68e6cc" stroke-width="2" rx="8"/>

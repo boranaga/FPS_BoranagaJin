@@ -76,13 +76,21 @@ void ADoorControlPanel::BeginPlay()
 	}
 	Super::BeginPlay();
 
-	if (IsValid(Door)) StateHandle = Door->OnDoorStateChanged.AddUObject(this, &ADoorControlPanel::Refresh);
+	if (IsValid(Door))
+	{
+		StateHandle = Door->OnDoorStateChanged.AddUObject(this, &ADoorControlPanel::Refresh);
+		Door->RegisterControlPanel(this);
+	}
 	Refresh();
 }
 
 void ADoorControlPanel::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (IsValid(Door)) Door->OnDoorStateChanged.Remove(StateHandle);
+	if (IsValid(Door))
+	{
+		Door->OnDoorStateChanged.Remove(StateHandle);
+		Door->UnregisterControlPanel(this);
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
