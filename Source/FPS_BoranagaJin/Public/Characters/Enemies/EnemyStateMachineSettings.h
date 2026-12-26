@@ -141,6 +141,10 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Patrol")
     float PatrolAcceptanceRadius = 100.f;
 
+    /** No patrol point can be reached (closed doors): walk to random points this far around instead. 0: stand still. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Patrol", meta = (ClampMin = "0.0", Units = "cm"))
+    float PatrolRoamRadius = 1500.f;
+
     // BreachDoor
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BreachDoor")
     bool bEnableDoorBreach = true;

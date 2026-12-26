@@ -967,10 +967,8 @@ void UEnemyDecisionComponent::RecordEpisode(const FEnemyEncounterEpisode& Episod
 // Debug (3-10)
 // -----------------------------------------------------------------------------
 
-void UEnemyDecisionComponent::LogDecision(EEnemyTransitionReason Reason, const FEnemyDecisionContext& Context) const
+FString UEnemyDecisionComponent::DescribeTopScores(int32 MaxCount) const
 {
-	if (!EnemyAIConsole::ShouldLogDecisions() && !EnemyAIConsole::ShouldDrawStrategyDebug()) { return; }
-
 	TArray<const FEnemyStrategyScore*> Ranked;
 	for (const FEnemyStrategyScore& Score : LastResult.Scores)
 	{
@@ -979,11 +977,19 @@ void UEnemyDecisionComponent::LogDecision(EEnemyTransitionReason Reason, const F
 	Ranked.Sort([](const FEnemyStrategyScore& A, const FEnemyStrategyScore& B) { return A.Final > B.Final; });
 
 	FString Top;
-	for (int32 Index = 0; Index < FMath::Min(3, Ranked.Num()); ++Index)
+	for (int32 Index = 0; Index < FMath::Min(MaxCount, Ranked.Num()); ++Index)
 	{
 		Top += FString::Printf(TEXT("%s%s %.2f"), Index > 0 ? TEXT(", ") : TEXT(""),
 			*EnemyStrategyText::Name(Ranked[Index]->Strategy), Ranked[Index]->Final);
 	}
+	return Top;
+}
+
+void UEnemyDecisionComponent::LogDecision(EEnemyTransitionReason Reason, const FEnemyDecisionContext& Context) const
+{
+	if (!EnemyAIConsole::ShouldLogDecisions() && !EnemyAIConsole::ShouldDrawStrategyDebug()) { return; }
+
+	const FString Top = DescribeTopScores();
 	FString Excluded;
 	for (const FEnemyStrategyScore& Score : LastResult.Scores)
 	{

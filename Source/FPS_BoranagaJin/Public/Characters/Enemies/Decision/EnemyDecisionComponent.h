@@ -44,6 +44,8 @@ public:
 	EEnemyStrategy GetCurrentStrategy() const { return History.Current; }
 	int32 GetActivePlanId() const { return ActivePlanId; }
 	const FEnemyDecisionResult& GetLastResult() const { return LastResult; }
+	/** "Stalk 0.72, Observe 0.61": best candidates of the last evaluation, for debug text. */
+	FString DescribeTopScores(int32 MaxCount = 3) const;
 
 	/** Damage lowers self-confidence by damage / max HP (4.2). */
 	void NotifyDamageTaken(float DamageAmount, float MaxHealth);

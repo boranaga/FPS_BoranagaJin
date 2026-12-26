@@ -14,6 +14,7 @@
 class AEnemyBase;
 class AEnemyBaseAIController;
 class AEnemyPatrolPoint;
+struct FNavigationPath;
 
 class UHealthComponent;
 class UStaminaComponent;
@@ -332,9 +333,23 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Enemy|Patrol")
 	float PatrolAcceptanceRadius = 100.f;
 
+	/** No patrol point can be reached (closed doors): walk to random points this far around instead. 0: stand still. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Patrol", meta = (ClampMin = "0.0", Units = "cm"))
+	float PatrolRoamRadius = 1500.f;
+
 	int32 CurrentPatrolIndex = 0;
 
 	bool bIsWaitingAtPatrolPoint = false;
+
+	/** NavMesh point of the current patrol move: a patrol point, or a roam point. */
+	FVector PatrolGoal = FVector::ZeroVector;
+	bool bHasPatrolGoal = false;
+	bool bPatrolRoaming = false;
+	bool bPatrolBlockedLogged = false;
+	float LastPatrolMoveTime = -BIG_NUMBER;
+	TMap<int32, float> PatrolPointBlockedUntil;
+	float PatrolProgressTime = 0.f;
+	FVector PatrolProgressLocation = FVector::ZeroVector;
 
 	FTimerHandle PatrolWaitTimerHandle;
 
@@ -372,6 +387,8 @@ public:
 	const FEnemyTransitionLog& GetTransitionLog() const { return TransitionLog; }
 	bool HasEnteredInitialState() const { return bInitialStateEntered; }
 	bool IsChaseExhausted() const { return bChaseExhausted; }
+	/** Arrival rule of Patrol: floor distance from the feet, same floor. */
+	static bool HasReachedPatrolGoal(const FVector& Feet, const FVector& Goal, float Radius);
 	bool IsIdleTimerActive() const;
 
 	/** Strategy layer switch. Off = the legacy FSM, unchanged (EnemyAI_Design.md 2.5.6). */
@@ -692,6 +709,7 @@ private:
 	/** No cover, stuck or out of time: leave Flee instead of standing in it. */
 	void EndFleeWithoutCover(const TCHAR* Why);
 	bool IsReachableByCompletePath(const FVector& Location) const;
+	bool IsClosedDoorOnPath(const FNavigationPath& Path) const;
 	void ReturnToPreviousBehavior();
 	void StopChase();
 
@@ -777,7 +795,10 @@ private:
 	void MoveToCurrentPatrolPoint();
 	void SelectNextPatrolPoint();
 	void OnPatrolWaitFinished();
-	bool IsAtCurrentPatrolPoint() const;
+	/** Move to Goal when a complete path leads there. */
+	bool TryStartPatrolMove(const FVector& Goal);
+	bool StartPatrolRoam();
+	bool IsAtPatrolGoal() const;
 	FVector GetCurrPatrolPointLocation() const;
 
 	// <Investigate>

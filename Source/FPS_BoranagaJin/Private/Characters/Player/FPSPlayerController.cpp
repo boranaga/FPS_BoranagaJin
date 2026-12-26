@@ -4,6 +4,7 @@
 #include "Characters/Player/FPSPlayerController.h"
 
 #include "Characters/Player/CharacterPlayer.h"
+#include "Characters/Enemies/EnemyAITypes.h"
 
 #include "UI/PauseMenuWidget.h"
 #include "UI/GameOverWidget.h"
@@ -148,6 +149,13 @@ void AFPSPlayerController::SetupInputComponent()
 	UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(InputComponent);
 
 	if (!IsValid(EnhancedInputComponent)) { return; }
+
+#if ENABLE_DRAW_DEBUG
+	// Enemy AI debug display. Debug keys need no Input Action and never mask other bindings.
+	EnhancedInputComponent->BindDebugKey(FInputChord(EKeys::N), IE_Pressed, this, &AFPSPlayerController::HandleEnemyInfoPanelKey, false);
+	EnhancedInputComponent->BindDebugKey(FInputChord(EKeys::M), IE_Pressed, this, &AFPSPlayerController::HandleEnemyOverheadKey, false);
+#endif
+
 	if (!IsValid(IA_Pause)) { return; }
 
 	EnhancedInputComponent->BindAction(IA_Pause, ETriggerEvent::Started, this, &AFPSPlayerController::HandlePauseInput);
@@ -155,6 +163,16 @@ void AFPSPlayerController::SetupInputComponent()
 	EnhancedInputComponent->BindAction(IA_V, ETriggerEvent::Started, this, &AFPSPlayerController::OpenThrowableWeaponInventory);
 	EnhancedInputComponent->BindAction(IA_V, ETriggerEvent::Completed, this, &AFPSPlayerController::CloseThrowableWeaponInventory);
 
+}
+
+void AFPSPlayerController::HandleEnemyInfoPanelKey(FKey Key, FInputActionValue Value)
+{
+	EnemyAIConsole::ToggleInfoPanel();
+}
+
+void AFPSPlayerController::HandleEnemyOverheadKey(FKey Key, FInputActionValue Value)
+{
+	EnemyAIConsole::ToggleOverhead(GetWorld());
 }
 
 void AFPSPlayerController::InitPlayerUISubsystem()

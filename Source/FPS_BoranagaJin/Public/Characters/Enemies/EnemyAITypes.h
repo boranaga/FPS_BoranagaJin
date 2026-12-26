@@ -105,6 +105,13 @@ namespace EnemyAIConsole
 	FPS_BORANAGAJIN_API bool ShouldDrawRoomGraph();
 	/** ai.Enemy.DrawTacticalPoints */
 	FPS_BORANAGAJIN_API bool ShouldDrawTacticalPoints();
+	/** ai.Enemy.InfoPanel: strategy and state panel on the left of the player's screen (N key). */
+	FPS_BORANAGAJIN_API bool ShouldDrawInfoPanel();
+	/** ai.Enemy.DrawOverhead: State / HP / ST text and hide-location search shapes (M key). */
+	FPS_BORANAGAJIN_API bool ShouldDrawOverhead();
+	FPS_BORANAGAJIN_API void ToggleInfoPanel();
+	/** Turning it off also clears the search shapes that are still on screen. */
+	FPS_BORANAGAJIN_API void ToggleOverhead(const UWorld* World);
 }
 
 namespace EnemyAIText

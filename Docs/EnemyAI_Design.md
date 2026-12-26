@@ -4,8 +4,8 @@
 | --- | --- |
 | 프로젝트 | Unreal Engine FPS (`FPS_BORANAGAJIN`) |
 | 목표 엔진 | Unreal Engine 5.7 / C++ 중심 |
-| 문서 버전 | 1.5 (Flee 고착 수정 반영) |
-| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황), 2026-12-22 (v1.3 Phase 4), 2026-12-22 (v1.4 Phase 5), 2026-12-26 (v1.5 Flee 수정) |
+| 문서 버전 | 1.6 (Patrol 정지 수정 반영) |
+| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황), 2026-12-22 (v1.3 Phase 4), 2026-12-22 (v1.4 Phase 5), 2026-12-26 (v1.5 Flee 수정), 2026-12-26 (v1.6 Patrol 수정) |
 | 코드 기준 | Git `c5a5159` (Enemy 관련 소스는 `8af2420` 이후 변경 없음) |
 | 대상 | 우주선 내부의 고지능 괴물 크리쳐 Enemy AI |
 | 권장 경로 | `Docs/EnemyAI_Design.md` |
@@ -954,7 +954,7 @@ Enemy마다 필요 시 다음 항목을 표시한다(Shipping에서 비활성화
 - Player Model 표본 수와 추정치, 자기 HP/Stamina, Confidence/Suspicion
 - 예약 소유자/기한, 경로 요청 실패, 환경 인터랙션 결과, Director 예산
 
-디버그 콘솔 옵션(v1.1 확정 명칭): `ai.Enemy.StrategicAI`, `ai.Enemy.Debug`, `ai.Enemy.LogTransitions`, `ai.Enemy.LogDecisions`, `ai.Enemy.DrawMemory`, `ai.Enemy.DrawRoomGraph`, `ai.Enemy.DrawTacticalPoints`. 모두 `!UE_BUILD_SHIPPING`에서만 등록한다. 기존 `DrawDebug()` 및 각 State의 디버그 플래그를 보존하고 중복 선/텍스트를 줄인다. PIE에서만 가시화하며 플레이어 일반 UI에 내부 실제 타겟 정보와 판단 근거를 노출하지 않는다.
+디버그 콘솔 옵션(v1.1 확정 명칭): `ai.Enemy.StrategicAI`, `ai.Enemy.Debug`, `ai.Enemy.LogTransitions`, `ai.Enemy.LogDecisions`, `ai.Enemy.DrawMemory`, `ai.Enemy.DrawRoomGraph`, `ai.Enemy.DrawTacticalPoints`. 2026-12-26에 `ai.Enemy.InfoPanel`(N 키, 화면 왼쪽 중간의 전략·상태 패널)과 `ai.Enemy.DrawOverhead`(M 키, 머리 위 글자와 은신처 검색 표시)를 추가했다. 코드 위치는 [EnemyAI_DebugLog_Map.md](EnemyAI_DebugLog_Map.md)에 있다. 모두 `!UE_BUILD_SHIPPING`에서만 등록한다. 기존 `DrawDebug()` 및 각 State의 디버그 플래그를 보존하고 중복 선/텍스트를 줄인다. PIE에서만 가시화하며 플레이어 일반 UI에 내부 실제 타겟 정보와 판단 근거를 노출하지 않는다.
 
 ```text
 [EnemyAI] Enemy=E_03 Plan=42 Strategy=Ambush State=Relocate
@@ -1290,6 +1290,29 @@ Phase 5(환경 통합)의 코드 작업을 마쳤다. 전략 모드에서만 동
 
 **남은 점:** Enemy는 도주 중에 문을 열지 않는다. 문이 닫힌 방에서는 방 안의 엄폐물만 후보가 되므로, 엄폐가 없는 방에서는 도주가 짧다.
 
+### 12.13. Patrol 정지 수정 (2026-12-26, v1.6)
+
+**증상:** Enemy가 Patrol 상태인데 움직이지 않고 서 있었다.
+
+**원인:** 닫힌 문이 NavMesh를 끊어 대부분의 순찰점에 도달할 수 없었고, 바닥에 놓인 순찰점까지의 거리를 캡슐 중심(바닥에서 120cm)에서 재어 도착(100cm)이 성립하지 않았다. 이동 요청도 상태 진입 시 한 번뿐이라 실패하면 그대로 멈췄다. 자세한 내용은 [분석서](EnemyStateMachine_Analysis.md) §4.3에 있다.
+
+**수정:** 완전 경로가 있고 그 위에 닫힌 문이 없는 순찰점만 차례로 돌고, 갈 곳이 없으면 `PatrolRoamRadius`(기본 1500cm, 0이면 끔) 안을 배회한다. 도착은 발 위치로 판정하고, 이동이 끊기면 1초 간격으로 다시 요청한다.
+
+**검증:** 실제 맵을 화면 없이 90초씩 실행했다. 플레이어는 맵 밖으로 옮겨 Patrol만 관찰했다. 수정 후의 정지 약 1.5초는 지점마다 기다리는 정상 대기 시간이다.
+
+| 맵 / Enemy | 수정 전 최장 정지 | 수정 후 최장 정지 | 수정 후 동작 |
+| --- | --- | --- | --- |
+| LV_Boranaga_5 / 1번 | 87.8초 | 1.5초 | 갈 수 있는 순찰점 1개와 그 주변을 배회 |
+| LV_Boranaga_5 / 1번, 30초에 모든 문을 엶 | 측정 안 함 | 1.5초 | 문이 열린 뒤 순찰점 순서대로 순찰 재개 |
+| LV_Boranaga_4 / 1번 | 88.6초 | 1.5초 | 배회 |
+| LV_Boranaga_4 / 2번 | 90초 | 90초 | 천장 메시 위에 배치돼 있어 이동 불가. 배치 수정 필요 |
+| LV_1 / 1번 | 90초 | 1.6초 | 배회 |
+| LV_1 / 2번 | 90초 | 1.5초 | 갈 수 있는 구역이 약 2.8m x 2.5m로 좁아 그 안에서만 배회 |
+
+새 테스트 `FPS.EnemyAI.Patrol.Arrival`을 포함해 `FPS.EnemyAI` 39개 모두 통과. 에디터 PIE에서 직접 플레이한 확인은 아직 하지 않았다.
+
+**남은 점:** Enemy는 순찰 중에 문을 열지 않는다. 여러 방을 도는 순찰은 문이 열려 있거나 부서졌을 때만 이어진다.
+
 ## 13. 검증 계획 및 수용 기준
 
 ### 13.1. 자동화 테스트 (수학/전환/수명주기)
@@ -1438,3 +1461,4 @@ v1.1 문서 작업에서 정적 분석으로 끝낸 항목은 체크했다. 나�
 | 1.3 | 2026-12-22 | Phase 4(Deceive) 구현 반영: §12.10 추가(Feint/FakeRetreat/Reveal, Episode, 관찰 비율 A·T, 쿨다운, `Cunning` 성격 값) |
 | 1.4 | 2026-12-22 | Phase 5(환경 통합) 구현 반영: §12.11 추가(상호작용 인터페이스와 조명·문 어댑터, InteractEnvironment 커밋 구간, 물리 소품 소음, Room 위험 기억과 지점 점수 반영) |
 | 1.5 | 2026-12-26 | Flee 고착 수정: §12.12 추가(완전 경로 은신점, 정체·시간 제한, 엄폐 실패 종료와 재도주 쿨다운) |
+| 1.6 | 2026-12-26 | Patrol 정지 수정: §12.13 추가(도달 가능한 순찰점만 순회, 배회, 발 위치 도착 판정, 이동 재시도) |

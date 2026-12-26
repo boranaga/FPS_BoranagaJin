@@ -17,6 +17,7 @@ class ACharacterPlayer;
 
 class UInputAction;
 class UInputMappingContext;
+struct FInputActionValue;
 
 UCLASS(abstract, config = "Game")
 class FPS_BORANAGAJIN_API AFPSPlayerController : public APlayerController
@@ -41,6 +42,8 @@ public:
 
 private:
 	void HandlePauseInput();
+	void HandleEnemyInfoPanelKey(FKey Key, FInputActionValue Value);
+	void HandleEnemyOverheadKey(FKey Key, FInputActionValue Value);
 	void OpenInventory();
 	void CloseInventory();
 	void OnTabToggled();

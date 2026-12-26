@@ -3,7 +3,7 @@
 > 프로젝트: FPS_BoranagaJin (Unreal Engine C++)  
 > 분석일: 2026-12-19 · Git 기준: `8af2420` + 현재 작업 트리  
 > 범위: BORANAGA의 C++ Enemy AI 구현. 소스 정적 분석이며, Blueprint 그래프·DataTable의 실제 Row 값 및 PIE 동작은 검증하지 않았다. 본문 수치는 별도 표시가 없으면 C++의 기본값이다. 거리와 속도의 단위는 각각 cm, cm/s, 시간은 s이다.  
-> 갱신: 2026-12-26 · Flee 고착 수정 반영(§4.10–4.12, §5, §6 매개변수 표, 위험 목록, 검증 표). 다른 절은 분석일 기준 그대로다.
+> 갱신: 2026-12-26 · Flee 고착 수정(§4.10–4.12, §5, §6 매개변수 표, 위험 목록, 검증 표)과 Patrol 정지 수정(§4.3, §6 매개변수 표, 위험 목록, 검증 표) 반영. 다른 절은 분석일 기준 그대로다.
 
 ## 목차
 
@@ -332,12 +332,23 @@ Controller는 주기적으로 활성 조명을 검사한다.
 
 ### 4.3 Patrol
 
-- Enter: 현재 PatrolPoint로 이동 요청, 대기 플래그 초기화.
+- Enter: 현재 순번부터 차례로, **완전 경로로 도달 가능한** 첫 PatrolPoint로 이동한다. 갈 수 없는 지점(닫힌 문 너머 등)과 이미 서 있는 지점은 건너뛴다. NavMesh가 닫힌 문을 통과하는 경로를 주는 경우도 있어, 경로 위에 닫힌 문이 있으면 갈 수 없는 것으로 본다(`IsClosedDoorOnPath`, Flee의 은신점 검색에도 적용).
+- 갈 수 있는 순찰점이 하나도 없으면 `PatrolRoamRadius`(1500cm) 안의 갈 수 있는 임의 지점을 돌아다닌다(배회). 배회 지점에 도착할 때마다 순찰점을 다시 확인하므로, 문이 열리면 원래 순찰로 돌아간다.
 - 업데이트: 시각 기억 우선, 이후 혈흔 탐색. 순찰점이 비어 있으면 Idle.
-- 현재 속도 방향으로 Actor Yaw를 보간한다. 지점과 3D 거리 100 이내 도착 시 이동 중지하고 1.5초 기다린다.
-- Timer 완료 시 CurrentPatrolIndex를 증가시키고 배열 마지막에서 0으로 순환.
+- 현재 속도 방향으로 Actor Yaw를 보간한다. **발 위치** 기준으로 목표와 수평 거리 100 이내, 높이 차 150 이내면 도착으로 보고 1.5초 기다린다.
+- 이동이 끝났는데 도착하지 못했거나 2초 동안 진행이 없으면 1초 간격으로 다시 이동을 요청한다. 진행이 없던 순찰점은 30초 동안 제외하고 다음 지점으로 넘긴다.
+- 어디로도 걸어갈 수 없으면 `Patrol: nowhere to walk` 경고를 한 번 남긴다. Enemy가 NavMesh 밖에 배치된 경우다.
+- Timer 완료 시 CurrentPatrolIndex를 증가시키고 배열 마지막에서 0으로 순환. 배회 중이었으면 순번을 그대로 둔다.
 - Exit: 대기 타이머 지우고 대기 플래그 false.
 - DataTable 태그 목록이 유효하면 월드에서 해당 태그 Actor를 찾아 순서대로 배열을 재구성, 중복 제거. 모든 태그 해석 실패 시 기존 수동 할당을 보존한다.
+
+수정 전 정지 원인 (2026-12-26 수정):
+
+| 원인 | 수정 전 동작 |
+| --- | --- |
+| 닫힌 문이 NavMesh를 끊어 순찰점에 도달할 수 없음 | 부분 경로 끝(문 앞)까지만 가고, 도착하지 못해 다음 지점으로 넘어가지 않았다 |
+| 도착 판정이 캡슐 중심 기준 3D 거리 | 순찰점은 바닥에 있고 Enemy 캡슐 중심은 바닥에서 120cm 위라서, 지점 위에 정확히 서도 거리가 100을 넘어 도착으로 인정되지 않았다 |
+| 이동 요청이 상태 진입 시 한 번뿐 | 시작할 때 공중에 있거나 경로가 실패하면 다시 시도하지 않았다 |
 
 ### 4.4 Investigate
 
@@ -658,7 +669,7 @@ HealAmount = min(8 × DeltaTime, RecoveryHealthCap - HP)
 | 시야 기억 | TargetMemoryDuration | 3 |
 | 기억 이동 | PlayerMemoryMoveRequestInterval / RetargetDistance / AcceptanceRadius | 0.85 / 150 / 110 |
 | Idle | IdleToPatrolTime, IdleLookWaitTimeMin/Max | 4, 0.8/1.8 |
-| Patrol | PatrolWaitTime / PatrolAcceptanceRadius | 1.5 / 100 |
+| Patrol | PatrolWaitTime / PatrolAcceptanceRadius / PatrolRoamRadius | 1.5 / 100 / 1500 |
 | 추적·공격 비용 | ChaseStaminaCostPerSecond / AttackStaminaCost | 5 / 20 |
 | 공격 (EnemyBase) | AttackRange / AttackDamage / AttackCooldown | 200 / 10 / 1.5 |
 | Investigate | AcceptanceRadius / WaitTime / MaximumTravelTime | 100 / 2 / 12 |
@@ -710,8 +721,8 @@ HealAmount = min(8 × DeltaTime, RecoveryHealthCap - HP)
 | 중간 | EvadeImpact 후 혈흔 복귀 실패 | ExitState(TrackBlood)가 ClearBloodTrail, FinishImpactEvasion은 유효 CurrentBloodStain 요구 | 이어서 추적하려면 중단 컨텍스트 별도 보존 또는 복귀 분기 제거 |
 | 해결됨 (2026-12-26) | 은신 위치를 못 찾거나 도달하지 못하면 Flee 장기 고착 | 완전 경로 검사, 정체·시간 제한, 엄폐 실패 종료 추가 (§4.10) | 재검색 한 번에 후보 수만큼 동기 경로 탐색이 생길 수 있음(최대 36회). 여러 Enemy가 동시에 도주할 때 프로파일 필요 |
 | 중간 | 많은 Enemy에서 경로/혈흔 탐색 비용 | 혈흔 World actor iterator 반복, Flee·TrackBlood는 위치 MoveTo 반복, 은신 후보마다 투영/Trace, 지그재그 및 문 파괴는 동기식 NavPath | Unreal Insights/AI 디버깅으로 프로파일, 혈흔 공간 인덱스, 이동 재요청 제한, 후보 계산 예산 검토 |
-| 중간 | 위치 기반 이동과 도착 판정 불일치 | Patrol MoveTo는 기본 acceptance 사용하나 StateMachine은 3D 100; Investigate는 바닥 투영 목표와 원래 3D 거리 검사 | 동일한 투영 좌표와 acceptance 기준 사용, 수직 차이가 큰 위치 테스트 |
-| 중간 | 초기 Controller 부재 시 Patrol 이동 누락 | BeginPlay Patrol Enter의 MoveTo가 Controller null이면 return, 후속 Tick은 포인터 재획득만 수행 | OnPossess/Controller 복구 시 현재 상태의 이동 요청을 재개 |
+| 일부 해결 (2026-12-26) | 위치 기반 이동과 도착 판정 불일치 | Patrol은 투영 좌표와 발 위치 기준으로 통일(§4.3). Investigate는 바닥 투영 목표와 원래 3D 거리 검사 | Investigate도 동일한 투영 좌표와 acceptance 기준 사용, 수직 차이가 큰 위치 테스트 |
+| 해결됨 (2026-12-26) | 초기 Controller 부재 시 Patrol 이동 누락 | UpdatePatrol이 이동 중이 아니면 1초 간격으로 다시 요청 | - |
 | 중간 | Idle과 Patrol 빈 순찰점 전환 | Idle timer는 배열 검사 없이 Patrol, Patrol Tick은 비면 Idle | Idle 유지 여부와 순찰점 유효성 조건 개선 |
 | 중간 | 조사 중 일반 소음 위치 변경과 대기 | 일반 Hearing은 SetLastHeardLocation만 호출, 전투 단서는 대기 취소·타이머 리셋 | 새 일반 단서의 이동/대기 정책 통일 여부 확인 |
 | 중간 | ChaseStart 중복 및 특수 상태 오디오 | EnterState(Chase)와 EnemyAudioComponent::HandleStateAudio(Chase)가 모두 이벤트 호출, EvadeImpact/BreachDoor 전용 핸들러 없음 | 오디오 내부 쿨다운 여부 확인, 전용 상태 오디오와 기존 ambient 정리 정의 |
@@ -729,6 +740,7 @@ PIE에서는 실제 Row 값을 확인한 뒤 Enemy 위 디버그 상태 표시, 
 | 번호 | 테스트 | 기대 상태/관찰 |
 |---|---|---|
 | 1 | 순찰점 2개 이상 설정 | Patrol, 도착 후 1.5초 대기, 순환 |
+| 1-1 | 순찰점이 모두 닫힌 문 너머에 있음 | 방 안을 배회하고, 문이 열리면 순찰점으로 이동 |
 | 2 | 순찰점 없음 및 첫 스폰 | Idle 진입 타이머/주변 회전이 실제로 실행되는지 확인(초기 동일 상태 문제) |
 | 3 | 시야 범위 안 가시 플레이어 | Chase → 공격 범위에서 Attack |
 | 4 | Chase 중 벽 뒤로 이탈 | 약 3초 마지막 위치만 추적. 실제 Player 좌표를 계속 따라가지 않는지 확인 |

@@ -7,8 +7,6 @@
 <rect x="110" y="155" width="10" height="131" fill="#8daabe" stroke="none" stroke-width="2" rx="2"/>
 <rect x="110" y="155" width="190" height="10" fill="#8daabe" stroke="none" stroke-width="2" rx="2"/>
 <rect x="290" y="155" width="190" height="10" fill="#8daabe" stroke="none" stroke-width="2" rx="2"/>
-<rect x="470" y="155" width="10" height="131" fill="#8daabe" stroke="none" stroke-width="2" rx="2"/>
-<rect x="650" y="155" width="10" height="131" fill="#8daabe" stroke="none" stroke-width="2" rx="2"/>
 <rect x="650" y="155" width="190" height="10" fill="#8daabe" stroke="none" stroke-width="2" rx="2"/>
 <rect x="830" y="155" width="190" height="10" fill="#8daabe" stroke="none" stroke-width="2" rx="2"/>
 <rect x="1010" y="155" width="10" height="131" fill="#8daabe" stroke="none" stroke-width="2" rx="2"/>
@@ -18,7 +16,6 @@
 <rect x="290" y="276" width="190" height="10" fill="#8daabe" stroke="none" stroke-width="2" rx="2"/>
 <rect x="290" y="276" width="10" height="131" fill="#8daabe" stroke="none" stroke-width="2" rx="2"/>
 <rect x="470" y="276" width="10" height="131" fill="#8daabe" stroke="none" stroke-width="2" rx="2"/>
-<rect x="470" y="276" width="190" height="10" fill="#8daabe" stroke="none" stroke-width="2" rx="2"/>
 <rect x="650" y="276" width="190" height="10" fill="#8daabe" stroke="none" stroke-width="2" rx="2"/>
 <rect x="830" y="276" width="190" height="10" fill="#8daabe" stroke="none" stroke-width="2" rx="2"/>
 <rect x="830" y="276" width="10" height="131" fill="#8daabe" stroke="none" stroke-width="2" rx="2"/>
@@ -57,14 +54,6 @@
 <text x="233" y="143" fill="#ff927a" font-size="19" text-anchor="start">202</text>
 <text x="358" y="142" fill="#ff927a" font-size="16" text-anchor="end"></text>
 <text x="295" y="180" fill="#edf4fa" font-size="22" text-anchor="middle">절삭실</text>
-<rect x="400" y="114" width="150" height="92" fill="#172b40" stroke="#324e64" stroke-width="2" rx="8"/>
-<text x="413" y="143" fill="#ff927a" font-size="19" text-anchor="start">203</text>
-<text x="538" y="142" fill="#ff927a" font-size="16" text-anchor="end"></text>
-<text x="475" y="180" fill="#edf4fa" font-size="22" text-anchor="middle">연마실</text>
-<rect x="580" y="114" width="150" height="92" fill="#172b40" stroke="#324e64" stroke-width="2" rx="8"/>
-<text x="593" y="143" fill="#ff927a" font-size="19" text-anchor="start">204</text>
-<text x="718" y="142" fill="#ff927a" font-size="16" text-anchor="end"></text>
-<text x="655" y="180" fill="#edf4fa" font-size="22" text-anchor="middle">조립실</text>
 <rect x="760" y="114" width="150" height="92" fill="#172b40" stroke="#324e64" stroke-width="2" rx="8"/>
 <text x="773" y="143" fill="#ff927a" font-size="19" text-anchor="start">205</text>
 <text x="898" y="142" fill="#ff927a" font-size="16" text-anchor="end"></text>
@@ -85,14 +74,6 @@
 <text x="233" y="264" fill="#ff927a" font-size="19" text-anchor="start">209</text>
 <text x="358" y="263" fill="#ff927a" font-size="16" text-anchor="end"></text>
 <text x="295" y="301" fill="#edf4fa" font-size="22" text-anchor="middle">자재고</text>
-<rect x="400" y="235" width="150" height="92" fill="#172b40" stroke="#324e64" stroke-width="2" rx="8"/>
-<text x="413" y="264" fill="#ff927a" font-size="19" text-anchor="start">210</text>
-<text x="538" y="263" fill="#ff927a" font-size="16" text-anchor="end"></text>
-<text x="475" y="301" fill="#edf4fa" font-size="22" text-anchor="middle">작업대</text>
-<rect x="580" y="235" width="150" height="92" fill="#172b40" stroke="#324e64" stroke-width="2" rx="8"/>
-<text x="593" y="264" fill="#ff927a" font-size="19" text-anchor="start">211</text>
-<text x="718" y="263" fill="#ff927a" font-size="16" text-anchor="end"></text>
-<text x="655" y="301" fill="#edf4fa" font-size="22" text-anchor="middle">천장크레인</text>
 <rect x="760" y="235" width="150" height="92" fill="#203546" stroke="#ff9887" stroke-width="2" rx="8"/>
 <text x="773" y="264" fill="#ff9887" font-size="19" text-anchor="start">212</text>
 <text x="898" y="263" fill="#ff9887" font-size="16" text-anchor="end">위험</text>
@@ -189,6 +170,11 @@
 <text x="1133" y="627" fill="#ff927a" font-size="19" text-anchor="start">235</text>
 <text x="1258" y="626" fill="#ff927a" font-size="16" text-anchor="end"></text>
 <text x="1195" y="664" fill="#edf4fa" font-size="22" text-anchor="middle">반출실</text>
+<rect x="400" y="114" width="330" height="213" fill="#20364d" stroke="#b8cffa" stroke-width="3" rx="10"/>
+<text x="565" y="154" fill="#bed7ff" font-size="20" text-anchor="middle">211   /   2 × 2 대형실</text>
+<text x="565" y="208" fill="#ffffff" font-size="30" text-anchor="middle">중장비 조립홀</text>
+<text x="565" y="246" fill="#cfdfeb" font-size="18" text-anchor="middle">연마대 · 조립대 · 천장크레인</text>
+<text x="565" y="296" fill="#92e3e1" font-size="19" text-anchor="middle">36 × 32 m    ·    1,152 m²</text>
 <text x="150" y="759" fill="#adc4d8" font-size="20" text-anchor="middle">━  연결 통로</text>
 <text x="402" y="759" fill="#81bcff" font-size="20" text-anchor="middle">↕  비상계단</text>
 <text x="654" y="759" fill="#68e6cc" font-size="20" text-anchor="middle">↕  승강장</text>

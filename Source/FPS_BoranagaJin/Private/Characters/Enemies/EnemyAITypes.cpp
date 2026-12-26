@@ -1,4 +1,5 @@
 #include "Characters/Enemies/EnemyAITypes.h"
+#include "DrawDebugHelpers.h"
 #include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY(LogEnemyAI);
@@ -39,6 +40,16 @@ namespace
 		TEXT("ai.Enemy.DrawTacticalPoints"), 0,
 		TEXT("1: draw Enemy tactical points and their reservations."),
 		ECVF_Cheat);
+
+	TAutoConsoleVariable<int32> CVarEnemyInfoPanel(
+		TEXT("ai.Enemy.InfoPanel"), 1,
+		TEXT("1: show the Enemy strategy and state panel on the left of the screen (N key)."),
+		ECVF_Cheat);
+
+	TAutoConsoleVariable<int32> CVarEnemyDrawOverhead(
+		TEXT("ai.Enemy.DrawOverhead"), 1,
+		TEXT("1: draw State / HP / ST above Enemies and the hide-location search shapes (M key)."),
+		ECVF_Cheat);
 }
 
 void FEnemyTransitionLog::Add(const FEnemyTransitionRecord& Record)
@@ -70,6 +81,22 @@ namespace EnemyAIConsole
 	bool ShouldDrawMemory() { return CVarEnemyDrawMemory.GetValueOnGameThread() != 0; }
 	bool ShouldDrawRoomGraph() { return CVarEnemyDrawRoomGraph.GetValueOnGameThread() != 0; }
 	bool ShouldDrawTacticalPoints() { return CVarEnemyDrawTacticalPoints.GetValueOnGameThread() != 0; }
+	bool ShouldDrawInfoPanel() { return CVarEnemyInfoPanel.GetValueOnGameThread() != 0; }
+	bool ShouldDrawOverhead() { return CVarEnemyDrawOverhead.GetValueOnGameThread() != 0; }
+
+	void ToggleInfoPanel()
+	{
+		CVarEnemyInfoPanel->Set(ShouldDrawInfoPanel() ? 0 : 1, ECVF_SetByConsole);
+	}
+
+	void ToggleOverhead(const UWorld* World)
+	{
+		CVarEnemyDrawOverhead->Set(ShouldDrawOverhead() ? 0 : 1, ECVF_SetByConsole);
+#if ENABLE_DRAW_DEBUG
+		// The search shapes live for up to 10 seconds.
+		if (!ShouldDrawOverhead() && World) { FlushPersistentDebugLines(World); }
+#endif
+	}
 }
 
 namespace EnemyAIText

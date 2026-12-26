@@ -180,6 +180,19 @@ bool FEnemyDeadTerminalTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyPatrolArrivalTest, "FPS.EnemyAI.Patrol.Arrival", TransitionTestFlags)
+
+bool FEnemyPatrolArrivalTest::RunTest(const FString& Parameters)
+{
+	using SM = UEnemyStateMachineComponent;
+	const FVector Goal(1000.f, 0.f, 10.f);
+	TestTrue(TEXT("Standing on the point"), SM::HasReachedPatrolGoal(FVector(1000.f, 0.f, 0.f), Goal, 100.f));
+	TestTrue(TEXT("Inside the radius on the floor"), SM::HasReachedPatrolGoal(FVector(905.f, 0.f, 2.f), Goal, 100.f));
+	TestFalse(TEXT("Outside the radius"), SM::HasReachedPatrolGoal(FVector(890.f, 0.f, 2.f), Goal, 100.f));
+	TestFalse(TEXT("Another floor"), SM::HasReachedPatrolGoal(FVector(1000.f, 0.f, 410.f), Goal, 100.f));
+	return true;
+}
+
 // The bare world has no NavMesh, so no hide location is ever reachable.
 IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEnemyFleeWithoutCoverTest, FTransitionTestBase, "FPS.EnemyAI.Flee.EndsWithoutCover", TransitionTestFlags)
 

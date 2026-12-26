@@ -101,6 +101,7 @@ bool UEnemyStateMachineComponent::ReloadSettingsFromDataTable()
 	IdleLookWaitTimeMax = Row->IdleLookWaitTimeMax;
 	PatrolWaitTime = Row->PatrolWaitTime;
 	PatrolAcceptanceRadius = Row->PatrolAcceptanceRadius;
+	PatrolRoamRadius = Row->PatrolRoamRadius;
 	bEnableDoorBreach = Row->bEnableDoorBreach;
 	bAllowGunshotInvestigationDoorBreach = Row->bAllowGunshotInvestigationDoorBreach;
 	bAllowLightInvestigationDoorBreach = Row->bAllowLightInvestigationDoorBreach;
@@ -1612,11 +1613,11 @@ void UEnemyStateMachineComponent::UpdatePatrol(float DeltaTime)
 	RotateToTargetDirection(DeltaTime, TargetLocation);
 	//RotateToTargetDirection(DeltaTime, GetCurrPatrolPointLocation());
 
-	if (IsAtCurrentPatrolPoint())
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (IsAtPatrolGoal())
 	{
 		bIsWaitingAtPatrolPoint = true;
 		Task_StopMovement();
-
 
 		GetWorld()->GetTimerManager().SetTimer(
 			PatrolWaitTimerHandle,
@@ -1627,6 +1628,27 @@ void UEnemyStateMachineComponent::UpdatePatrol(float DeltaTime)
 		);
 
 		return;
+	}
+
+	if (FVector::DistSquared2D(Enemy->GetActorLocation(), PatrolProgressLocation) > FMath::Square(30.f))
+	{
+		PatrolProgressLocation = Enemy->GetActorLocation();
+		PatrolProgressTime = Now;
+	}
+
+	// A move can fail or end early (door closed on the way, no controller or NavMesh yet,
+	// another pawn in the way). One request per state entry left the Enemy standing here.
+	const bool bMoving = IsValid(AIController) && AIController->IsFollowingAPath();
+	const bool bStuck = Now - PatrolProgressTime >= 2.f;
+	if ((!bMoving || bStuck) && Now - LastPatrolMoveTime >= 1.f)
+	{
+		if (bHasPatrolGoal && bStuck && !bPatrolRoaming)
+		{
+			// Something the NavMesh does not know blocks the way: leave this point out for a while.
+			PatrolPointBlockedUntil.Add(CurrentPatrolIndex, Now + 30.f);
+			SelectNextPatrolPoint();
+		}
+		MoveToCurrentPatrolPoint();
 	}
 }
 
@@ -2175,7 +2197,33 @@ bool UEnemyStateMachineComponent::IsReachableByCompletePath(const FVector& Locat
 	if (!NavData) { return false; }
 
 	const FPathFindingResult Result = NavigationSystem->FindPathSync(FPathFindingQuery(Enemy, *NavData, Start, Location));
-	return Result.IsSuccessful() && Result.Path.IsValid() && !Result.Path->IsPartial();
+	return Result.IsSuccessful() && Result.Path.IsValid() && !Result.Path->IsPartial() &&
+		!IsClosedDoorOnPath(*Result.Path);
+}
+
+bool UEnemyStateMachineComponent::IsClosedDoorOnPath(const FNavigationPath& Path) const
+{
+	// The NavMesh can lead through a closed door (its mesh does not always cut it).
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(EnemyPathDoorTrace), false, Enemy);
+	const FVector TraceHeight(0.f, 0.f, 80.f);
+	const TArray<FNavPathPoint>& Points = Path.GetPathPoints();
+	for (int32 Index = 1; Index < Points.Num(); ++Index)
+	{
+		TArray<FHitResult> Hits;
+		GetWorld()->LineTraceMultiByObjectType(Hits, Points[Index - 1].Location + TraceHeight,
+			Points[Index].Location + TraceHeight, FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllObjects), Params);
+		for (const FHitResult& Hit : Hits)
+		{
+			// Only parts that stop a pawn: not the interaction box or the button panels.
+			const ADestructibleDoor* Door = Cast<ADestructibleDoor>(Hit.GetActor());
+			if (Door && !Door->IsDoorOpen() && !Door->IsDead() && Hit.GetComponent() &&
+				Hit.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block)
+			{
+				return true;
+			}
+		}
+	}
+	return false;
 }
 
 void UEnemyStateMachineComponent::UpdateHide(float DeltaTime)
@@ -2412,15 +2460,18 @@ bool UEnemyStateMachineComponent::FindHideLocation(AActor* InThreatActor, FVecto
 	OutLocation = BestLocation;
 
 #if ENABLE_DRAW_DEBUG
-	DrawDebugSphere(
-		GetWorld(),
-		OutLocation,
-		40.f,
-		12,
-		FColor::Blue,
-		false,
-		5.f
-	);
+	if (EnemyAIConsole::ShouldDrawOverhead())
+	{
+		DrawDebugSphere(
+			GetWorld(),
+			OutLocation,
+			40.f,
+			12,
+			FColor::Blue,
+			false,
+			5.f
+		);
+	}
 #endif
 
 	return true;
@@ -2497,15 +2548,18 @@ bool UEnemyStateMachineComponent::FindHideLocation_Upgrade(const FVector& Threat
 			if (!bProjectedToNavigation)
 			{
 #if ENABLE_DRAW_DEBUG
-				DrawDebugSphere(
-					GetWorld(),
-					RawCandidateLocation,
-					20.f,
-					8,
-					FColor::Red,
-					false,
-					10.f
-				);
+				if (EnemyAIConsole::ShouldDrawOverhead())
+				{
+					DrawDebugSphere(
+						GetWorld(),
+						RawCandidateLocation,
+						20.f,
+						8,
+						FColor::Red,
+						false,
+						10.f
+					);
+				}
 #endif
 
 				continue;
@@ -2518,15 +2572,18 @@ bool UEnemyStateMachineComponent::FindHideLocation_Upgrade(const FVector& Threat
 			if (DistanceFromThreat < MinimumFleeDistanceFromPlayer)
 			{
 #if ENABLE_DRAW_DEBUG
-				DrawDebugSphere(
-					GetWorld(),
-					CandidateLocation,
-					20.f,
-					8,
-					FColor::Orange,
-					false,
-					10.f
-				);
+				if (EnemyAIConsole::ShouldDrawOverhead())
+				{
+					DrawDebugSphere(
+						GetWorld(),
+						CandidateLocation,
+						20.f,
+						8,
+						FColor::Orange,
+						false,
+						10.f
+					);
+				}
 #endif
 
 				continue;
@@ -2549,15 +2606,18 @@ bool UEnemyStateMachineComponent::FindHideLocation_Upgrade(const FVector& Threat
 					Candidates.Add({ CandidateLocation, Score, false });
 				}
 #if ENABLE_DRAW_DEBUG
-				DrawDebugSphere(
-					GetWorld(),
-					CandidateLocation,
-					20.f,
-					8,
-					FColor::Yellow,
-					false,
-					2.f
-				);
+				if (EnemyAIConsole::ShouldDrawOverhead())
+				{
+					DrawDebugSphere(
+						GetWorld(),
+						CandidateLocation,
+						20.f,
+						8,
+						FColor::Yellow,
+						false,
+						2.f
+					);
+				}
 #endif
 
 				continue;
@@ -2566,15 +2626,18 @@ bool UEnemyStateMachineComponent::FindHideLocation_Upgrade(const FVector& Threat
 			Candidates.Add({ CandidateLocation, Score, true });
 
 #if ENABLE_DRAW_DEBUG
-			DrawDebugSphere(
-				GetWorld(),
-				CandidateLocation,
-				25.f,
-				8,
-				FColor::Green,
-				false,
-				3.f
-			);
+			if (EnemyAIConsole::ShouldDrawOverhead())
+			{
+				DrawDebugSphere(
+					GetWorld(),
+					CandidateLocation,
+					25.f,
+					8,
+					FColor::Green,
+					false,
+					3.f
+				);
+			}
 #endif
 		}
 	}
@@ -2601,28 +2664,31 @@ bool UEnemyStateMachineComponent::FindHideLocation_Upgrade(const FVector& Threat
 	OutLocation = Best->Location;
 
 #if ENABLE_DRAW_DEBUG
-	DrawDebugSphere(
-		GetWorld(),
-		OutLocation,
-		50.f,
-		16,
-		FColor::Blue,
-		false,
-		5.f,
-		0,
-		3.f
-	);
+	if (EnemyAIConsole::ShouldDrawOverhead())
+	{
+		DrawDebugSphere(
+			GetWorld(),
+			OutLocation,
+			50.f,
+			16,
+			FColor::Blue,
+			false,
+			5.f,
+			0,
+			3.f
+		);
 
-	DrawDebugLine(
-		GetWorld(),
-		EnemyLocation,
-		OutLocation,
-		FColor::Blue,
-		false,
-		5.f,
-		0,
-		2.f
-	);
+		DrawDebugLine(
+			GetWorld(),
+			EnemyLocation,
+			OutLocation,
+			FColor::Blue,
+			false,
+			5.f,
+			0,
+			2.f
+		);
+	}
 #endif
 
 	return true;
@@ -2671,16 +2737,19 @@ bool UEnemyStateMachineComponent::IsLocationHiddenFromPoint(
 	);
 
 #if ENABLE_DRAW_DEBUG
-	DrawDebugLine(
-		GetWorld(),
-		ViewLocation,
-		CandidateViewLocation,
-		bBlocked ? FColor::Green : FColor::Red,
-		false,
-		10.f,
-		0,
-		1.f
-	);
+	if (EnemyAIConsole::ShouldDrawOverhead())
+	{
+		DrawDebugLine(
+			GetWorld(),
+			ViewLocation,
+			CandidateViewLocation,
+			bBlocked ? FColor::Green : FColor::Red,
+			false,
+			10.f,
+			0,
+			1.f
+		);
+	}
 #endif
 
 	return bBlocked;
@@ -3019,14 +3088,73 @@ void UEnemyStateMachineComponent::Task_StopMovement()
 
 void UEnemyStateMachineComponent::MoveToCurrentPatrolPoint()
 {
-	if (!AIController) return;
-	if (PatrolPoints.Num() <= 0) return;
-	if (!PatrolPoints.IsValidIndex(CurrentPatrolIndex)) return;
+	bHasPatrolGoal = false;
+	bPatrolRoaming = false;
+	if (!Enemy || !GetWorld()) return;
 
-	AEnemyPatrolPoint* PatrolPoint = PatrolPoints[CurrentPatrolIndex];
-	if (!PatrolPoint) return;
+	LastPatrolMoveTime = GetWorld()->GetTimeSeconds();
+	PatrolProgressTime = LastPatrolMoveTime;
+	PatrolProgressLocation = Enemy->GetActorLocation();
+	if (!IsValid(AIController)) return;
 
-	AIController->MoveToLocationPoint(PatrolPoint->GetActorLocation());
+	// Points behind closed doors only have a partial path: skip them, in patrol order.
+	for (int32 Offset = 0; Offset < PatrolPoints.Num(); ++Offset)
+	{
+		const int32 Index = (FMath::Max(CurrentPatrolIndex, 0) + Offset) % PatrolPoints.Num();
+		const AEnemyPatrolPoint* PatrolPoint = PatrolPoints[Index];
+		if (PatrolPointBlockedUntil.FindRef(Index) > LastPatrolMoveTime) { continue; }
+		if (IsValid(PatrolPoint) && TryStartPatrolMove(PatrolPoint->GetActorLocation()))
+		{
+			CurrentPatrolIndex = Index;
+			return;
+		}
+	}
+
+	bPatrolRoaming = StartPatrolRoam();
+	if (!bPatrolRoaming && !bPatrolBlockedLogged && Enemy->GetCharacterMovement()->IsMovingOnGround())
+	{
+		bPatrolBlockedLogged = true;
+		UE_LOG(LogEnemyAI, Warning, TEXT("[%s] Patrol: nowhere to walk from %s. Is the Enemy placed on the NavMesh?"),
+			*GetNameSafe(Enemy), *Enemy->GetNavAgentLocation().ToCompactString());
+	}
+}
+
+bool UEnemyStateMachineComponent::TryStartPatrolMove(const FVector& Goal)
+{
+	const UNavigationSystemV1* NavigationSystem = UNavigationSystemV1::GetCurrent(GetWorld());
+	FNavLocation Projected;
+	if (!NavigationSystem ||
+		!NavigationSystem->ProjectPointToNavigation(Goal, Projected, FVector(100.f, 100.f, 300.f)) ||
+		// Already there: with a single reachable point the Enemy would never leave it.
+		HasReachedPatrolGoal(Enemy->GetNavAgentLocation(), Projected.Location, PatrolAcceptanceRadius) ||
+		!IsReachableByCompletePath(Projected.Location) ||
+		!AIController->MoveToExactLocationPoint(Projected.Location))
+	{
+		return false;
+	}
+
+	PatrolGoal = Projected.Location;
+	bHasPatrolGoal = true;
+	return true;
+}
+
+bool UEnemyStateMachineComponent::StartPatrolRoam()
+{
+	const UNavigationSystemV1* NavigationSystem = UNavigationSystemV1::GetCurrent(GetWorld());
+	if (!NavigationSystem || PatrolRoamRadius <= 0.f) { return false; }
+
+	const FVector Feet = Enemy->GetNavAgentLocation();
+	for (int32 Try = 0; Try < 16; ++Try)
+	{
+		FNavLocation Candidate;
+		if (NavigationSystem->GetRandomReachablePointInRadius(Feet, PatrolRoamRadius, Candidate) &&
+			FVector::Dist2D(Feet, Candidate.Location) >= PatrolAcceptanceRadius * 1.3f &&
+			TryStartPatrolMove(Candidate.Location))
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 void UEnemyStateMachineComponent::SelectNextPatrolPoint()
@@ -3052,25 +3180,23 @@ void UEnemyStateMachineComponent::OnPatrolWaitFinished()
 		return;
 	}
 
-	SelectNextPatrolPoint();
+	// A roam point does not use up a patrol point: the route continues once it can be reached.
+	if (!bPatrolRoaming) { SelectNextPatrolPoint(); }
 	MoveToCurrentPatrolPoint();
 }
 
-bool UEnemyStateMachineComponent::IsAtCurrentPatrolPoint() const
+bool UEnemyStateMachineComponent::IsAtPatrolGoal() const
 {
-	if (!Enemy) return false;
-	if (PatrolPoints.Num() <= 0) return false;
-	if (!PatrolPoints.IsValidIndex(CurrentPatrolIndex)) return false;
+	if (!Enemy || !bHasPatrolGoal) return false;
 
-	const AEnemyPatrolPoint* PatrolPoint = PatrolPoints[CurrentPatrolIndex];
-	if (!PatrolPoint) return false;
+	// Feet, not the capsule center: points lie on the floor and the center of a tall
+	// Enemy is farther above it than PatrolAcceptanceRadius.
+	return HasReachedPatrolGoal(Enemy->GetNavAgentLocation(), PatrolGoal, PatrolAcceptanceRadius);
+}
 
-	const float Distance = FVector::Dist(
-		Enemy->GetActorLocation(),
-		PatrolPoint->GetActorLocation()
-	);
-
-	return Distance <= PatrolAcceptanceRadius;
+bool UEnemyStateMachineComponent::HasReachedPatrolGoal(const FVector& Feet, const FVector& Goal, float Radius)
+{
+	return FVector::Dist2D(Feet, Goal) <= Radius && FMath::Abs(Feet.Z - Goal.Z) <= 150.f;
 }
 
 FVector UEnemyStateMachineComponent::GetCurrPatrolPointLocation() const
@@ -4130,48 +4256,51 @@ void UEnemyStateMachineComponent::DrawDebug() const
 
 	const FVector BaseLocation = Enemy->GetActorLocation() + FVector(0.f, 0.f, 140.f);
 
-	DrawDebugString(
-		GetWorld(),
-		BaseLocation,
-		FString::Printf(TEXT("State : %s"), *StateString),
-		nullptr,
-		FColor::Cyan,
-		0.f,
-		true
-	);
-
-	if (HealthComponent)
+	if (EnemyAIConsole::ShouldDrawOverhead())
 	{
 		DrawDebugString(
 			GetWorld(),
-			BaseLocation + FVector(0.f, 0.f, -15.f),
-			FString::Printf(
-				TEXT("HP : %.0f / %.0f"),
-				HealthComponent->GetCurrentHealth(),
-				HealthComponent->GetMaxHealth()
-			),
+			BaseLocation,
+			FString::Printf(TEXT("State : %s"), *StateString),
 			nullptr,
-			FColor::Green,
+			FColor::Cyan,
 			0.f,
 			true
 		);
-	}
 
-	if (StaminaComponent)
-	{
-		DrawDebugString(
-			GetWorld(),
-			BaseLocation + FVector(0.f, 0.f, -30.f),
-			FString::Printf(
-				TEXT("ST : %.0f / %.0f"),
-				StaminaComponent->GetCurrentStamina(),
-				StaminaComponent->GetMaxStamina()
-			),
-			nullptr,
-			FColor::Yellow,
-			0.f,
-			true
-		);
+		if (HealthComponent)
+		{
+			DrawDebugString(
+				GetWorld(),
+				BaseLocation + FVector(0.f, 0.f, -15.f),
+				FString::Printf(
+					TEXT("HP : %.0f / %.0f"),
+					HealthComponent->GetCurrentHealth(),
+					HealthComponent->GetMaxHealth()
+				),
+				nullptr,
+				FColor::Green,
+				0.f,
+				true
+			);
+		}
+
+		if (StaminaComponent)
+		{
+			DrawDebugString(
+				GetWorld(),
+				BaseLocation + FVector(0.f, 0.f, -30.f),
+				FString::Printf(
+					TEXT("ST : %.0f / %.0f"),
+					StaminaComponent->GetCurrentStamina(),
+					StaminaComponent->GetMaxStamina()
+				),
+				nullptr,
+				FColor::Yellow,
+				0.f,
+				true
+			);
+		}
 	}
 
 	if (bDrawPlayerMemoryDebug && GetWorld())
