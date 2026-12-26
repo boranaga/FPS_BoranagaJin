@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1520" height="610" viewBox="0 0 1520 610" font-family="Malgun Gothic,Apple SD Gothic Neo,sans-serif" font-weight="bold"><title>선미 정비 아트리움 단면</title>
+<rect x="0" y="0" width="1520" height="610" fill="#091521" stroke="none" stroke-width="2" rx="8" />
+<text x="44" y="56" fill="#d4afff" font-size="31" text-anchor="start">D1  /  D2     선미 정비 아트리움</text>
+<text x="1470" y="55" fill="#aec3d8" font-size="21" text-anchor="end">선미에서 바라본 단면 개념도   ·   높이 기준 D1 바닥</text>
+<rect x="440" y="116" width="640" height="391" fill="#281f40" stroke="none" stroke-width="2" rx="8" />
+<text x="36" y="123" fill="#aec3d8" font-size="19" text-anchor="start">+23 m</text>
+<rect x="162" y="116" width="278" height="9" fill="#aec3d8" stroke="none" stroke-width="2" rx="1" />
+<rect x="1080" y="116" width="278" height="9" fill="#aec3d8" stroke="none" stroke-width="2" rx="1" />
+<rect x="440" y="116" width="640" height="9" fill="#aec3d8" stroke="none" stroke-width="2" rx="1" />
+<text x="36" y="242" fill="#aec3d8" font-size="19" text-anchor="start">+16 m</text>
+<rect x="162" y="235" width="278" height="9" fill="#aec3d8" stroke="none" stroke-width="2" rx="1" />
+<rect x="1080" y="235" width="278" height="9" fill="#aec3d8" stroke="none" stroke-width="2" rx="1" />
+<text x="36" y="514" fill="#aec3d8" font-size="19" text-anchor="start">0 m</text>
+<rect x="162" y="507" width="278" height="9" fill="#aec3d8" stroke="none" stroke-width="2" rx="1" />
+<rect x="1080" y="507" width="278" height="9" fill="#aec3d8" stroke="none" stroke-width="2" rx="1" />
+<rect x="440" y="507" width="640" height="9" fill="#aec3d8" stroke="none" stroke-width="2" rx="1" />
+<rect x="433" y="125" width="7" height="110" fill="#d4afff" stroke="none" stroke-width="2" rx="1" />
+<rect x="1080" y="210" width="7" height="25" fill="#d4afff" stroke="none" stroke-width="2" rx="1" />
+<text x="300" y="182" fill="#edf4fa" font-size="24" text-anchor="middle">229 고정창</text>
+<text x="1220" y="182" fill="#edf4fa" font-size="24" text-anchor="middle">225 로봇 정비격납고</text>
+<text x="760" y="179" fill="#d4afff" font-size="22" text-anchor="middle">D2  ·  230 · 231 · 234 바닥 제거</text>
+<text x="760" y="247" fill="#edf4fa" font-size="27" text-anchor="middle">←     54 m 개방     →</text>
+<text x="760" y="340" fill="#d4afff" font-size="25" text-anchor="middle">D1 천장과 D2 바닥을 비운다</text>
+<text x="760" y="465" fill="#edf4fa" font-size="29" text-anchor="middle">131  ·  터빈 정비 바닥</text>
+<text x="300" y="465" fill="#edf4fa" font-size="22" text-anchor="middle">129 폐유고</text>
+<text x="1220" y="465" fill="#edf4fa" font-size="22" text-anchor="middle">126 냉각수 처리홀</text>
+<text x="760" y="570" fill="#aec3d8" font-size="22" text-anchor="middle">D1 바닥 유지    /    D2 개구부 깊이 24 m    /    D3 바닥 유지</text>
+</svg>
