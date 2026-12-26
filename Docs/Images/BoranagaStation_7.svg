@@ -22,16 +22,19 @@
 <rect x="169" y="475" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="475" y="404" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="500" y="340" width="520" height="460" fill="#12393f" stroke="#66e4d5" stroke-width="2" rx="10" />
-<text x="760" y="395" fill="#66e4d5" font-size="24" text-anchor="middle">718   /   3 × 3 대형실</text>
-<text x="760" y="448" fill="#edf4fa" font-size="34" text-anchor="middle">중앙 탑승홀</text>
-<circle cx="760" cy="570" r="82" fill="#050f1c" stroke="#71e0df" stroke-width="2"/>
-<polygon points="716,482 760,526 716,570 672,526" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
-<polygon points="804,482 848,526 804,570 760,526" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
-<polygon points="716,570 760,614 716,658 672,614" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
-<polygon points="804,570 848,614 804,658 760,614" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
-<text x="760" y="676" fill="#8dbbff" font-size="20" text-anchor="middle">718  ↕  승강기 4대</text>
-<text x="760" y="704" fill="#66e4d5" font-size="18" text-anchor="middle">48.3 × 42.93 m · 2,073.6 m²</text>
-<text x="760" y="755" fill="#aec3d8" font-size="20" text-anchor="middle">청록 원은 수직 터널 · 주황색은 승강기</text>
+<text x="760" y="370" fill="#edf4fa" font-size="26" text-anchor="middle">718   /   중앙 탑승홀   ·   3 × 3</text>
+<text x="760" y="396" fill="#66e4d5" font-size="17" text-anchor="middle">48.3 × 42.93 m   ·   2,073.6 m²</text>
+<rect x="640" y="450" width="240" height="240" rx="8" stroke="#8dbbff" stroke-width="2" stroke-dasharray="7 5" fill="#16334a"/>
+<text x="760" y="479" fill="#edf4fa" font-size="21" text-anchor="middle">중앙 승강장</text>
+<text x="760" y="504" fill="#8dbbff" font-size="18" text-anchor="middle">460.8 m²</text>
+<circle cx="760" cy="570" r="50.31" fill="#050f1c" stroke="#71e0df" stroke-width="2"/>
+<polygon points="733.26,521.26 755.26,543.26 733.26,565.26 711.26,543.26" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
+<polygon points="786.74,521.26 808.74,543.26 786.74,565.26 764.74,543.26" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
+<polygon points="733.26,574.74 755.26,596.74 733.26,618.74 711.26,596.74" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
+<polygon points="786.74,574.74 808.74,596.74 786.74,618.74 764.74,596.74" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
+<text x="760" y="648" fill="#edf4fa" font-size="17" text-anchor="middle">터널 Ø 9 m</text>
+<text x="760" y="673" fill="#edf4fa" font-size="18" text-anchor="middle">승강기 4대</text>
+<text x="760" y="774" fill="#aec3d8" font-size="18" text-anchor="middle">점선은 승강장 경계   ·   내부 격벽 없음</text>
 <rect x="1339" y="475" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="295" y="564" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="169" y="635" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />

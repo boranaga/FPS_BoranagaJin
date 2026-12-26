@@ -32,6 +32,8 @@ AEnemyBase::AEnemyBase()
 	BloodTrailComponent = CreateDefaultSubobject<UBloodTrailComponent>(TEXT("BloodTrailComponent"));
 	EnemyAudioComponent = CreateDefaultSubobject<UEnemyAudioComponent>(TEXT("AudioComponent"));
 	FootstepComponent = CreateDefaultSubobject<UFootstepComponent>(TEXT("FootstepComponent"));
+	FootstepComponent->SetFootstepProfile(TEXT("Enemy"));
+	FootstepComponent->SetFallbackSoundID(ESoundID::Enemy_Footstep);
 	StateMachineComponent = CreateDefaultSubobject<UEnemyStateMachineComponent>(TEXT("StateMachineComponent"));
 	MemoryComponent = CreateDefaultSubobject<UEnemyMemoryComponent>(TEXT("MemoryComponent"));
 	DecisionComponent = CreateDefaultSubobject<UEnemyDecisionComponent>(TEXT("DecisionComponent"));

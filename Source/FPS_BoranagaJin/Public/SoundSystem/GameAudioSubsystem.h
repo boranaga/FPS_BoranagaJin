@@ -40,6 +40,8 @@ public:
      */
     bool PlayFootstepSound(FName FootstepProfile, EPhysicalSurface SurfaceType, const FVector& Location,
         float VolumeScale = 1.f, float PitchScale = 1.f, ESoundID FallbackSoundID = ESoundID::None);
+    /** Whether the data asset has a sound for this footstep. PlayFootstepSound also returns false when nobody can hear it. */
+    bool HasFootstepSound(FName FootstepProfile, EPhysicalSurface SurfaceType, ESoundID FallbackSoundID = ESoundID::None) const;
 
 
 #pragma endregion

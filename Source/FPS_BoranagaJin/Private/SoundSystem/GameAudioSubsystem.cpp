@@ -190,6 +190,15 @@ bool UGameAudioSubsystem::PlayFootstepSound(FName FootstepProfile, EPhysicalSurf
     return PlaySoundAtLocation(SoundID, Location, VolumeScale, PitchScale) != nullptr;
 }
 
+bool UGameAudioSubsystem::HasFootstepSound(FName FootstepProfile, EPhysicalSurface SurfaceType, ESoundID FallbackSoundID) const
+{
+    if (!IsValid(SoundDataAsset)) { return false; }
+
+    const ESoundID SoundID = SoundDataAsset->FindFootstepSoundID(FootstepProfile, SurfaceType);
+    const FGameSoundData* SoundData = GetSoundData(SoundID != ESoundID::None ? SoundID : FallbackSoundID);
+    return SoundData && IsValid(SoundData->Sound);
+}
+
 const FGameSoundData* UGameAudioSubsystem::GetSoundData(ESoundID SoundID) const
 {
     if (!IsValid(SoundDataAsset))

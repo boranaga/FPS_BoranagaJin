@@ -4,8 +4,8 @@
 | --- | --- |
 | 프로젝트 | Unreal Engine FPS (`FPS_BORANAGAJIN`) |
 | 목표 엔진 | Unreal Engine 5.7 / C++ 중심 |
-| 문서 버전 | 1.7 (ControlPanel로 문 열기 반영) |
-| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황), 2026-12-22 (v1.3 Phase 4), 2026-12-22 (v1.4 Phase 5), 2026-12-26 (v1.5 Flee 수정), 2026-12-26 (v1.6 Patrol 수정), 2026-12-26 (v1.7 문 열기) |
+| 문서 버전 | 1.8 (Hearing 인지 시스템 설명 추가) |
+| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황), 2026-12-22 (v1.3 Phase 4), 2026-12-22 (v1.4 Phase 5), 2026-12-26 (v1.5 Flee 수정), 2026-12-26 (v1.6 Patrol 수정), 2026-12-26 (v1.7 문 열기), 2026-12-26 (v1.8 Hearing 설명) |
 | 코드 기준 | Git `c5a5159` (Enemy 관련 소스는 `8af2420` 이후 변경 없음) |
 | 대상 | 우주선 내부의 고지능 괴물 크리쳐 Enemy AI |
 | 권장 경로 | `Docs/EnemyAI_Design.md` |
@@ -496,6 +496,168 @@ $$\hat{p}_j = \sum_i p_i T_{ij},\qquad p'_j = \frac{L(e\mid j)\hat{p}_j}{\sum_k 
 
 초기 버전은 Room 수가 작으므로 `TMap<FName,float>` 기반 희소 인접 리스트 계산으로 충분하다. 동일 소리 파생 이벤트를 별도 독립 증거처럼 반복 곱하지 않는다. 관측이 없으면 가정이 지나치게 확신으로 굳지 않도록 확신 감소 및 탐색 분포와의 혼합을 적용한다.
 
+### 3.4. Hearing 인지 시스템 (현재 구현)
+
+이 절은 설계안이 아니라 **2026-12-26 현재 코드의 동작**을 정리한 것이다. 수치는 `BP_EnemyMonster_B`가 사용하는 `DT_EnemyAIController`, `DT_EnemyStateMachine`의 `Enemy_A` 행과 플레이어·무기 블루프린트에서 읽은 실제 값이다.
+
+핵심 원칙은 하나다. **소리는 조사 단서일 뿐이다.** 소리만으로는 `TargetActor`가 지정되지 않으며, 소리를 낸 Actor의 실제 위치도 읽지 않는다. 추적(Chase)은 시각으로 확인한 기억이 있을 때만 시작한다.
+
+#### 3.4.1. 전체 흐름
+
+```mermaid
+flowchart TD
+    A[발소리, 착지, 재장전] -->|ReportNoiseEvent 직접 호출| P[UAISense_Hearing<br/>거리 판정]
+    B[총성, 착탄, 투척물 작동] --> L[UEnemyCombatNoiseLibrary]
+    L --> T[UEnemyCombatNoiseSubsystem<br/>CN_ 태그로 종류와 탄도 저장]
+    L -->|CN_ 태그를 붙여 보고| P
+    P --> H[AEnemyBaseAIController<br/>HandleHearingStimulus]
+    H -->|일반 소리| G[SetLastHeardLocation<br/>실제 소리 위치]
+    H -->|총성| N[NotifyGunshotHeard<br/>오차가 있는 추정 위치]
+    H -->|착탄, 작동| I[NotifyProjectileImpactHeard<br/>회피 또는 추정 보정]
+    G --> S[Investigate 또는 전략 재평가]
+    N --> S
+    I --> E[EvadeImpact, 지그재그 추적, Investigate]
+    G & N & I -.-> M[UEnemyMemoryComponent<br/>Hearing Evidence, Room Belief]
+```
+
+| 단계 | 담당 | 역할 |
+| --- | --- | --- |
+| 발생 | `UFootstepComponent`, `AWeapon`, `AProjectile`, `AThrowableWeaponProjectile`, `UEnemyDisturbablePropComponent` | 소리 위치, 크기(Loudness), 최대 거리, 태그를 보고 |
+| 전투 소음 보관 | `UEnemyCombatNoiseLibrary`, `UEnemyCombatNoiseSubsystem` | 종류, 진행 방향, 발생자를 5초간 보관. 태그는 최대 4096개를 재사용하고, 위치와 발생자가 맞지 않으면 무시 |
+| 감지 | `UAISense_Hearing` (엔진) | 거리만으로 1차 판정 |
+| 분류 | `AEnemyBaseAIController::HandleHearingStimulus` | 자기 소리와 Enemy 소리 제외, 태그별 분기 |
+| 판단 | `UEnemyStateMachineComponent` | 전투 소음의 가청도와 추정 위치 계산, 상태 전환 |
+| 기억 | `UEnemyMemoryComponent` | Hearing Evidence 저장, Room Belief 갱신 |
+
+사운드 재생과 AI 청각은 별개다(§8.3). 플레이어에게 들리는 소리라도 `ReportNoiseEvent`를 부르지 않으면 Enemy는 듣지 못한다.
+
+#### 3.4.2. Enemy가 듣는 소리
+
+엔진은 귀(Enemy의 눈 높이, 바닥에서 약 184cm)와 소리 사이의 3차원 거리가 아래 값보다 작을 때 감지한다.
+
+$$d \le \min(\text{HearingRange},\ \text{MaxRange}) \times \text{Loudness}$$
+
+`HearingRange`는 3500cm다. Loudness는 소리의 세기이면서 **거리에 곱해지는 배율**이다.
+
+| 소리 | 태그 | Loudness | MaxRange | 감지 거리 |
+| --- | --- | --- | --- | --- |
+| 걷기 | `Footstep` | 1.0 | 1000 | 10m |
+| 달리기 | `Footstep` | 1.6 | 1000 | 16m |
+| 앉아 걷기 | `Footstep` | 0.3 | 1000 | 3m (수평 약 2.4m) |
+| 엎드려 이동 | `Footstep` | 0.2 | 1000 | 2m (수평 약 0.8m) |
+| 착지 | `Footstep` | 1.0~2.0 (낙하 속도) | 1000 | 10~20m |
+| 재장전 | `Reloading` | 0.5 | 800 | 4m |
+| 총성 | `CN_` (Gunshot) | 2.0 | 3000 | 60m, 이후 3.4.3의 2차 판정 |
+| 탄환 착탄 | `CN_` (ProjectileImpact) | 2.0 | 3000 | 위와 같음 |
+| 투척물 충돌 | `CN_` (ProjectileImpact, 방향 추정 안 함) | 2.0 | 3000 | 위와 같음 |
+| 수류탄, 섬광탄, 연막탄 작동 | `CN_` (PayloadActivation) | 2.0 | 3000 | 위와 같음 |
+| Enemy가 건드린 물리 소품 | `EnemyProp` | 1.0 | 1500 | Enemy 소리로 분류되어 무시됨 |
+
+- 발소리 값은 게이트 기준 속도로 움직일 때다. 더 느리게 걸으면 속도 비율만큼 줄어든다.
+- 샷건은 산탄 수와 상관없이 총성 1회로 보고한다.
+- **듣지 못하는 소리:** 문, 사이렌, 유리창, 발전기, 투척 동작은 AI 청각 이벤트를 보고하지 않는다. 다만 투척물의 충돌과 작동은 듣는다. Enemy 발소리도 `bReportNoise`가 꺼져 있어 보고하지 않는다.
+- 엔진 단계에서는 벽을 고려하지 않는다. `LoSHearingRange`는 설정에 있지만 UE 5.7의 `UAISense_Hearing`이 사용하지 않으므로 바꿔도 효과가 없다.
+- Enemy에는 팀이 설정되어 있지 않다. 다른 Enemy의 소리는 `bIgnoreEnemyGeneratedNoise`가 켜져 있고 발생자에 `Enemy` 태그가 있을 때 걸러진다.
+
+#### 3.4.3. 전투 소음의 가청도와 위치 추정
+
+전투 소음은 `TryHearCombatNoise`에서 한 번 더 판정한다. 귀 위치는 Enemy 중심에서 위로 75cm다.
+
+$$R = \min(\text{CombatHearingRange},\ \text{MaxRange} \times \text{Loudness}) = \min(5000,\ 6000) = 5000\text{cm}$$
+
+$$A = \left(1 - \frac{d}{R}\right) \times \begin{cases}1 & \text{가려지지 않음}\\ 0.55 & \text{사이에 벽이 있음}\end{cases}$$
+
+`A`가 `MinimumAudibility`(0.06) 이상이면 들은 것으로 본다. 벽은 `ECC_Visibility` 트레이스로 확인하고, 소리 위치 35cm 이내의 충돌은 벽으로 치지 않는다. 결과적으로 최대 거리는 트인 곳에서 약 47m, 벽 너머에서 약 44.5m다.
+
+총성 위치는 `EstimateGunshotLocation`이 방향과 거리에 오차를 넣어 추정한다. 오차 반경은 `Lerp(800, 120, A)`cm다.
+
+| 거리 | 트인 곳 A / 오차 | 벽 너머 A / 오차 |
+| --- | --- | --- |
+| 10m | 0.80 / 2.6m | 0.44 / 5.0m |
+| 20m | 0.60 / 3.9m | 0.33 / 5.8m |
+| 30m | 0.40 / 5.3m | 0.22 / 6.5m |
+| 40m | 0.20 / 6.6m | 0.11 / 7.3m |
+
+- **연사:** `GunshotMemoryDuration`(10초) 안에 다시 들으면 기존 추정에 새 추정을 35% 섞는다.
+- **착탄으로 보정:** 튕기지 않은 탄환의 진행 방향을 거꾸로 따라간 선 쪽으로 총성 추정을 25% 옮긴다. 보정 거리가 7m를 넘으면 쓰지 않는다.
+- **착탄만 들었을 때:** 진행 방향의 반대쪽 12~22m 사이 임의 지점을 발사 위치로 추정하고 오차를 더한다.
+
+#### 3.4.4. 소리별 반응
+
+**일반 소리(발소리, 착지, 재장전).** 전달받은 실제 소리 위치를 그대로 조사 목표로 삼는다.
+
+| 현재 상태 | 반응 |
+| --- | --- |
+| Idle, Patrol, TrackBlood, Search | Investigate로 전환 |
+| Investigate | 목표 위치만 갱신 |
+| Observe, Stalk, Relocate, AmbushWait, Deceive, InteractEnvironment | 상태를 유지하고 전략 재평가 요청 |
+| Chase, Attack, BreachDoor, EvadeImpact, Flee, Hide, Recover, Dead | 무시 |
+| 플레이어를 보고 있거나 본 지 3초(`TargetMemoryDuration`) 이내 | 상태와 상관없이 무시 |
+
+**총성.** 추정 위치를 기억하고, 새 추정이 이전 목표에서 `GunshotRetargetDistance`(1.5m) 이상 떨어졌을 때만 목표를 바꾼다.
+
+| 현재 상태 | 반응 |
+| --- | --- |
+| Idle, Patrol, TrackBlood, Search, 시각 기억이 끝난 Chase·Attack | Investigate로 전환 |
+| Investigate | 목표를 바꾸고, 도착 후 대기 중이었다면 대기를 취소하고 다시 이동 |
+| 보고 있는 대상이 쏜 총성 | 지그재그 추적 시작(`RegisterCombatThreat`) |
+| 시각 기억 있음, BreachDoor, EvadeImpact, Flee, Hide, Recover | 위치만 기억 |
+| Observe, Stalk 등 전략 상태 | 위치만 기억 (3.4.7의 2번) |
+
+**착탄과 투척물 작동.** 같은 곳(3m 이내)의 착탄은 0.35초에 한 번만 처리하고, Flee·Hide·Recover에서는 무시한다. 아래를 위에서부터 차례로 검사한다.
+
+1. 추적 중이고 플레이어가 가까우면(`DirectChaseOverrideDistance` 5m) 회피하지 않고 계속 추적한다.
+2. BreachDoor 중에는 5m 이내일 때만 회피한다.
+3. 보고 있는 대상이 있고 10m 이내면 Chase를 유지하거나 Chase로 바꾸고 지그재그로 접근한다. 공격 범위 안의 Attack은 착탄이 5m 이내일 때만 바꾼다.
+4. 10m(`ImpactReactionRadius`)보다 멀면, 총성 기억이 있는 Idle·Patrol·TrackBlood에서만 Investigate로 전환한다.
+5. 10m 이내면 EvadeImpact로 전환해 착탄 지점에서 멀어진다. 회피 후 최근 총성 추정이 착탄 지점에서 5.6m 이상 떨어져 있으면 그곳을 조사한다.
+
+#### 3.4.5. 조사(Investigate)와 기억
+
+조사는 `LastHeardLocation`으로 500cm/s로 이동해 1m 안에 들어오면 1초 기다린 뒤 끝난다. 12초 안에 도착하지 못하면 포기한다. 길을 막은 문은 ControlPanel로 열고(§12.14), 부수기(BreachDoor)는 최근 총성이나 빛 단서가 있을 때만 허용한다. 발소리만으로는 문을 부수지 않는다.
+
+모든 상태 전환과 별개로 단서는 Evidence로 남는다. 반감기는 4초, 최대 수명은 10초다.
+
+| 출처 | Confidence | ErrorRadius | 묶음 |
+| --- | --- | --- | --- |
+| 일반 소리 | Loudness를 0.3~0.8로 제한 | 300cm 고정 | 없음. 소리마다 따로 기록 |
+| 총성 | 가청도 A | 120~800cm | `Gunshot` + 교전 번호. 연사는 하나로 합침 |
+| 방향을 아는 착탄 | A x 0.6 | 120~800cm | 총성과 같은 묶음 |
+| 투척물 충돌과 작동 | 기록하지 않음 | - | - |
+
+새 Evidence는 `ApplyEvidenceToBelief`에서 소리에 가까운 Room의 확률을 높인다. 묶인 총성은 첫 발만 반영하므로 연사가 확신을 부풀리지 않는다. 이 Room Belief는 조사 후 Search할 방을 고르거나 Stalk을 유지할지 판단할 때 쓰인다.
+
+#### 3.4.6. 설정과 디버그
+
+| 조정할 것 | 위치 |
+| --- | --- |
+| 모든 소리의 기본 감지 거리 | `DT_EnemyAIController` > `HearingRange` |
+| Enemy끼리 소리 무시 | `DT_EnemyAIController` > `bIgnoreEnemyGeneratedNoise` |
+| 전투 소음 거리, 벽 감쇠, 최소 가청도 | `DT_EnemyStateMachine` > `CombatHearingRange`, `OccludedSoundMultiplier`, `MinimumAudibility` |
+| 총성 추정 오차와 기억 시간 | `DT_EnemyStateMachine` > `GunshotMinimumEstimateError`, `GunshotMaximumEstimateError`, `GunshotMemoryDuration` |
+| 착탄 회피 거리 | `DT_EnemyStateMachine` > `ImpactReactionRadius`, `ImpactSafeDistance` |
+| 플레이어 발소리 거리 | `BP_PlayerCharacter` > FootstepComponent의 `NoiseMaxRange`, 카메라 컴포넌트의 게이트별 `NoiseLoudness` |
+| 총성 | 무기 블루프린트 > `FiringSoundLoudness`, `FiringSoundRange` |
+| 착탄과 투척물 | 발사체 블루프린트 > `ProjectileHitNoiseLoudness`, `ProjectileHitNoiseRange` |
+
+- 총성의 실제 상한은 `CombatHearingRange`(5000)다. `FiringSoundRange x FiringSoundLoudness`를 5000 아래로 낮춰야 무기별 차이가 생긴다. 지금은 확인한 무기 5종의 값이 모두 같아 권총과 로켓 런처가 같은 거리에서 들린다.
+- 재장전 소리 값(`ReloadingSoundLoudness`, `ReloadingSoundRange`)은 `Weapon.h`에만 있고 에디터에 노출되어 있지 않다.
+- `ai.Enemy.DrawMemory 1`은 Hearing Evidence를 하늘색 구와 오차 원으로 표시한다. `ai.Enemy.LogTransitions 1`은 `HearingClue`, `CombatNoiseClue`, `ImpactHazard` 사유로 전환을 기록한다. 머리 위 디버그 표시를 켜면(M 키) 총성 추정 위치가 하늘색, 착탄 지점이 빨간색 구로 보인다.
+
+#### 3.4.7. 확인된 한계와 개선 후보
+
+코드를 읽어 확인한 내용이며, 게임에서 재현하거나 수정하지는 않았다.
+
+| # | 내용 | 영향 | 개선 방향 |
+| --- | --- | --- | --- |
+| 1 | 조사 지점에서 대기하는 1초 동안 들은 일반 소리는 목표만 바꾸고 대기를 취소하지 않는다. 대기가 끝나면 단서가 지워지고, 가 보지 않은 새 위치가 "확인했고 비었음"(ClearSearch)으로 기록된다. 총성은 정상 처리된다. | 바로 옆에서 난 발소리를 놓치고 그 방의 확률까지 낮춘다 | 일반 소리도 총성처럼 대기를 취소하고 다시 이동 |
+| 2 | 전략 상태에서 총성을 들으면 전략 재평가를 요청하지 않는다. 발소리는 요청한다. | 매복이나 미행 중 총성에 대한 반응이 발소리보다 늦다 | `ProcessUnconfirmedInvestigationClue`에서도 재평가 요청 |
+| 3 | 총성 기억이 없으면 10m보다 먼 폭발과 투척물 충돌은 상태도 기억도 바꾸지 않는다. | 던진 물건이나 먼 폭발로 Enemy를 유인할 수 없다 | 착탄 위치를 약한 조사 단서로 기록 |
+| 4 | 3.4.4의 4번 조건은 총성 기억이 있는지만 보고 10초가 지났는지는 확인하지 않는다. | 오래된 총성 때문에 조사로 전환될 수 있다 | `HasRecentGunshotMemory()` 사용 |
+| 5 | 일반 소리는 벽과 거리를 반영하지 않고 정확한 위치로 이동한다. Evidence의 오차 300cm는 기록용이다. | §3.1의 "추정 위치/오차" 원칙과 다르고, 벽 너머 발소리도 정확히 찾아온다 | 전투 소음의 가청도와 오차 계산을 일반 소리에도 적용 |
+| 6 | 문, 사이렌, 유리창, 발전기가 소음을 보고하지 않는다. | §0.2의 "경보는 Hearing으로 인지"가 아직 동작하지 않는다 | 실제 재생 위치에서 소음 보고 추가 |
+| 7 | 가청도, 위치 추정, 소리별 반응을 검증하는 자동화 테스트가 없다. Evidence의 감쇠, 병합, 만료만 테스트한다. | 수치나 분기를 바꿀 때 회귀를 알기 어렵다 | `FPS.EnemyAI.Hearing.*` 추가 |
+
 ## 4. 플레이어 행동 모델과 크리쳐 내부 상태
 
 ### 4.1. 관찰 기반 모델
@@ -806,6 +968,8 @@ Room의 실제 상태는 계속 시뮬레이션하지만, AI의 전략적 세계
 - 필수 경로 하나뿐인 공간, 저장/튜토리얼/출구 관련 오브젝트는 `AIInteractionBlocked` 같은 정책 태그를 통해 조작 후보에서 제외한다(명칭은 제안).
 
 ### 8.3. 사운드의 두 경로
+
+> 현재 구현된 청각 자극의 종류, 거리, 반응은 §3.4에 정리되어 있다.
 
 - **Gameplay stimulus:** 기존 `UAISense_Hearing::ReportNoiseEvent` 계열의 청각 자극. 소리 종류/거리/차폐/출처 ID 정보. 플레이어의 위치를 직접 넘겨주지 않음.
 - **Presentation audio:** `UEnemyAudioComponent` 및 프로젝트 사운드 시스템의 공간 음향. 실제 위치에 붙은 발소리, 포효, 숨소리, 환경음. 소리 출력과 AI 감각 이벤트는 분리하되 동일한 행동에서 중복 보고하지 않음.
@@ -1547,3 +1711,4 @@ v1.1 문서 작업에서 정적 분석으로 끝낸 항목은 체크했다. 나�
 | 1.5 | 2026-12-26 | Flee 고착 수정: §12.12 추가(완전 경로 은신점, 정체·시간 제한, 엄폐 실패 종료와 재도주 쿨다운) |
 | 1.6 | 2026-12-26 | Patrol 정지 수정: §12.13 추가(도달 가능한 순찰점만 순회, 배회, 발 위치 도착 판정, 이동 재시도) |
 | 1.7 | 2026-12-26 | ControlPanel로 문 열기: §12.14 추가(NavMesh 링크, 패널 접근과 버튼 조작, BreachDoor는 열 수 없는 문에만 사용), 낮은 천장 아래 조사 이동과 BreachDoor 접근 거리 수정 |
+| 1.8 | 2026-12-26 | Hearing 인지 시스템 설명: §3.4 추가(소리별 감지 거리, 가청도와 위치 추정, 상태별 반응, 설정, 한계 7건). 코드 변경 없음 |

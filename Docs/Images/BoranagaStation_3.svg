@@ -21,23 +21,23 @@
 <rect x="1294" y="315" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="295" y="404" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="394" y="475" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
-<rect x="655" y="404" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
+<rect x="655" y="384" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="574" y="475" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
-<rect x="754" y="475" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
+<rect x="754" y="435" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="1339" y="475" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="169" y="635" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="475" y="564" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
-<rect x="655" y="564" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
+<rect x="625" y="564" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="574" y="635" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
-<rect x="835" y="564" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
-<rect x="754" y="635" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
+<rect x="865" y="564" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
+<rect x="754" y="675" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="1015" y="564" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="1114" y="635" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="1339" y="635" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="295" y="724" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="214" y="795" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
-<rect x="655" y="724" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
-<rect x="835" y="724" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
+<rect x="655" y="744" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
+<rect x="835" y="744" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="1015" y="724" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="934" y="795" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="1114" y="795" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
@@ -48,10 +48,10 @@
 <text x="220" y="179" fill="#a2d1ed" font-size="20" text-anchor="middle">301</text>
 <text x="220" y="220" fill="#edf4fa" font-size="23" text-anchor="middle">급수탱크</text>
 <text x="220" y="255" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
-<rect x="320" y="100" width="340" height="380" fill="#12393f" stroke="#66e4d5" stroke-width="2" rx="10" />
+<path d="M320 100 H660 V440 H630 V480 H320 Z" fill="#12393f" stroke="#66e4d5" stroke-width="2" />
 <text x="490" y="216" fill="#66e4d5" font-size="24" text-anchor="middle">302   /   2 × 2 대형실</text>
 <text x="490" y="278" fill="#edf4fa" font-size="32" text-anchor="middle">정수 플랜트</text>
-<text x="490" y="329" fill="#66e4d5" font-size="18" text-anchor="middle">32.2 × 35.78 m · 1,152 m²</text>
+<text x="490" y="329" fill="#66e4d5" font-size="18" text-anchor="middle">ㄱ자형 · 1,142.4 m²</text>
 <text x="490" y="379" fill="#aec3d8" font-size="19" text-anchor="middle">한 공간 · 내부 격벽 없음</text>
 <rect x="680" y="100" width="160" height="220" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="760" y="179" fill="#a2d1ed" font-size="20" text-anchor="middle">304</text>
@@ -73,14 +73,13 @@
 <text x="175" y="379" fill="#a2d1ed" font-size="20" text-anchor="middle">308</text>
 <text x="175" y="420" fill="#edf4fa" font-size="23" text-anchor="middle">펌프실</text>
 <text x="175" y="455" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
-<rect x="680" y="340" width="160" height="140" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
-<text x="760" y="379" fill="#aec3d8" font-size="20" text-anchor="middle">311</text>
-<text x="760" y="420" fill="#edf4fa" font-size="23" text-anchor="middle">송풍실</text>
-<text x="760" y="455" fill="#aec3d8" font-size="17" text-anchor="middle">230.4 m²</text>
-<rect x="860" y="340" width="160" height="140" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
-<text x="940" y="379" fill="#aec3d8" font-size="20" text-anchor="middle">312</text>
-<text x="940" y="420" fill="#edf4fa" font-size="23" text-anchor="middle">감압실</text>
-<text x="940" y="455" fill="#aec3d8" font-size="17" text-anchor="middle">230.4 m²</text>
+<rect x="680" y="340" width="160" height="100" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
+<text x="760" y="381" fill="#edf4fa" font-size="17" text-anchor="middle">311 송풍실</text>
+<text x="760" y="411" fill="#aec3d8" font-size="15" text-anchor="middle">172.8 m²</text>
+<path d="M860 340 H1020 V480 H890 V440 H860 Z" fill="#142638" stroke="#334c63" stroke-width="2" />
+<text x="950" y="379" fill="#aec3d8" font-size="20" text-anchor="middle">312</text>
+<text x="950" y="420" fill="#edf4fa" font-size="23" text-anchor="middle">감압실</text>
+<text x="950" y="455" fill="#aec3d8" font-size="17" text-anchor="middle">220.8 m²</text>
 <rect x="1040" y="340" width="160" height="140" fill="#110f21" stroke="#d4afff" stroke-width="2" rx="10" stroke-dasharray="8 5"/>
 <text x="1120" y="373" fill="#d4afff" font-size="18" text-anchor="middle">313  /  VOID</text>
 <text x="1120" y="417" fill="#edf4fa" font-size="20" text-anchor="middle">압축실 상부</text>
@@ -97,22 +96,24 @@
 <text x="400" y="539" fill="#aec3d8" font-size="20" text-anchor="middle">316</text>
 <text x="400" y="580" fill="#edf4fa" font-size="23" text-anchor="middle">수경농장</text>
 <text x="400" y="615" fill="#aec3d8" font-size="17" text-anchor="middle">230.4 m²</text>
-<rect x="500" y="500" width="160" height="140" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
-<text x="580" y="539" fill="#aec3d8" font-size="20" text-anchor="middle">317</text>
-<text x="580" y="580" fill="#edf4fa" font-size="23" text-anchor="middle">서측통로</text>
-<text x="580" y="615" fill="#aec3d8" font-size="17" text-anchor="middle">230.4 m²</text>
-<rect x="680" y="500" width="160" height="140" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
-<text x="760" y="524" fill="#8dbbff" font-size="17" text-anchor="middle">318  ↕</text>
-<circle cx="760" cy="569" r="35.41" fill="#050f1c" stroke="#71e0df" stroke-width="2"/>
-<polygon points="741,531 760,550 741,569 722,550" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
-<polygon points="779,531 798,550 779,569 760,550" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
-<polygon points="741,569 760,588 741,607 722,588" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
-<polygon points="779,569 798,588 779,607 760,588" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
-<text x="760" y="631" fill="#c6d6e4" font-size="17" text-anchor="middle">승강기 4대</text>
-<rect x="860" y="500" width="160" height="140" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
-<text x="940" y="539" fill="#aec3d8" font-size="20" text-anchor="middle">319</text>
-<text x="940" y="580" fill="#edf4fa" font-size="23" text-anchor="middle">동측통로</text>
-<text x="940" y="615" fill="#aec3d8" font-size="17" text-anchor="middle">230.4 m²</text>
+<rect x="500" y="500" width="130" height="140" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
+<text x="565" y="539" fill="#aec3d8" font-size="20" text-anchor="middle">317</text>
+<text x="565" y="580" fill="#edf4fa" font-size="23" text-anchor="middle">서측통로</text>
+<text x="565" y="615" fill="#aec3d8" font-size="17" text-anchor="middle">192 m²</text>
+<rect x="650" y="460" width="220" height="220" fill="#16334a" stroke="#8dbbff" stroke-width="2" rx="10"/>
+<text x="760" y="486" fill="#edf4fa" font-size="20" text-anchor="middle">318  승강장</text>
+<text x="760" y="509" fill="#8dbbff" font-size="18" text-anchor="middle">460.8 m²</text>
+<circle cx="760" cy="570" r="50.31" fill="#050f1c" stroke="#71e0df" stroke-width="2"/>
+<polygon points="733.26,521.26 755.26,543.26 733.26,565.26 711.26,543.26" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
+<polygon points="786.74,521.26 808.74,543.26 786.74,565.26 764.74,543.26" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
+<polygon points="733.26,574.74 755.26,596.74 733.26,618.74 711.26,596.74" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
+<polygon points="786.74,574.74 808.74,596.74 786.74,618.74 764.74,596.74" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
+<text x="760" y="646" fill="#edf4fa" font-size="17" text-anchor="middle">터널 Ø 9 m</text>
+<text x="760" y="669" fill="#edf4fa" font-size="17" text-anchor="middle">승강기 4대</text>
+<rect x="890" y="500" width="130" height="140" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
+<text x="955" y="539" fill="#aec3d8" font-size="20" text-anchor="middle">319</text>
+<text x="955" y="580" fill="#edf4fa" font-size="23" text-anchor="middle">동측통로</text>
+<text x="955" y="615" fill="#aec3d8" font-size="17" text-anchor="middle">192 m²</text>
 <rect x="1040" y="500" width="160" height="140" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
 <text x="1120" y="539" fill="#aec3d8" font-size="20" text-anchor="middle">320</text>
 <text x="1120" y="580" fill="#edf4fa" font-size="23" text-anchor="middle">공기정화</text>
@@ -125,19 +126,18 @@
 <text x="175" y="699" fill="#a2d1ed" font-size="20" text-anchor="middle">322</text>
 <text x="175" y="740" fill="#edf4fa" font-size="23" text-anchor="middle">종자고</text>
 <text x="175" y="775" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
-<rect x="320" y="660" width="340" height="380" fill="#12393f" stroke="#66e4d5" stroke-width="2" rx="10" />
+<path d="M320 660 H630 V700 H660 V1040 H320 Z" fill="#12393f" stroke="#66e4d5" stroke-width="2" />
 <text x="490" y="776" fill="#66e4d5" font-size="24" text-anchor="middle">324   /   2 × 2 대형실</text>
 <text x="490" y="838" fill="#edf4fa" font-size="32" text-anchor="middle">수경 배양온실</text>
-<text x="490" y="889" fill="#66e4d5" font-size="18" text-anchor="middle">32.2 × 35.78 m · 1,152 m²</text>
+<text x="490" y="889" fill="#66e4d5" font-size="18" text-anchor="middle">ㄱ자형 · 1,142.4 m²</text>
 <text x="490" y="939" fill="#aec3d8" font-size="19" text-anchor="middle">한 공간 · 내부 격벽 없음</text>
-<rect x="680" y="660" width="160" height="140" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
-<text x="760" y="699" fill="#aec3d8" font-size="20" text-anchor="middle">325</text>
-<text x="760" y="740" fill="#edf4fa" font-size="23" text-anchor="middle">관개실</text>
-<text x="760" y="775" fill="#aec3d8" font-size="17" text-anchor="middle">230.4 m²</text>
-<rect x="860" y="660" width="160" height="140" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
-<text x="940" y="699" fill="#aec3d8" font-size="20" text-anchor="middle">326</text>
-<text x="940" y="740" fill="#edf4fa" font-size="23" text-anchor="middle">필터창고</text>
-<text x="940" y="775" fill="#aec3d8" font-size="17" text-anchor="middle">230.4 m²</text>
+<rect x="680" y="700" width="160" height="100" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
+<text x="760" y="745" fill="#edf4fa" font-size="17" text-anchor="middle">325 관개실</text>
+<text x="760" y="775" fill="#aec3d8" font-size="15" text-anchor="middle">172.8 m²</text>
+<path d="M890 660 H1020 V800 H860 V700 H890 Z" fill="#142638" stroke="#334c63" stroke-width="2" />
+<text x="950" y="699" fill="#aec3d8" font-size="20" text-anchor="middle">326</text>
+<text x="950" y="740" fill="#edf4fa" font-size="23" text-anchor="middle">필터창고</text>
+<text x="950" y="775" fill="#aec3d8" font-size="17" text-anchor="middle">220.8 m²</text>
 <rect x="1040" y="660" width="160" height="140" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
 <text x="1120" y="699" fill="#aec3d8" font-size="20" text-anchor="middle">327</text>
 <text x="1120" y="740" fill="#edf4fa" font-size="23" text-anchor="middle">흡착실</text>
