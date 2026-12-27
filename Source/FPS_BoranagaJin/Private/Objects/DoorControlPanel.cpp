@@ -5,7 +5,10 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Kismet/GameplayStatics.h"
 #include "Objects/DestructibleDoor.h"
+#include "Sound/SoundAttenuation.h"
+#include "Sound/SoundBase.h"
 #include "UObject/ConstructorHelpers.h"
 
 ADoorControlPanel::ADoorControlPanel()
@@ -25,6 +28,9 @@ ADoorControlPanel::ADoorControlPanel()
 	PlateMesh->SetRelativeScale3D(FVector(0.01f, 0.18f, 0.28f));
 	PlateMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	PlateMesh->SetCanEverAffectNavigation(false);
+
+	static ConstructorHelpers::FObjectFinder<USoundBase> Click(TEXT("/Game/BORANAGA/Sound/Door/Clips/SW_Door_Button.SW_Door_Button"));
+	ButtonSound = Click.Object;
 
 	Panel = CreateDefaultSubobject<UControlPanelComponent>(TEXT("Panel"));
 	Panel->SetupAttachment(SceneRoot);
@@ -101,7 +107,12 @@ bool ADoorControlPanel::CanUse(bool bOpen) const
 
 void ADoorControlPanel::HandlePressed(UControlPanelButtonComponent* Button, AActor* Presser)
 {
-	Door->SetDoorOpen(Button == OpenButton);
+	if (ButtonSound)
+	{
+		UGameplayStatics::SpawnSoundAttached(ButtonSound, Button, NAME_None, FVector::ZeroVector, EAttachLocation::KeepRelativeOffset,
+			false, 1.f, 1.f, 0.f, ButtonSoundAttenuation);
+	}
+	Door->SetDoorOpenBy(Button == OpenButton, Presser);
 }
 
 void ADoorControlPanel::Refresh()

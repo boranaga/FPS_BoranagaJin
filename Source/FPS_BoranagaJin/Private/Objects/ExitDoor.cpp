@@ -252,6 +252,7 @@ void AExitDoor::OnAfterLoad()
 
 	// Legacy saves lack the parent's movement snapshot: reconstruct the old
 	// puzzle-controlled open/closed target from bUnlocked as a fallback.
+	TGuardValue<bool> Mute(bMuteDoorSound, true);
 	SetLinkedActorsLocked(!bUnlocked,
 		!bHasDoorPose && !bDestroyed,
 		bUpdateLegacyLinkedDoor);
@@ -690,7 +691,7 @@ void AExitDoor::Interact_Implementation(AActor* Interactor)
 		if (bAllowManualDoorInteractionAfterUnlock && !bKeepDoorOpenAfterUnlock &&
 			Super::CanInteract_Implementation(Interactor))
 		{
-			ToggleDoor();
+			SetDoorOpenBy(!IsDoorOpen(), Interactor);
 		}
 		return;
 	}

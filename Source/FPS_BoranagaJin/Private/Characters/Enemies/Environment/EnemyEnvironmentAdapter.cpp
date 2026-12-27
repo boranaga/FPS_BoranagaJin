@@ -137,7 +137,7 @@ namespace EnemyEnvironment
 
 		if (ADestructibleDoor* Door = Cast<ADestructibleDoor>(Target))
 		{
-			Door->SetDoorOpen(Action == EEnemyEnvironmentAction::OpenDoor);
+			Door->SetDoorOpenBy(Action == EEnemyEnvironmentAction::OpenDoor, Requester);
 			return true;
 		}
 

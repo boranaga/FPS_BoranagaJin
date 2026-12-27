@@ -11,6 +11,10 @@ class UDoorNavLinkComponent;
 class UBoxComponent;
 class UChildActorComponent;
 class UInteractionPointComponent;
+class UAudioComponent;
+class USoundAttenuation;
+class USoundBase;
+class USoundConcurrency;
 
 UENUM(BlueprintType)
 enum class EDoorOpenType : uint8
@@ -35,6 +39,15 @@ enum class EDoorInteractionType : uint8
 	Prompt	UMETA(DisplayName = "Interaction Prompt"),
 	/** Aim at the open and close buttons on the wall. The door itself does not react. */
 	ControlPanel	UMETA(DisplayName = "Control Panel")
+};
+
+/** What a moving door can be heard doing (Docs/DestructibleDoor_Sound_Design.md). */
+enum class EDoorSoundEvent : uint8
+{
+	OpenStart,
+	CloseStart,
+	OpenStop,
+	CloseStop
 };
 
 /** Runtime movement is owned by DestructibleDoor, not ExitDoor.
@@ -78,6 +91,9 @@ public:
 	void ToggleDoor();
 	UFUNCTION(BlueprintCallable, Category = "Door")
 	virtual void SetDoorOpen(bool bOpen); // Virtual for access-controlled child classes.
+	/** SetDoorOpen, and Enemies that hear the door know who moved it. Without this nobody is told about the noise. */
+	UFUNCTION(BlueprintCallable, Category = "Door")
+	void SetDoorOpenBy(bool bOpen, AActor* InInstigator);
 	UFUNCTION(BlueprintPure, Category = "Door")
 	bool IsDoorOpen() const;
 	UFUNCTION(BlueprintPure, Category = "Door")
@@ -107,6 +123,9 @@ public:
 
 	/** The door started or stopped moving, broke, was restored, loaded or locked. */
 	FSimpleMulticastDelegate OnDoorStateChanged;
+
+	/** The door can be heard, whether or not it has a sound asset. */
+	TMulticastDelegate<void(EDoorSoundEvent)> OnDoorSoundEvent;
 
 	UFUNCTION(BlueprintPure, Category = "Door|Emergency")
 	bool IsEmergencyLocked() const { return bEmergencyLocked; }
@@ -152,6 +171,19 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Enemy AI")
 	bool bClearBrokenDoorPath = true;
 
+	/** Enemies hear this door when a character moves it. Works without any sound asset. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Enemy AI")
+	bool bReportDoorNoise = true;
+
+	/** Multiplies DoorNoiseRange. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Enemy AI", meta = (EditCondition = "bReportDoorNoise", ClampMin = "0.0"))
+	float OpenNoiseLoudness = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Enemy AI", meta = (EditCondition = "bReportDoorNoise", ClampMin = "0.0"))
+	float CloseNoiseLoudness = 1.2f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Enemy AI", meta = (EditCondition = "bReportDoorNoise", ClampMin = "0.0", Units = "cm"))
+	float DoorNoiseRange = 1200.f;
+
 	// Preserve Blueprint navigation settings when a destroyed door is restored.
 	bool bInitialIntactNavigationRelevant = true;
 
@@ -166,6 +198,19 @@ protected:
 
 	/** Finish interpolation and release the interaction lock. */
 	void FinishDoorMovement();
+
+	/** Everything the door can be heard doing goes through here. */
+	void HandleDoorSoundEvent(EDoorSoundEvent Event);
+	void PlayDoorSound(EDoorSoundEvent Event);
+	/** Tells Enemies, if someone moved the door. Independent of what the player hears. */
+	void ReportDoorNoise(EDoorSoundEvent Event);
+	/** Cuts off the sound of a movement that did not end normally. */
+	void StopDoorSound();
+	/** 0 at the start of a full movement, 1 at its end. */
+	double GetDoorProgress() const;
+
+	/** Movements that start while this is set make no sound and no noise. */
+	bool bMuteDoorSound = false;
 
 	/** Create or remove the panel actors to match the settings. */
 	void UpdateControlPanels();
@@ -368,6 +413,35 @@ protected:
 	)
 	bool bIsMoving = false;
 
+	/** When the door starts to open. All of these can stay empty. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Sound")
+	TObjectPtr<USoundBase> OpenSound;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Sound")
+	TObjectPtr<USoundBase> CloseSound;
+	/** When the open door comes to rest. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Sound")
+	TObjectPtr<USoundBase> OpenStopSound;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Sound")
+	TObjectPtr<USoundBase> CloseStopSound;
+
+	/** The door slows down toward the end, so it looks still before it has arrived. Part of the way at which the stop sound plays. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Sound", meta = (ClampMin = "0.5", ClampMax = "1.0"))
+	float StopSoundProgress = 0.98f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Sound", meta = (ClampMin = "0.0"))
+	float DoorSoundVolume = 1.f;
+	/** Lower is heavier. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Sound", meta = (ClampMin = "0.1"))
+	float DoorSoundPitch = 1.f;
+	/** Random part of the pitch, up and down, so repeated use does not sound the same. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Sound", meta = (ClampMin = "0.0", ClampMax = "0.5"))
+	float DoorSoundPitchVariation = 0.04f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Sound")
+	TObjectPtr<USoundAttenuation> DoorSoundAttenuation;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Sound")
+	TObjectPtr<USoundConcurrency> DoorSoundConcurrency;
+
 	UPROPERTY(SaveGame)
 	bool bEmergencyLocked = false;
 
@@ -382,6 +456,15 @@ private:
 	/** In front of and behind the closed door, on the floor. Relative to the actor, set in BeginPlay. */
 	FVector NavLinkFront = FVector::ZeroVector;
 	FVector NavLinkBack = FVector::ZeroVector;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> MoveSound;
+	/** Center of the closed door, and the floor below it. Relative to SceneRoot, set in BeginPlay. */
+	FVector DoorwayCenter = FVector::ZeroVector;
+	FVector DoorwayFloor = FVector::ZeroVector;
+	bool bStopSoundPending = false;
+	/** Only set during SetDoorOpenBy. */
+	AActor* DoorInstigator = nullptr;
 
 	FVector ClosedRelativeLocation = FVector::ZeroVector;
 	FRotator ClosedRelativeRotation = FRotator::ZeroRotator;

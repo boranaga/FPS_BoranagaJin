@@ -383,11 +383,13 @@ void AEnemyBaseAIController::HandleHearingStimulus(AActor* Actor, const FAIStimu
         SM->RequestStrategyEvaluation(EEnemyTransitionReason::HearingClue);
         return;
     }
-    if (State != EEnemyStateType::Investigate)
+    if (State == EEnemyStateType::Investigate)
     {
-        SM->RequestStateTransition(EEnemyStateType::Investigate,
-            EEnemyTransitionReason::HearingClue, EEnemyTransitionPriority::Strategy);
+        SM->ResumeInvestigation();
+        return;
     }
+    SM->RequestStateTransition(EEnemyStateType::Investigate,
+        EEnemyTransitionReason::HearingClue, EEnemyTransitionPriority::Strategy);
 }
 
 bool AEnemyBaseAIController::FindGroundNavLocation(

@@ -3208,6 +3208,19 @@ void UEnemyStateMachineComponent::SetLastHeardLocation(const FVector& NewLocatio
 	bHasHeardLocation = true;
 }
 
+void UEnemyStateMachineComponent::ResumeInvestigation()
+{
+	if (CurrentState != EEnemyStateType::Investigate || !bIsWaitingAtInvestigateLocation ||
+		!GetWorld() || IsAtLastHeardLocation())
+	{
+		return;
+	}
+	// UpdateInvestigate asks for the new path.
+	bIsWaitingAtInvestigateLocation = false;
+	GetWorld()->GetTimerManager().ClearTimer(InvestigateWaitTimerHandle);
+	InvestigateStartTime = GetWorld()->GetTimeSeconds();
+}
+
 void UEnemyStateMachineComponent::UpdateInvestigate(float DeltaTime)
 {
 	if (CanStartChaseFromMemory())
@@ -3307,6 +3320,7 @@ void UEnemyStateMachineComponent::MoveToLastHeardLocation()
 		LastHeardLocation,
 		InvestigateAcceptanceRadius
 	);
+	if (!AIController->FindGroundNavLocation(LastHeardLocation, InvestigateMoveGoal)) { InvestigateMoveGoal = LastHeardLocation; }
 	LastRequestedInvestigateLocation = LastHeardLocation;
 	LastInvestigateMoveTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
 }
@@ -3315,12 +3329,12 @@ bool UEnemyStateMachineComponent::IsAtLastHeardLocation() const
 {
 	if (!Enemy || !bHasHeardLocation) return false;
 
-	const float Distance = FVector::Dist(
-		Enemy->GetActorLocation(),
-		LastHeardLocation
-	);
-
-	return Distance <= InvestigateAcceptanceRadius;
+	// Feet, not the capsule center: footsteps and doors are heard at floor level, and the center of a tall
+	// Enemy never gets that close. Not smaller than the distance at which the move itself ends.
+	const FVector Feet = Enemy->GetNavAgentLocation();
+	const float Radius = CalculateMoveStopDistance(InvestigateAcceptanceRadius, Enemy->GetSimpleCollisionRadius());
+	return HasReachedPatrolGoal(Feet, LastHeardLocation, Radius) ||
+		(LastRequestedInvestigateLocation == LastHeardLocation && HasReachedPatrolGoal(Feet, InvestigateMoveGoal, Radius));
 }
 
 void UEnemyStateMachineComponent::OnInvestigateWaitFinished()

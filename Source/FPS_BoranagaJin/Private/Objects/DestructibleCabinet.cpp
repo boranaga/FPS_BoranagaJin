@@ -560,7 +560,7 @@ bool ADestructibleCabinet::DriveDoor(bool bOpen)
 	if (bDestroyed) return true;
 	if (bIsMoving) return false;
 	if (bIsOpen == bOpen) return true;
-	SetDoorOpen(bOpen);
+	SetDoorOpenBy(bOpen, SequencePlayer.Get());
 	return false;
 }
 

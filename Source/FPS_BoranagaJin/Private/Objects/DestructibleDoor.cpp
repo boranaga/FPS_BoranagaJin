@@ -4,7 +4,11 @@
 #include "Characters/InteractionComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "Perception/AISense_Hearing.h"
+#include "Sound/SoundBase.h"
 
+#include "Components/AudioComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/InteractionPointComponent.h"
 #include "Components/BoxComponent.h"
@@ -341,7 +345,9 @@ void ADestructibleDoor::BeginPlay()
 		const FVector Scale = SceneRoot->GetComponentScale().GetAbs().ComponentMax(FVector(0.01));
 		const FVector Size = DoorBox.GetSize() * Scale;
 		const int32 Thin = Size.X <= Size.Y ? 0 : 1;
-		NavLinkFront = NavLinkBack = FVector(DoorBox.GetCenter().X, DoorBox.GetCenter().Y, DoorBox.Min.Z);
+		DoorwayCenter = DoorBox.GetCenter();
+		DoorwayFloor = FVector(DoorwayCenter.X, DoorwayCenter.Y, DoorBox.Min.Z);
+		NavLinkFront = NavLinkBack = DoorwayFloor;
 		NavLinkFront[Thin] = DoorBox.Max[Thin] + EnemyPassageDistance / Scale[Thin];
 		NavLinkBack[Thin] = DoorBox.Min[Thin] - EnemyPassageDistance / Scale[Thin];
 		UpdateNavLink();
@@ -402,6 +408,12 @@ void ADestructibleDoor::Tick(float DeltaTime)
 		FinishDoorMovement();
 		break;
 	}
+
+	if (bIsMoving && bStopSoundPending && GetDoorProgress() >= StopSoundProgress)
+	{
+		bStopSoundPending = false;
+		HandleDoorSoundEvent(bIsOpen ? EDoorSoundEvent::OpenStop : EDoorSoundEvent::CloseStop);
+	}
 }
 
 void ADestructibleDoor::OpenDoor()
@@ -438,13 +450,97 @@ void ADestructibleDoor::SetDoorOpen(bool bOpen)
 		IntactMesh->SetRenderCustomDepth(false);
 	}
 	SetActorTickEnabled(true);
+	bStopSoundPending = !bMuteDoorSound;
+	if (!bMuteDoorSound)
+	{
+		HandleDoorSoundEvent(bIsOpen ? EDoorSoundEvent::OpenStart : EDoorSoundEvent::CloseStart);
+	}
 	RefreshDoorInteraction(true);
+}
+
+void ADestructibleDoor::SetDoorOpenBy(bool bOpen, AActor* InInstigator)
+{
+	TGuardValue<AActor*> Guard(DoorInstigator, InInstigator);
+	SetDoorOpen(bOpen);
+}
+
+double ADestructibleDoor::GetDoorProgress() const
+{
+	double Total, Left;
+	if (DoorOpenType == EDoorOpenType::Slide)
+	{
+		Total = FVector::Dist(OpenRelativeLocation, ClosedRelativeLocation);
+		Left = FVector::Dist(DoorPivot->GetRelativeLocation(), GetTargetLocation());
+	}
+	else
+	{
+		// Normalized like RInterpTo, which takes the short way around.
+		Total = (OpenRelativeRotation - ClosedRelativeRotation).GetNormalized().Euler().Size();
+		Left = (GetTargetRotation() - DoorPivot->GetRelativeRotation()).GetNormalized().Euler().Size();
+	}
+	return Total > UE_KINDA_SMALL_NUMBER ? 1.0 - Left / Total : 1.0;
+}
+
+void ADestructibleDoor::HandleDoorSoundEvent(EDoorSoundEvent Event)
+{
+	PlayDoorSound(Event);
+	ReportDoorNoise(Event);
+	OnDoorSoundEvent.Broadcast(Event);
+}
+
+void ADestructibleDoor::PlayDoorSound(EDoorSoundEvent Event)
+{
+	const bool bStart = Event == EDoorSoundEvent::OpenStart || Event == EDoorSoundEvent::CloseStart;
+	USoundBase* Sound = nullptr;
+	switch (Event)
+	{
+	case EDoorSoundEvent::OpenStart: Sound = OpenSound; break;
+	case EDoorSoundEvent::CloseStart: Sound = CloseSound; break;
+	case EDoorSoundEvent::OpenStop: Sound = OpenStopSound; break;
+	case EDoorSoundEvent::CloseStop: Sound = CloseStopSound; break;
+	}
+	if (!Sound || !IsValid(SceneRoot)) { return; }
+
+	// Attached, because occlusion ignores only the owner of a sound: the closed door would muffle a sound without one.
+	// To the doorway, because the door itself may slide up into the ceiling.
+	const float Pitch = DoorSoundPitch * (1.f + FMath::FRandRange(-DoorSoundPitchVariation, DoorSoundPitchVariation));
+	UAudioComponent* Audio = UGameplayStatics::SpawnSoundAttached(Sound, SceneRoot, NAME_None, DoorwayCenter,
+		EAttachLocation::KeepRelativeOffset, false, DoorSoundVolume, Pitch, 0.f, DoorSoundAttenuation, DoorSoundConcurrency);
+	if (bStart) { MoveSound = Audio; }
+}
+
+void ADestructibleDoor::StopDoorSound()
+{
+	bStopSoundPending = false;
+	if (IsValid(MoveSound)) { MoveSound->FadeOut(0.1f, 0.f); }
+	MoveSound = nullptr;
+}
+
+void ADestructibleDoor::ReportDoorNoise(EDoorSoundEvent Event)
+{
+	// One noise for each use of the door. A door that moved by itself is no clue about the player.
+	const bool bOpening = Event == EDoorSoundEvent::OpenStart;
+	if (!bReportDoorNoise || (!bOpening && Event != EDoorSoundEvent::CloseStart) || !IsValid(DoorInstigator) ||
+		!HasAuthority() || !IsValid(SceneRoot))
+	{
+		return;
+	}
+
+	// On the floor like a footstep: from the center of the door, Enemies could look for the ground on the deck above.
+	UAISense_Hearing::ReportNoiseEvent(this, SceneRoot->GetComponentTransform().TransformPosition(DoorwayFloor),
+		bOpening ? OpenNoiseLoudness : CloseNoiseLoudness, DoorInstigator, DoorNoiseRange, TEXT("Door"));
 }
 
 void ADestructibleDoor::FinishDoorMovement()
 {
 	bIsMoving = false;
 	SetActorTickEnabled(false);
+	// A long frame can skip the point at which the stop sound plays.
+	if (bStopSoundPending && !bDestroyed)
+	{
+		HandleDoorSoundEvent(bIsOpen ? EDoorSoundEvent::OpenStop : EDoorSoundEvent::CloseStop);
+	}
+	bStopSoundPending = false;
 	UpdateInteractionVolumeCollision();
 	// A player still looking at the doorway can acquire it again immediately.
 	RefreshDoorInteraction(false);
@@ -536,6 +632,8 @@ void ADestructibleDoor::OnBeforeSave()
 void ADestructibleDoor::OnAfterLoad()
 {
 	const bool bHasPose = HasSavedDoorRuntimeState() && IsValid(DoorPivot);
+	// A door saved while moving finishes silently.
+	StopDoorSound();
 
 	// Set the moving pivot BEFORE parent restores fractured/broken visuals:
 	// their initial transforms must be based on the saved pose, not BeginPlay.
@@ -637,6 +735,7 @@ void ADestructibleDoor::BreakObject(
 
 	bIsMoving = false;
 	SetActorTickEnabled(false);
+	StopDoorSound();
 
 	if (IntactMesh)
 	{
@@ -767,7 +866,7 @@ void ADestructibleDoor::Interact_Implementation(AActor* Interactor)
 		return;
 	}
 
-	ToggleDoor();
+	SetDoorOpenBy(!bIsOpen, Interactor);
 }
 
 bool ADestructibleDoor::CanInteract_Implementation(AActor* Interactor) const

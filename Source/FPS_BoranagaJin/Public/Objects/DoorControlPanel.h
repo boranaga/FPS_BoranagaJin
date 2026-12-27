@@ -7,6 +7,8 @@
 class ADestructibleDoor;
 class UControlPanelButtonComponent;
 class UControlPanelComponent;
+class USoundAttenuation;
+class USoundBase;
 class UStaticMeshComponent;
 class UTextRenderComponent;
 
@@ -75,6 +77,12 @@ protected:
 	/** The door is moving because of this button. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door Panel|Look")
 	FColor MovingLabelColor = FColor(255, 140, 0);
+
+	/** When a button is pressed. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door Panel|Sound")
+	TObjectPtr<USoundBase> ButtonSound;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door Panel|Sound")
+	TObjectPtr<USoundAttenuation> ButtonSoundAttenuation;
 
 private:
 	void SetupButton(UControlPanelButtonComponent* Button, UStaticMeshComponent* Mesh, UTextRenderComponent* Label, float Height, const TCHAR* Text);

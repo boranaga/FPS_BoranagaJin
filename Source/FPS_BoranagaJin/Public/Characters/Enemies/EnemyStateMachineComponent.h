@@ -890,6 +890,8 @@ private:
 	float InvestigateStartTime = 0.f;
 	float LastInvestigateMoveTime = -BIG_NUMBER;
 	FVector LastRequestedInvestigateLocation = FVector::ZeroVector;
+	/** Where on the NavMesh that request really leads. Can be beside the sound, for example in a doorway. */
+	FVector InvestigateMoveGoal = FVector::ZeroVector;
 
 	bool bHasHeardLocation = false;
 	bool bIsWaitingAtInvestigateLocation = false;
@@ -898,6 +900,8 @@ private:
 
 public:
 	void SetLastHeardLocation(const FVector& NewLocation);
+	/** An ordinary sound was heard during Investigate: stop waiting at the old place if the new one is elsewhere. */
+	void ResumeInvestigation();
 
 private:
 	void MoveToLastHeardLocation();

@@ -72,8 +72,6 @@ private:
     /** Push sight/hearing config changes to UAIPerceptionComponent. */
     void ApplyPerceptionSettings(const struct FEnemyAIControllerSettings& Settings);
 
-    bool FindGroundNavLocation(const FVector& InputLocation, FVector& OutLocation) const;
-
     // An Actor MoveTo is a persistent, moving-goal request. Never re-issue it
     // every Tick; it would restart/cancel the current path.
     void ResetChaseMoveCache();
@@ -169,6 +167,9 @@ protected:
     bool bIgnoreEnemyGeneratedNoise = true;
 
 public:
+    /** The NavMesh point on the floor at or below a location, where a move to that location leads. */
+    bool FindGroundNavLocation(const FVector& InputLocation, FVector& OutLocation) const;
+
     AEnemyBase* GetEnemyCharacter() const;
     void MoveToTarget(AActor* Target);
     /** Navigation on the current side of a closed door (no partial routes). */
