@@ -33,6 +33,7 @@
 #include "Misc/CommandLine.h"
 #include "Objects/CCTVCamera.h"
 #include "Objects/CCTVMonitor.h"
+#include "Settings/FPSGameUserSettings.h"
 #include "ObjectPoolSubsystem.h"
 #include "PlayerUISubsystem.h"
 #include "Tests/AutomationCommon.h"
@@ -329,6 +330,7 @@ bool FMonitorRuntimeTest::RunTest(const FString& Parameters)
 	using namespace MonitorTests;
 	const TSharedRef<TWeakObjectPtr<ACCTVMonitor>> Monitor = MakeShared<TWeakObjectPtr<ACCTVMonitor>>();
 	const TSharedRef<FRotator> Before = MakeShared<FRotator>();
+	const TSharedRef<double> FirstAim = MakeShared<double>(0.0);
 
 	ADD_LATENT_AUTOMATION_COMMAND(FUntilCommand([] { return Player() != nullptr && Player()->HasActorBegunPlay(); },
 		[this] { AddError(TEXT("Run on a map with a player.")); return true; }, 60.f));
@@ -387,10 +389,22 @@ bool FMonitorRuntimeTest::RunTest(const FString& Parameters)
 
 		Inject(TEXT("/Game/BORANAGA/Input/IA_PlayerLook.IA_PlayerLook"), FInputActionValue(FVector2D(3, 0)));
 	}, 0.2f);
-	Step([this, Monitor]
+	Step([this, Monitor, FirstAim]
 	{
 		if (!Monitor->IsValid()) { return; }
 		TestTrue(FString::Printf(TEXT("The mouse moves the aim right (%s)"), *(*Monitor)->GetFocusAim().ToString()), (*Monitor)->GetFocusAim().X > 0.5);
+		*FirstAim = (*Monitor)->GetFocusAim().X;
+		(*Monitor)->AddAimInput(-(*Monitor)->GetFocusAim());
+		// The player's setting applies at once.
+		UFPSGameUserSettings::Get()->MonitorSensitivityMultiplier *= 0.5f;
+		Inject(TEXT("/Game/BORANAGA/Input/IA_PlayerLook.IA_PlayerLook"), FInputActionValue(FVector2D(3, 0)));
+	}, 0.2f);
+	Step([this, Monitor, FirstAim]
+	{
+		if (!Monitor->IsValid()) { return; }
+		UFPSGameUserSettings::Get()->MonitorSensitivityMultiplier *= 2.f;
+		TestTrue(FString::Printf(TEXT("Half the sensitivity, half the way (%.2f, %.2f)"), *FirstAim, (*Monitor)->GetFocusAim().X),
+			FMath::IsNearlyEqual((*Monitor)->GetFocusAim().X, *FirstAim * 0.5, 0.05));
 		// To the right arrow.
 		const UControlPanelButtonComponent* Button = Find<UControlPanelButtonComponent>(Monitor->Get(), TEXT("TurnRightButton"));
 		FVector Start;

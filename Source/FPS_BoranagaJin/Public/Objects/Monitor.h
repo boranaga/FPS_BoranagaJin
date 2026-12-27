@@ -133,7 +133,7 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Monitor|Focus", meta = (ClampMin = "0.0", ClampMax = "10.0", Units = "Hz"))
 	float AimSpringFrequency = 1.f;
 
-	/** Multiplies the player's own mouse sensitivity. */
+	/** Multiplies the player's own monitor sensitivity from the settings menu. Only for a monitor that has to differ from the others. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Monitor|Focus", meta = (ClampMin = "0.01"))
 	float AimSensitivity = 1.f;
 

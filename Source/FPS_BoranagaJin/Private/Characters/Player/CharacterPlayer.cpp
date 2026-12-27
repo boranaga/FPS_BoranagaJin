@@ -836,7 +836,9 @@ void ACharacterPlayer::HandleLookInput(const FInputActionValue& Value)
 	{
 		// On a monitor the mouse moves a cursor, so an inverted view axis does not apply.
 		const UFPSGameUserSettings* Settings = UFPSGameUserSettings::Get();
-		InteractionComponent->HandleMonitorLookInput(FVector2D(InputVector.X, Settings && Settings->bInvertY ? -InputVector.Y : InputVector.Y));
+		const double Sensitivity = Settings ? Settings->MonitorSensitivityMultiplier : UFPSGameUserSettings::DefaultMonitorSensitivity;
+		InteractionComponent->HandleMonitorLookInput(
+			FVector2D(InputVector.X, Settings && Settings->bInvertY ? -InputVector.Y : InputVector.Y) * Sensitivity);
 		return;
 	}
 	AddControllerYawInput(InputVector.X);

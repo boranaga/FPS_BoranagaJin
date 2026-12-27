@@ -237,6 +237,7 @@ TArray<FSettingRow> USettingsMenuWidget::BuildRows(ESettingsTab Tab)
 		Rows.Add(Slider(LOCTEXT("YScale", "세로 감도 배율"), &FSettings::MouseYScale, FPSSettingRanges::YScale, 0.01f, false, LOCTEXT("YScaleDesc", "세로 방향 감도만 따로 조절합니다.")));
 		Rows.Add(Slider(LOCTEXT("AdsSensitivity", "조준 감도 배율"), &FSettings::AdsSensitivityMultiplier, FPSSettingRanges::AdsSensitivity, 0.01f, false, LOCTEXT("AdsSensitivityDesc", "무기를 조준할 때 감도에 곱하는 값입니다.")));
 		Rows.Add(Toggle(LOCTEXT("AdsComp", "조준 감도 시야각 보정"), &FSettings::bAdsFovCompensation, LOCTEXT("AdsCompDesc", "확대한 만큼 감도를 낮춰 화면에서 같은 속도로 느껴지게 합니다.")));
+		Rows.Add(Slider(LOCTEXT("MonitorSensitivity", "모니터 조작 감도 배율"), &FSettings::MonitorSensitivityMultiplier, FPSSettingRanges::MonitorSensitivity, 0.01f, false, LOCTEXT("MonitorSensitivityDesc", "CCTV 같은 모니터 화면을 보며 조작할 때 마우스 감도에 곱하는 값입니다.")));
 		Rows.Add(Toggle(LOCTEXT("InvertY", "Y축 반전"), &FSettings::bInvertY, LOCTEXT("InvertYDesc", "마우스를 위로 움직이면 아래를 봅니다.")));
 		Rows.Add(Header(LOCTEXT("HoldHeader", "누르고 있기 / 토글")));
 		Rows.Add(HoldToggle(LOCTEXT("AimMode", "조준 방식"), &FSettings::AimMode, LOCTEXT("AimModeDesc", "토글은 한 번 누르면 조준하고 다시 누르면 풉니다.")));

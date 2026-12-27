@@ -56,6 +56,7 @@ void UFPSGameUserSettings::ResetFPSValues()
 	MouseYScale = 1.f;
 	AdsSensitivityMultiplier = 1.f;
 	bAdsFovCompensation = true;
+	MonitorSensitivityMultiplier = DefaultMonitorSensitivity;
 	bInvertY = false;
 	AimMode = CrouchMode = SprintMode = LeanMode = EHoldToggleMode::Hold;
 	ControlPanelInput = EControlPanelInputMode::MouseClick;
@@ -98,6 +99,7 @@ void UFPSGameUserSettings::SanitizeFPSValues()
 	MouseSensitivity = FPSSettingRanges::Sensitivity.Clamp(MouseSensitivity, 1.f);
 	MouseYScale = FPSSettingRanges::YScale.Clamp(MouseYScale, 1.f);
 	AdsSensitivityMultiplier = FPSSettingRanges::AdsSensitivity.Clamp(AdsSensitivityMultiplier, 1.f);
+	MonitorSensitivityMultiplier = FPSSettingRanges::MonitorSensitivity.Clamp(MonitorSensitivityMultiplier, DefaultMonitorSensitivity);
 	MusicVolume = FPSSettingRanges::Unit.Clamp(MusicVolume, 0.8f);
 	for (float* Value : { &MasterVolume, &SFXVolume, &EnemyVolume, &AmbienceVolume, &UIVolume,
 		&CameraShakeScale, &HeadBobScale, &ColorVisionSeverity })
