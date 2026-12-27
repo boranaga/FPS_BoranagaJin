@@ -33,6 +33,7 @@ class UInventorySystemComponent;
 class UInteractionComponent;
 class UPickupMotionComponent;
 class UPlayerBreathingComponent;
+class UPlayerHeartbeatComponent;
 class UPlayerSound_DataAsset;
 class UCustomGameInstance;
 struct FPlayerSoundData;
@@ -142,6 +143,7 @@ public:
 
 	UFootstepComponent* GetFootstepComponent() const { return FootstepComponent; }
 	UPlayerBreathingComponent* GetBreathingComponent() const { return BreathingComponent; }
+	UPlayerHeartbeatComponent* GetHeartbeatComponent() const { return HeartbeatComponent; }
 
 	// for damage system comp and interactions with enemies
 	//UACDamageSystem* GetDamageSystemComponent() const { return DamageSystemComponent; }
@@ -244,6 +246,10 @@ protected:
 	/** Breathing sounds and the rhythm of the breath sway (Docs/PlayerBreathing_Design.md). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Audio", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UPlayerBreathingComponent> BreathingComponent;
+
+	/** Heartbeat: how much danger the player is in (Docs/PlayerHeartbeat_Design.md). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Audio", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UPlayerHeartbeatComponent> HeartbeatComponent;
 
 
 	// This actor component is for handling camera shakes and state-based movement

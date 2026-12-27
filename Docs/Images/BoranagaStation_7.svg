@@ -23,16 +23,16 @@
 <rect x="475" y="404" width="30" height="12" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
 <rect x="500" y="340" width="520" height="460" fill="#12393f" stroke="#66e4d5" stroke-width="2" rx="10" />
 <text x="760" y="370" fill="#edf4fa" font-size="26" text-anchor="middle">718   /   중앙 탑승홀   ·   3 × 3</text>
-<text x="760" y="396" fill="#66e4d5" font-size="17" text-anchor="middle">48.3 × 42.93 m   ·   2,073.6 m²</text>
+<text x="760" y="396" fill="#66e4d5" font-size="17" text-anchor="middle">54 × 48 m   ·   2,592 m²</text>
 <rect x="640" y="450" width="240" height="240" rx="8" stroke="#8dbbff" stroke-width="2" stroke-dasharray="7 5" fill="#16334a"/>
 <text x="760" y="479" fill="#edf4fa" font-size="21" text-anchor="middle">중앙 승강장</text>
-<text x="760" y="504" fill="#8dbbff" font-size="18" text-anchor="middle">460.8 m²</text>
+<text x="760" y="504" fill="#8dbbff" font-size="18" text-anchor="middle">576 m²</text>
 <circle cx="760" cy="570" r="50.31" fill="#050f1c" stroke="#71e0df" stroke-width="2"/>
 <polygon points="733.26,521.26 755.26,543.26 733.26,565.26 711.26,543.26" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
 <polygon points="786.74,521.26 808.74,543.26 786.74,565.26 764.74,543.26" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
 <polygon points="733.26,574.74 755.26,596.74 733.26,618.74 711.26,596.74" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
 <polygon points="786.74,574.74 808.74,596.74 786.74,618.74 764.74,596.74" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
-<text x="760" y="648" fill="#edf4fa" font-size="17" text-anchor="middle">터널 Ø 9 m</text>
+<text x="760" y="648" fill="#edf4fa" font-size="17" text-anchor="middle">터널 Ø 10.06 m</text>
 <text x="760" y="673" fill="#edf4fa" font-size="18" text-anchor="middle">승강기 4대</text>
 <text x="760" y="774" fill="#aec3d8" font-size="18" text-anchor="middle">점선은 승강장 경계   ·   내부 격벽 없음</text>
 <rect x="1339" y="475" width="12" height="30" fill="#9bb8ce" stroke="none" stroke-width="2" rx="1" />
@@ -60,32 +60,32 @@
 <rect x="140" y="100" width="160" height="220" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="220" y="179" fill="#a2d1ed" font-size="20" text-anchor="middle">701</text>
 <text x="220" y="220" fill="#edf4fa" font-size="23" text-anchor="middle">예비정</text>
-<text x="220" y="255" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
+<text x="220" y="255" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
 <rect x="320" y="100" width="160" height="220" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="400" y="179" fill="#a2d1ed" font-size="20" text-anchor="middle">702</text>
 <text x="400" y="220" fill="#edf4fa" font-size="23" text-anchor="middle">정비전실</text>
-<text x="400" y="255" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
+<text x="400" y="255" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
 <rect x="500" y="100" width="520" height="220" fill="#12393f" stroke="#66e4d5" stroke-width="2" rx="10" />
 <text x="760" y="145" fill="#66e4d5" font-size="22" text-anchor="middle">704   /   3 × 1</text>
 <text x="760" y="197" fill="#edf4fa" font-size="32" text-anchor="middle">항법·출항관제실</text>
-<text x="760" y="239" fill="#66e4d5" font-size="18" text-anchor="middle">48.3 × 21.47 m · 1,036.8 m²</text>
+<text x="760" y="239" fill="#66e4d5" font-size="18" text-anchor="middle">54 × 24 m · 1,296 m²</text>
 <text x="760" y="282" fill="#aec3d8" font-size="19" text-anchor="middle">항법 장비   ·   관제 콘솔   ·   출항로</text>
 <rect x="1040" y="100" width="160" height="220" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="1120" y="179" fill="#ffdb79" font-size="20" text-anchor="middle">706  패널</text>
 <text x="1120" y="220" fill="#edf4fa" font-size="23" text-anchor="middle">탈출전실</text>
-<text x="1120" y="255" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
+<text x="1120" y="255" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
 <rect x="1220" y="100" width="160" height="220" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="1300" y="179" fill="#ffdb79" font-size="20" text-anchor="middle">707  탈출</text>
 <text x="1300" y="220" fill="#edf4fa" font-size="23" text-anchor="middle">탈출정</text>
-<text x="1300" y="255" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
+<text x="1300" y="255" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
 <rect x="50" y="340" width="250" height="140" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="175" y="379" fill="#a2d1ed" font-size="20" text-anchor="middle">708</text>
 <text x="175" y="420" fill="#edf4fa" font-size="23" text-anchor="middle">연결교</text>
-<text x="175" y="455" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
+<text x="175" y="455" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
 <rect x="320" y="340" width="160" height="140" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
 <text x="400" y="379" fill="#aec3d8" font-size="20" text-anchor="middle">709</text>
 <text x="400" y="420" fill="#edf4fa" font-size="23" text-anchor="middle">도킹암</text>
-<text x="400" y="455" fill="#aec3d8" font-size="17" text-anchor="middle">230.4 m²</text>
+<text x="400" y="455" fill="#aec3d8" font-size="17" text-anchor="middle">288 m²</text>
 <rect x="1040" y="340" width="160" height="140" fill="#110f21" stroke="#d4afff" stroke-width="2" rx="10" stroke-dasharray="8 5"/>
 <text x="1120" y="373" fill="#d4afff" font-size="18" text-anchor="middle">713  /  VOID</text>
 <text x="1120" y="417" fill="#edf4fa" font-size="20" text-anchor="middle">압축실 상부</text>
@@ -93,73 +93,181 @@
 <rect x="1220" y="340" width="250" height="140" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="1345" y="379" fill="#a2d1ed" font-size="20" text-anchor="middle">714</text>
 <text x="1345" y="420" fill="#edf4fa" font-size="23" text-anchor="middle">기밀점검</text>
-<text x="1345" y="455" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
+<text x="1345" y="455" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
 <rect x="50" y="500" width="250" height="140" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="175" y="539" fill="#8dbbff" font-size="20" text-anchor="middle">715  ↕</text>
 <text x="175" y="580" fill="#edf4fa" font-size="23" text-anchor="middle">서계단</text>
-<text x="175" y="615" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
+<text x="175" y="615" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
 <rect x="320" y="500" width="160" height="140" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
 <text x="400" y="539" fill="#aec3d8" font-size="20" text-anchor="middle">716</text>
 <text x="400" y="580" fill="#edf4fa" font-size="23" text-anchor="middle">적재장</text>
-<text x="400" y="615" fill="#aec3d8" font-size="17" text-anchor="middle">230.4 m²</text>
+<text x="400" y="615" fill="#aec3d8" font-size="17" text-anchor="middle">288 m²</text>
 <rect x="1040" y="500" width="160" height="140" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
 <text x="1120" y="539" fill="#aec3d8" font-size="20" text-anchor="middle">720</text>
 <text x="1120" y="580" fill="#edf4fa" font-size="23" text-anchor="middle">수하물홀</text>
-<text x="1120" y="615" fill="#aec3d8" font-size="17" text-anchor="middle">230.4 m²</text>
+<text x="1120" y="615" fill="#aec3d8" font-size="17" text-anchor="middle">288 m²</text>
 <rect x="1220" y="500" width="250" height="140" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="1345" y="539" fill="#8dbbff" font-size="20" text-anchor="middle">721  ↕</text>
 <text x="1345" y="580" fill="#edf4fa" font-size="23" text-anchor="middle">동계단</text>
-<text x="1345" y="615" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
+<text x="1345" y="615" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
 <rect x="50" y="660" width="250" height="140" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="175" y="699" fill="#a2d1ed" font-size="20" text-anchor="middle">722</text>
 <text x="175" y="740" fill="#edf4fa" font-size="23" text-anchor="middle">작업복실</text>
-<text x="175" y="775" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
+<text x="175" y="775" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
 <rect x="320" y="660" width="160" height="140" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
 <text x="400" y="699" fill="#aec3d8" font-size="20" text-anchor="middle">723</text>
 <text x="400" y="740" fill="#edf4fa" font-size="23" text-anchor="middle">고정장치</text>
-<text x="400" y="775" fill="#aec3d8" font-size="17" text-anchor="middle">230.4 m²</text>
+<text x="400" y="775" fill="#aec3d8" font-size="17" text-anchor="middle">288 m²</text>
 <rect x="1040" y="660" width="160" height="140" fill="#142638" stroke="#334c63" stroke-width="2" rx="10" />
 <text x="1120" y="699" fill="#ff9987" font-size="20" text-anchor="middle">727  위험</text>
 <text x="1120" y="740" fill="#edf4fa" font-size="23" text-anchor="middle">검색실</text>
-<text x="1120" y="775" fill="#aec3d8" font-size="17" text-anchor="middle">230.4 m²</text>
+<text x="1120" y="775" fill="#aec3d8" font-size="17" text-anchor="middle">288 m²</text>
 <rect x="1220" y="660" width="250" height="140" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="1345" y="699" fill="#a2d1ed" font-size="20" text-anchor="middle">728</text>
 <text x="1345" y="740" fill="#edf4fa" font-size="23" text-anchor="middle">산소보급</text>
-<text x="1345" y="775" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
+<text x="1345" y="775" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
 <rect x="140" y="820" width="160" height="220" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="220" y="899" fill="#a2d1ed" font-size="20" text-anchor="middle">729</text>
 <text x="220" y="940" fill="#edf4fa" font-size="23" text-anchor="middle">예비복</text>
-<text x="220" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
+<text x="220" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
 <rect x="320" y="820" width="160" height="220" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="400" y="899" fill="#a2d1ed" font-size="20" text-anchor="middle">730</text>
 <text x="400" y="940" fill="#edf4fa" font-size="23" text-anchor="middle">구조장비</text>
-<text x="400" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
+<text x="400" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
 <rect x="500" y="820" width="160" height="220" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="580" y="899" fill="#a2d1ed" font-size="20" text-anchor="middle">731</text>
 <text x="580" y="940" fill="#edf4fa" font-size="23" text-anchor="middle">구급실</text>
-<text x="580" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
+<text x="580" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
 <rect x="680" y="820" width="160" height="220" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="760" y="899" fill="#a2d1ed" font-size="20" text-anchor="middle">732</text>
 <text x="760" y="940" fill="#edf4fa" font-size="23" text-anchor="middle">대합실</text>
-<text x="760" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
+<text x="760" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
 <rect x="860" y="820" width="160" height="220" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="940" y="899" fill="#a2d1ed" font-size="20" text-anchor="middle">733</text>
 <text x="940" y="940" fill="#edf4fa" font-size="23" text-anchor="middle">면세창고</text>
-<text x="940" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
+<text x="940" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
 <rect x="1040" y="820" width="160" height="220" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="1120" y="899" fill="#a2d1ed" font-size="20" text-anchor="middle">734</text>
 <text x="1120" y="940" fill="#edf4fa" font-size="23" text-anchor="middle">보안대</text>
-<text x="1120" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
+<text x="1120" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
 <rect x="1220" y="820" width="160" height="220" fill="#1c3449" stroke="#a2d1ed" stroke-width="2" rx="10" />
 <text x="1300" y="899" fill="#a2d1ed" font-size="20" text-anchor="middle">735</text>
 <text x="1300" y="940" fill="#edf4fa" font-size="23" text-anchor="middle">감시실</text>
-<text x="1300" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">345.6 m²</text>
+<text x="1300" y="975" fill="#a2d1ed" font-size="17" text-anchor="middle">432 m²</text>
 <text x="135" y="1102" fill="#a2d1ed" font-size="22" text-anchor="middle">외곽  1.5배</text>
 <text x="385" y="1102" fill="#66e4d5" font-size="22" text-anchor="middle">대형실</text>
 <text x="635" y="1102" fill="#d4afff" font-size="22" text-anchor="middle">아트리움</text>
 <text x="885" y="1102" fill="#ffdb79" font-size="22" text-anchor="middle">시작 · 목표</text>
 <text x="1135" y="1102" fill="#ff9987" font-size="22" text-anchor="middle">위험 구역</text>
 <text x="1385" y="1102" fill="#8dbbff" font-size="22" text-anchor="middle">↕  층간 이동</text>
-<text x="760" y="1156" fill="#aec3d8" font-size="20" text-anchor="middle">실선으로 연결된 방만 이동 가능   ·   모서리 설비 공간은 비통행 구역</text>
+<text x="920" y="1156" fill="#aec3d8" font-size="20" text-anchor="middle">회색 실선은 이동 경로   ·   노란 이중선은 파괴 가능한 창문   ·   설비 공간은 통행 불가</text>
 <path data-link="706-714" d="M1200 292 H 1243 V 340" fill="none" stroke="#9bb8ce" stroke-width="8" stroke-linejoin="round"/>
+<g id="hull-windows"><title>외벽 파괴 가능 창문 20개</title>
+<g transform="translate(220 100) rotate(0)" data-window="D7-선수-1" data-room="701" aria-label="선수 1번 창문 · 701호">
+<rect x="-33" y="-8" width="66" height="16" rx="3" fill="#0a1623" stroke="#ffec78" stroke-width="2"/>
+<path d="M-27 -3H27 M-27 3H27 M-27 -6V6 M27 -6V6" fill="none" stroke="#ffec78" stroke-width="2.5"/>
+<path d="M-7 5L0 -5 M1 5L8 -5" stroke="#fffadc" stroke-width="2"/>
+</g>
+<g transform="translate(400 100) rotate(0)" data-window="D7-선수-2" data-room="702" aria-label="선수 2번 창문 · 702호">
+<rect x="-33" y="-8" width="66" height="16" rx="3" fill="#0a1623" stroke="#ffec78" stroke-width="2"/>
+<path d="M-27 -3H27 M-27 3H27 M-27 -6V6 M27 -6V6" fill="none" stroke="#ffec78" stroke-width="2.5"/>
+<path d="M-7 5L0 -5 M1 5L8 -5" stroke="#fffadc" stroke-width="2"/>
+</g>
+<g transform="translate(580 100) rotate(0)" data-window="D7-선수-3" data-room="704" aria-label="선수 3번 창문 · 704호">
+<rect x="-33" y="-8" width="66" height="16" rx="3" fill="#0a1623" stroke="#ffec78" stroke-width="2"/>
+<path d="M-27 -3H27 M-27 3H27 M-27 -6V6 M27 -6V6" fill="none" stroke="#ffec78" stroke-width="2.5"/>
+<path d="M-7 5L0 -5 M1 5L8 -5" stroke="#fffadc" stroke-width="2"/>
+</g>
+<g transform="translate(760 100) rotate(0)" data-window="D7-선수-4" data-room="704" aria-label="선수 4번 창문 · 704호">
+<rect x="-33" y="-8" width="66" height="16" rx="3" fill="#0a1623" stroke="#ffec78" stroke-width="2"/>
+<path d="M-27 -3H27 M-27 3H27 M-27 -6V6 M27 -6V6" fill="none" stroke="#ffec78" stroke-width="2.5"/>
+<path d="M-7 5L0 -5 M1 5L8 -5" stroke="#fffadc" stroke-width="2"/>
+</g>
+<g transform="translate(940 100) rotate(0)" data-window="D7-선수-5" data-room="704" aria-label="선수 5번 창문 · 704호">
+<rect x="-33" y="-8" width="66" height="16" rx="3" fill="#0a1623" stroke="#ffec78" stroke-width="2"/>
+<path d="M-27 -3H27 M-27 3H27 M-27 -6V6 M27 -6V6" fill="none" stroke="#ffec78" stroke-width="2.5"/>
+<path d="M-7 5L0 -5 M1 5L8 -5" stroke="#fffadc" stroke-width="2"/>
+</g>
+<g transform="translate(1120 100) rotate(0)" data-window="D7-선수-6" data-room="706" aria-label="선수 6번 창문 · 706호">
+<rect x="-33" y="-8" width="66" height="16" rx="3" fill="#0a1623" stroke="#ffec78" stroke-width="2"/>
+<path d="M-27 -3H27 M-27 3H27 M-27 -6V6 M27 -6V6" fill="none" stroke="#ffec78" stroke-width="2.5"/>
+<path d="M-7 5L0 -5 M1 5L8 -5" stroke="#fffadc" stroke-width="2"/>
+</g>
+<g transform="translate(1300 100) rotate(0)" data-window="D7-선수-7" data-room="707" aria-label="선수 7번 창문 · 707호">
+<rect x="-33" y="-8" width="66" height="16" rx="3" fill="#0a1623" stroke="#ffec78" stroke-width="2"/>
+<path d="M-27 -3H27 M-27 3H27 M-27 -6V6 M27 -6V6" fill="none" stroke="#ffec78" stroke-width="2.5"/>
+<path d="M-7 5L0 -5 M1 5L8 -5" stroke="#fffadc" stroke-width="2"/>
+</g>
+<g transform="translate(220 1040) rotate(0)" data-window="D7-선미-1" data-room="729" aria-label="선미 1번 창문 · 729호">
+<rect x="-33" y="-8" width="66" height="16" rx="3" fill="#0a1623" stroke="#ffec78" stroke-width="2"/>
+<path d="M-27 -3H27 M-27 3H27 M-27 -6V6 M27 -6V6" fill="none" stroke="#ffec78" stroke-width="2.5"/>
+<path d="M-7 5L0 -5 M1 5L8 -5" stroke="#fffadc" stroke-width="2"/>
+</g>
+<g transform="translate(400 1040) rotate(0)" data-window="D7-선미-2" data-room="730" aria-label="선미 2번 창문 · 730호">
+<rect x="-33" y="-8" width="66" height="16" rx="3" fill="#0a1623" stroke="#ffec78" stroke-width="2"/>
+<path d="M-27 -3H27 M-27 3H27 M-27 -6V6 M27 -6V6" fill="none" stroke="#ffec78" stroke-width="2.5"/>
+<path d="M-7 5L0 -5 M1 5L8 -5" stroke="#fffadc" stroke-width="2"/>
+</g>
+<g transform="translate(580 1040) rotate(0)" data-window="D7-선미-3" data-room="731" aria-label="선미 3번 창문 · 731호">
+<rect x="-33" y="-8" width="66" height="16" rx="3" fill="#0a1623" stroke="#ffec78" stroke-width="2"/>
+<path d="M-27 -3H27 M-27 3H27 M-27 -6V6 M27 -6V6" fill="none" stroke="#ffec78" stroke-width="2.5"/>
+<path d="M-7 5L0 -5 M1 5L8 -5" stroke="#fffadc" stroke-width="2"/>
+</g>
+<g transform="translate(760 1040) rotate(0)" data-window="D7-선미-4" data-room="732" aria-label="선미 4번 창문 · 732호">
+<rect x="-33" y="-8" width="66" height="16" rx="3" fill="#0a1623" stroke="#ffec78" stroke-width="2"/>
+<path d="M-27 -3H27 M-27 3H27 M-27 -6V6 M27 -6V6" fill="none" stroke="#ffec78" stroke-width="2.5"/>
+<path d="M-7 5L0 -5 M1 5L8 -5" stroke="#fffadc" stroke-width="2"/>
+</g>
+<g transform="translate(940 1040) rotate(0)" data-window="D7-선미-5" data-room="733" aria-label="선미 5번 창문 · 733호">
+<rect x="-33" y="-8" width="66" height="16" rx="3" fill="#0a1623" stroke="#ffec78" stroke-width="2"/>
+<path d="M-27 -3H27 M-27 3H27 M-27 -6V6 M27 -6V6" fill="none" stroke="#ffec78" stroke-width="2.5"/>
+<path d="M-7 5L0 -5 M1 5L8 -5" stroke="#fffadc" stroke-width="2"/>
+</g>
+<g transform="translate(1120 1040) rotate(0)" data-window="D7-선미-6" data-room="734" aria-label="선미 6번 창문 · 734호">
+<rect x="-33" y="-8" width="66" height="16" rx="3" fill="#0a1623" stroke="#ffec78" stroke-width="2"/>
+<path d="M-27 -3H27 M-27 3H27 M-27 -6V6 M27 -6V6" fill="none" stroke="#ffec78" stroke-width="2.5"/>
+<path d="M-7 5L0 -5 M1 5L8 -5" stroke="#fffadc" stroke-width="2"/>
+</g>
+<g transform="translate(1300 1040) rotate(0)" data-window="D7-선미-7" data-room="735" aria-label="선미 7번 창문 · 735호">
+<rect x="-33" y="-8" width="66" height="16" rx="3" fill="#0a1623" stroke="#ffec78" stroke-width="2"/>
+<path d="M-27 -3H27 M-27 3H27 M-27 -6V6 M27 -6V6" fill="none" stroke="#ffec78" stroke-width="2.5"/>
+<path d="M-7 5L0 -5 M1 5L8 -5" stroke="#fffadc" stroke-width="2"/>
+</g>
+<g transform="translate(50 410) rotate(90)" data-window="D7-좌현-1" data-room="708" aria-label="좌현 1번 창문 · 708호">
+<rect x="-33" y="-8" width="66" height="16" rx="3" fill="#0a1623" stroke="#ffec78" stroke-width="2"/>
+<path d="M-27 -3H27 M-27 3H27 M-27 -6V6 M27 -6V6" fill="none" stroke="#ffec78" stroke-width="2.5"/>
+<path d="M-7 5L0 -5 M1 5L8 -5" stroke="#fffadc" stroke-width="2"/>
+</g>
+<g transform="translate(50 570) rotate(90)" data-window="D7-좌현-2" data-room="715" aria-label="좌현 2번 창문 · 715호">
+<rect x="-33" y="-8" width="66" height="16" rx="3" fill="#0a1623" stroke="#ffec78" stroke-width="2"/>
+<path d="M-27 -3H27 M-27 3H27 M-27 -6V6 M27 -6V6" fill="none" stroke="#ffec78" stroke-width="2.5"/>
+<path d="M-7 5L0 -5 M1 5L8 -5" stroke="#fffadc" stroke-width="2"/>
+</g>
+<g transform="translate(50 730) rotate(90)" data-window="D7-좌현-3" data-room="722" aria-label="좌현 3번 창문 · 722호">
+<rect x="-33" y="-8" width="66" height="16" rx="3" fill="#0a1623" stroke="#ffec78" stroke-width="2"/>
+<path d="M-27 -3H27 M-27 3H27 M-27 -6V6 M27 -6V6" fill="none" stroke="#ffec78" stroke-width="2.5"/>
+<path d="M-7 5L0 -5 M1 5L8 -5" stroke="#fffadc" stroke-width="2"/>
+</g>
+<g transform="translate(1470 410) rotate(90)" data-window="D7-우현-1" data-room="714" aria-label="우현 1번 창문 · 714호">
+<rect x="-33" y="-8" width="66" height="16" rx="3" fill="#0a1623" stroke="#ffec78" stroke-width="2"/>
+<path d="M-27 -3H27 M-27 3H27 M-27 -6V6 M27 -6V6" fill="none" stroke="#ffec78" stroke-width="2.5"/>
+<path d="M-7 5L0 -5 M1 5L8 -5" stroke="#fffadc" stroke-width="2"/>
+</g>
+<g transform="translate(1470 570) rotate(90)" data-window="D7-우현-2" data-room="721" aria-label="우현 2번 창문 · 721호">
+<rect x="-33" y="-8" width="66" height="16" rx="3" fill="#0a1623" stroke="#ffec78" stroke-width="2"/>
+<path d="M-27 -3H27 M-27 3H27 M-27 -6V6 M27 -6V6" fill="none" stroke="#ffec78" stroke-width="2.5"/>
+<path d="M-7 5L0 -5 M1 5L8 -5" stroke="#fffadc" stroke-width="2"/>
+</g>
+<g transform="translate(1470 730) rotate(90)" data-window="D7-우현-3" data-room="728" aria-label="우현 3번 창문 · 728호">
+<rect x="-33" y="-8" width="66" height="16" rx="3" fill="#0a1623" stroke="#ffec78" stroke-width="2"/>
+<path d="M-27 -3H27 M-27 3H27 M-27 -6V6 M27 -6V6" fill="none" stroke="#ffec78" stroke-width="2.5"/>
+<path d="M-7 5L0 -5 M1 5L8 -5" stroke="#fffadc" stroke-width="2"/>
+</g>
+</g>
+<g transform="translate(133 1149) rotate(0)">
+<rect x="-33" y="-8" width="66" height="16" rx="3" fill="#0a1623" stroke="#ffec78" stroke-width="2"/>
+<path d="M-27 -3H27 M-27 3H27 M-27 -6V6 M27 -6V6" fill="none" stroke="#ffec78" stroke-width="2.5"/>
+<path d="M-7 5L0 -5 M1 5L8 -5" stroke="#fffadc" stroke-width="2"/>
+</g>
+<text x="188" y="1156" fill="#ffec78" font-size="20" text-anchor="start">외벽 창문  × 20</text>
 </svg>

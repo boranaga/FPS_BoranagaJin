@@ -57,6 +57,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Cabinet|Vent")
 	void SetVentHeights(float NewUpperHeight, float NewLowerHeight);
 
+	/** 두 지점을 잇는 선이 문의 구멍 묶음을 지나는지 검사한다. 구멍은 보이기만 하고 콜리전은 막혀 있어 선 검사로는 알 수 없다. */
+	bool IsLineThroughVent(const FVector& Start, const FVector& End) const;
+
 	UFUNCTION(BlueprintPure, Category = "Cabinet")
 	ECabinetSequence GetCurrentSequence() const { return Sequence; }
 
@@ -172,6 +175,8 @@ private:
 	void PlaceHandles();
 	/** 두 높이를 문 머티리얼에 전달해 구멍을 옮긴다. 문을 벗어나거나 서로 겹치는 값은 가장 가까운 위치로 맞춘다. */
 	void PlaceVents();
+	/** 두 구멍 묶음의 현재 중심. IntactMesh 기준이며, 구멍이 없는 문이면 비어 있다. */
+	TArray<FVector, TInlineAllocator<2>> VentCenters;
 	/** 이번 동작에서 손을 쓸 수 있으면 플레이어의 모션 컴포넌트 */
 	UPickupMotionComponent* GetHandMotion() const;
 	bool IsPlayerInside() const;

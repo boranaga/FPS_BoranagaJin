@@ -392,6 +392,7 @@ void ADestructibleCabinet::PlaceVents()
 {
 	// 구멍 중심에서 묶음 끝까지의 절반 높이 7에 여유 1을 더한 값. 문 메시 기준이다.
 	constexpr double HalfSize = 8.0;
+	VentCenters.Reset();
 	for (UStaticMeshComponent* Mesh : { IntactMesh, BrokenMesh })
 	{
 		const UStaticMesh* Door = IsValid(Mesh) ? Mesh->GetStaticMesh() : nullptr;
@@ -411,11 +412,36 @@ void ADestructibleCabinet::PlaceVents()
 		const double UpperZ = FMath::Clamp(ToMesh(Upper, UpperVentHeight), Box.Min.Z + HalfSize * 3.0, Box.Max.Z - HalfSize);
 		const double LowerZ = FMath::Clamp(ToMesh(Lower, LowerVentHeight), Box.Min.Z + HalfSize, UpperZ - HalfSize * 2.0);
 
+		if (Mesh == IntactMesh)
+		{
+			VentCenters.Add(FVector(Upper->RelativeLocation.X, Upper->RelativeLocation.Y, UpperZ));
+			VentCenters.Add(FVector(Lower->RelativeLocation.X, Lower->RelativeLocation.Y, LowerZ));
+		}
+
 		// 정점은 문 안에서 고정된 거리만 움직이므로 그림자를 매 프레임 다시 그릴 필요가 없다.
 		Mesh->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid;
 		Mesh->SetScalarParameterForDefaultCustomPrimitiveData(TEXT("VentUpperOffset"), UpperZ - Upper->RelativeLocation.Z);
 		Mesh->SetScalarParameterForDefaultCustomPrimitiveData(TEXT("VentLowerOffset"), LowerZ - Lower->RelativeLocation.Z);
 	}
+}
+
+bool ADestructibleCabinet::IsLineThroughVent(const FVector& Start, const FVector& End) const
+{
+	// 구멍 묶음의 절반 크기. make_locker_door_vent.py의 BAR_X0/X1, BAR_STEP, BAR_R와 같다. 문의 두께 방향은 메시의 Y다.
+	constexpr double HalfWidth = 10.67;
+	constexpr double HalfHeight = 6.5;
+	if (bDestroyed || !IsValid(IntactMesh)) return false;
+
+	const FTransform& ToWorld = IntactMesh->GetComponentTransform();
+	const FVector A = ToWorld.InverseTransformPosition(Start);
+	const FVector B = ToWorld.InverseTransformPosition(End);
+	for (const FVector& Center : VentCenters)
+	{
+		if ((A.Y - Center.Y) * (B.Y - Center.Y) >= 0.0) continue; // 두 지점이 문의 같은 쪽에 있다.
+		const FVector Point = FMath::Lerp(A, B, (Center.Y - A.Y) / (B.Y - A.Y));
+		if (FMath::Abs(Point.X - Center.X) <= HalfWidth && FMath::Abs(Point.Z - Center.Z) <= HalfHeight) return true;
+	}
+	return false;
 }
 
 UPickupMotionComponent* ADestructibleCabinet::GetHandMotion() const

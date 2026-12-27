@@ -88,5 +88,10 @@ enum class ESoundID : uint8
     Player_Breath_Mask_In,
     Player_Breath_Mask_Out,
     Player_Cough,
-    Player_Gasp
+    Player_Gasp,
+
+    // Player heart, one ID for each pace (append only).
+    Player_Heartbeat_Slow,
+    Player_Heartbeat_Medium,
+    Player_Heartbeat_Fast
 };

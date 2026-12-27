@@ -4,10 +4,10 @@
 <text x="532" y="56" fill="#edf4fa" font-size="31" text-anchor="middle">중앙 수직 터널 · 승강기 4대</text>
 <text x="1450" y="55" fill="#afcbd9" font-size="21" text-anchor="end">D1 – D7    /    공통 상세</text>
 <rect x="230" y="220" width="600" height="600" fill="#16617b" stroke="#5699ac" stroke-width="2"/>
-<text x="530" y="105" fill="#edf4fa" font-size="20" text-anchor="middle">선수   +X   ↑     /     폭 21.47 m</text>
-<text x="530" y="960" fill="#edf4fa" font-size="20" text-anchor="middle">선미   −X   ↓     /     깊이 21.47 m</text>
-<text x="530" y="180" fill="#edf4fa" font-size="23" text-anchor="middle">정사각형 승강장   ·   460.8 m²</text>
-<text x="530" y="869" fill="#edf4fa" font-size="20" text-anchor="middle">외곽 순환 통로   ≥   2.5 m</text>
+<text x="530" y="105" fill="#edf4fa" font-size="20" text-anchor="middle">선수   +X   ↑     /     폭 24 m</text>
+<text x="530" y="960" fill="#edf4fa" font-size="20" text-anchor="middle">선미   −X   ↓     /     깊이 24 m</text>
+<text x="530" y="180" fill="#edf4fa" font-size="23" text-anchor="middle">정사각형 승강장   ·   576 m²</text>
+<text x="530" y="869" fill="#edf4fa" font-size="20" text-anchor="middle">외곽 순환 통로   ≥   2.8 m</text>
 <circle cx="530" cy="520" r="125.78" fill="#050f1c" stroke="#71e0df" stroke-width="2"/>
 <polygon points="463.16,398.16 518.16,453.16 463.16,508.16 408.16,453.16" fill="#ff873c" stroke="#0b2131" stroke-width="1.5"/>
 <text x="463" y="461" fill="#132738" font-size="24" text-anchor="middle">A</text>
@@ -25,15 +25,15 @@
 <text x="597" y="595" fill="#132738" font-size="24" text-anchor="middle">D</text>
 <line x1="607.94" y1="619.94" x2="629.94" y2="597.94" stroke="#fff4d9" stroke-width="5"/>
 <text x="654" y="652" fill="#fff4d9" font-size="28" text-anchor="middle">↘</text>
-<text x="530" y="526" fill="#93f5ed" font-size="18" text-anchor="middle">Ø 9 m</text>
+<text x="530" y="526" fill="#93f5ed" font-size="18" text-anchor="middle">Ø 10.06 m</text>
 <text x="125" y="510" fill="#edf4fa" font-size="22" text-anchor="middle">좌현  −Y</text>
-<text x="125" y="546" fill="#b9d7e3" font-size="18" text-anchor="middle">측면 여유 6.23 m</text>
+<text x="125" y="546" fill="#b9d7e3" font-size="18" text-anchor="middle">측면 여유 6.97 m</text>
 <text x="926" y="510" fill="#edf4fa" font-size="22" text-anchor="middle">우현  +Y</text>
-<text x="926" y="546" fill="#b9d7e3" font-size="18" text-anchor="middle">측면 여유 6.23 m</text>
+<text x="926" y="546" fill="#b9d7e3" font-size="18" text-anchor="middle">측면 여유 6.97 m</text>
 <path d="M530 220 V394.22" stroke="#b9d7e3" stroke-width="2" stroke-dasharray="5 6"/>
-<text x="583" y="312" fill="#edf4fa" font-size="19" text-anchor="middle">6.23 m</text>
+<text x="583" y="312" fill="#edf4fa" font-size="19" text-anchor="middle">6.97 m</text>
 <path d="M530 645.78 V820" stroke="#b9d7e3" stroke-width="2" stroke-dasharray="5 6"/>
-<text x="583" y="739" fill="#edf4fa" font-size="19" text-anchor="middle">6.23 m</text>
+<text x="583" y="739" fill="#edf4fa" font-size="19" text-anchor="middle">6.97 m</text>
 <text x="1250" y="126" fill="#eaf5ff" font-size="26" text-anchor="middle">D1 – D7  수직 단면</text>
 <text x="1250" y="166" fill="#adcadb" font-size="18" text-anchor="middle">A · D 대각 단면   /   층간 12 m</text>
 <rect x="1130" y="202" width="228" height="496" fill="#050f1c"/>
