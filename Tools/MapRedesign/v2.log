@@ -1,0 +1,397 @@
+10:50:34 | INFO: Data are loaded, start creating Blender stuff
+10:50:34 | INFO: Blender create Mesh node Plane.192
+10:50:34 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_01_BaseColor_Red.png
+10:50:34 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_01_ORM.png
+10:50:34 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_01_Normal.png
+10:50:34 | INFO: glTF import finished in 0.01s
+10:50:34 | INFO: Data are loaded, start creating Blender stuff
+10:50:34 | INFO: Blender create Mesh node Plane.081
+10:50:34 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_BaseColor_Red.png
+10:50:34 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_ORM.png
+10:50:34 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_Normal.png
+10:50:34 | ERROR: Missing image file (index 4): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_BaseColor_Red.png
+10:50:34 | ERROR: Missing image file (index 5): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_ORM.png
+10:50:34 | ERROR: Missing image file (index 3): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_Normal.png
+10:50:34 | ERROR: Missing image file (index 6): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Decals.png
+10:50:34 | INFO: glTF import finished in 0.02s
+10:50:34 | INFO: Data are loaded, start creating Blender stuff
+10:50:34 | INFO: Blender create Mesh node Plane.093
+10:50:34 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_BaseColor_Red.png
+10:50:34 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_ORM.png
+10:50:34 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_Normal.png
+10:50:34 | INFO: glTF import finished in 0.00s
+10:50:34 | INFO: Data are loaded, start creating Blender stuff
+10:50:34 | INFO: Blender create Mesh node Plane.101
+10:50:34 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_BaseColor_Red.png
+10:50:34 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_ORM.png
+10:50:34 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_Normal.png
+10:50:34 | ERROR: Missing image file (index 4): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_BaseColor_Red.png
+10:50:34 | ERROR: Missing image file (index 5): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_ORM.png
+10:50:34 | ERROR: Missing image file (index 3): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_Normal.png
+10:50:34 | ERROR: Missing image file (index 6): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Decals.png
+10:50:34 | INFO: glTF import finished in 0.01s
+10:50:34 | INFO: Data are loaded, start creating Blender stuff
+10:50:34 | INFO: Blender create Mesh node Plane.085
+10:50:34 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_BaseColor_Red.png
+10:50:34 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_ORM.png
+10:50:34 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_Normal.png
+10:50:34 | INFO: glTF import finished in 0.00s
+10:50:34 | INFO: Data are loaded, start creating Blender stuff
+10:50:34 | INFO: Blender create Mesh node Plane.077
+10:50:34 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_03_BaseColor.png
+10:50:34 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_03_ORM.png
+10:50:34 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_03_Normal.png
+10:50:34 | INFO: glTF import finished in 0.01s
+10:50:34 | INFO: Data are loaded, start creating Blender stuff
+10:50:34 | INFO: Blender create Mesh node Plane.131
+10:50:34 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_BaseColor.png
+10:50:34 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_ORM.png
+10:50:34 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_Normal.png
+10:50:35 | ERROR: Missing image file (index 4): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 5): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_ORM.png
+10:50:35 | ERROR: Missing image file (index 3): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_Normal.png
+10:50:35 | ERROR: Missing image file (index 7): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 8): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_ORM.png
+10:50:35 | ERROR: Missing image file (index 6): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_Normal.png
+10:50:35 | ERROR: Missing image file (index 9): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Decals.png
+10:50:35 | ERROR: Missing image file (index 10): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_Cables.png
+10:50:35 | INFO: glTF import finished in 0.02s
+10:50:35 | INFO: Data are loaded, start creating Blender stuff
+10:50:35 | INFO: Blender create Mesh node Plane.071
+10:50:35 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_ORM.png
+10:50:35 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_Normal.png
+10:50:35 | ERROR: Missing image file (index 4): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 5): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_ORM.png
+10:50:35 | ERROR: Missing image file (index 3): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_Normal.png
+10:50:35 | ERROR: Missing image file (index 6): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_BaseColor.png
+10:50:35 | INFO: glTF import finished in 0.01s
+10:50:35 | INFO: Data are loaded, start creating Blender stuff
+10:50:35 | INFO: Blender create Mesh node Cube.017
+10:50:35 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_BaseColor.png
+10:50:35 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_ORM.png
+10:50:35 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_Normal.png
+10:50:35 | ERROR: Missing image file (index 4): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 5): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_ORM.png
+10:50:35 | ERROR: Missing image file (index 3): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_Normal.png
+10:50:35 | ERROR: Missing image file (index 7): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 8): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_ORM.png
+10:50:35 | ERROR: Missing image file (index 6): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_Normal.png
+10:50:35 | ERROR: Missing image file (index 9): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Decals.png
+10:50:35 | ERROR: Missing image file (index 10): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_Cables.png
+10:50:35 | INFO: glTF import finished in 0.01s
+10:50:35 | INFO: Data are loaded, start creating Blender stuff
+10:50:35 | INFO: Blender create Mesh node Plane.069
+10:50:35 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_ORM.png
+10:50:35 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_Normal.png
+10:50:35 | ERROR: Missing image file (index 4): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 5): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_ORM.png
+10:50:35 | ERROR: Missing image file (index 3): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_Normal.png
+10:50:35 | ERROR: Missing image file (index 6): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_BaseColor.png
+10:50:35 | INFO: glTF import finished in 0.01s
+10:50:35 | INFO: Data are loaded, start creating Blender stuff
+10:50:35 | INFO: Blender create Mesh node Cube.035
+10:50:35 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Columns\T_Trim_01_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Columns\T_Trim_01_ORM.png
+10:50:35 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Columns\T_Trim_01_Normal.png
+10:50:35 | ERROR: Missing image file (index 4): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Columns\T_Trim_02_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 5): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Columns\T_Trim_02_ORM.png
+10:50:35 | ERROR: Missing image file (index 3): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Columns\T_Trim_02_Normal.png
+10:50:35 | INFO: glTF import finished in 0.01s
+10:50:35 | INFO: Data are loaded, start creating Blender stuff
+10:50:35 | INFO: Blender create Mesh node Plane.175
+10:50:35 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_02_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_02_ORM.png
+10:50:35 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_02_Normal.png
+10:50:35 | INFO: glTF import finished in 0.01s
+10:50:35 | INFO: Data are loaded, start creating Blender stuff
+10:50:35 | INFO: Blender create Mesh node Plane.088
+10:50:35 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_ORM.png
+10:50:35 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_Normal.png
+10:50:35 | ERROR: Missing image file (index 4): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 5): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_ORM.png
+10:50:35 | ERROR: Missing image file (index 3): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_Normal.png
+10:50:35 | ERROR: Missing image file (index 7): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_Cables.png
+10:50:35 | ERROR: Missing image file (index 8): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_ORM.png
+10:50:35 | ERROR: Missing image file (index 6): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_Normal.png
+10:50:35 | INFO: glTF import finished in 0.01s
+10:50:35 | INFO: Data are loaded, start creating Blender stuff
+10:50:35 | INFO: Blender create Mesh node Plane.089
+10:50:35 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_ORM.png
+10:50:35 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_Normal.png
+10:50:35 | ERROR: Missing image file (index 4): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 5): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_ORM.png
+10:50:35 | ERROR: Missing image file (index 3): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_Normal.png
+10:50:35 | ERROR: Missing image file (index 7): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_Cables.png
+10:50:35 | ERROR: Missing image file (index 8): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_ORM.png
+10:50:35 | ERROR: Missing image file (index 6): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_Normal.png
+10:50:35 | INFO: glTF import finished in 0.02s
+10:50:35 | INFO: Data are loaded, start creating Blender stuff
+10:50:35 | INFO: Blender create Mesh node Plane.133
+10:50:35 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_03_BaseColor.png
+10:50:35 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_03_ORM.png
+10:50:35 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_03_Normal.png
+10:50:35 | INFO: glTF import finished in 0.01s
+10:50:35 | INFO: Data are loaded, start creating Blender stuff
+10:50:35 | INFO: Blender create Mesh node Plane.113
+10:50:35 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_ORM.png
+10:50:35 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_Normal.png
+10:50:35 | ERROR: Missing image file (index 4): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 5): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_ORM.png
+10:50:35 | ERROR: Missing image file (index 3): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_Normal.png
+10:50:35 | ERROR: Missing image file (index 7): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_PaddedWall_BaseColor.png
+10:50:35 | ERROR: Missing image file (index 8): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_PaddedWall_ORM.png
+10:50:35 | ERROR: Missing image file (index 6): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_PaddedWall_Normal.png
+10:50:35 | INFO: glTF import finished in 0.02s
+10:50:35 | INFO: Data are loaded, start creating Blender stuff
+10:50:35 | INFO: Blender create Mesh node Plane.143
+10:50:35 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_BaseColor.png
+10:50:35 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_ORM.png
+10:50:35 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_Normal.png
+10:50:35 | ERROR: Missing image file (index 3): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Decals.png
+10:50:35 | ERROR: Missing image file (index 4): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_Cables.png
+10:50:35 | INFO: glTF import finished in 0.01s
+10:50:35 | INFO: Data are loaded, start creating Blender stuff
+10:50:35 | INFO: Blender create Mesh node Plane.165
+10:50:35 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_ORM.png
+10:50:35 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_Normal.png
+10:50:35 | ERROR: Missing image file (index 4): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 5): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_ORM.png
+10:50:35 | ERROR: Missing image file (index 3): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_Normal.png
+10:50:35 | ERROR: Missing image file (index 7): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_PaddedWall_BaseColor.png
+10:50:35 | ERROR: Missing image file (index 8): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_PaddedWall_ORM.png
+10:50:35 | ERROR: Missing image file (index 6): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_PaddedWall_Normal.png
+10:50:35 | INFO: glTF import finished in 0.01s
+10:50:35 | INFO: Data are loaded, start creating Blender stuff
+10:50:35 | INFO: Blender create Mesh node Plane.006
+10:50:35 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_BaseColor.png
+10:50:35 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_ORM.png
+10:50:35 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_Normal.png
+10:50:35 | ERROR: Missing image file (index 3): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Decals.png
+10:50:35 | ERROR: Missing image file (index 4): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_Cables.png
+10:50:35 | INFO: glTF import finished in 0.01s
+10:50:35 | INFO: Data are loaded, start creating Blender stuff
+10:50:35 | INFO: Blender create Mesh node Plane.104
+10:50:35 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_ORM.png
+10:50:35 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_Normal.png
+10:50:35 | ERROR: Missing image file (index 4): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 5): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_ORM.png
+10:50:35 | ERROR: Missing image file (index 3): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_Normal.png
+10:50:35 | ERROR: Missing image file (index 6): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Decals.png
+10:50:35 | INFO: glTF import finished in 0.02s
+10:50:35 | INFO: Data are loaded, start creating Blender stuff
+10:50:35 | INFO: Blender create Mesh node Plane.074
+10:50:35 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_ORM.png
+10:50:35 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_02_Normal.png
+10:50:35 | ERROR: Missing image file (index 4): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 5): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_ORM.png
+10:50:35 | ERROR: Missing image file (index 3): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_01_Normal.png
+10:50:35 | ERROR: Missing image file (index 7): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_Cables.png
+10:50:35 | ERROR: Missing image file (index 8): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_ORM.png
+10:50:35 | ERROR: Missing image file (index 6): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Walls\T_Trim_03_Normal.png
+10:50:35 | INFO: glTF import finished in 0.02s
+10:50:35 | INFO: Data are loaded, start creating Blender stuff
+10:50:35 | INFO: Blender create Mesh node Plane.120
+10:50:35 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_02_BaseColor.png
+10:50:35 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_02_ORM.png
+10:50:35 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_02_Normal.png
+10:50:35 | INFO: glTF import finished in 0.02s
+10:50:35 | INFO: Data are loaded, start creating Blender stuff
+10:50:35 | INFO: Blender create Mesh node Plane.129
+10:50:35 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_02_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_02_ORM.png
+10:50:35 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_02_Normal.png
+10:50:35 | INFO: glTF import finished in 0.02s
+10:50:35 | INFO: Data are loaded, start creating Blender stuff
+10:50:35 | INFO: Blender create Mesh node Plane.102
+10:50:35 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_01_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_01_ORM.png
+10:50:35 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_01_Normal.png
+10:50:35 | INFO: glTF import finished in 0.03s
+10:50:35 | INFO: Data are loaded, start creating Blender stuff
+10:50:35 | INFO: Blender create Mesh node Plane.184
+10:50:35 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_01_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_01_ORM.png
+10:50:35 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_01_Normal.png
+10:50:35 | ERROR: Missing image file (index 4): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_02_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 5): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_02_ORM.png
+10:50:35 | ERROR: Missing image file (index 3): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_02_Normal.png
+10:50:35 | INFO: glTF import finished in 0.03s
+10:50:35 | INFO: Data are loaded, start creating Blender stuff
+10:50:35 | INFO: Blender create Mesh node Plane.091
+10:50:35 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_02_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_02_ORM.png
+10:50:35 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_02_Normal.png
+10:50:35 | INFO: glTF import finished in 0.04s
+10:50:35 | INFO: Data are loaded, start creating Blender stuff
+10:50:35 | INFO: Blender create Mesh node Cube.005
+10:50:35 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_01_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_01_ORM.png
+10:50:35 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Platforms\T_Trim_01_Normal.png
+10:50:35 | INFO: glTF import finished in 0.06s
+10:50:35 | INFO: Data are loaded, start creating Blender stuff
+10:50:35 | INFO: Blender create Mesh node Cube.051
+10:50:35 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_01_BaseColor_Red.png
+10:50:35 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_01_ORM.png
+10:50:35 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_01_Normal.png
+10:50:35 | INFO: glTF import finished in 0.05s
+FBX version: 7400
+10:50:36 | INFO: Data are loaded, start creating Blender stuff
+10:50:36 | INFO: Blender create Mesh node Cube.031
+10:50:36 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Columns\T_Trim_02_BaseColor_Red.png
+10:50:36 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Columns\T_Trim_02_ORM.png
+10:50:36 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Columns\T_Trim_02_Normal.png
+10:50:36 | ERROR: Missing image file (index 4): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Columns\T_Trim_01_BaseColor_Red.png
+10:50:36 | ERROR: Missing image file (index 5): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Columns\T_Trim_01_ORM.png
+10:50:36 | ERROR: Missing image file (index 3): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Columns\T_Trim_01_Normal.png
+10:50:36 | INFO: glTF import finished in 0.07s
+10:50:36 | INFO: Data are loaded, start creating Blender stuff
+10:50:36 | INFO: Blender create Mesh node Plane.097
+10:50:36 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Decals.png
+10:50:36 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_01_BaseColor_Red.png
+10:50:36 | ERROR: Missing image file (index 3): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_01_ORM.png
+10:50:36 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_01_Normal.png
+10:50:36 | INFO: glTF import finished in 0.06s
+FBX version: 7400
+10:50:36 | INFO: Data are loaded, start creating Blender stuff
+10:50:36 | INFO: Blender create Mesh node Cube.001
+10:50:36 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_02_BaseColor_Red.png
+10:50:36 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_02_ORM.png
+10:50:36 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_02_Normal.png
+10:50:36 | INFO: glTF import finished in 0.06s
+10:50:36 | INFO: Data are loaded, start creating Blender stuff
+10:50:36 | INFO: Blender create Mesh node Cube.023
+10:50:36 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_02_BaseColor_Red.png
+10:50:36 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_02_ORM.png
+10:50:36 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_02_Normal.png
+10:50:36 | INFO: glTF import finished in 0.07s
+10:50:36 | INFO: Data are loaded, start creating Blender stuff
+10:50:36 | INFO: Blender create Mesh node Cube.016
+10:50:36 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_02_BaseColor_Red.png
+10:50:36 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_02_ORM.png
+10:50:36 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_02_Normal.png
+10:50:36 | ERROR: Missing image file (index 4): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_01_BaseColor_Red.png
+10:50:36 | ERROR: Missing image file (index 5): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_01_ORM.png
+10:50:36 | ERROR: Missing image file (index 3): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_01_Normal.png
+10:50:36 | INFO: Blender create Mesh node Cube.001
+10:50:36 | INFO: glTF import finished in 0.34s
+10:50:37 | INFO: Data are loaded, start creating Blender stuff
+10:50:37 | INFO: Blender create Mesh node Cylinder.021
+10:50:37 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_01_BaseColor_Red.png
+10:50:37 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_01_ORM.png
+10:50:37 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_01_Normal.png
+10:50:37 | ERROR: Missing image file (index 4): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_02_BaseColor_Red.png
+10:50:37 | ERROR: Missing image file (index 5): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_02_ORM.png
+10:50:37 | ERROR: Missing image file (index 3): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Props\T_Trim_02_Normal.png
+10:50:37 | INFO: glTF import finished in 0.08s
+FBX version: 7400
+FBX version: 7400
+FBX version: 7400
+FBX version: 7400
+10:50:37 | INFO: Data are loaded, start creating Blender stuff
+10:50:37 | INFO: Blender create Mesh node Sphere.005
+10:50:38 | INFO: glTF import finished in 0.30s
+FBX version: 7400
+FBX version: 7400
+FBX version: 7400
+FBX version: 7400
+10:50:38 | INFO: Data are loaded, start creating Blender stuff
+10:50:38 | INFO: Blender create Mesh node Cylinder.032
+10:50:38 | ERROR: Missing image file (index 1): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Columns\T_Trim_01_BaseColor_Red.png
+10:50:38 | ERROR: Missing image file (index 2): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Columns\T_Trim_01_ORM.png
+10:50:38 | ERROR: Missing image file (index 0): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Columns\T_Trim_01_Normal.png
+10:50:38 | ERROR: Missing image file (index 4): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Columns\T_Trim_02_BaseColor_Red.png
+10:50:38 | ERROR: Missing image file (index 5): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Columns\T_Trim_02_ORM.png
+10:50:38 | ERROR: Missing image file (index 3): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Columns\T_Trim_02_Normal.png
+10:50:38 | ERROR: Missing image file (index 7): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Columns\T_PaddedWall_BaseColor.png
+10:50:38 | ERROR: Missing image file (index 8): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Columns\T_PaddedWall_ORM.png
+10:50:38 | ERROR: Missing image file (index 6): C:\Users\MS\Downloads\SciFi_Extracted\Quaternius\Modular SciFi MegaKit[Standard]\glTF\Columns\T_PaddedWall_Normal.png
+10:50:38 | INFO: glTF import finished in 0.09s
+C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview_v2.py:107: DeprecationWarning: 'World.use_nodes' is expected to be removed in Blender 6.0
+  world.use_nodes = True
+00:08.672  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\v2\top.png'
+00:12.172  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\v2\reactor.png'
+00:12.953  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\v2\corridor.png'
+00:16.297  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\v2\hydro.png'
+Blender 5.1.2 (hash ec6e62d40fa9 built 2026-05-19 01:37:34)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2330 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2382 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2374 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2379 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2393 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2362 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2390 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2377 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2374 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2380 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2389 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2374 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2389 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2382 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2373 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2380 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2379 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2371 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2389 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2383 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2376 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2384 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2393 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2361 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2392 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2372 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2377 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2389 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2379 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2367 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2385 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2389 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2379 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2389 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2366 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2367 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2391 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2393 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2380 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2388 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2386 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2370 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2378 / 00:20.938  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\v2\lab.png'
+00:21.828  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\v2\medbay.png'
+FBX version: 7400
+FBX version: 7400
+FBX version: 7400
+FBX version: 7400
+V2 walk reached=300/300 unreachable=[]
+V2 report {'cells': 300, 'reached': 300, 'dead_ends': [(15, 2), (16, 3), (5, 9), (7, 14), (17, 27)], 'long_straights': [(2, 5, 'S', 9), (12, 8, 'S', 10), (7, 13, 'E', 11), (4, 14, 'S', 6), (17, 16, 'S', 6), (9, 20, 'S', 6), (15, 23, 'S', 6), (5, 27, 'E', 13)], 'doors': {'arrival': 2, 'medbay': 4, 'lab': 3, 'storage': 2, 'quarters': 6, 'reactor': 6, 'hydroponics': 5, 'security': 2, 'generator': 5, 'exit': 2}}
+V2 done items=1473 lights=98
+2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2374 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2378 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2392 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2379 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2369 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2387 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2390 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2378 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2392 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2368 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2375 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2382 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2388 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2367 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2392 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2391 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2375 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2388 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2366 / 2048)
+Error: Shadow buffer full, may result in missing shadows and lower performance. (2390 / 2048)
+
+Blender quit

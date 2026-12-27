@@ -1,0 +1,45 @@
+00:02.547  cycles           | WARNING HIPEW initialization failed: Error opening HIP dynamic library
+00:05.563  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\SpaceProps\preview\mapkit\KitPilaster.png'
+00:08.594  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\SpaceProps\preview\mapkit\KitBeam.png'
+00:11.281  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\SpaceProps\preview\mapkit\KitFloorLine.png'
+00:15.469  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\SpaceProps\preview\mapkit\KitCeilingRing.png'
+00:19.313  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\SpaceProps\preview\mapkit\KitWallPanel.png'
+00:22.250  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\SpaceProps\preview\mapkit\KitZoneSign.png'
+00:25.500  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\SpaceProps\preview\mapkit\KitCableTray.png'
+00:28.672  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\SpaceProps\preview\mapkit\KitChandelier.png'
+
+FBX export starting... 'C:\\Users\\MS\\Desktop\\BoranProject\\FPS_BoranagaJin\\Tools\\SpaceProps\\fbx\\mapkit\\SM_SP_KitPilaster.fbx'
+export finished in 0.0121 sec.
+PROP KitPilaster tris=2672 size=0.52x0.22x4.00
+
+FBX export starting... 'C:\\Users\\MS\\Desktop\\BoranProject\\FPS_BoranagaJin\\Tools\\SpaceProps\\fbx\\mapkit\\SM_SP_KitBeam.fbx'
+export finished in 0.0072 sec.
+PROP KitBeam tris=520 size=1.00x0.34x0.28
+
+FBX export starting... 'C:\\Users\\MS\\Desktop\\BoranProject\\FPS_BoranagaJin\\Tools\\SpaceProps\\fbx\\mapkit\\SM_SP_KitFloorLine.fbx'
+export finished in 0.0060 sec.
+PROP KitFloorLine tris=216 size=1.00x0.14x0.01
+
+FBX export starting... 'C:\\Users\\MS\\Desktop\\BoranProject\\FPS_BoranagaJin\\Tools\\SpaceProps\\fbx\\mapkit\\SM_SP_KitCeilingRing.fbx'
+export finished in 0.0121 sec.
+PROP KitCeilingRing tris=7780 size=2.76x2.67x0.56
+
+FBX export starting... 'C:\\Users\\MS\\Desktop\\BoranProject\\FPS_BoranagaJin\\Tools\\SpaceProps\\fbx\\mapkit\\SM_SP_KitWallPanel.fbx'
+export finished in 0.0106 sec.
+PROP KitWallPanel tris=4964 size=1.60x0.13x1.10
+
+FBX export starting... 'C:\\Users\\MS\\Desktop\\BoranProject\\FPS_BoranagaJin\\Tools\\SpaceProps\\fbx\\mapkit\\SM_SP_KitZoneSign.fbx'
+export finished in 0.0083 sec.
+PROP KitZoneSign tris=2556 size=1.46x0.12x0.65
+
+FBX export starting... 'C:\\Users\\MS\\Desktop\\BoranProject\\FPS_BoranagaJin\\Tools\\SpaceProps\\fbx\\mapkit\\SM_SP_KitCableTray.fbx'
+export finished in 0.0132 sec.
+PROP KitCableTray tris=7600 size=2.00x0.43x0.19
+
+FBX export starting... 'C:\\Users\\MS\\Desktop\\BoranProject\\FPS_BoranagaJin\\Tools\\SpaceProps\\fbx\\mapkit\\SM_SP_KitChandelier.fbx'
+export finished in 0.0153 sec.
+PROP KitChandelier tris=13044 size=6.61x6.61x1.43
+KIT 8
+Blender 5.1.2 (hash ec6e62d40fa9 built 2026-05-19 01:37:34)
+
+Blender quit

@@ -1,0 +1,13 @@
+01:23.203  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\maze\top.png'
+01:23.656  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\maze\eye_room.png'
+01:24.078  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\maze\eye_tee.png'
+01:24.469  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\maze\eye_two.png'
+MAZE rooms [(2, 2), (2, 3), (2, 2), (2, 2)] empty 11
+MAZE cells=45 loops=7 long_straights=0 {'tee': 22, 'straight': 6, 'corner': 15, 'cross': 2}
+MAZE parts {'cross': 50, 'tee': 60, 'straight': 60} cap 27 joint 15
+MAZE kept=844 stamped=4067 removed=2989
+MAZE wrong 0 []
+MAZE previews done
+Blender 5.1.2 (hash ec6e62d40fa9 built 2026-05-19 01:37:34)
+
+Blender quit

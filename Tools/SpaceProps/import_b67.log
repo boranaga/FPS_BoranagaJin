@@ -1,0 +1,1551 @@
+﻿Log file open, 12/26/26 23:53:47
+LogWindows: Failed to load 'aqProf.dll' (GetLastError=126)
+LogWindows: File 'aqProf.dll' does not exist
+LogProfilingDebugging: Loading WinPixEventRuntime.dll for PIX profiling (from ../../../Engine/Binaries/ThirdParty/Windows/WinPixEventRuntime/x64).
+LogWindows: Failed to load 'VtuneApi.dll' (GetLastError=126)
+LogWindows: File 'VtuneApi.dll' does not exist
+LogWindows: Failed to load 'VtuneApi32e.dll' (GetLastError=126)
+LogWindows: File 'VtuneApi32e.dll' does not exist
+LogWindows: Started CrashReportClient (pid=44228)
+LogWindows: Custom abort handler registered for crash reporting.
+LogInit: Display: Running engine for game: FPS_BoranagaJin
+LogCore: UTS: Unreal Trace Server launched successfully
+LogTrace: Initializing trace...
+LogCore: Display: Requested channels: 'cpu,gpu,frame,log,bookmark,screenshot,region'
+LogCore: No trace connection. Tracing to in-memory cache.
+LogTrace: Display: Control listening on port 1985
+LogTrace: Finished trace initialization.
+LogCsvProfiler: Display: Metadata set : platform="Windows"
+LogCsvProfiler: Display: Metadata set : config="Development"
+LogCsvProfiler: Display: Metadata set : buildversion="++UE5+Release-5.7-CL-51494982"
+LogCsvProfiler: Display: Metadata set : engineversion="5.7.4-51494982+++UE5+Release-5.7"
+LogCsvProfiler: Display: Metadata set : enginereleaseversion="5.7.4"
+LogCsvProfiler: Display: Metadata set : os="Windows 11 (26H2) [10.0.26300.10251] "
+LogCsvProfiler: Display: Metadata set : cpu="AuthenticAMD|AMD Ryzen 5 7500F 6-Core Processor"
+LogCsvProfiler: Display: Metadata set : pgoenabled="0"
+LogCsvProfiler: Display: Metadata set : pgoprofilingenabled="0"
+LogCsvProfiler: Display: Metadata set : ltoenabled="0"
+LogCsvProfiler: Display: Metadata set : asan="0"
+LogCsvProfiler: Display: Metadata set : mergedmodules="0"
+LogCsvProfiler: Display: Metadata set : commandline="" C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/FPS_BoranagaJin.uproject -run=pythonscript -script=C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/import_props_b67.py -unattended -nosplash -abslog=C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/import_b67.log""
+LogCsvProfiler: Display: Metadata set : loginid="02af4b4e49442fbde57149ace587f0e8"
+LogCsvProfiler: Display: Metadata set : llm="0"
+LogStats: Stats thread started at 0.492436
+LogCsvProfiler: Display: Metadata set : systemresolution.resx="1280"
+LogCsvProfiler: Display: Metadata set : systemresolution.resy="720"
+LogICUInternationalization: ICU TimeZone Detection - Raw Offset: +9:00, Platform Override: ''
+LogInit: Session CrashGUID >====================================================
+         Session CrashGUID >   UECC-Windows-53C6746D490A87EFADDC40A7A515D9E8
+         Session CrashGUID >====================================================
+LogConfig: No local boot hotfix file found at: [../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/PersistentDownloadDir/HotfixForNextBoot.txt]
+LogAudio: Display: Audio Device Manager not initializing due to all audio being disabled. If this is not intentional, please check command line arguments for "-nosound".
+LogPluginManager: Looking for build plugins target receipt
+LogPluginManager: Found matching target receipt: ../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Binaries/Win64/FPS_BoranagaJinEditor.target
+LogPluginManager: Looking for enabled plugins target receipt
+LogPluginManager: Found matching target receipt: ../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Binaries/Win64/FPS_BoranagaJinEditor.target
+LogConfig: Display: Loading VulkanPC ini files took 0.11 seconds
+LogConfig: Display: Loading Mac ini files took 0.12 seconds
+LogConfig: Display: Loading IOS ini files took 0.12 seconds
+LogConfig: Display: Loading Android ini files took 0.12 seconds
+LogConfig: Display: Loading Windows ini files took 0.16 seconds
+LogConfig: Display: Loading Unix ini files took 0.16 seconds
+LogConfig: Display: Loading TVOS ini files took 0.16 seconds
+LogConfig: Display: Loading Linux ini files took 0.19 seconds
+LogConfig: Display: Loading VisionOS ini files took 0.11 seconds
+LogPluginManager: Mounting Engine plugin AudioInsights
+LogPluginManager: Mounting Engine plugin BaseMaterial
+LogPluginManager: Mounting Engine plugin Bridge
+LogPluginManager: Mounting Engine plugin ChaosCloth
+LogPluginManager: Mounting Engine plugin ChaosInsights
+LogPluginManager: Mounting Engine plugin ChaosVD
+LogPluginManager: Mounting Engine plugin CmdLinkServer
+LogPluginManager: Mounting Engine plugin EnhancedInput
+LogPluginManager: Mounting Engine plugin Fab
+LogPluginManager: Mounting Engine plugin IoStoreInsights
+LogPluginManager: Mounting Engine plugin MassInsights
+LogPluginManager: Mounting Engine plugin MeshPainting
+LogPluginManager: Mounting Engine plugin RenderGraphInsights
+LogPluginManager: Mounting Engine plugin UbaController
+LogPluginManager: Mounting Engine plugin TraceUtilities
+LogPluginManager: Mounting Engine plugin WorldMetrics
+LogPluginManager: Mounting Engine plugin XGEController
+LogPluginManager: Mounting Engine plugin OodleNetwork
+LogPluginManager: Mounting Engine plugin AnimationSharing
+LogPluginManager: Mounting Engine plugin TcpMessaging
+LogPluginManager: Mounting Engine plugin UdpMessaging
+LogPluginManager: Mounting Engine plugin CLionSourceCodeAccess
+LogPluginManager: Mounting Engine plugin CodeLiteSourceCodeAccess
+LogPluginManager: Mounting Engine plugin DumpGPUServices
+LogPluginManager: Mounting Engine plugin GPUReshape
+LogPluginManager: Mounting Engine plugin KDevelopSourceCodeAccess
+LogPluginManager: Mounting Engine plugin GitSourceControl
+LogPluginManager: Mounting Engine plugin NamingTokens
+LogPluginManager: Mounting Engine plugin NullSourceCodeAccess
+LogPluginManager: Mounting Engine plugin PerforceSourceControl
+LogPluginManager: Mounting Engine plugin N10XSourceCodeAccess
+LogPluginManager: Mounting Engine plugin PixWinPlugin
+LogPluginManager: Mounting Engine plugin PlasticSourceControl
+LogPluginManager: Mounting Engine plugin PluginUtils
+LogPluginManager: Mounting Engine plugin ProjectLauncher
+LogPluginManager: Mounting Engine plugin PropertyAccessNode
+LogPluginManager: Mounting Engine plugin RiderSourceCodeAccess
+LogPluginManager: Mounting Engine plugin RenderDocPlugin
+LogPluginManager: Mounting Engine plugin SubversionSourceControl
+LogPluginManager: Mounting Engine plugin TextureFormatOodle
+LogPluginManager: Mounting Engine plugin UObjectPlugin
+LogPluginManager: Mounting Engine plugin VisualStudioCodeSourceCodeAccess
+LogPluginManager: Mounting Engine plugin VisualStudioSourceCodeAccess
+LogPluginManager: Mounting Engine plugin XCodeSourceCodeAccess
+LogPluginManager: Mounting Engine plugin AdvancedRenamer
+LogPluginManager: Mounting Engine plugin AutomationUtils
+LogPluginManager: Mounting Engine plugin BackChannel
+LogPluginManager: Mounting Engine plugin ChaosCachingUSD
+LogPluginManager: Mounting Engine plugin ChaosCaching
+LogPluginManager: Mounting Engine plugin ChaosEditor
+LogPluginManager: Mounting Engine plugin ChaosNiagara
+LogPluginManager: Mounting Engine plugin ChaosUserDataPT
+LogPluginManager: Mounting Engine plugin ChaosSolverPlugin
+LogPluginManager: Mounting Engine plugin CharacterAI
+LogPluginManager: Mounting Engine plugin Dataflow
+LogPluginManager: Mounting Engine plugin EditorDataStorage
+LogPluginManager: Mounting Engine plugin EditorDataStorageFeatures
+LogPluginManager: Mounting Engine plugin EditorPerformance
+LogPluginManager: Mounting Engine plugin EditorTelemetry
+LogPluginManager: Mounting Engine plugin FullBodyIK
+LogPluginManager: Mounting Engine plugin Fracture
+LogPluginManager: Mounting Engine plugin GeometryCollectionPlugin
+LogPluginManager: Mounting Engine plugin GeometryDataflow
+LogPluginManager: Mounting Engine plugin GeometryFlow
+LogPluginManager: Mounting Engine plugin GlobalConfigurationData
+LogPluginManager: Mounting Engine plugin LevelSequenceNavigatorBridge
+LogPluginManager: Mounting Engine plugin LocalizableMessage
+LogPluginManager: Mounting Engine plugin LowLevelNetTrace
+LogPluginManager: Mounting Engine plugin MeshModelingToolsetExp
+LogPluginManager: Mounting Engine plugin NFORDenoise
+LogPluginManager: Mounting Engine plugin PlanarCut
+LogPluginManager: Mounting Engine plugin PlatformCrypto
+LogPluginManager: Mounting Engine plugin PythonScriptPlugin
+LogPluginManager: Mounting Engine plugin RuntimeTelemetry
+LogPluginManager: Mounting Engine plugin SequenceNavigator
+LogPluginManager: Mounting Engine plugin SkeletalReduction
+LogPluginManager: Mounting Engine plugin ToolPresets
+LogPluginManager: Mounting Engine plugin CompositeCore
+LogPluginManager: Mounting Engine plugin MetaHumanSDK
+LogPluginManager: Mounting Engine plugin AssetManagerEditor
+LogPluginManager: Mounting Engine plugin BlueprintHeaderView
+LogPluginManager: Mounting Engine plugin ChangelistReview
+LogPluginManager: Mounting Engine plugin ColorGrading
+LogPluginManager: Mounting Engine plugin CryptoKeys
+LogPluginManager: Mounting Engine plugin CurveEditorTools
+LogPluginManager: Mounting Engine plugin DataValidation
+LogPluginManager: Mounting Engine plugin EditorDebugTools
+LogPluginManager: Mounting Engine plugin EditorScriptingUtilities
+LogPluginManager: Mounting Engine plugin EngineAssetDefinitions
+LogPluginManager: Mounting Engine plugin FacialAnimation
+LogPluginManager: Mounting Engine plugin GameplayTagsEditor
+LogPluginManager: Mounting Engine plugin GeometryMode
+LogPluginManager: Mounting Engine plugin MacGraphicsSwitching
+LogPluginManager: Mounting Engine plugin MaterialAnalyzer
+LogPluginManager: Mounting Engine plugin MeshLODToolset
+LogPluginManager: Mounting Engine plugin MobileLauncherProfileWizard
+LogPluginManager: Mounting Engine plugin ModelingToolsEditorMode
+LogPluginManager: Mounting Engine plugin PluginBrowser
+LogPluginManager: Mounting Engine plugin ProxyLODPlugin
+LogPluginManager: Mounting Engine plugin SequencerAnimTools
+LogPluginManager: Mounting Engine plugin SpeedTreeImporter
+LogPluginManager: Mounting Engine plugin StylusInput
+LogPluginManager: Mounting Engine plugin UMGWidgetPreview
+LogPluginManager: Mounting Engine plugin Cascade
+LogPluginManager: Mounting Engine plugin WorldPartitionHLODUtilities
+LogPluginManager: Mounting Engine plugin UVEditor
+LogPluginManager: Mounting Engine plugin Niagara
+LogPluginManager: Mounting Engine plugin NiagaraSimCaching
+LogPluginManager: Mounting Engine plugin NiagaraPreviewContent
+LogPluginManager: Mounting Engine plugin EOSShared
+LogPluginManager: Mounting Engine plugin OnlineBase
+LogPluginManager: Mounting Engine plugin OnlineServices
+LogPluginManager: Mounting Engine plugin OnlineSubsystem
+LogPluginManager: Mounting Engine plugin OnlineSubsystemNull
+LogPluginManager: Mounting Engine plugin OnlineSubsystemUtils
+LogPluginManager: Mounting Engine plugin InterchangeTests
+LogPluginManager: Mounting Engine plugin AlembicImporter
+LogPluginManager: Mounting Engine plugin USDImporter
+LogPluginManager: Mounting Engine plugin LauncherChunkInstaller
+LogPluginManager: Mounting Engine plugin ActorSequence
+LogPluginManager: Mounting Engine plugin LevelSequenceEditor
+LogPluginManager: Mounting Engine plugin SequencerScripting
+LogPluginManager: Mounting Engine plugin TemplateSequence
+LogPluginManager: Mounting Engine plugin SequenceValidator
+LogPluginManager: Mounting Engine plugin ActorLayerUtilities
+LogPluginManager: Mounting Engine plugin AndroidDeviceProfileSelector
+LogPluginManager: Mounting Engine plugin AndroidMoviePlayer
+LogPluginManager: Mounting Engine plugin AndroidFileServer
+LogPluginManager: Mounting Engine plugin AndroidPermission
+LogPluginManager: Mounting Engine plugin AppleMoviePlayer
+LogPluginManager: Mounting Engine plugin AppleImageUtils
+LogPluginManager: Mounting Engine plugin AssetTags
+LogPluginManager: Mounting Engine plugin ArchVisCharacter
+LogPluginManager: Mounting Engine plugin AudioCapture
+LogPluginManager: Mounting Engine plugin AudioSynesthesia
+LogPluginManager: Mounting Engine plugin AudioWidgets
+LogPluginManager: Mounting Engine plugin CableComponent
+LogPluginManager: Mounting Engine plugin ChunkDownloader
+LogPluginManager: Mounting Engine plugin ComputeFramework
+LogPluginManager: Mounting Engine plugin CustomMeshComponent
+LogPluginManager: Mounting Engine plugin ExampleDeviceProfileSelector
+LogPluginManager: Mounting Engine plugin GameplayStateTree
+LogPluginManager: Mounting Engine plugin GeometryCache
+LogPluginManager: Mounting Engine plugin GeometryProcessing
+LogPluginManager: Mounting Engine plugin GoogleCloudMessaging
+LogPluginManager: Mounting Engine plugin GooglePAD
+LogPluginManager: Mounting Engine plugin HairStrands
+LogPluginManager: Mounting Engine plugin InputDebugging
+LogPluginManager: Mounting Engine plugin IOSDeviceProfileSelector
+LogPluginManager: Mounting Engine plugin LinuxDeviceProfileSelector
+LogPluginManager: Mounting Engine plugin LocationServicesBPLibrary
+LogPluginManager: Mounting Engine plugin MeshModelingToolset
+LogPluginManager: Mounting Engine plugin Metasound
+LogPluginManager: Mounting Engine plugin MobilePatchingUtils
+LogPluginManager: Mounting Engine plugin MsQuic
+LogPluginManager: Mounting Engine plugin ProceduralMeshComponent
+LogPluginManager: Mounting Engine plugin PropertyAccessEditor
+LogPluginManager: Mounting Engine plugin PropertyBindingUtils
+LogPluginManager: Mounting Engine plugin ResonanceAudio
+LogPluginManager: Mounting Engine plugin RigVM
+LogPluginManager: Mounting Engine plugin SignificanceManager
+LogPluginManager: Mounting Engine plugin SoundFields
+LogPluginManager: Mounting Engine plugin StateTree
+LogPluginManager: Mounting Engine plugin Synthesis
+LogPluginManager: Mounting Engine plugin USDCore
+LogPluginManager: Mounting Engine plugin WaveTable
+LogPluginManager: Mounting Engine plugin WebMMoviePlayer
+LogPluginManager: Mounting Engine plugin WindowsDeviceProfileSelector
+LogPluginManager: Mounting Engine plugin WindowsMoviePlayer
+LogPluginManager: Mounting Engine plugin Takes
+LogPluginManager: Mounting Engine plugin AISupport
+LogPluginManager: Mounting Engine plugin EnvironmentQueryEditor
+LogPluginManager: Mounting Engine plugin Paper2D
+LogPluginManager: Mounting Engine plugin ACLPlugin
+LogPluginManager: Mounting Engine plugin AnimationData
+LogPluginManager: Mounting Engine plugin AnimationModifierLibrary
+LogPluginManager: Mounting Engine plugin BlendSpaceMotionAnalysis
+LogPluginManager: Mounting Engine plugin ControlRig
+LogPluginManager: Mounting Engine plugin ControlRigModules
+LogPluginManager: Mounting Engine plugin ControlRigSpline
+LogPluginManager: Mounting Engine plugin DeformerGraph
+LogPluginManager: Mounting Engine plugin EaseCurveTool
+LogPluginManager: Mounting Engine plugin GameplayInsights
+LogPluginManager: Mounting Engine plugin LiveLink
+LogPluginManager: Mounting Engine plugin IKRig
+LogPluginManager: Mounting Engine plugin CameraShakePreviewer
+LogPluginManager: Mounting Engine plugin EngineCameras
+LogPluginManager: Mounting Engine plugin GameplayCameras
+LogPluginManager: Mounting Engine plugin RigLogic
+LogPluginManager: Mounting Engine plugin SkeletalMeshModelingTools
+LogPluginManager: Mounting Engine plugin MotionWarping
+LogPluginManager: Mounting Engine plugin TweeningUtils
+LogPluginManager: Mounting Engine plugin DatasmithContent
+LogPluginManager: Mounting Engine plugin InterchangeAssets
+LogPluginManager: Mounting Engine plugin Interchange
+LogPluginManager: Mounting Engine plugin GLTFExporter
+LogPluginManager: Mounting Engine plugin InterchangeEditor
+LogPluginManager: Mounting Engine plugin VariantManager
+LogPluginManager: Mounting Engine plugin VariantManagerContent
+LogPluginManager: Mounting Engine plugin AndroidMedia
+LogPluginManager: Mounting Engine plugin AvfMedia
+LogPluginManager: Mounting Engine plugin ImgMedia
+LogPluginManager: Mounting Engine plugin MediaCompositing
+LogPluginManager: Mounting Engine plugin MediaPlate
+LogPluginManager: Mounting Engine plugin MediaPlayerEditor
+LogPluginManager: Mounting Engine plugin WebMMedia
+LogPluginManager: Mounting Engine plugin NNEDenoiser
+LogPluginManager: Mounting Engine plugin NNERuntimeORT
+LogPluginManager: Mounting Engine plugin WmfMedia
+LogPluginManager: Mounting Engine plugin LightMixer
+LogPluginManager: Mounting Engine plugin ObjectMixer
+LogPluginManager: Mounting Engine plugin AnalyticsBlueprintLibrary
+LogPluginManager: Mounting Engine plugin BaseCharacterFXEditor
+LogPluginManager: Mounting Engine plugin OnlineSubsystemIOS
+LogPluginManager: Mounting Engine plugin ConcertMain
+LogPluginManager: Mounting Engine plugin OnlineSubsystemGooglePlay
+LogPluginManager: Mounting Engine plugin XInputDevice
+LogPluginManager: Mounting Engine plugin PortableObjectFileDataSource
+LogPluginManager: Mounting Engine plugin ContentBrowserAssetDataSource
+LogPluginManager: Mounting Engine plugin ContentBrowserFileDataSource
+LogPluginManager: Mounting Engine plugin ContentBrowserClassDataSource
+LogPluginManager: Mounting Engine plugin SQLiteCore
+LogPluginManager: Mounting Engine plugin ConcertSyncClient
+LogPluginManager: Mounting Engine plugin ConcertSyncCore
+SourceControl: Revision control is disabled
+SourceControl: Revision control is disabled
+SourceControl: Revision control is disabled
+LogWindows: Failed to load 'WinPixGpuCapturer.dll' (GetLastError=126)
+LogWindows: File 'WinPixGpuCapturer.dll' does not exist
+PixWinPlugin: PIX capture plugin failed to initialize! Check that the process is launched from PIX.
+LogConfig: Applying CVar settings from Section [/Script/RenderDocPlugin.RenderDocPluginSettings] File [Engine]
+RenderDocPlugin: Display: RenderDoc plugin will not be loaded. Use '-AttachRenderDoc' on the cmd line or enable 'renderdoc.AutoAttach' in the plugin settings.
+LogStudioTelemetry: Started StudioTelemetry Session
+LogNFORDenoise: NFORDenoise function starting up
+LogStudioTelemetry: Started StudioTelemetry Session
+LogConfig: Applying CVar settings from Section [/Script/CompositeCore.CompositeCorePluginSettings] File [Engine]
+LogEOSShared: Loaded "C:/UE_5.7/Engine/Binaries/Win64/EOSSDK-Win64-Shipping.dll"
+LogEOSShared: FEOSSDKManager::Initialize Initializing EOSSDK Version:1.19.0.3-49960398
+LogInit: Using libcurl 8.12.1
+LogInit:  - built for Windows
+LogInit:  - supports SSL with OpenSSL/1.1.1t
+LogInit:  - supports HTTP deflate (compression) using libz 1.3
+LogInit:  - other features:
+LogInit:      CURL_VERSION_SSL
+LogInit:      CURL_VERSION_LIBZ
+LogInit:      CURL_VERSION_IPV6
+LogInit:      CURL_VERSION_ASYNCHDNS
+LogInit:      CURL_VERSION_LARGEFILE
+LogInit:      CURL_VERSION_TLSAUTH_SRP
+LogInit:      CURL_VERSION_HTTP2
+LogInit:  CurlRequestOptions (configurable via config and command line):
+LogInit:  - bVerifyPeer = true  - Libcurl will verify peer certificate
+LogInit:  - bUseHttpProxy = false  - Libcurl will NOT use HTTP proxy
+LogInit:  - CVarHttpCurlReuseConnectionEnabled = true  - Libcurl will reuse connections
+LogInit:  - MaxHostConnections = 16  - Libcurl will limit the number of connections to a host
+LogInit:  - LocalHostAddr = Default
+LogInit:  - BufferSize = 65536
+LogInit: CreateHttpThread using FCurlMultiPollEventLoopHttpThread
+LogInit: Creating http thread with maximum 256 concurrent requests
+LogInit: WinSock: version 1.1 (2.2), MaxSocks=32767, MaxUdp=65467
+LogOnline: OSS: Created online subsystem instance for: NULL
+LogOnline: OSS: TryLoadSubsystemAndSetDefault: Loaded subsystem for type [NULL]
+LogInit: ExecutableName: UnrealEditor-Cmd.exe
+LogInit: Build: ++UE5+Release-5.7-CL-51494982
+LogInit: Platform=WindowsEditor
+LogInit: MachineId=02af4b4e49442fbde57149ace587f0e8
+LogInit: DeviceId=
+LogInit: Engine Version: 5.7.4-51494982+++UE5+Release-5.7
+LogInit: Compatible Engine Version: 5.7.0-47537391+++UE5+Release-5.7
+LogInit: Net CL: 47537391
+LogInit: OS: Windows 11 (26H2) [10.0.26300.10251] (), CPU: AMD Ryzen 5 7500F 6-Core Processor             , GPU: NVIDIA GeForce RTX 4060 Ti
+LogInit: CPU Model ID: 19612, microcode revision: a601206
+LogInit: Compiled (64-bit): Mar  6 2026 12:43:05
+LogInit: Architecture: x64
+LogInit: Compiled with Visual C++: 19.44.35223.00
+LogInit: Build Configuration: Development
+LogInit: Branch Name: ++UE5+Release-5.7
+LogInit: Command Line:  C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/FPS_BoranagaJin.uproject -run=pythonscript -script=C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/import_props_b67.py -unattended -nosplash -abslog=C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/import_b67.log
+LogInit: Base Directory: C:/UE_5.7/Engine/Binaries/Win64/
+LogInit: Allocator: Mimalloc
+LogInit: Installed Engine Build: 1
+LogInit: This binary is optimized with LTO: no, PGO: no, instrumented for PGO data collection: no
+LogDevObjectVersion: Number of dev versions registered: 36
+LogDevObjectVersion:   Dev-Blueprints (B0D832E4-1F89-4F0D-ACCF-7EB736FD4AA2): 10
+LogDevObjectVersion:   Dev-Build (E1C64328-A22C-4D53-A36C-8E866417BD8C): 0
+LogDevObjectVersion:   Dev-Core (375EC13C-06E4-48FB-B500-84F0262A717E): 4
+LogDevObjectVersion:   Dev-Editor (E4B068ED-F494-42E9-A231-DA0B2E46BB41): 40
+LogDevObjectVersion:   Dev-Framework (CFFC743F-43B0-4480-9391-14DF171D2073): 37
+LogDevObjectVersion:   Dev-Mobile (B02B49B5-BB20-44E9-A304-32B752E40360): 3
+LogDevObjectVersion:   Dev-Networking (A4E4105C-59A1-49B5-A7C5-40C4547EDFEE): 0
+LogDevObjectVersion:   Dev-Online (39C831C9-5AE6-47DC-9A44-9C173E1C8E7C): 0
+LogDevObjectVersion:   Dev-Physics (78F01B33-EBEA-4F98-B9B4-84EACCB95AA2): 20
+LogDevObjectVersion:   Dev-Platform (6631380F-2D4D-43E0-8009-CF276956A95A): 0
+LogDevObjectVersion:   Dev-Rendering (12F88B9F-8875-4AFC-A67C-D90C383ABD29): 49
+LogDevObjectVersion:   Dev-Sequencer (7B5AE74C-D270-4C10-A958-57980B212A5A): 13
+LogDevObjectVersion:   Dev-VR (D7296918-1DD6-4BDD-9DE2-64A83CC13884): 3
+LogDevObjectVersion:   Dev-LoadTimes (C2A15278-BFE7-4AFE-6C17-90FF531DF755): 1
+LogDevObjectVersion:   Private-Geometry (6EACA3D4-40EC-4CC1-B786-8BED09428FC5): 3
+LogDevObjectVersion:   Dev-AnimPhys (29E575DD-E0A3-4627-9D10-D276232CDCEA): 17
+LogDevObjectVersion:   Dev-Anim (AF43A65D-7FD3-4947-9873-3E8ED9C1BB05): 15
+LogDevObjectVersion:   Dev-ReflectionCapture (6B266CEC-1EC7-4B8F-A30B-E4D90942FC07): 1
+LogDevObjectVersion:   Dev-Automation (0DF73D61-A23F-47EA-B727-89E90C41499A): 1
+LogDevObjectVersion:   FortniteMain (601D1886-AC64-4F84-AA16-D3DE0DEAC7D6): 225
+LogDevObjectVersion:   FortniteValkyrie (8DBC2C5B-54A7-43E0-A768-FCBB7DA29060): 8
+LogDevObjectVersion:   FortniteSeason (5B4C06B7-2463-4AF8-805B-BF70CDF5D0DD): 15
+LogDevObjectVersion:   FortniteRelease (E7086368-6B23-4C58-8439-1B7016265E91): 17
+LogDevObjectVersion:   Dev-Enterprise (9DFFBCD6-494F-0158-E221-12823C92A888): 11
+LogDevObjectVersion:   Dev-Niagara (F2AED0AC-9AFE-416F-8664-AA7FFA26D6FC): 1
+LogDevObjectVersion:   Dev-Destruction (174F1F0B-B4C6-45A5-B13F-2EE8D0FB917D): 10
+LogDevObjectVersion:   Dev-Physics-Ext (35F94A83-E258-406C-A318-09F59610247C): 41
+LogDevObjectVersion:   Dev-PhysicsMaterial-Chaos (B68FC16E-8B1B-42E2-B453-215C058844FE): 1
+LogDevObjectVersion:   Dev-CineCamera (B2E18506-4273-CFC2-A54E-F4BB758BBA07): 1
+LogDevObjectVersion:   Dev-VirtualProduction (64F58936-FD1B-42BA-BA96-7289D5D0FA4E): 1
+LogDevObjectVersion:   UE5-Main (697DD581-E64F-41AB-AA4A-51ECBEB7B628): 121
+LogDevObjectVersion:   UE5-Release (D89B5E42-24BD-4D46-8412-ACA8DF641779): 61
+LogDevObjectVersion:   UE5-SpecialProject (59DA5D52-1232-4948-B878-597870B8E98B): 9
+LogDevObjectVersion:   Dev-MediaFramework (6F0ED827-A609-4895-9C91-998D90180EA4): 2
+LogDevObjectVersion:   Dev-NaniteResearch (30D58BE3-95EA-4282-A6E3-B159D8EBB06A): 1
+LogDevObjectVersion:   Dev-ComputeFramework (6304A3E7-0059-4F59-8CFC-21BD7721FD4E): 0
+LogInit: Presizing for max 25165824 objects, including 0 objects not considered by GC.
+LogInit: Object subsystem initialized
+LogConfig: Set CVar [[con.DebugEarlyDefault:1]]
+LogConfig: CVar [[con.DebugLateDefault:1]] deferred - dummy variable created
+LogConfig: CVar [[con.DebugLateCheat:1]] deferred - dummy variable created
+LogConfig: CVar [[LogNamedEventFilters:Frame *]] deferred - dummy variable created
+LogConfig: Set CVar [[r.setres:1280x720]]
+LogConfig: CVar [[framepro.ScopeMinTimeMicroseconds:10]] deferred - dummy variable created
+LogConfig: Set CVar [[fx.NiagaraAllowRuntimeScalabilityChanges:1]]
+LogConfig: CVar [[QualityLevelMapping:high]] deferred - dummy variable created
+LogConfig: CVar [[r.Occlusion.SingleRHIThreadStall:1]] deferred - dummy variable created
+LogConfig: Set CVar [[r.Nanite.Streaming.ReservedResources:1]]
+LogConfig: CVar [[D3D12.Bindless.ResourceDescriptorHeapSize:32768]] deferred - dummy variable created
+LogConfig: CVar [[D3D12.Bindless.SamplerDescriptorHeapSize:2048]] deferred - dummy variable created
+LogConfig: Set CVar [[r.PSOPrecache.GlobalShaders:1]]
+LogConfig: Set CVar [[r.VRS.EnableSoftware:1]]
+LogConfig: Set CVar [[r.VRS.ContrastAdaptiveShading:1]]
+[2026.12.26-14.53.48:654][  0]LogConfig: CVar [[con.DebugLateDefault:1]] deferred - dummy variable created
+[2026.12.26-14.53.48:654][  0]LogConfig: CVar [[con.DebugLateCheat:1]] deferred - dummy variable created
+[2026.12.26-14.53.48:654][  0]LogConfig: CVar [[LogNamedEventFilters:Frame *]] deferred - dummy variable created
+[2026.12.26-14.53.48:654][  0]LogConfig: CVar [[framepro.ScopeMinTimeMicroseconds:10]] deferred - dummy variable created
+[2026.12.26-14.53.48:654][  0]LogConfig: CVar [[QualityLevelMapping:high]] deferred - dummy variable created
+[2026.12.26-14.53.48:654][  0]LogConfig: CVar [[r.Occlusion.SingleRHIThreadStall:1]] deferred - dummy variable created
+[2026.12.26-14.53.48:654][  0]LogConfig: CVar [[D3D12.Bindless.ResourceDescriptorHeapSize:32768]] deferred - dummy variable created
+[2026.12.26-14.53.48:654][  0]LogConfig: CVar [[D3D12.Bindless.SamplerDescriptorHeapSize:2048]] deferred - dummy variable created
+[2026.12.26-14.53.48:654][  0]LogConfig: Applying CVar settings from Section [/Script/Engine.RendererSettings] File [Engine]
+[2026.12.26-14.53.48:654][  0]LogConfig: CVar [[VisualizeCalibrationColorMaterialPath:/Engine/EngineMaterials/PPM_DefaultCalibrationColor.PPM_DefaultCalibrationColor]] deferred - dummy variable created
+[2026.12.26-14.53.48:654][  0]LogConfig: CVar [[VisualizeCalibrationGrayscaleMaterialPath:/Engine/EngineMaterials/PPM_DefaultCalibrationGrayscale.PPM_DefaultCalibrationGrayscale]] deferred - dummy variable created
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[r.GPUCrashDebugging:0]]
+[2026.12.26-14.53.48:654][  0]LogConfig: CVar [[MaxSkinBones:(Default=65536,PerPlatform=(("Mobile", 256)))]] deferred - dummy variable created
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[r.Shaders.RemoveUnusedInterpolators:1]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[r.Shadow.DetectVertexShaderLayerAtRuntime:1]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[r.Substrate.RoughDiffuse:1]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[r.Substrate.SheenQuality:1]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[r.Substrate.ShadingQuality:1]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[r.Substrate.TileCoord8bits:0]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[r.Substrate.Glints:1]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[r.Substrate.ClosuresPerPixel:4]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[r.Refraction.Blur:1]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[r.ReflectionMethod:1]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[r.GenerateMeshDistanceFields:1]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[r.DynamicGlobalIlluminationMethod:1]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange:1]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[r.AllowStaticLighting:0]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[r.SkinCache.CompileShaders:1]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[r.RayTracing:1]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[r.RayTracing.RayTracingProxies.ProjectEnabled:1]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[r.Substrate:1]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[r.Substrate.ProjectGBufferFormat:0]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[r.Shadow.Virtual.Enable:1]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[r.DefaultFeature.LocalExposure.HighlightContrastScale:0.8]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[r.DefaultFeature.LocalExposure.ShadowContrastScale:0.8]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Applying CVar settings from Section [/Script/Engine.RendererOverrideSettings] File [Engine]
+[2026.12.26-14.53.48:654][  0]LogConfig: Applying CVar settings from Section [/Script/Engine.StreamingSettings] File [Engine]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[s.MinBulkDataSizeForAsyncLoading:131072]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[s.AsyncLoadingThreadEnabled:1]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[s.EventDrivenLoaderEnabled:1]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[s.WarnIfTimeLimitExceeded:0]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[s.TimeLimitExceededMultiplier:1.5]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[s.TimeLimitExceededMinTime:0.005]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[s.UseBackgroundLevelStreaming:1]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[s.PriorityAsyncLoadingExtraTime:15.0]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[s.LevelStreamingActorsUpdateTimeLimit:5.0]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[s.PriorityLevelStreamingActorsUpdateExtraTime:5.0]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[s.LevelStreamingComponentsRegistrationGranularity:10]]
+[2026.12.26-14.53.48:654][  0]LogConfig: Set CVar [[s.UnregisterComponentsTimeLimit:1.0]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[s.LevelStreamingComponentsUnregistrationGranularity:5]]
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[s.MaxPackageSummarySize:16384]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[s.FlushStreamingOnExit:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[FixedBootOrder:/Script/Engine/Default__SoundBase]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[FixedBootOrder:/Script/Engine/Default__MaterialInterface]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[FixedBootOrder:/Script/Engine/Default__DeviceProfileManager]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: Applying CVar settings from Section [/Script/Engine.GarbageCollectionSettings] File [Engine]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[gc.MaxObjectsNotConsideredByGC:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[gc.FlushStreamingOnGC:0]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[gc.NumRetriesBeforeForcingGC:10]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[gc.AllowParallelGC:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[gc.TimeBetweenPurgingPendingKillObjects:61.1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[gc.MaxObjectsInEditor:25165824]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[gc.IncrementalBeginDestroyEnabled:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[gc.CreateGCClusters:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[gc.MinGCClusterSize:5]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[gc.AssetClustreringEnabled:0]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[gc.ActorClusteringEnabled:0]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[gc.VerifyUObjectsAreNotFGCObjects:0]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[gc.GarbageEliminationEnabled:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Applying CVar settings from Section [/Script/Engine.NetworkSettings] File [Engine]
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[NetworkEmulationProfiles:(ProfileName="Average",ToolTip="Simulates average internet conditions")]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[NetworkEmulationProfiles:(ProfileName="Bad",ToolTip="Simulates laggy internet conditions")]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[NetworkEmulationProfiles:(ProfileName="BufferBloat",ToolTip="Simulates a connection affected by buffer bloat (in and out)")]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: Applying CVar settings from Section [/Script/UnrealEd.CookerSettings] File [Engine]
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[DefaultASTCQualityBySpeed:2]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[DefaultASTCQualityBySize:3]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[DefaultASTCQualityBySizeHQ:4]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedServer:WidgetBlueprint]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedServer:GroupActor]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedServer:MetaData]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedServer:ObjectRedirector]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedServer:NavMeshRenderingComponent]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedServer:ReflectionCaptureComponent]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedServer:TextRenderComponent]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedServer:Font]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedServer:InterpCurveEdSetup]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedServer:MaterialExpression]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedServer:NiagaraEmitter]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedServer:NiagaraScript]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedServer:ParticleEmitter]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedServer:ParticleLODLevel]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedServer:ParticleModule]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedServer:SubUVAnimation]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedServer:SoundNode]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedServer:GameplayEffectUIData]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedServer:AmbientSound]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedClient:WidgetBlueprint]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedClient:GroupActor]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedClient:MetaData]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedClient:ObjectRedirector]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[ClassesExcludedOnDedicatedClient:InterpCurveEdSetup]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[VersionedIntRValues:r.AllowStaticLighting]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[VersionedIntRValues:r.MaterialEditor.LWCTruncateMode]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[VersionedIntRValues:r.VelocityOutputPass]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[VersionedIntRValues:r.SelectiveBasePassOutputs]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[VersionedIntRValues:r.DBuffer]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[VersionedIntRValues:r.Mobile.DBuffer]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[VersionedIntRValues:r.Shaders.Symbols]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[VersionedIntRValues:r.Shaders.GenerateSymbols]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[VersionedIntRValues:r.Shaders.WriteSymbols]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[VersionedIntRValues:r.Shaders.AllowUniqueSymbols]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[VersionedIntRValues:r.Shaders.ExtraData]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[VersionedIntRValues:r.Shaders.Optimize]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[VersionedIntRValues:r.CompileShadersForDevelopment]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[VersionedIntRValues:r.MobileHDR]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: CVar [[VersionedIntRValues:r.UsePreExposure]] deferred - dummy variable created
+[2026.12.26-14.53.48:655][  0]LogConfig: Applying CVar settings from Section [ViewDistanceQuality@3] File [Scalability]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.SkeletalMeshLODBias:0]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.ViewDistanceScale:1.0]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Applying CVar settings from Section [AntiAliasingQuality@3] File [Scalability]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.FXAA.Quality:4]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.TemporalAA.Quality:2]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.TSR.History.R11G11B10:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.TSR.History.ScreenPercentage:200]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.TSR.History.UpdateQuality:3]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.TSR.ShadingRejection.Flickering:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.TSR.RejectionAntiAliasingQuality:2]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.TSR.ReprojectionField:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.TSR.Resurrection:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Applying CVar settings from Section [ShadowQuality@3] File [Scalability]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.LightFunctionQuality:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.ShadowQuality:5]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Shadow.CSM.MaxCascades:10]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Shadow.MaxResolution:2048]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Shadow.MaxCSMResolution:2048]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Shadow.RadiusThreshold:0.01]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Shadow.DistanceScale:1.0]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Shadow.CSM.TransitionScale:1.0]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Shadow.PreShadowResolutionFactor:1.0]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.DistanceFieldShadowing:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.VolumetricFog:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.VolumetricFog.GridPixelSize:8]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.VolumetricFog.GridSizeZ:128]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.VolumetricFog.HistoryMissSupersampleCount:4]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.LightMaxDrawDistanceScale:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.CapsuleShadows:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Shadow.Virtual.MaxPhysicalPages:4096]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Shadow.Virtual.ResolutionLodBiasDirectional:-1.5]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving:-1.5]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Shadow.Virtual.ResolutionLodBiasLocal:0.0]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Shadow.Virtual.ResolutionLodBiasLocalMoving:1.0]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Shadow.Virtual.SMRT.RayCountDirectional:8]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Shadow.Virtual.SMRT.SamplesPerRayDirectional:4]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Shadow.Virtual.SMRT.RayCountLocal:8]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Shadow.Virtual.SMRT.SamplesPerRayLocal:4]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Shadow.Virtual.MarkCoarsePagesLocal:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Applying CVar settings from Section [GlobalIlluminationQuality@3] File [Scalability]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.DistanceFieldAO:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.SkylightIntensityMultiplier:1.0]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.AOQuality:2]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Lumen.DiffuseIndirect.Allow:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.LumenScene.DirectLighting.MaxLightsPerTile:8]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.LumenScene.DirectLighting.UpdateFactor:32]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.LumenScene.Radiosity.UpdateFactor:64]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.LumenScene.Radiosity.ProbeSpacing:4]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.LumenScene.Radiosity.HemisphereProbeResolution:4]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Lumen.TraceMeshSDFs.Allow:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Lumen.ScreenProbeGather.RadianceCache.ProbeResolution:32]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Lumen.ScreenProbeGather.RadianceCache.NumProbesToTraceBudget:100]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Lumen.ScreenProbeGather.DownsampleFactor:16]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Lumen.ScreenProbeGather.NumAdaptiveProbes:8]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Lumen.ScreenProbeGather.TracingOctahedronResolution:8]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Lumen.ScreenProbeGather.IrradianceFormat:0]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Lumen.ScreenProbeGather.StochasticInterpolation:0]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Lumen.ScreenProbeGather.FullResolutionJitterWidth:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Lumen.ScreenProbeGather.TwoSidedFoliageBackfaceDiffuse:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Lumen.ScreenProbeGather.ScreenTraces.HZBTraversal.FullResDepth:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Lumen.ScreenProbeGather.ShortRangeAO.BentNormal:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Lumen.ScreenProbeGather.ShortRangeAO.HorizonSearch.HZB:0]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Lumen.ScreenProbeGather.ShortRangeAO.HorizonSearch.ForegroundSampleRejectPower:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Lumen.TranslucencyVolume.GridPixelSize:32]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Lumen.TranslucencyVolume.TraceFromVolume:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Lumen.TranslucencyVolume.TracingOctahedronResolution:3]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Lumen.TranslucencyVolume.RadianceCache.ProbeResolution:8]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Lumen.TranslucencyVolume.RadianceCache.NumProbesToTraceBudget:70]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.RayTracing.Scene.BuildMode:1]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Applying CVar settings from Section [ReflectionQuality@3] File [Scalability]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.SSR.Quality:3]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.SSR.HalfResSceneColor:0]]
+[2026.12.26-14.53.48:655][  0]LogConfig: Set CVar [[r.Lumen.Reflections.Allow:1]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.Lumen.Reflections.DownsampleFactor:1]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.Lumen.Reflections.MaxRoughnessToTraceForFoliage:0.4]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.Lumen.ScreenProbeGather.MaxRoughnessToEvaluateRoughSpecularForFoliage:0.8]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.Lumen.Reflections.ScreenSpaceReconstruction.NumSamples:5]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.Lumen.Reflections.ScreenSpaceReconstruction.MinWeight:0]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.Lumen.TranslucencyReflections.FrontLayer.Allow:1]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.Lumen.TranslucencyReflections.FrontLayer.Enable:0]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Applying CVar settings from Section [PostProcessQuality@3] File [Scalability]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.MotionBlurQuality:4]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.MotionBlur.HalfResGather:0]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.AmbientOcclusionMipLevelFactor:0.4]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.AmbientOcclusionMaxQuality:100]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.AmbientOcclusionLevels:-1]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.AmbientOcclusionRadiusScale:1.0]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.DepthOfFieldQuality:2]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.RenderTargetPoolMin:400]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.LensFlareQuality:2]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.SceneColorFringeQuality:1]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.EyeAdaptationQuality:2]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.BloomQuality:5]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.Bloom.ScreenPercentage:50.000]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.FastBlurThreshold:100]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.Upscale.Quality:3]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.LightShaftQuality:1]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.Filter.SizeScale:1]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.Tonemapper.Quality:5]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.DOF.Gather.ResolutionDivisor:2         ; lower gathering resolution]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.DOF.Gather.AccumulatorQuality:1        ; higher gathering accumulator quality]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.DOF.Gather.PostfilterMethod:1          ; Median3x3 postfilering method]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.DOF.Gather.EnableBokehSettings:0       ; no bokeh simulation when gathering]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.DOF.Gather.RingCount:4                 ; medium number of samples when gathering]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.DOF.Scatter.ForegroundCompositing:1    ; additive foreground scattering]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.DOF.Scatter.BackgroundCompositing:2    ; additive background scattering]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.DOF.Scatter.EnableBokehSettings:1      ; bokeh simulation when scattering]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.DOF.Scatter.MaxSpriteRatio:0.1         ; only a maximum of 10% of scattered bokeh]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.DOF.Recombine.Quality:1                ; cheap slight out of focus]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.DOF.Recombine.EnableBokehSettings:0    ; no bokeh simulation on slight out of focus]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.DOF.TemporalAAQuality:1                ; more stable temporal accumulation]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.DOF.Kernel.MaxForegroundRadius:0.025]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.DOF.Kernel.MaxBackgroundRadius:0.025]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Applying CVar settings from Section [TextureQuality@3] File [Scalability]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.Streaming.MipBias:0]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.Streaming.AmortizeCPUToGPUCopy:0]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.Streaming.MaxNumTexturesToStreamPerFrame:0]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.Streaming.Boost:1]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.MaxAnisotropy:8]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.VT.MaxAnisotropy:8]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.Streaming.LimitPoolSizeToVRAM:0]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.Streaming.PoolSize:1000]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.Streaming.MaxEffectiveScreenSize:0]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Applying CVar settings from Section [EffectsQuality@3] File [Scalability]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.TranslucencyLightingVolume.Dim:64]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.RefractionQuality:2]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.SceneColorFormat:4]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.DetailMode:3]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.TranslucencyLightingVolume.Blur:1]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.MaterialQualityLevel:1 ; High quality]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.SSS.Scale:1]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.SSS.SampleSet:2]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.SSS.Quality:1]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.SSS.HalfRes:0]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.SSGI.Quality:3]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.EmitterSpawnRateScale:1.0]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.ParticleLightQuality:2]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.SkyAtmosphere.AerialPerspectiveLUT.FastApplyOnOpaque:1 ; Always have FastSkyLUT 1 in this case to avoid wrong sky]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.SkyAtmosphere.AerialPerspectiveLUT.SampleCountMaxPerSlice:4]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.SkyAtmosphere.AerialPerspectiveLUT.DepthResolution:16.0]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.SkyAtmosphere.FastSkyLUT:1]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.SkyAtmosphere.FastSkyLUT.SampleCountMin:4.0]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.SkyAtmosphere.FastSkyLUT.SampleCountMax:128.0]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.SkyAtmosphere.SampleCountMin:4.0]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.SkyAtmosphere.SampleCountMax:128.0]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.SkyAtmosphere.TransmittanceLUT.UseSmallFormat:0]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.SkyAtmosphere.TransmittanceLUT.SampleCount:10.0]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.SkyAtmosphere.MultiScatteringLUT.SampleCount:15.0]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[fx.Niagara.QualityLevel:3]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.Refraction.OffsetQuality:1]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.HeterogeneousVolumes.DownsampleFactor:2]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.HeterogeneousVolumes.MaxStepCount:256]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.HeterogeneousVolumes.Shadows.Resolution:512]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.HeterogeneousVolumes.Shadows.Precision:0]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.HeterogeneousVolumes.UseExistenceMask:0]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Applying CVar settings from Section [FoliageQuality@3] File [Scalability]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[foliage.DensityScale:1.0]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[grass.DensityScale:1.0]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Applying CVar settings from Section [ShadingQuality@3] File [Scalability]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.HairStrands.SkyLighting.IntegrationType:2]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.HairStrands.SkyAO.SampleCount:4]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.HairStrands.Visibility.MSAA.SamplePerPixel:4]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Set CVar [[r.AnisotropicMaterials:1]]
+[2026.12.26-14.53.48:656][  0]LogConfig: Applying CVar settings from Section [LandscapeQuality@3] File [Scalability]
+[2026.12.26-14.53.48:658][  0]LogInit: Selected Device Profile: [WindowsEditor]
+[2026.12.26-14.53.48:658][  0]LogHAL: Display: Platform has ~ 32 GB [33948598272 / 34359738368 / 32], which maps to Largest [LargestMinGB=32, LargerMinGB=12, DefaultMinGB=8, SmallerMinGB=6, SmallestMinGB=0)
+[2026.12.26-14.53.48:658][  0]LogDeviceProfileManager: Going up to parent DeviceProfile [Windows]
+[2026.12.26-14.53.48:658][  0]LogDeviceProfileManager: Going up to parent DeviceProfile []
+[2026.12.26-14.53.48:658][  0]LogDeviceProfileManager: Pushing Device Profile CVar: [[UI.SlateSDFText.RasterizationMode:Bitmap -> Msdf]]
+[2026.12.26-14.53.48:658][  0]LogDeviceProfileManager: Pushing Device Profile CVar: [[UI.SlateSDFText.ResolutionLevel:2 -> 2]]
+[2026.12.26-14.53.48:658][  0]LogConfig: Applying CVar settings from Section [Startup] File [../../../Engine/Config/ConsoleVariables.ini]
+[2026.12.26-14.53.48:661][  0]LogConfig: Set CVar [[r.DumpShaderDebugInfo:2]]
+[2026.12.26-14.53.48:661][  0]LogConfig: Set CVar [[p.chaos.AllowCreatePhysxBodies:1]]
+[2026.12.26-14.53.48:661][  0]LogConfig: Set CVar [[fx.SkipVectorVMBackendOptimizations:1]]
+[2026.12.26-14.53.48:661][  0]LogConfig: Applying CVar settings from Section [Startup_Windows] File [../../../Engine/Config/ConsoleVariables.ini]
+[2026.12.26-14.53.48:661][  0]LogConfig: Applying CVar settings from Section [ConsoleVariables] File [Engine]
+[2026.12.26-14.53.48:661][  0]LogConfig: Set CVar [[WindowsApplication.UseWorkerThreadForRawInput:0]]
+[2026.12.26-14.53.48:661][  0]LogConfig: Applying CVar settings from Section [ConsoleVariables] File [C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/Config/WindowsEditor/Editor.ini]
+[2026.12.26-14.53.48:662][  0]LogInit: Computer: DESKTOP-E57HHKP
+[2026.12.26-14.53.48:662][  0]LogInit: User: MS
+[2026.12.26-14.53.48:662][  0]LogInit: CPU Page size=4096, Cores=6
+[2026.12.26-14.53.48:662][  0]LogInit: High frequency timer resolution =10.000000 MHz
+[2026.12.26-14.53.48:662][  0]LogInit: Handheld Device: 0
+[2026.12.26-14.53.48:662][  0]LogMemory: Process is running as part of a Windows Job with separate resource limits
+[2026.12.26-14.53.48:662][  0]LogMemory: Memory total: Physical=31.6GB (32GB approx) Virtual=83.6GB
+[2026.12.26-14.53.48:662][  0]LogMemory: Platform Memory Stats for WindowsEditor
+[2026.12.26-14.53.48:662][  0]LogMemory: Process Physical Memory: 553.57 MB used, 553.57 MB peak
+[2026.12.26-14.53.48:662][  0]LogMemory: Process Virtual Memory: 534.54 MB used, 534.54 MB peak
+[2026.12.26-14.53.48:662][  0]LogMemory: Physical Memory: 22136.29 MB used,  10239.62 MB free, 32375.91 MB total
+[2026.12.26-14.53.48:662][  0]LogMemory: Virtual Memory: 29728.38 MB used,  55895.52 MB free, 85623.91 MB total
+[2026.12.26-14.53.48:662][  0]LogCsvProfiler: Display: Metadata set : extradevelopmentmemorymb="0"
+[2026.12.26-14.53.48:667][  0]LogWindows: WindowsPlatformFeatures enabled
+[2026.12.26-14.53.48:676][  0]LogSpline: Registered spline type: TypeId=0x54E3AD22, Impl=MultiSpline, Value=Vector
+[2026.12.26-14.53.48:677][  0]LogChaosDD: Chaos Debug Draw Startup
+[2026.12.26-14.53.48:677][  0]LogInit: Physics initialised using underlying interface: Chaos
+[2026.12.26-14.53.48:679][  0]LogInit: Using OS detected language (ko-KR).
+[2026.12.26-14.53.48:679][  0]LogInit: Using OS detected locale (ko-KR).
+[2026.12.26-14.53.48:705][  0]LogTextLocalizationManager: No specific localization for 'ko-KR' exists, so 'ko' will be used for the language.
+[2026.12.26-14.53.49:102][  0]LogObj: Display: Attempting to load config data for Default__SlateThemeManager before the Class has been constructed/registered/linked (likely during module loading or early startup). This will result in the load silently failing and should be fixed.
+[2026.12.26-14.53.50:094][  0]LogVRS: Current RHI does not support Variable Rate Shading
+[2026.12.26-14.53.50:094][  0]LogCsvProfiler: Display: Metadata set : verbatimrhiname="Null"
+[2026.12.26-14.53.50:094][  0]LogCsvProfiler: Display: Metadata set : rhiname="Null"
+[2026.12.26-14.53.50:094][  0]LogCsvProfiler: Display: Metadata set : rhifeaturelevel="SM6"
+[2026.12.26-14.53.50:094][  0]LogCsvProfiler: Display: Metadata set : shaderplatform="PCD3D_SM6"
+[2026.12.26-14.53.50:094][  0]LogInit: Initializing FReadOnlyCVARCache
+[2026.12.26-14.53.50:119][  0]LogTextureFormatASTC: Display: ASTCEnc version 5.0.1 library loaded
+[2026.12.26-14.53.50:119][  0]LogTextureFormatManager: Display: Loaded Base TextureFormat: TextureFormatASTC
+[2026.12.26-14.53.50:119][  0]LogTextureFormatManager: Display: Loaded Base TextureFormat: TextureFormatDXT
+[2026.12.26-14.53.50:119][  0]LogTextureFormatManager: Display: Loaded Base TextureFormat: TextureFormatETC2
+[2026.12.26-14.53.50:119][  0]LogTextureFormatManager: Display: Loaded Base TextureFormat: TextureFormatIntelISPCTexComp
+[2026.12.26-14.53.50:119][  0]LogTextureFormatManager: Display: Loaded Base TextureFormat: TextureFormatUncompressed
+[2026.12.26-14.53.50:119][  0]LogTextureFormatOodle: Display: Oodle Texture TFO init; latest sdk version = 2.9.14
+[2026.12.26-14.53.50:119][  0]LogTextureFormatOodle: Display: Oodle Texture loading DLL: oo2tex_win64_2.9.14.dll
+[2026.12.26-14.53.50:121][  0]LogTextureFormatOodle: Display: Oodle Texture loading DLL: oo2tex_win64_2.9.5.dll
+[2026.12.26-14.53.50:122][  0]LogTextureFormatManager: Display: Loaded Base TextureFormat: TextureFormatOodle
+[2026.12.26-14.53.50:186][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Android'
+[2026.12.26-14.53.50:186][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Android_ASTC'
+[2026.12.26-14.53.50:186][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Android_DXT'
+[2026.12.26-14.53.50:186][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Android_ETC2'
+[2026.12.26-14.53.50:186][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Android_OpenXR'
+[2026.12.26-14.53.50:186][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'AndroidClient'
+[2026.12.26-14.53.50:186][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Android_ASTCClient'
+[2026.12.26-14.53.50:186][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Android_DXTClient'
+[2026.12.26-14.53.50:186][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Android_ETC2Client'
+[2026.12.26-14.53.50:186][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Android_OpenXRClient'
+[2026.12.26-14.53.50:186][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Android_Multi'
+[2026.12.26-14.53.50:186][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Android_MultiClient'
+[2026.12.26-14.53.50:233][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'IOS'
+[2026.12.26-14.53.50:234][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'IOSClient'
+[2026.12.26-14.53.50:278][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Linux'
+[2026.12.26-14.53.50:278][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'LinuxEditor'
+[2026.12.26-14.53.50:278][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'LinuxServer'
+[2026.12.26-14.53.50:278][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'LinuxClient'
+[2026.12.26-14.53.50:324][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Mac'
+[2026.12.26-14.53.50:324][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'MacEditor'
+[2026.12.26-14.53.50:324][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'MacServer'
+[2026.12.26-14.53.50:325][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'MacClient'
+[2026.12.26-14.53.50:372][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'TVOS'
+[2026.12.26-14.53.50:372][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'TVOSClient'
+[2026.12.26-14.53.50:426][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Windows'
+[2026.12.26-14.53.50:426][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'WindowsEditor'
+[2026.12.26-14.53.50:426][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'WindowsServer'
+[2026.12.26-14.53.50:426][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'WindowsClient'
+[2026.12.26-14.53.50:426][  0]LogTargetPlatformManager: Display: Building Assets For WindowsEditor
+[2026.12.26-14.53.50:439][  0]LogAudioDebug: Display: Lib vorbis DLL was dynamically loaded.
+[2026.12.26-14.53.50:514][  0]LogTargetPlatformManager: Unable to find shader format SF_METAL_ES3_1_IOS from hinted modules, loading all potential format modules to find it
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager: Loaded format module MetalShaderFormat
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager:   SF_METAL_ES3_1_IOS
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager:   SF_METAL_SM5_IOS
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager:   SF_METAL_ES3_1_TVOS
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager:   SF_METAL_SM5_TVOS
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager:   SF_METAL_SM5
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager:   SF_METAL_SM6
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager:   SF_METAL_SIM
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager:   SF_METAL_ES3_1
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager: Loaded format module ShaderFormatD3D
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager:   PCD3D_SM6
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager:   PCD3D_SM5
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager:   PCD3D_ES31
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager: Loaded format module ShaderFormatOpenGL
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager:   GLSL_150_ES31
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager:   GLSL_ES3_1_ANDROID
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager: Loaded format module ShaderFormatVectorVM
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager:   VVM_1_0
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager: Loaded format module VulkanShaderFormat
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager:   SF_VULKAN_SM5
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager:   SF_VULKAN_ES31_ANDROID
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager:   SF_VULKAN_ES31
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager:   SF_VULKAN_SM5_ANDROID
+[2026.12.26-14.53.50:522][  0]LogTargetPlatformManager:   SF_VULKAN_SM6
+[2026.12.26-14.53.50:522][  0]LogRendererCore: Ray tracing is disabled. Reason: not supported by current RHI.
+[2026.12.26-14.53.50:526][  0]LogDerivedDataCache: Display: Memory: Max Cache Size: -1 MB
+[2026.12.26-14.53.50:526][  0]LogDerivedDataCache: FDerivedDataBackendGraph: Pak pak cache file ../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/DerivedDataCache/DDC.ddp not found, will not use a pak cache.
+[2026.12.26-14.53.50:526][  0]LogDerivedDataCache: Unable to find inner node Pak for hierarchy Hierarchy.
+[2026.12.26-14.53.50:526][  0]LogDerivedDataCache: FDerivedDataBackendGraph: CompressedPak pak cache file ../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/DerivedDataCache/Compressed.ddp not found, will not use a pak cache.
+[2026.12.26-14.53.50:526][  0]LogDerivedDataCache: Unable to find inner node CompressedPak for hierarchy Hierarchy.
+[2026.12.26-14.53.50:828][  0]LogDerivedDataCache: Display: ../../../Engine/DerivedDataCache/Compressed.ddp: Opened pak cache for reading. (1729 MiB)
+[2026.12.26-14.53.50:828][  0]LogDerivedDataCache: FDerivedDataBackendGraph: EnterprisePak pak cache file ../../../Enterprise/DerivedDataCache/Compressed.ddp not found, will not use a pak cache.
+[2026.12.26-14.53.50:828][  0]LogDerivedDataCache: Unable to find inner node EnterprisePak for hierarchy Hierarchy.
+[2026.12.26-14.53.50:830][  0]LogZenServiceInstance: Found Zen config default=C:/Users/MS/AppData/Local/UnrealEngine/Common/Zen/Data
+[2026.12.26-14.53.50:831][  0]LogZenServiceInstance: Display: Launching zen utility 'C:/UE_5.7/Engine/Binaries/Win64/zen.exe service status'.
+[2026.12.26-14.53.51:146][  0]LogZenServiceInstance: Display: Launching zen utility 'C:/UE_5.7/Engine/Binaries/Win64/zen.exe service status'.
+[2026.12.26-14.53.51:456][  0]LogZenServiceInstance: Display: Read zen version cache file from 'C:/Users/MS/AppData/Local/UnrealEngine/5.7/Saved/Zen/zen.version', version: '5.7.6-202510061608-windows-x64-release-9a1ebb9'
+[2026.12.26-14.53.51:456][  0]LogZenServiceInstance: InTree version at 'C:/UE_5.7/Engine/Binaries/Win64/zenserver.exe' is '5.7.6-202510061608-windows-x64-release-9a1ebb9'
+[2026.12.26-14.53.51:457][  0]LogZenServiceInstance: Display: Read zen version cache file from 'C:/Users/MS/AppData/Local/UnrealEngine/Common/Zen/Install/zen.version', version: '5.7.6-202510061608-windows-x64-release-9a1ebb9'
+[2026.12.26-14.53.51:457][  0]LogZenServiceInstance: Installed version at 'C:/Users/MS/AppData/Local/UnrealEngine/Common/Zen/Install/zenserver.exe' is '5.7.6-202510061608-windows-x64-release-9a1ebb9'
+[2026.12.26-14.53.51:457][  0]LogZenServiceInstance: Display: Installed service at 'C:/Users/MS/AppData/Local/UnrealEngine/Common/Zen/Install/zenserver.exe' is up to date
+[2026.12.26-14.53.51:459][  0]LogZenServiceInstance: No current process using the data dir found, launching a new instance
+[2026.12.26-14.53.51:459][  0]LogZenServiceInstance: Display: Launching executable 'C:/Users/MS/AppData/Local/UnrealEngine/Common/Zen/Install/zenserver.exe', working dir 'C:/Users/MS/AppData/Local/UnrealEngine/Common/Zen/Install', data dir 'C:/Users/MS/AppData/Local/UnrealEngine/Common/Zen/Data', args '--port 8558 --data-dir C:\Users\MS\AppData\Local\UnrealEngine\Common\Zen\Data --http asio --gc-cache-duration-seconds 1209600 --gc-interval-seconds 21600 --gc-low-diskspace-threshold 2147483648 --cache-bucket-limit-overwrites --quiet --http-forceloopback --owner-pid 49632  --child-id Zen_49632_Startup'
+[2026.12.26-14.53.51:757][  0]LogZenServiceInstance: Display: Unreal Zen Storage Server HTTP service at http://[::1]:8558 status: OK!.
+[2026.12.26-14.53.51:757][  0]LogZenServiceInstance: Local ZenServer AutoLaunch initialization completed in 0.303 seconds
+[2026.12.26-14.53.51:759][  0]LogDerivedDataCache: Display: ZenLocal: Using ZenServer HTTP service at [::1] with namespace ue.ddc status: OK!.
+[2026.12.26-14.53.51:786][  0]LogDerivedDataCache: C:/Users/MS/AppData/Local/UnrealEngine/Common/DerivedDataCache: Speed tests took 0.03 seconds.
+[2026.12.26-14.53.51:787][  0]LogDerivedDataCache: Display: C:/Users/MS/AppData/Local/UnrealEngine/Common/DerivedDataCache: Performance: Latency=0.04ms. RandomReadSpeed=78.37MBs, RandomWriteSpeed=64.34MBs. Assigned SpeedClass 'Local'
+[2026.12.26-14.53.51:788][  0]LogDerivedDataCache: Local: Using data cache path C:/Users/MS/AppData/Local/UnrealEngine/Common/DerivedDataCache: DeleteOnly
+[2026.12.26-14.53.51:788][  0]LogDerivedDataCache: ZenShared: Disabled because Host is set to 'None'
+[2026.12.26-14.53.51:788][  0]LogDerivedDataCache: Unable to find inner node ZenShared for hierarchy Hierarchy.
+[2026.12.26-14.53.51:788][  0]LogDerivedDataCache: Shared: Disabled because no path is configured.
+[2026.12.26-14.53.51:788][  0]LogDerivedDataCache: Unable to find inner node Shared for hierarchy Hierarchy.
+[2026.12.26-14.53.51:788][  0]LogDerivedDataCache: Cloud: Disabled because Host is set to 'None'
+[2026.12.26-14.53.51:788][  0]LogDerivedDataCache: Unable to find inner node Cloud for hierarchy Hierarchy.
+[2026.12.26-14.53.51:789][  0]LogShaderCompilers: Guid format shader working directory is -15 characters bigger than the processId version (../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Intermediate/Shaders/WorkingDirectory/49632/).
+[2026.12.26-14.53.51:790][  0]LogShaderCompilers: Cleaned the shader compiler working directory 'C:/Users/MS/AppData/Local/Temp/UnrealShaderWorkingDir/786E8174445C7A9730C1AEA2BB9201E6/'.
+[2026.12.26-14.53.51:790][  0]LogXGEController: Cannot use XGE Controller as Incredibuild is not installed on this machine.
+[2026.12.26-14.53.51:793][  0]LogUbaHorde: Display: UBA/Horde Configuration [Uba.Provider.Horde]: Not Enabled
+[2026.12.26-14.53.51:793][  0]LogShaderCompilers: Display: No distributed shader compiler controller found
+[2026.12.26-14.53.51:793][  0]LogShaderCompilers: Display: Using 9 local workers for shader compilation
+[2026.12.26-14.53.51:794][  0]LogShaderCompilers: Display: Compiling shader autogen file: ../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Intermediate/ShaderAutogen/PCD3D_SM6/AutogenShaderHeaders.ush
+[2026.12.26-14.53.51:798][  0]LogShaderCompilers: Display: Autogen file is unchanged, skipping write.
+[2026.12.26-14.53.55:073][  0]LogAssetRegistry: FAssetRegistry took 0.0005 seconds to start up
+[2026.12.26-14.53.55:073][  0]LogEditorDomain: Display: EditorDomain is Disabled
+[2026.12.26-14.53.55:338][  0]LogDeviceProfileManager: Display: Deviceprofile LinuxArm64Editor not found.
+[2026.12.26-14.53.55:338][  0]LogDeviceProfileManager: Display: Deviceprofile LinuxArm64 not found.
+[2026.12.26-14.53.55:368][  0]LogDeviceProfileManager: Active device profile: [000001A148822800][000001A143D3C800 82] WindowsEditor
+[2026.12.26-14.53.55:368][  0]LogCsvProfiler: Display: Metadata set : deviceprofile="WindowsEditor"
+[2026.12.26-14.53.55:372][  0]LogStreaming: Display: FlushAsyncLoading(1): 1 QueuedPackages, 0 AsyncPackages
+[2026.12.26-14.53.55:388][  0]LogStreaming: Display: Flushing package /Engine/Functions/Engine_MaterialFunctions01/Shading/PowerToRoughness (state: WaitingForIo) recursively from another package /Engine/EngineMaterials/DefaultTextMaterialOpaque (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-14.53.55:390][  0]LogStreaming: Display: Package /Engine/EngineMaterials/DefaultTextMaterialOpaque is adding a dynamic import to package /Engine/Functions/Engine_MaterialFunctions01/Shading/PowerToRoughness because of a recursive sync load
+[2026.12.26-14.53.55:390][  0]LogStreaming: Display: Flushing package /Engine/Functions/Engine_MaterialFunctions01/Shading/PowerToRoughness (state: DeferredPostLoad) recursively from another package /Engine/EngineMaterials/DefaultTextMaterialOpaque (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-14.53.55:391][  0]LogStreaming: Display: Flushing package /Engine/Functions/Engine_MaterialFunctions01/Shading/ConvertFromDiffSpec (state: WaitingForIo) recursively from another package /Engine/EngineMaterials/DefaultTextMaterialOpaque (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-14.53.55:391][  0]LogStreaming: Display: Package /Engine/EngineMaterials/DefaultTextMaterialOpaque is adding a dynamic import to package /Engine/Functions/Engine_MaterialFunctions01/Shading/ConvertFromDiffSpec because of a recursive sync load
+[2026.12.26-14.53.55:391][  0]LogStreaming: Display: Flushing package /Engine/Functions/Engine_MaterialFunctions01/Shading/ConvertFromDiffSpec (state: DeferredPostLoad) recursively from another package /Engine/EngineMaterials/DefaultTextMaterialOpaque (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-14.53.55:392][  0]LogStreaming: Display: Flushing package /Engine/EngineMaterials/WorldGridMaterial (state: WaitingForIo) recursively from another package /Engine/EngineMaterials/DefaultTextMaterialOpaque (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-14.53.55:400][  0]LogStreaming: Display: Flushing package /Engine/EngineMaterials/DefaultDeferredDecalMaterial (state: WaitingForIo) recursively from another package /Engine/EngineMaterials/WorldGridMaterial (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-14.53.55:402][  0]LogStreaming: Display: Flushing package /Engine/EngineMaterials/DefaultLightFunctionMaterial (state: WaitingForIo) recursively from another package /Engine/EngineMaterials/DefaultDeferredDecalMaterial (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-14.53.55:402][  0]LogStreaming: Display: Flushing package /Engine/EngineMaterials/DefaultPostProcessMaterial (state: WaitingForIo) recursively from another package /Engine/EngineMaterials/DefaultLightFunctionMaterial (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-14.53.55:405][  0]LogStreaming: Display: Package /Engine/EngineMaterials/DefaultLightFunctionMaterial is adding a dynamic import to package /Engine/EngineMaterials/DefaultPostProcessMaterial because of a recursive sync load
+[2026.12.26-14.53.55:405][  0]LogStreaming: Display: Flushing package /Engine/EngineMaterials/DefaultPostProcessMaterial (state: DeferredPostLoad) recursively from another package /Engine/EngineMaterials/DefaultLightFunctionMaterial (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-14.53.55:406][  0]LogStreaming: Display: Package /Engine/EngineMaterials/DefaultDeferredDecalMaterial is adding a dynamic import to package /Engine/EngineMaterials/DefaultLightFunctionMaterial because of a recursive sync load
+[2026.12.26-14.53.55:406][  0]LogStreaming: Display: Flushing package /Engine/EngineMaterials/DefaultLightFunctionMaterial (state: DeferredPostLoad) recursively from another package /Engine/EngineMaterials/DefaultDeferredDecalMaterial (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-14.53.55:406][  0]LogStreaming: Display: Package /Engine/EngineMaterials/WorldGridMaterial is adding a dynamic import to package /Engine/EngineMaterials/DefaultDeferredDecalMaterial because of a recursive sync load
+[2026.12.26-14.53.55:406][  0]LogStreaming: Display: Flushing package /Engine/EngineMaterials/DefaultDeferredDecalMaterial (state: DeferredPostLoad) recursively from another package /Engine/EngineMaterials/WorldGridMaterial (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-14.53.55:406][  0]LogStreaming: Display: Package /Engine/EngineMaterials/DefaultTextMaterialOpaque is adding a dynamic import to package /Engine/EngineMaterials/WorldGridMaterial because of a recursive sync load
+[2026.12.26-14.53.55:406][  0]LogStreaming: Display: Flushing package /Engine/EngineMaterials/WorldGridMaterial (state: DeferredPostLoad) recursively from another package /Engine/EngineMaterials/DefaultTextMaterialOpaque (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-14.53.55:407][  0]LogTextureEncodingSettings: Display: Texture Encode Speed: Final (cook).
+[2026.12.26-14.53.55:407][  0]LogTextureEncodingSettings: Display: Oodle Texture Encode Speed settings: Fast: RDO Off Lambda=0, Effort=Normal Final: RDO Off Lambda=0, Effort=Normal
+[2026.12.26-14.53.55:407][  0]LogTextureEncodingSettings: Display: Shared linear texture encoding: Disabled
+[2026.12.26-14.53.55:443][  0]LogMeshReduction: Display: Using QuadricMeshReduction for automatic static mesh reduction
+[2026.12.26-14.53.55:443][  0]LogMeshReduction: Display: Using SkeletalMeshReduction for automatic skeletal mesh reduction
+[2026.12.26-14.53.55:443][  0]LogMeshReduction: Display: Using ProxyLODMeshReduction for automatic mesh merging
+[2026.12.26-14.53.55:443][  0]LogMeshReduction: Display: No distributed automatic mesh merging module available
+[2026.12.26-14.53.55:443][  0]LogMeshMerging: No distributed automatic mesh merging module available
+[2026.12.26-14.53.55:680][  0]LogConfig: Applying CVar settings from Section [/Script/CQTest.CQTestSettings] File [Engine]
+[2026.12.26-14.53.55:703][  0]LogShaderCompilers: Display: Compiling shader autogen file: ../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Intermediate/ShaderAutogen/PCD3D_SM5/AutogenShaderHeaders.ush
+[2026.12.26-14.53.55:706][  0]LogShaderCompilers: Display: Autogen file is unchanged, skipping write.
+[2026.12.26-14.53.55:706][  0]LogVirtualization: Display: VirtualizationSystem name found in ini file: None
+[2026.12.26-14.53.55:706][  0]LogVirtualization: Display: FNullVirtualizationSystem mounted, virtualization will be disabled
+[2026.12.26-14.53.55:741][  0]LogSlate: Border
+[2026.12.26-14.53.55:741][  0]LogSlate: BreadcrumbButton
+[2026.12.26-14.53.55:741][  0]LogSlate: Brushes.Title
+[2026.12.26-14.53.55:741][  0]LogSlate: ColorPicker.ColorThemes
+[2026.12.26-14.53.55:741][  0]LogSlate: Default
+[2026.12.26-14.53.55:741][  0]LogSlate: Icons.Save
+[2026.12.26-14.53.55:741][  0]LogSlate: Icons.Toolbar.Settings
+[2026.12.26-14.53.55:741][  0]LogSlate: ListView
+[2026.12.26-14.53.55:741][  0]LogSlate: SoftwareCursor_CardinalCross
+[2026.12.26-14.53.55:741][  0]LogSlate: SoftwareCursor_Grab
+[2026.12.26-14.53.55:741][  0]LogSlate: TableView.DarkRow
+[2026.12.26-14.53.55:741][  0]LogSlate: TableView.Row
+[2026.12.26-14.53.55:741][  0]LogSlate: TreeView
+[2026.12.26-14.53.55:857][  0]LogWorldPartition: Display: FWorldPartitionClassDescRegistry::Initialize started...
+[2026.12.26-14.53.55:859][  0]LogWorldPartition: Display: FWorldPartitionClassDescRegistry::Initialize took 1.745 ms
+[2026.12.26-14.53.55:899][  0]LogStats: UGameplayTagsManager::InitializeManager -  0.000 s
+[2026.12.26-14.53.56:068][  0]LogNiagaraDebuggerClient: Niagara Debugger Client Initialized | Session: 8AED410B009140D08000000000006000 | Instance: E481315C4E131579B72800BFF2C9FA0B (DESKTOP-E57HHKP-49632).
+[2026.12.26-14.53.56:107][  0]LogCollectionManager: Loaded 0 collections in 0.002408 seconds
+[2026.12.26-14.53.56:109][  0]LogFileCache: Scanning file cache for directory 'C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/Collections/' took 0.00s
+[2026.12.26-14.53.56:111][  0]LogFileCache: Scanning file cache for directory 'C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Developers/MS/Collections/' took 0.00s
+[2026.12.26-14.53.56:112][  0]LogFileCache: Scanning file cache for directory 'C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Collections/' took 0.00s
+[2026.12.26-14.53.56:112][  0]LogCollectionManager: Fixed up redirectors for 0 collections in 0.000000 seconds (updated 0 objects)
+[2026.12.26-14.53.56:223][  0]LogMetaSound: Display: MetaSound Page Target Initialized to 'Default'
+[2026.12.26-14.53.56:224][  0]LogAudio: Display: Registering Engine Module Parameter Interfaces...
+[2026.12.26-14.53.56:226][  0]LogMetaSound: MetaSound Engine Initialized
+[2026.12.26-14.53.57:061][  0]LogNNERuntimeORT: No NPU adapter found with attributes (!GRAPHICS && (GENERIC_ML || CORE_COMPUTE)) (Windows 11 Version 24H2 or newer)!
+[2026.12.26-14.53.57:061][  0]LogNNERuntimeORT: Available graphics and compute adapters:
+[2026.12.26-14.53.57:061][  0]LogNNERuntimeORT: 0: NVIDIA GeForce RTX 4060 Ti (Compute, Graphics)
+[2026.12.26-14.53.57:061][  0]LogNNERuntimeORT: 1: Microsoft Basic Render Driver (Compute, Graphics)
+[2026.12.26-14.53.57:061][  0]LogNNERuntimeORT: No NPU adapter found!
+[2026.12.26-14.53.57:061][  0]LogNNERuntimeORT: MakeRuntimeORTDml:
+[2026.12.26-14.53.57:061][  0]LogNNERuntimeORT:   DirectML:  yes
+[2026.12.26-14.53.57:061][  0]LogNNERuntimeORT:   RHI D3D12: no
+[2026.12.26-14.53.57:061][  0]LogNNERuntimeORT:   D3D12:     yes
+[2026.12.26-14.53.57:061][  0]LogNNERuntimeORT:   NPU:       no
+[2026.12.26-14.53.57:061][  0]LogNNERuntimeORT: Interface availability:
+[2026.12.26-14.53.57:061][  0]LogNNERuntimeORT:   GPU: yes
+[2026.12.26-14.53.57:061][  0]LogNNERuntimeORT:   RDG: no
+[2026.12.26-14.53.57:061][  0]LogNNERuntimeORT:   NPU: no
+[2026.12.26-14.53.57:332][  0]LogNNERuntimeORT: No NPU adapter found with attributes (!GRAPHICS && (GENERIC_ML || CORE_COMPUTE)) (Windows 11 Version 24H2 or newer)!
+[2026.12.26-14.53.57:332][  0]LogNNERuntimeORT: Available graphics and compute adapters:
+[2026.12.26-14.53.57:332][  0]LogNNERuntimeORT: 0: NVIDIA GeForce RTX 4060 Ti (Compute, Graphics)
+[2026.12.26-14.53.57:332][  0]LogNNERuntimeORT: 1: Microsoft Basic Render Driver (Compute, Graphics)
+[2026.12.26-14.53.57:332][  0]LogNNERuntimeORT: No NPU adapter found!
+[2026.12.26-14.53.57:516][  0]LogChaosVDEditor: [FChaosVDExtensionsManager::RegisterExtension] Registering CVD Extension [FChaosVDGenericDebugDrawExtension] ...
+[2026.12.26-14.53.57:516][  0]LogChaosVDEditor: [FChaosVDExtensionsManager::RegisterExtension] Registering CVD Extension [FChaosVDAccelerationStructuresExtension] ...
+[2026.12.26-14.53.57:536][  0]LogTimingProfiler: Initialize
+[2026.12.26-14.53.57:536][  0]LogTimingProfiler: OnSessionChanged
+[2026.12.26-14.53.57:536][  0]LoadingProfiler: Initialize
+[2026.12.26-14.53.57:536][  0]LoadingProfiler: OnSessionChanged
+[2026.12.26-14.53.57:536][  0]LogNetworkingProfiler: Initialize
+[2026.12.26-14.53.57:536][  0]LogNetworkingProfiler: OnSessionChanged
+[2026.12.26-14.53.57:536][  0]LogMemoryProfiler: Initialize
+[2026.12.26-14.53.57:536][  0]LogMemoryProfiler: OnSessionChanged
+[2026.12.26-14.53.57:579][  0]SourceControl: 리비전 컨트롤이 비활성화되어 있습니다.
+[2026.12.26-14.53.57:607][  0]SourceControl: 리비전 컨트롤이 비활성화되어 있습니다.
+[2026.12.26-14.53.57:748][  0]LogUsd: Attempted to call a static function from UnrealUSDWrapper before the module is actually loaded! The module will be loaded now, but not all static functions have this check. In general, please ensure an Unreal module is loaded before calling any of its static functions, for example by calling 'FModuleManager::LoadModuleChecked<IUnrealUSDWrapperModule>("UnrealUSDWrapper");' beforehand.
+[2026.12.26-14.53.58:289][  0]LogAndroidPermission: UAndroidPermissionCallbackProxy::GetInstance
+[2026.12.26-14.53.58:308][  0]LogAudioCaptureCore: Display: No Audio Capture implementations found. Audio input will be silent.
+[2026.12.26-14.53.58:308][  0]LogAudioCaptureCore: Display: No Audio Capture implementations found. Audio input will be silent.
+[2026.12.26-14.53.58:521][  0]LogConfig: Applying CVar settings from Section [/Script/NNEDenoiser.NNEDenoiserSettings] File [Engine]
+[2026.12.26-14.53.58:646][  0]LogUObjectArray: 44992 objects as part of root set at end of initial load.
+[2026.12.26-14.53.58:646][  0]LogUObjectArray: CloseDisregardForGC: 0/0 objects in disregard for GC pool
+[2026.12.26-14.53.58:660][  0]LogInit: Executing Class /Script/PythonScriptPlugin.PythonScriptCommandlet
+[2026.12.26-14.53.58:661][  0]LogInit: Initializing Editor Engine...
+[2026.12.26-14.53.58:661][  0]LogEngine: Initializing Engine...
+[2026.12.26-14.53.58:712][  0]LogTedsSettings: UTedsSettingsEditorSubsystem::Initialize
+[2026.12.26-14.53.58:970][  0]LogAssetRegistry: Display: Asset registry cache read as 107.3 MiB from ../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Intermediate/CachedAssetRegistry_0.bin.
+[2026.12.26-14.53.58:973][  0]LogAssetRegistry: Display: AssetDataGatherer spent 0.095s loading caches ../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Intermediate/CachedAssetRegistry_*.bin.
+[2026.12.26-14.53.59:459][  0]LogNiagara: UAV Float16 is not supported, compressed GPU emitters will be disabled.
+[2026.12.26-14.53.59:467][  0]LogNetVersion: Set ProjectVersion to 1.0.0.0. Version Checksum will be recalculated on next use.
+[2026.12.26-14.53.59:467][  0]LogInit: Texture streaming: Disabled
+[2026.12.26-14.53.59:478][  0]LogCsvProfiler: Display: Metadata set : largeworldcoordinates="1"
+[2026.12.26-14.53.59:481][  0]LogInit: Initializing Editor Engine Completed
+[2026.12.26-14.53.59:481][  0]LogContentValidation: Adding native validator /Script/DataValidation.DirtyFilesChangelistValidator
+[2026.12.26-14.53.59:481][  0]LogContentValidation: Adding native validator /Script/DataValidation.EditorValidator_Localization
+[2026.12.26-14.53.59:481][  0]LogContentValidation: Adding native validator /Script/DataValidation.EditorValidator_Material
+[2026.12.26-14.53.59:481][  0]LogContentValidation: Adding native validator /Script/DataValidation.PackageFileValidator
+[2026.12.26-14.53.59:481][  0]LogContentValidation: Adding native validator /Script/DataValidation.WorldPartitionChangelistValidator
+[2026.12.26-14.53.59:481][  0]LogContentValidation: Adding native validator /Script/InputBlueprintNodes.EnhancedInputUserWidgetValidator
+[2026.12.26-14.53.59:481][  0]LogNNEDenoiser: Ray Tracing is not enabled, therefore NNEDenoiser is not registered!
+[2026.12.26-14.53.59:494][  0]LogPython: Python enabled via CVar 'Engine.Python.IsEnabledByDefault'
+[2026.12.26-14.53.59:494][  0]LogPython: Using Python 3.11.8
+[2026.12.26-14.53.59:570][  0]LogPython: Display: No pip-enabled plugins with python dependencies found, skipping
+[2026.12.26-14.53.59:925][  0]LogPython: Warning: '/Script/FPS_BoranagaJin.EEnemyStateType' and '/Script/FPS_BoranagaJin.EnemyStateType' have the same name (EnemyStateType) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-14.53.59:928][  0]LogPython: Warning: '/Script/FPS_BoranagaJin.EGameFlowState' and '/Script/FPS_BoranagaJin.GameFlowState' have the same name (GameFlowState) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-14.53.59:932][  0]LogPython: Warning: '/Script/FPS_BoranagaJin.EItemName' and '/Script/FPS_BoranagaJin.ItemName' have the same name (ItemName) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-14.53.59:940][  0]LogPython: Warning: '/Script/FPS_BoranagaJin.EThrowableWeaponName' and '/Script/FPS_BoranagaJin.ThrowableWeaponName' have the same name (ThrowableWeaponName) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-14.53.59:941][  0]LogPython: Warning: '/Script/FPS_BoranagaJin.EUIType' and '/Script/FPS_BoranagaJin.UIType' have the same name (UIType) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-14.53.59:941][  0]LogPython: Warning: '/Script/FPS_BoranagaJin.EWeaponAction' and '/Script/FPS_BoranagaJin.WeaponAction' have the same name (WeaponAction) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-14.53.59:942][  0]LogPython: Warning: '/Script/FPS_BoranagaJin.EWeaponStateType' and '/Script/FPS_BoranagaJin.WeaponStateType' have the same name (WeaponStateType) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-14.53.59:943][  0]LogPython: Warning: '/Script/FPS_BoranagaJin.EWeaponName' and '/Script/FPS_BoranagaJin.WeaponName' have the same name (WeaponName) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-14.54.00:169][  0]LogLevelSequenceEditor: LevelSequenceEditor subsystem initialized.
+[2026.12.26-14.54.00:337][  0]LogPython: Display: 스타트업 스크립트 C:/UE_5.7/Engine/Plugins/Animation/IKRig/Content/Python/init_unreal.py 실행 중... started...
+[2026.12.26-14.54.00:410][  0]LogPython: Display: 스타트업 스크립트 C:/UE_5.7/Engine/Plugins/Animation/IKRig/Content/Python/init_unreal.py 실행 중... took 72.979 ms
+[2026.12.26-14.54.00:411][  0]LogPython: Display: 스타트업 스크립트 C:/UE_5.7/Engine/Plugins/Animation/ControlRig/Content/Python/init_unreal.py 실행 중... started...
+[2026.12.26-14.54.00:460][  0]LogPython: registering <class 'ControlRigWorkflows.workflow_deformation_rig_preset.provider'>
+
+[2026.12.26-14.54.00:467][  0]LogPython: Display: 스타트업 스크립트 C:/UE_5.7/Engine/Plugins/Animation/ControlRig/Content/Python/init_unreal.py 실행 중... took 56.055 ms (total: 129.034 ms)
+[2026.12.26-14.54.00:468][  0]LogPython: Display: 스타트업 스크립트 C:/UE_5.7/Engine/Plugins/Importers/USDImporter/Content/Python/init_unreal.py 실행 중... started...
+[2026.12.26-14.54.00:468][  0]LogPython: Display: 스타트업 스크립트 C:/UE_5.7/Engine/Plugins/Importers/USDImporter/Content/Python/init_unreal.py 실행 중... took 525 us (total: 129.560 ms)
+[2026.12.26-14.54.00:468][  0]LogPython: Python enabled via IPythonScriptPlugin::ForceEnablePythonAtRuntime: D:\build\++UE5\Sync\Engine\Plugins\Experimental\PythonScriptPlugin\Source\PythonScriptPlugin\Private\PythonScriptCommandlet.cpp(40:30) int __cdecl UPythonScriptCommandlet::Main(const class FString &)
+[2026.12.26-14.54.00:468][  0]LogPythonScriptCommandlet: Display: Running Python script: C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/import_props_b67.py
+[2026.12.26-14.54.00:472][  0]Interchange.FeatureFlags.Import.FBX = "false"
+[2026.12.26-14.54.00:472][  0]Interchange.FeatureFlags.Import.FBX.ToLevel = "false"
+[2026.12.26-14.54.00:689][  0]LogFactory: FactoryCreateFile: StaticMesh with FbxFactory (0 0 C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b6/SM_SP_CrewChair.fbx)
+[2026.12.26-14.54.00:703][  0]LogFbx: Loading FBX Scene from C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b6/SM_SP_CrewChair.fbx
+[2026.12.26-14.54.00:710][  0]LogFbx: FBX Scene Loaded Succesfully
+[2026.12.26-14.54.00:714][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Steps_12_13_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:715][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_328_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:716][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_320_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:716][  0]LogFbx: Display: Triangulating static mesh SM_SP_CrewChair
+[2026.12.26-14.54.00:717][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_316_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:718][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_312_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:719][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_308_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:720][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_303_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:722][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_247_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:723][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_247_SIDE_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:725][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_245_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:726][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_244_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:727][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_240_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:729][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_234_236_237_238_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:730][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_228_230_231_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:731][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_220_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:732][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_219_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:734][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_215_216_217.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:735][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_155_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:735][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_134_135_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:737][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_124_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:739][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_118_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:741][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_113_114_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:743][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_110_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:744][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_104_107_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:746][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_101_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:747][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_001.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:748][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Light_57_58_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:750][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Light_253_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:751][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Grill_289_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:752][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Grill_285_286_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:754][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Grill_282_284_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:755][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Grill_278_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:756][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Grill_263_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:757][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Steps_12_13_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:758][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Steps_12_13_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:759][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Steps_12_13_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:761][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Steps_12_13_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:762][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Steps_12_13_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:764][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Steps_12_13_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:764][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Steps_12_13_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:765][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_328_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:765][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_328_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:766][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_328_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:767][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_328_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:767][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_328_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:768][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_328_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:770][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_320_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:770][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_320_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:771][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_320_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:772][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_320_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:772][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_320_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:773][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_320_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:774][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_316_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:774][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_316_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:775][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_316_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:776][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_316_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:776][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_316_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:777][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_316_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:778][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_312_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:778][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_312_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:779][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_312_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:780][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_312_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:780][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_312_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:780][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_312_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:781][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_308_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:781][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_308_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:782][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_308_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:783][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_308_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:783][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_308_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:784][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_308_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:785][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_303_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:785][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_303_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:786][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_303_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:787][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_303_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:787][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_303_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:788][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_303_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:788][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_SIDE_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:789][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_SIDE_INST_output.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:789][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_SIDE_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:790][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_SIDE_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:791][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_SIDE_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:791][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_SIDE_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:791][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_SIDE_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:793][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:794][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:794][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:795][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:797][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:797][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:798][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:798][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_245_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:799][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_245_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:800][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_245_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:800][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_245_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:801][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_245_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:801][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_245_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:802][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_245_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:802][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_244_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:803][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_244_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:803][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_244_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:804][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_244_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:805][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_244_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:805][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_244_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:806][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_244_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:806][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_240_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:806][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_240_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:807][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_240_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:807][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_240_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:807][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_240_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:809][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_240_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:809][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_240_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:810][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_234_236_237_238_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:810][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_234_236_237_238_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:810][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_234_236_237_238_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:810][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_234_236_237_238_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:811][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_234_236_237_238_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:811][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_234_236_237_238_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:811][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_228_230_231_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:813][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_228_230_231_INST_opacity.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:813][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_228_230_231_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:814][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_228_230_231_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:815][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_228_230_231_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:815][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_228_230_231_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:816][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_228_230_231_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:816][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:817][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_INST_Opacity.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:817][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:817][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:819][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:820][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:820][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:821][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:821][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_220_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:822][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_220_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:823][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_220_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:823][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_220_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:824][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_220_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:824][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_220_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:824][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_215_216_217_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:825][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_215_216_217_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:825][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_215_216_217_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:827][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_215_216_217_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:827][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_215_216_217_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:827][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_215_216_217_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:827][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_155_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:828][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_155_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:828][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_155_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:829][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_155_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:829][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_155_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:830][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_155_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:831][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_134_135_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:831][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_134_135_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:831][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_134_135_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:833][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_134_135_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:833][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_134_135_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:833][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_134_135_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:833][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_124_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:834][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_124_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:835][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_124_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:835][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_124_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:835][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_124_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:835][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_124_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:836][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_124_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:837][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_118_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:837][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_118_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:837][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_118_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:838][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_118_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:839][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_118_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:839][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_118_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:839][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_113_114_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:840][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_113_114_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:840][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_113_114_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:841][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_113_114_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:841][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_113_114_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:841][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_113_114_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:841][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_110_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:842][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_110_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:843][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_110_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:844][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_110_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:844][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_110_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:844][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_110_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:845][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_110_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:846][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_104_107_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:846][  0]LogStaticMesh: Display: SM_SP_CrewChair스태틱 메시 빌드 중(필요 메모리 예상: 9.612944MB)...
+[2026.12.26-14.54.00:846][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_104_107_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:846][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_104_107_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:847][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_104_107_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:848][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_104_107_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:848][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_104_107_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:848][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_104_107_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:849][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_101_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:850][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_101_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:850][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_101_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:850][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_101_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:850][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_101_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:851][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_101_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:852][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_101_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:852][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_001_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:852][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_001_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:852][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_001_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:854][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_001_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:854][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_001_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:854][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_001_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:855][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_57_58_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:856][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_57_58_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:856][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_57_58_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:857][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_57_58_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:857][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_57_58_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:858][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_57_58_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:859][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_57_58_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:860][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_253_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:860][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_253_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:861][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_253_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:863][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_253_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:863][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_253_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:864][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_253_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:864][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_253_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:865][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_289_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:865][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_289_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:865][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_289_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:865][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_289_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:866][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_289_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:866][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_289_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:867][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_285_286_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:868][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_285_286_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:868][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_285_286_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:869][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_285_286_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:869][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_285_286_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:869][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_285_286_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:870][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_282_284_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:871][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_282_284_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:871][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_282_284_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:872][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_282_284_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:872][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_282_284_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:874][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_282_284_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:874][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_278_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:875][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_278_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:875][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_278_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:876][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_278_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:876][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_278_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:877][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_278_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:877][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_263_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:877][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_263_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:878][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_263_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:878][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_263_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:879][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_263_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:879][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_263_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-14.54.00:907][  0]LogStaticMesh: Built static mesh [0.06s] /Game/Fab/SpaceProps/SM_SP_CrewChair.SM_SP_CrewChair
+[2026.12.26-14.54.01:079][  0]LogFileHelpers: InternalPromptForCheckoutAndSave started...
+[2026.12.26-14.54.01:080][  0]LogFileHelpers: Saving Package: /Game/Fab/SpaceProps/SM_SP_CrewChair
+[2026.12.26-14.54.01:080][  0]Cmd: OBJ SAVEPACKAGE PACKAGE="/Game/Fab/SpaceProps/SM_SP_CrewChair" FILE="../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_CrewChair.uasset" SILENT=true
+[2026.12.26-14.54.01:093][  0]LogSavePackage: Moving output files for package: /Game/Fab/SpaceProps/SM_SP_CrewChair
+[2026.12.26-14.54.01:093][  0]LogSavePackage: Moving '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SM_SP_CrewChair7E6339314F4319D60DAA09AA9321B6C2.tmp' to '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_CrewChair.uasset'
+[2026.12.26-14.54.01:327][  0]LogSourceControl: Display: Uncontrolled Changelist persistency file loaded ../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SourceControl/UncontrolledChangelists.json
+[2026.12.26-14.54.01:331][  0]LogSourceControl: Uncontrolled asset discovery started...
+[2026.12.26-14.54.01:332][  0]LogFileHelpers: InternalPromptForCheckoutAndSave took 253.266 ms
+[2026.12.26-14.54.01:332][  0]LogPython: SPROP CrewChair size=(73,65,121) minz=0 slots=4
+[2026.12.26-14.54.01:337][  0]LogFactory: FactoryCreateFile: StaticMesh with FbxFactory (0 0 C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b6/SM_SP_CommandChair.fbx)
+[2026.12.26-14.54.01:346][  0]LogFbx: Loading FBX Scene from C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b6/SM_SP_CommandChair.fbx
+[2026.12.26-14.54.01:351][  0]LogFbx: FBX Scene Loaded Succesfully
+[2026.12.26-14.54.01:356][  0]LogFbx: Display: Triangulating static mesh SM_SP_CommandChair
+[2026.12.26-14.54.01:447][  0]LogStaticMesh: Display: SM_SP_CommandChair스태틱 메시 빌드 중(필요 메모리 예상: 5.926551MB)...
+[2026.12.26-14.54.01:489][  0]LogStaticMesh: Built static mesh [0.04s] /Game/Fab/SpaceProps/SM_SP_CommandChair.SM_SP_CommandChair
+[2026.12.26-14.54.01:982][  0]LogFileHelpers: InternalPromptForCheckoutAndSave started...
+[2026.12.26-14.54.01:984][  0]LogFileHelpers: Saving Package: /Game/Fab/SpaceProps/SM_SP_CommandChair
+[2026.12.26-14.54.01:984][  0]Cmd: OBJ SAVEPACKAGE PACKAGE="/Game/Fab/SpaceProps/SM_SP_CommandChair" FILE="../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_CommandChair.uasset" SILENT=true
+[2026.12.26-14.54.01:996][  0]LogSavePackage: Moving output files for package: /Game/Fab/SpaceProps/SM_SP_CommandChair
+[2026.12.26-14.54.01:996][  0]LogSavePackage: Moving '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SM_SP_CommandChair69C8A4C740C9BFE20888E5A34F88CCFD.tmp' to '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_CommandChair.uasset'
+[2026.12.26-14.54.01:999][  0]LogFileHelpers: InternalPromptForCheckoutAndSave took 15.326 ms (total: 268.592 ms)
+[2026.12.26-14.54.01:999][  0]LogPython: SPROP CommandChair size=(105,108,200) minz=0 slots=7
+[2026.12.26-14.54.02:004][  0]LogFactory: FactoryCreateFile: StaticMesh with FbxFactory (0 0 C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b6/SM_SP_CrewDesk.fbx)
+[2026.12.26-14.54.02:016][  0]LogFbx: Loading FBX Scene from C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b6/SM_SP_CrewDesk.fbx
+[2026.12.26-14.54.02:022][  0]LogFbx: FBX Scene Loaded Succesfully
+[2026.12.26-14.54.02:028][  0]LogFbx: Display: Triangulating static mesh SM_SP_CrewDesk
+[2026.12.26-14.54.02:119][  0]LogStaticMesh: Display: SM_SP_CrewDesk스태틱 메시 빌드 중(필요 메모리 예상: 6.430948MB)...
+[2026.12.26-14.54.02:162][  0]LogStaticMesh: Built static mesh [0.04s] /Game/Fab/SpaceProps/SM_SP_CrewDesk.SM_SP_CrewDesk
+[2026.12.26-14.54.02:461][  0]LogFileHelpers: InternalPromptForCheckoutAndSave started...
+[2026.12.26-14.54.02:462][  0]LogFileHelpers: Saving Package: /Game/Fab/SpaceProps/SM_SP_CrewDesk
+[2026.12.26-14.54.02:462][  0]Cmd: OBJ SAVEPACKAGE PACKAGE="/Game/Fab/SpaceProps/SM_SP_CrewDesk" FILE="../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_CrewDesk.uasset" SILENT=true
+[2026.12.26-14.54.02:472][  0]LogSavePackage: Moving output files for package: /Game/Fab/SpaceProps/SM_SP_CrewDesk
+[2026.12.26-14.54.02:472][  0]LogSavePackage: Moving '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SM_SP_CrewDeskF9A6860942DC47C87CE5BEABB61B7061.tmp' to '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_CrewDesk.uasset'
+[2026.12.26-14.54.02:475][  0]LogFileHelpers: InternalPromptForCheckoutAndSave took 13.902 ms (total: 282.495 ms)
+[2026.12.26-14.54.02:475][  0]LogPython: SPROP CrewDesk size=(160,75,133) minz=0 slots=6
+[2026.12.26-14.54.02:479][  0]LogFactory: FactoryCreateFile: StaticMesh with FbxFactory (0 0 C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b6/SM_SP_MessTable.fbx)
+[2026.12.26-14.54.02:491][  0]LogFbx: Loading FBX Scene from C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b6/SM_SP_MessTable.fbx
+[2026.12.26-14.54.02:496][  0]LogFbx: FBX Scene Loaded Succesfully
+[2026.12.26-14.54.02:500][  0]LogFbx: Display: Triangulating static mesh SM_SP_MessTable
+[2026.12.26-14.54.02:548][  0]LogStaticMesh: Display: SM_SP_MessTable스태틱 메시 빌드 중(필요 메모리 예상: 3.360731MB)...
+[2026.12.26-14.54.02:574][  0]LogStaticMesh: Built static mesh [0.03s] /Game/Fab/SpaceProps/SM_SP_MessTable.SM_SP_MessTable
+[2026.12.26-14.54.02:812][  0]LogFileHelpers: InternalPromptForCheckoutAndSave started...
+[2026.12.26-14.54.02:813][  0]LogFileHelpers: Saving Package: /Game/Fab/SpaceProps/SM_SP_MessTable
+[2026.12.26-14.54.02:813][  0]Cmd: OBJ SAVEPACKAGE PACKAGE="/Game/Fab/SpaceProps/SM_SP_MessTable" FILE="../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_MessTable.uasset" SILENT=true
+[2026.12.26-14.54.02:824][  0]LogSavePackage: Moving output files for package: /Game/Fab/SpaceProps/SM_SP_MessTable
+[2026.12.26-14.54.02:824][  0]LogSavePackage: Moving '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SM_SP_MessTable98029BDB469AD08C305955A031D786A1.tmp' to '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_MessTable.uasset'
+[2026.12.26-14.54.02:826][  0]LogFileHelpers: InternalPromptForCheckoutAndSave took 14.861 ms (total: 297.356 ms)
+[2026.12.26-14.54.02:826][  0]LogPython: SPROP MessTable size=(220,174,78) minz=0 slots=4
+[2026.12.26-14.54.02:831][  0]LogFactory: FactoryCreateFile: StaticMesh with FbxFactory (0 0 C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b6/SM_SP_LoungeSofa.fbx)
+[2026.12.26-14.54.02:842][  0]LogSourceControl: Uncontrolled asset discovery finished in 1.510463 seconds (Found 5946 uncontrolled assets)
+[2026.12.26-14.54.02:842][  0]LogFbx: Loading FBX Scene from C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b6/SM_SP_LoungeSofa.fbx
+[2026.12.26-14.54.02:847][  0]LogFbx: FBX Scene Loaded Succesfully
+[2026.12.26-14.54.02:850][  0]LogFbx: Display: Triangulating static mesh SM_SP_LoungeSofa
+[2026.12.26-14.54.02:904][  0]LogStaticMesh: Display: SM_SP_LoungeSofa스태틱 메시 빌드 중(필요 메모리 예상: 4.772145MB)...
+[2026.12.26-14.54.02:929][  0]LogStaticMesh: Built static mesh [0.02s] /Game/Fab/SpaceProps/SM_SP_LoungeSofa.SM_SP_LoungeSofa
+[2026.12.26-14.54.03:237][  0]LogFileHelpers: InternalPromptForCheckoutAndSave started...
+[2026.12.26-14.54.03:238][  0]LogFileHelpers: Saving Package: /Game/Fab/SpaceProps/SM_SP_LoungeSofa
+[2026.12.26-14.54.03:238][  0]Cmd: OBJ SAVEPACKAGE PACKAGE="/Game/Fab/SpaceProps/SM_SP_LoungeSofa" FILE="../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_LoungeSofa.uasset" SILENT=true
+[2026.12.26-14.54.03:249][  0]LogSavePackage: Moving output files for package: /Game/Fab/SpaceProps/SM_SP_LoungeSofa
+[2026.12.26-14.54.03:249][  0]LogSavePackage: Moving '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SM_SP_LoungeSofa2110D27D4463DF042DF9139C366A33A3.tmp' to '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_LoungeSofa.uasset'
+[2026.12.26-14.54.03:252][  0]LogFileHelpers: InternalPromptForCheckoutAndSave took 14.459 ms (total: 311.815 ms)
+[2026.12.26-14.54.03:252][  0]LogPython: SPROP LoungeSofa size=(214,95,102) minz=0 slots=5
+[2026.12.26-14.54.03:257][  0]LogFactory: FactoryCreateFile: StaticMesh with FbxFactory (0 0 C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b6/SM_SP_Footlocker.fbx)
+[2026.12.26-14.54.03:268][  0]LogFbx: Loading FBX Scene from C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b6/SM_SP_Footlocker.fbx
+[2026.12.26-14.54.03:273][  0]LogFbx: FBX Scene Loaded Succesfully
+[2026.12.26-14.54.03:277][  0]LogFbx: Display: Triangulating static mesh SM_SP_Footlocker
+[2026.12.26-14.54.03:366][  0]LogStaticMesh: Display: SM_SP_Footlocker스태틱 메시 빌드 중(필요 메모리 예상: 8.326619MB)...
+[2026.12.26-14.54.03:416][  0]LogStaticMesh: Built static mesh [0.05s] /Game/Fab/SpaceProps/SM_SP_Footlocker.SM_SP_Footlocker
+[2026.12.26-14.54.03:577][  0]LogFileHelpers: InternalPromptForCheckoutAndSave started...
+[2026.12.26-14.54.03:577][  0]LogFileHelpers: Saving Package: /Game/Fab/SpaceProps/SM_SP_Footlocker
+[2026.12.26-14.54.03:577][  0]Cmd: OBJ SAVEPACKAGE PACKAGE="/Game/Fab/SpaceProps/SM_SP_Footlocker" FILE="../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_Footlocker.uasset" SILENT=true
+[2026.12.26-14.54.03:587][  0]LogSavePackage: Moving output files for package: /Game/Fab/SpaceProps/SM_SP_Footlocker
+[2026.12.26-14.54.03:587][  0]LogSavePackage: Moving '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SM_SP_Footlocker2A5ADDF04572968A2C7BA68E5696AFA6.tmp' to '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_Footlocker.uasset'
+[2026.12.26-14.54.03:589][  0]LogFileHelpers: InternalPromptForCheckoutAndSave took 12.685 ms (total: 324.501 ms)
+[2026.12.26-14.54.03:589][  0]LogPython: SPROP Footlocker size=(110,53,49) minz=0 slots=6
+[2026.12.26-14.54.03:594][  0]LogFactory: FactoryCreateFile: StaticMesh with FbxFactory (0 0 C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b6/SM_SP_EmergencyCabinet.fbx)
+[2026.12.26-14.54.03:602][  0]LogFbx: Loading FBX Scene from C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b6/SM_SP_EmergencyCabinet.fbx
+[2026.12.26-14.54.03:606][  0]LogFbx: FBX Scene Loaded Succesfully
+[2026.12.26-14.54.03:611][  0]LogFbx: Display: Triangulating static mesh SM_SP_EmergencyCabinet
+[2026.12.26-14.54.03:683][  0]LogStaticMesh: Display: SM_SP_EmergencyCabinet스태틱 메시 빌드 중(필요 메모리 예상: 5.982567MB)...
+[2026.12.26-14.54.03:721][  0]LogStaticMesh: Built static mesh [0.04s] /Game/Fab/SpaceProps/SM_SP_EmergencyCabinet.SM_SP_EmergencyCabinet
+[2026.12.26-14.54.03:955][  0]LogFileHelpers: InternalPromptForCheckoutAndSave started...
+[2026.12.26-14.54.03:956][  0]LogFileHelpers: Saving Package: /Game/Fab/SpaceProps/SM_SP_EmergencyCabinet
+[2026.12.26-14.54.03:956][  0]Cmd: OBJ SAVEPACKAGE PACKAGE="/Game/Fab/SpaceProps/SM_SP_EmergencyCabinet" FILE="../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_EmergencyCabinet.uasset" SILENT=true
+[2026.12.26-14.54.03:968][  0]LogSavePackage: Moving output files for package: /Game/Fab/SpaceProps/SM_SP_EmergencyCabinet
+[2026.12.26-14.54.03:968][  0]LogSavePackage: Moving '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SM_SP_EmergencyCabinet88EE316641DADBA95D39A3B17472A7CC.tmp' to '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_EmergencyCabinet.uasset'
+[2026.12.26-14.54.03:971][  0]LogFileHelpers: InternalPromptForCheckoutAndSave took 15.725 ms (total: 340.226 ms)
+[2026.12.26-14.54.03:971][  0]LogPython: SPROP EmergencyCabinet size=(81,25,152) minz=30 slots=8
+[2026.12.26-14.54.03:975][  0]LogFactory: FactoryCreateFile: StaticMesh with FbxFactory (0 0 C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b6/SM_SP_OpsConsole.fbx)
+[2026.12.26-14.54.03:988][  0]LogFbx: Loading FBX Scene from C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b6/SM_SP_OpsConsole.fbx
+[2026.12.26-14.54.03:993][  0]LogFbx: FBX Scene Loaded Succesfully
+[2026.12.26-14.54.03:997][  0]LogFbx: Display: Triangulating static mesh SM_SP_OpsConsole
+[2026.12.26-14.54.04:150][  0]LogStaticMesh: Display: SM_SP_OpsConsole스태틱 메시 빌드 중(필요 메모리 예상: 14.883672MB)...
+[2026.12.26-14.54.04:257][  0]LogStaticMesh: Built static mesh [0.11s] /Game/Fab/SpaceProps/SM_SP_OpsConsole.SM_SP_OpsConsole
+[2026.12.26-14.54.04:840][  0]LogFileHelpers: InternalPromptForCheckoutAndSave started...
+[2026.12.26-14.54.04:841][  0]LogFileHelpers: Saving Package: /Game/Fab/SpaceProps/SM_SP_OpsConsole
+[2026.12.26-14.54.04:841][  0]Cmd: OBJ SAVEPACKAGE PACKAGE="/Game/Fab/SpaceProps/SM_SP_OpsConsole" FILE="../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_OpsConsole.uasset" SILENT=true
+[2026.12.26-14.54.04:857][  0]LogSavePackage: Moving output files for package: /Game/Fab/SpaceProps/SM_SP_OpsConsole
+[2026.12.26-14.54.04:857][  0]LogSavePackage: Moving '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SM_SP_OpsConsole199599E149CED4B3B404E9B34ADD0890.tmp' to '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_OpsConsole.uasset'
+[2026.12.26-14.54.04:859][  0]LogFileHelpers: InternalPromptForCheckoutAndSave took 19.970 ms (total: 360.196 ms)
+[2026.12.26-14.54.04:859][  0]LogPython: SPROP OpsConsole size=(205,83,140) minz=0 slots=7
+[2026.12.26-14.54.04:865][  0]LogFactory: FactoryCreateFile: StaticMesh with FbxFactory (0 0 C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b6/SM_SP_Stool.fbx)
+[2026.12.26-14.54.04:877][  0]LogFbx: Loading FBX Scene from C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b6/SM_SP_Stool.fbx
+[2026.12.26-14.54.04:882][  0]LogFbx: FBX Scene Loaded Succesfully
+[2026.12.26-14.54.04:886][  0]LogFbx: Display: Triangulating static mesh SM_SP_Stool
+[2026.12.26-14.54.04:951][  0]LogStaticMesh: Display: SM_SP_Stool스태틱 메시 빌드 중(필요 메모리 예상: 4.888229MB)...
+[2026.12.26-14.54.04:978][  0]LogStaticMesh: Built static mesh [0.03s] /Game/Fab/SpaceProps/SM_SP_Stool.SM_SP_Stool
+[2026.12.26-14.54.05:073][  0]LogFileHelpers: InternalPromptForCheckoutAndSave started...
+[2026.12.26-14.54.05:074][  0]LogFileHelpers: Saving Package: /Game/Fab/SpaceProps/SM_SP_Stool
+[2026.12.26-14.54.05:074][  0]Cmd: OBJ SAVEPACKAGE PACKAGE="/Game/Fab/SpaceProps/SM_SP_Stool" FILE="../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_Stool.uasset" SILENT=true
+[2026.12.26-14.54.05:085][  0]LogSavePackage: Moving output files for package: /Game/Fab/SpaceProps/SM_SP_Stool
+[2026.12.26-14.54.05:085][  0]LogSavePackage: Moving '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SM_SP_Stool77DD17A34E868316794C5C8F7F391D5C.tmp' to '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_Stool.uasset'
+[2026.12.26-14.54.05:086][  0]LogFileHelpers: InternalPromptForCheckoutAndSave took 13.879 ms (total: 374.076 ms)
+[2026.12.26-14.54.05:086][  0]LogPython: SPROP Stool size=(47,47,58) minz=0 slots=4
+[2026.12.26-14.54.05:092][  0]LogFactory: FactoryCreateFile: StaticMesh with FbxFactory (0 0 C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b6/SM_SP_Gurney.fbx)
+[2026.12.26-14.54.05:102][  0]LogFbx: Loading FBX Scene from C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b6/SM_SP_Gurney.fbx
+[2026.12.26-14.54.05:107][  0]LogFbx: FBX Scene Loaded Succesfully
+[2026.12.26-14.54.05:110][  0]LogFbx: Display: Triangulating static mesh SM_SP_Gurney
+[2026.12.26-14.54.05:232][  0]LogStaticMesh: Display: SM_SP_Gurney스태틱 메시 빌드 중(필요 메모리 예상: 11.781124MB)...
+[2026.12.26-14.54.05:312][  0]LogStaticMesh: Built static mesh [0.08s] /Game/Fab/SpaceProps/SM_SP_Gurney.SM_SP_Gurney
+[2026.12.26-14.54.05:662][  0]LogFileHelpers: InternalPromptForCheckoutAndSave started...
+[2026.12.26-14.54.05:663][  0]LogFileHelpers: Saving Package: /Game/Fab/SpaceProps/SM_SP_Gurney
+[2026.12.26-14.54.05:663][  0]Cmd: OBJ SAVEPACKAGE PACKAGE="/Game/Fab/SpaceProps/SM_SP_Gurney" FILE="../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_Gurney.uasset" SILENT=true
+[2026.12.26-14.54.05:674][  0]LogSavePackage: Moving output files for package: /Game/Fab/SpaceProps/SM_SP_Gurney
+[2026.12.26-14.54.05:675][  0]LogSavePackage: Moving '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SM_SP_Gurney520356BB49E223C05D517E910161EC61.tmp' to '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_Gurney.uasset'
+[2026.12.26-14.54.05:677][  0]LogFileHelpers: InternalPromptForCheckoutAndSave took 15.496 ms (total: 389.572 ms)
+[2026.12.26-14.54.05:677][  0]LogPython: SPROP Gurney size=(195,88,92) minz=0 slots=4
+[2026.12.26-14.54.05:682][  0]LogFactory: FactoryCreateFile: StaticMesh with FbxFactory (0 0 C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b6/SM_SP_IVStand.fbx)
+[2026.12.26-14.54.05:694][  0]LogFbx: Loading FBX Scene from C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b6/SM_SP_IVStand.fbx
+[2026.12.26-14.54.05:702][  0]LogFbx: FBX Scene Loaded Succesfully
+[2026.12.26-14.54.05:707][  0]LogFbx: Display: Triangulating static mesh SM_SP_IVStand
+[2026.12.26-14.54.05:911][  0]LogStaticMesh: Display: SM_SP_IVStand스태틱 메시 빌드 중(필요 메모리 예상: 17.852445MB)...
+[2026.12.26-14.54.06:013][  0]LogStaticMesh: Built static mesh [0.10s] /Game/Fab/SpaceProps/SM_SP_IVStand.SM_SP_IVStand
+[2026.12.26-14.54.06:333][  0]LogFileHelpers: InternalPromptForCheckoutAndSave started...
+[2026.12.26-14.54.06:335][  0]LogFileHelpers: Saving Package: /Game/Fab/SpaceProps/SM_SP_IVStand
+[2026.12.26-14.54.06:335][  0]Cmd: OBJ SAVEPACKAGE PACKAGE="/Game/Fab/SpaceProps/SM_SP_IVStand" FILE="../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_IVStand.uasset" SILENT=true
+[2026.12.26-14.54.06:351][  0]LogSavePackage: Moving output files for package: /Game/Fab/SpaceProps/SM_SP_IVStand
+[2026.12.26-14.54.06:352][  0]LogSavePackage: Moving '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SM_SP_IVStand2CEFF4D54B1C79D0A4BA31998AD01F3E.tmp' to '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_IVStand.uasset'
+[2026.12.26-14.54.06:354][  0]LogFileHelpers: InternalPromptForCheckoutAndSave took 20.670 ms (total: 410.242 ms)
+[2026.12.26-14.54.06:354][  0]LogPython: SPROP IVStand size=(50,50,192) minz=0 slots=8
+[2026.12.26-14.54.06:359][  0]LogFactory: FactoryCreateFile: StaticMesh with FbxFactory (0 0 C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_HealthInjector.fbx)
+[2026.12.26-14.54.06:372][  0]LogFbx: Loading FBX Scene from C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_HealthInjector.fbx
+[2026.12.26-14.54.06:376][  0]LogFbx: FBX Scene Loaded Succesfully
+[2026.12.26-14.54.06:380][  0]LogFbx: Display: Triangulating static mesh SM_SP_HealthInjector
+[2026.12.26-14.54.06:426][  0]LogStaticMesh: Display: SM_SP_HealthInjector스태틱 메시 빌드 중(필요 메모리 예상: 4.921454MB)...
+[2026.12.26-14.54.06:450][  0]LogStaticMesh: Built static mesh [0.03s] /Game/Fab/SpaceProps/SM_SP_HealthInjector.SM_SP_HealthInjector
+[2026.12.26-14.54.06:564][  0]LogFileHelpers: InternalPromptForCheckoutAndSave started...
+[2026.12.26-14.54.06:565][  0]LogFileHelpers: Saving Package: /Game/Fab/SpaceProps/SM_SP_HealthInjector
+[2026.12.26-14.54.06:565][  0]Cmd: OBJ SAVEPACKAGE PACKAGE="/Game/Fab/SpaceProps/SM_SP_HealthInjector" FILE="../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_HealthInjector.uasset" SILENT=true
+[2026.12.26-14.54.06:576][  0]LogSavePackage: Moving output files for package: /Game/Fab/SpaceProps/SM_SP_HealthInjector
+[2026.12.26-14.54.06:576][  0]LogSavePackage: Moving '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SM_SP_HealthInjector2C24378346AF888DF44B1EBF45BB04FA.tmp' to '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_HealthInjector.uasset'
+[2026.12.26-14.54.06:579][  0]LogFileHelpers: InternalPromptForCheckoutAndSave took 14.337 ms (total: 424.580 ms)
+[2026.12.26-14.54.06:579][  0]LogPython: SPROP HealthInjector size=(30,6,6) minz=1 slots=6
+[2026.12.26-14.54.06:582][  0]LogFactory: FactoryCreateFile: StaticMesh with FbxFactory (0 0 C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_AudioLog.fbx)
+[2026.12.26-14.54.06:591][  0]LogFbx: Loading FBX Scene from C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_AudioLog.fbx
+[2026.12.26-14.54.06:596][  0]LogFbx: FBX Scene Loaded Succesfully
+[2026.12.26-14.54.06:599][  0]LogFbx: Display: Triangulating static mesh SM_SP_AudioLog
+[2026.12.26-14.54.06:720][  0]LogStaticMesh: Display: SM_SP_AudioLog스태틱 메시 빌드 중(필요 메모리 예상: 10.065991MB)...
+[2026.12.26-14.54.06:776][  0]LogStaticMesh: Built static mesh [0.06s] /Game/Fab/SpaceProps/SM_SP_AudioLog.SM_SP_AudioLog
+[2026.12.26-14.54.06:912][  0]LogFileHelpers: InternalPromptForCheckoutAndSave started...
+[2026.12.26-14.54.06:913][  0]LogFileHelpers: Saving Package: /Game/Fab/SpaceProps/SM_SP_AudioLog
+[2026.12.26-14.54.06:913][  0]Cmd: OBJ SAVEPACKAGE PACKAGE="/Game/Fab/SpaceProps/SM_SP_AudioLog" FILE="../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_AudioLog.uasset" SILENT=true
+[2026.12.26-14.54.06:924][  0]LogSavePackage: Moving output files for package: /Game/Fab/SpaceProps/SM_SP_AudioLog
+[2026.12.26-14.54.06:924][  0]LogSavePackage: Moving '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SM_SP_AudioLogDD4B749D422747AE0C708EB1FA91CBDD.tmp' to '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_AudioLog.uasset'
+[2026.12.26-14.54.06:925][  0]LogFileHelpers: InternalPromptForCheckoutAndSave took 13.634 ms (total: 438.214 ms)
+[2026.12.26-14.54.06:926][  0]LogPython: SPROP AudioLog size=(16,10,5) minz=0 slots=5
+[2026.12.26-14.54.06:930][  0]LogFactory: FactoryCreateFile: StaticMesh with FbxFactory (0 0 C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_HackingTool.fbx)
+[2026.12.26-14.54.06:939][  0]LogFbx: Loading FBX Scene from C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_HackingTool.fbx
+[2026.12.26-14.54.06:943][  0]LogFbx: FBX Scene Loaded Succesfully
+[2026.12.26-14.54.06:948][  0]LogFbx: Display: Triangulating static mesh SM_SP_HackingTool
+[2026.12.26-14.54.07:011][  0]LogStaticMesh: Display: SM_SP_HackingTool스태틱 메시 빌드 중(필요 메모리 예상: 6.385527MB)...
+[2026.12.26-14.54.07:044][  0]LogStaticMesh: Built static mesh [0.03s] /Game/Fab/SpaceProps/SM_SP_HackingTool.SM_SP_HackingTool
+[2026.12.26-14.54.07:169][  0]LogFileHelpers: InternalPromptForCheckoutAndSave started...
+[2026.12.26-14.54.07:170][  0]LogFileHelpers: Saving Package: /Game/Fab/SpaceProps/SM_SP_HackingTool
+[2026.12.26-14.54.07:170][  0]Cmd: OBJ SAVEPACKAGE PACKAGE="/Game/Fab/SpaceProps/SM_SP_HackingTool" FILE="../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_HackingTool.uasset" SILENT=true
+[2026.12.26-14.54.07:180][  0]LogSavePackage: Moving output files for package: /Game/Fab/SpaceProps/SM_SP_HackingTool
+[2026.12.26-14.54.07:181][  0]LogSavePackage: Moving '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SM_SP_HackingTool146569154C7C43B05698EFA21CFDCF8D.tmp' to '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_HackingTool.uasset'
+[2026.12.26-14.54.07:183][  0]LogFileHelpers: InternalPromptForCheckoutAndSave took 14.248 ms (total: 452.463 ms)
+[2026.12.26-14.54.07:183][  0]LogPython: SPROP HackingTool size=(34,15,6) minz=0 slots=6
+[2026.12.26-14.54.07:188][  0]LogFactory: FactoryCreateFile: StaticMesh with FbxFactory (0 0 C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_MotionScanner.fbx)
+[2026.12.26-14.54.07:195][  0]LogFbx: Loading FBX Scene from C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_MotionScanner.fbx
+[2026.12.26-14.54.07:200][  0]LogFbx: FBX Scene Loaded Succesfully
+[2026.12.26-14.54.07:205][  0]LogFbx: Display: Triangulating static mesh SM_SP_MotionScanner
+[2026.12.26-14.54.07:304][  0]LogStaticMesh: Display: SM_SP_MotionScanner스태틱 메시 빌드 중(필요 메모리 예상: 9.501419MB)...
+[2026.12.26-14.54.07:354][  0]LogStaticMesh: Built static mesh [0.05s] /Game/Fab/SpaceProps/SM_SP_MotionScanner.SM_SP_MotionScanner
+[2026.12.26-14.54.07:567][  0]LogFileHelpers: InternalPromptForCheckoutAndSave started...
+[2026.12.26-14.54.07:568][  0]LogFileHelpers: Saving Package: /Game/Fab/SpaceProps/SM_SP_MotionScanner
+[2026.12.26-14.54.07:568][  0]Cmd: OBJ SAVEPACKAGE PACKAGE="/Game/Fab/SpaceProps/SM_SP_MotionScanner" FILE="../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_MotionScanner.uasset" SILENT=true
+[2026.12.26-14.54.07:579][  0]LogSavePackage: Moving output files for package: /Game/Fab/SpaceProps/SM_SP_MotionScanner
+[2026.12.26-14.54.07:579][  0]LogSavePackage: Moving '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SM_SP_MotionScanner9639D18F48459E15118F9D955E22DE82.tmp' to '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_MotionScanner.uasset'
+[2026.12.26-14.54.07:581][  0]LogFileHelpers: InternalPromptForCheckoutAndSave took 14.027 ms (total: 466.490 ms)
+[2026.12.26-14.54.07:581][  0]LogPython: SPROP MotionScanner size=(19,9,31) minz=0 slots=8
+[2026.12.26-14.54.07:585][  0]LogFactory: FactoryCreateFile: StaticMesh with FbxFactory (0 0 C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_RepairKit.fbx)
+[2026.12.26-14.54.07:596][  0]LogFbx: Loading FBX Scene from C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_RepairKit.fbx
+[2026.12.26-14.54.07:601][  0]LogFbx: FBX Scene Loaded Succesfully
+[2026.12.26-14.54.07:603][  0]LogFbx: Display: Triangulating static mesh SM_SP_RepairKit
+[2026.12.26-14.54.07:672][  0]LogStaticMesh: Display: SM_SP_RepairKit스태틱 메시 빌드 중(필요 메모리 예상: 6.391748MB)...
+[2026.12.26-14.54.07:704][  0]LogStaticMesh: Built static mesh [0.03s] /Game/Fab/SpaceProps/SM_SP_RepairKit.SM_SP_RepairKit
+[2026.12.26-14.54.07:869][  0]LogFileHelpers: InternalPromptForCheckoutAndSave started...
+[2026.12.26-14.54.07:869][  0]LogFileHelpers: Saving Package: /Game/Fab/SpaceProps/SM_SP_RepairKit
+[2026.12.26-14.54.07:869][  0]Cmd: OBJ SAVEPACKAGE PACKAGE="/Game/Fab/SpaceProps/SM_SP_RepairKit" FILE="../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_RepairKit.uasset" SILENT=true
+[2026.12.26-14.54.07:880][  0]LogSavePackage: Moving output files for package: /Game/Fab/SpaceProps/SM_SP_RepairKit
+[2026.12.26-14.54.07:880][  0]LogSavePackage: Moving '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SM_SP_RepairKit16E8C9E146F718394EA7C88459C39E47.tmp' to '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_RepairKit.uasset'
+[2026.12.26-14.54.07:884][  0]LogFileHelpers: InternalPromptForCheckoutAndSave took 15.177 ms (total: 481.668 ms)
+[2026.12.26-14.54.07:884][  0]LogPython: SPROP RepairKit size=(38,22,27) minz=0 slots=5
+[2026.12.26-14.54.07:889][  0]LogFactory: FactoryCreateFile: StaticMesh with FbxFactory (0 0 C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_RationPack.fbx)
+[2026.12.26-14.54.07:900][  0]LogFbx: Loading FBX Scene from C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_RationPack.fbx
+[2026.12.26-14.54.07:905][  0]LogFbx: FBX Scene Loaded Succesfully
+[2026.12.26-14.54.07:908][  0]LogFbx: Display: Triangulating static mesh SM_SP_RationPack
+[2026.12.26-14.54.07:925][  0]LogStaticMesh: Display: SM_SP_RationPack스태틱 메시 빌드 중(필요 메모리 예상: 1.345218MB)...
+[2026.12.26-14.54.07:937][  0]LogStaticMesh: Built static mesh [0.01s] /Game/Fab/SpaceProps/SM_SP_RationPack.SM_SP_RationPack
+[2026.12.26-14.54.08:009][  0]LogFileHelpers: InternalPromptForCheckoutAndSave started...
+[2026.12.26-14.54.08:010][  0]LogFileHelpers: Saving Package: /Game/Fab/SpaceProps/SM_SP_RationPack
+[2026.12.26-14.54.08:010][  0]Cmd: OBJ SAVEPACKAGE PACKAGE="/Game/Fab/SpaceProps/SM_SP_RationPack" FILE="../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_RationPack.uasset" SILENT=true
+[2026.12.26-14.54.08:018][  0]LogSavePackage: Moving output files for package: /Game/Fab/SpaceProps/SM_SP_RationPack
+[2026.12.26-14.54.08:018][  0]LogSavePackage: Moving '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SM_SP_RationPack73C7038349D0C1C3A0AB76B5C9C3B681.tmp' to '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_RationPack.uasset'
+[2026.12.26-14.54.08:020][  0]LogFileHelpers: InternalPromptForCheckoutAndSave took 10.454 ms (total: 492.122 ms)
+[2026.12.26-14.54.08:020][  0]LogPython: SPROP RationPack size=(20,11,4) minz=0 slots=5
+[2026.12.26-14.54.08:024][  0]LogFactory: FactoryCreateFile: StaticMesh with FbxFactory (0 0 C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_CrewMug.fbx)
+[2026.12.26-14.54.08:033][  0]LogFbx: Loading FBX Scene from C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_CrewMug.fbx
+[2026.12.26-14.54.08:037][  0]LogFbx: FBX Scene Loaded Succesfully
+[2026.12.26-14.54.08:040][  0]LogFbx: Display: Triangulating static mesh SM_SP_CrewMug
+[2026.12.26-14.54.08:122][  0]LogStaticMesh: Display: SM_SP_CrewMug스태틱 메시 빌드 중(필요 메모리 예상: 7.832002MB)...
+[2026.12.26-14.54.08:159][  0]LogStaticMesh: Built static mesh [0.04s] /Game/Fab/SpaceProps/SM_SP_CrewMug.SM_SP_CrewMug
+[2026.12.26-14.54.08:313][  0]LogFileHelpers: InternalPromptForCheckoutAndSave started...
+[2026.12.26-14.54.08:315][  0]LogFileHelpers: Saving Package: /Game/Fab/SpaceProps/SM_SP_CrewMug
+[2026.12.26-14.54.08:315][  0]Cmd: OBJ SAVEPACKAGE PACKAGE="/Game/Fab/SpaceProps/SM_SP_CrewMug" FILE="../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_CrewMug.uasset" SILENT=true
+[2026.12.26-14.54.08:327][  0]LogSavePackage: Moving output files for package: /Game/Fab/SpaceProps/SM_SP_CrewMug
+[2026.12.26-14.54.08:327][  0]LogSavePackage: Moving '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SM_SP_CrewMugBC38FA5F4ACE93EB4A6B0EA2C2C08AC0.tmp' to '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_CrewMug.uasset'
+[2026.12.26-14.54.08:329][  0]LogFileHelpers: InternalPromptForCheckoutAndSave took 14.429 ms (total: 506.552 ms)
+[2026.12.26-14.54.08:329][  0]LogPython: SPROP CrewMug size=(14,10,12) minz=0 slots=6
+[2026.12.26-14.54.08:333][  0]LogFactory: FactoryCreateFile: StaticMesh with FbxFactory (0 0 C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_PipeWrench.fbx)
+[2026.12.26-14.54.08:343][  0]LogFbx: Loading FBX Scene from C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_PipeWrench.fbx
+[2026.12.26-14.54.08:347][  0]LogFbx: FBX Scene Loaded Succesfully
+[2026.12.26-14.54.08:350][  0]LogFbx: Display: Triangulating static mesh SM_SP_PipeWrench
+[2026.12.26-14.54.08:383][  0]LogStaticMesh: Display: SM_SP_PipeWrench스태틱 메시 빌드 중(필요 메모리 예상: 2.495351MB)...
+[2026.12.26-14.54.08:405][  0]LogStaticMesh: Built static mesh [0.02s] /Game/Fab/SpaceProps/SM_SP_PipeWrench.SM_SP_PipeWrench
+[2026.12.26-14.54.08:480][  0]LogFileHelpers: InternalPromptForCheckoutAndSave started...
+[2026.12.26-14.54.08:481][  0]LogFileHelpers: Saving Package: /Game/Fab/SpaceProps/SM_SP_PipeWrench
+[2026.12.26-14.54.08:481][  0]Cmd: OBJ SAVEPACKAGE PACKAGE="/Game/Fab/SpaceProps/SM_SP_PipeWrench" FILE="../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_PipeWrench.uasset" SILENT=true
+[2026.12.26-14.54.08:489][  0]LogSavePackage: Moving output files for package: /Game/Fab/SpaceProps/SM_SP_PipeWrench
+[2026.12.26-14.54.08:489][  0]LogSavePackage: Moving '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SM_SP_PipeWrenchC59418374AF00A9FA41021B7A93DEDAA.tmp' to '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_PipeWrench.uasset'
+[2026.12.26-14.54.08:490][  0]LogFileHelpers: InternalPromptForCheckoutAndSave took 10.407 ms (total: 516.960 ms)
+[2026.12.26-14.54.08:490][  0]LogPython: SPROP PipeWrench size=(51,10,4) minz=0 slots=5
+[2026.12.26-14.54.08:495][  0]LogFactory: FactoryCreateFile: StaticMesh with FbxFactory (0 0 C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_Crowbar.fbx)
+[2026.12.26-14.54.08:504][  0]LogFbx: Loading FBX Scene from C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_Crowbar.fbx
+[2026.12.26-14.54.08:508][  0]LogFbx: FBX Scene Loaded Succesfully
+[2026.12.26-14.54.08:512][  0]LogFbx: Display: Triangulating static mesh SM_SP_Crowbar
+[2026.12.26-14.54.08:638][  0]LogStaticMesh: Display: SM_SP_Crowbar스태틱 메시 빌드 중(필요 메모리 예상: 13.117423MB)...
+[2026.12.26-14.54.08:706][  0]LogStaticMesh: Built static mesh [0.07s] /Game/Fab/SpaceProps/SM_SP_Crowbar.SM_SP_Crowbar
+[2026.12.26-14.54.08:841][  0]LogFileHelpers: InternalPromptForCheckoutAndSave started...
+[2026.12.26-14.54.08:843][  0]LogFileHelpers: Saving Package: /Game/Fab/SpaceProps/SM_SP_Crowbar
+[2026.12.26-14.54.08:843][  0]Cmd: OBJ SAVEPACKAGE PACKAGE="/Game/Fab/SpaceProps/SM_SP_Crowbar" FILE="../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_Crowbar.uasset" SILENT=true
+[2026.12.26-14.54.08:856][  0]LogSavePackage: Moving output files for package: /Game/Fab/SpaceProps/SM_SP_Crowbar
+[2026.12.26-14.54.08:856][  0]LogSavePackage: Moving '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SM_SP_CrowbarB3CD2B1B4B7BFFB9CD714CA445CF7AF4.tmp' to '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_Crowbar.uasset'
+[2026.12.26-14.54.08:858][  0]LogFileHelpers: InternalPromptForCheckoutAndSave took 16.217 ms (total: 533.177 ms)
+[2026.12.26-14.54.08:858][  0]LogPython: SPROP Crowbar size=(76,16,4) minz=0 slots=4
+[2026.12.26-14.54.08:864][  0]LogFactory: FactoryCreateFile: StaticMesh with FbxFactory (0 0 C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_SaveBeacon.fbx)
+[2026.12.26-14.54.08:874][  0]LogFbx: Loading FBX Scene from C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_SaveBeacon.fbx
+[2026.12.26-14.54.08:878][  0]LogFbx: FBX Scene Loaded Succesfully
+[2026.12.26-14.54.08:883][  0]LogFbx: Display: Triangulating static mesh SM_SP_SaveBeacon
+[2026.12.26-14.54.08:953][  0]LogStaticMesh: Display: SM_SP_SaveBeacon스태틱 메시 빌드 중(필요 메모리 예상: 5.746814MB)...
+[2026.12.26-14.54.08:982][  0]LogStaticMesh: Built static mesh [0.03s] /Game/Fab/SpaceProps/SM_SP_SaveBeacon.SM_SP_SaveBeacon
+[2026.12.26-14.54.09:134][  0]LogFileHelpers: InternalPromptForCheckoutAndSave started...
+[2026.12.26-14.54.09:136][  0]LogFileHelpers: Saving Package: /Game/Fab/SpaceProps/SM_SP_SaveBeacon
+[2026.12.26-14.54.09:136][  0]Cmd: OBJ SAVEPACKAGE PACKAGE="/Game/Fab/SpaceProps/SM_SP_SaveBeacon" FILE="../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_SaveBeacon.uasset" SILENT=true
+[2026.12.26-14.54.09:148][  0]LogSavePackage: Moving output files for package: /Game/Fab/SpaceProps/SM_SP_SaveBeacon
+[2026.12.26-14.54.09:148][  0]LogSavePackage: Moving '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SM_SP_SaveBeacon9D0F48F24BC6610A48EF44BAC8DE8D3F.tmp' to '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_SaveBeacon.uasset'
+[2026.12.26-14.54.09:150][  0]LogFileHelpers: InternalPromptForCheckoutAndSave took 14.357 ms (total: 547.534 ms)
+[2026.12.26-14.54.09:150][  0]LogPython: SPROP SaveBeacon size=(50,23,106) minz=22 slots=7
+[2026.12.26-14.54.09:155][  0]LogFactory: FactoryCreateFile: StaticMesh with FbxFactory (0 0 C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_UpgradeBench.fbx)
+[2026.12.26-14.54.09:164][  0]LogFbx: Loading FBX Scene from C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_UpgradeBench.fbx
+[2026.12.26-14.54.09:169][  0]LogFbx: FBX Scene Loaded Succesfully
+[2026.12.26-14.54.09:173][  0]LogFbx: Display: Triangulating static mesh SM_SP_UpgradeBench
+[2026.12.26-14.54.09:346][  0]LogStaticMesh: Display: SM_SP_UpgradeBench스태틱 메시 빌드 중(필요 메모리 예상: 15.676928MB)...
+[2026.12.26-14.54.09:434][  0]LogStaticMesh: Built static mesh [0.09s] /Game/Fab/SpaceProps/SM_SP_UpgradeBench.SM_SP_UpgradeBench
+[2026.12.26-14.54.09:941][  0]LogFileHelpers: InternalPromptForCheckoutAndSave started...
+[2026.12.26-14.54.09:941][  0]LogFileHelpers: Saving Package: /Game/Fab/SpaceProps/SM_SP_UpgradeBench
+[2026.12.26-14.54.09:941][  0]Cmd: OBJ SAVEPACKAGE PACKAGE="/Game/Fab/SpaceProps/SM_SP_UpgradeBench" FILE="../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_UpgradeBench.uasset" SILENT=true
+[2026.12.26-14.54.09:959][  0]LogSavePackage: Moving output files for package: /Game/Fab/SpaceProps/SM_SP_UpgradeBench
+[2026.12.26-14.54.09:960][  0]LogSavePackage: Moving '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SM_SP_UpgradeBenchF585A6C845EF72B00116F18D84FC509E.tmp' to '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_UpgradeBench.uasset'
+[2026.12.26-14.54.09:962][  0]LogFileHelpers: InternalPromptForCheckoutAndSave took 21.756 ms (total: 569.291 ms)
+[2026.12.26-14.54.09:963][  0]LogPython: SPROP UpgradeBench size=(150,73,185) minz=0 slots=8
+[2026.12.26-14.54.09:969][  0]LogFactory: FactoryCreateFile: StaticMesh with FbxFactory (0 0 C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_VentGrate.fbx)
+[2026.12.26-14.54.09:981][  0]LogFbx: Loading FBX Scene from C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/fbx/b7/SM_SP_VentGrate.fbx
+[2026.12.26-14.54.09:986][  0]LogFbx: FBX Scene Loaded Succesfully
+[2026.12.26-14.54.09:989][  0]LogFbx: Display: Triangulating static mesh SM_SP_VentGrate
+[2026.12.26-14.54.10:044][  0]LogStaticMesh: Display: SM_SP_VentGrate스태틱 메시 빌드 중(필요 메모리 예상: 3.360624MB)...
+[2026.12.26-14.54.10:070][  0]LogStaticMesh: Built static mesh [0.03s] /Game/Fab/SpaceProps/SM_SP_VentGrate.SM_SP_VentGrate
+[2026.12.26-14.54.10:155][  0]LogFileHelpers: InternalPromptForCheckoutAndSave started...
+[2026.12.26-14.54.10:156][  0]LogFileHelpers: Saving Package: /Game/Fab/SpaceProps/SM_SP_VentGrate
+[2026.12.26-14.54.10:156][  0]Cmd: OBJ SAVEPACKAGE PACKAGE="/Game/Fab/SpaceProps/SM_SP_VentGrate" FILE="../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_VentGrate.uasset" SILENT=true
+[2026.12.26-14.54.10:168][  0]LogSavePackage: Moving output files for package: /Game/Fab/SpaceProps/SM_SP_VentGrate
+[2026.12.26-14.54.10:168][  0]LogSavePackage: Moving '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SM_SP_VentGrate2913A6BF4E34BD0564DB35BB247FF96D.tmp' to '../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Fab/SpaceProps/SM_SP_VentGrate.uasset'
+[2026.12.26-14.54.10:170][  0]LogFileHelpers: InternalPromptForCheckoutAndSave took 14.519 ms (total: 583.810 ms)
+[2026.12.26-14.54.10:170][  0]LogPython: SPROP VentGrate size=(101,7,70) minz=0 slots=3
+[2026.12.26-14.54.10:170][  0]LogPython: SPROP done
+[2026.12.26-14.54.10:170][  0]LogPythonScriptCommandlet: Display: Python script executed successfully
+[2026.12.26-14.54.10:171][  0]LogCore: Engine exit requested (reason: Commandlet PythonScriptCommandlet_0 finished execution (result 0))
+[2026.12.26-14.54.10:171][  0]LogInit: Display: 
+[2026.12.26-14.54.10:171][  0]LogInit: Display: Warning/Error Summary (Unique only)
+[2026.12.26-14.54.10:171][  0]LogInit: Display: -----------------------------------
+[2026.12.26-14.54.10:171][  0]LogInit: Display: LogPython: Warning: '/Script/FPS_BoranagaJin.EEnemyStateType' and '/Script/FPS_BoranagaJin.EnemyStateType' have the same name (EnemyStateType) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-14.54.10:171][  0]LogInit: Display: LogPython: Warning: '/Script/FPS_BoranagaJin.EGameFlowState' and '/Script/FPS_BoranagaJin.GameFlowState' have the same name (GameFlowState) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-14.54.10:171][  0]LogInit: Display: LogPython: Warning: '/Script/FPS_BoranagaJin.EItemName' and '/Script/FPS_BoranagaJin.ItemName' have the same name (ItemName) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-14.54.10:171][  0]LogInit: Display: LogPython: Warning: '/Script/FPS_BoranagaJin.EThrowableWeaponName' and '/Script/FPS_BoranagaJin.ThrowableWeaponName' have the same name (ThrowableWeaponName) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-14.54.10:171][  0]LogInit: Display: LogPython: Warning: '/Script/FPS_BoranagaJin.EUIType' and '/Script/FPS_BoranagaJin.UIType' have the same name (UIType) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-14.54.10:171][  0]LogInit: Display: LogPython: Warning: '/Script/FPS_BoranagaJin.EWeaponAction' and '/Script/FPS_BoranagaJin.WeaponAction' have the same name (WeaponAction) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-14.54.10:171][  0]LogInit: Display: LogPython: Warning: '/Script/FPS_BoranagaJin.EWeaponStateType' and '/Script/FPS_BoranagaJin.WeaponStateType' have the same name (WeaponStateType) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-14.54.10:171][  0]LogInit: Display: LogPython: Warning: '/Script/FPS_BoranagaJin.EWeaponName' and '/Script/FPS_BoranagaJin.WeaponName' have the same name (WeaponName) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-14.54.10:171][  0]LogInit: Display: 
+[2026.12.26-14.54.10:171][  0]LogInit: Display: Success - 0 error(s), 8 warning(s)
+[2026.12.26-14.54.10:171][  0]LogInit: Display: 
+Execution of commandlet took:  9.83 seconds
+[2026.12.26-14.54.10:171][  0]LogCore: Engine exit requested (reason: EngineExit() was called; note: exit was already requested)
+[2026.12.26-14.54.10:171][  0]LogStaticMesh: Abandoning remaining async distance field tasks for shutdown
+[2026.12.26-14.54.10:172][  0]LogStaticMesh: Abandoning remaining async card representation tasks for shutdown
+[2026.12.26-14.54.10:193][  0]LogTedsSettings: UTedsSettingsEditorSubsystem::Deinitialize
+[2026.12.26-14.54.10:193][  0]LogLevelSequenceEditor: LevelSequenceEditor subsystem deinitialized.
+[2026.12.26-14.54.10:193][  0]LogRuntimeTelemetry: Recording EnginePreExit events
+[2026.12.26-14.54.10:195][  0]LogExit: Preparing to exit.
+[2026.12.26-14.54.10:229][  0]LogUObjectHash: Compacting FUObjectHashTables data took   0.57ms
+[2026.12.26-14.54.10:325][  0]LogDemo: Cleaned up 0 splitscreen connections, owner deletion: enabled
+[2026.12.26-14.54.10:337][  0]LogExit: Editor shut down
+[2026.12.26-14.54.10:439][  0]LogExit: Object subsystem successfully closed.
+[2026.12.26-14.54.10:462][  0]LogShaderCompilers: Display: Shaders left to compile 0
+[2026.12.26-14.54.10:709][  0]LogSourceControl: Display: Uncontrolled Changelist persistency file saved ../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SourceControl/UncontrolledChangelists.json
+[2026.12.26-14.54.10:718][  0]LogMemoryProfiler: Shutdown
+[2026.12.26-14.54.10:719][  0]LogNetworkingProfiler: Shutdown
+[2026.12.26-14.54.10:719][  0]LoadingProfiler: Shutdown
+[2026.12.26-14.54.10:719][  0]LogTimingProfiler: Shutdown
+[2026.12.26-14.54.10:719][  0]LogChaosVDEditor: [FChaosVDExtensionsManager::UnRegisterExtension] UnRegistering CVD Extension [FChaosVDGenericDebugDrawExtension] ...
+[2026.12.26-14.54.10:719][  0]LogChaosVDEditor: [FChaosVDExtensionsManager::UnRegisterExtension] UnRegistering CVD Extension [FChaosVDAccelerationStructuresExtension] ...
+[2026.12.26-14.54.10:799][  0]LogChaosDD: Chaos Debug Draw Shutdown
+[2026.12.26-14.54.10:844][  0]LogEOSShared: FEOSSDKManager::Shutdown EOS_Shutdown Result=[EOS_Success]
+[2026.12.26-14.54.10:844][  0]LogNFORDenoise: NFORDenoise function shutting down
+[2026.12.26-14.54.10:844][  0]LogXGEController: Cleaning working directory: C:/Users/MS/AppData/Local/Temp/UnrealXGEWorkingDir/
+[2026.12.26-14.54.10:847][  0]LogPakFile: Destroying PakPlatformFile
+[2026.12.26-14.54.10:866][  0]LogExit: Exiting.
+[2026.12.26-14.54.10:886][  0]Log file closed, 12/26/26 23:54:10

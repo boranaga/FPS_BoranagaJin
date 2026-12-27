@@ -1,0 +1,11 @@
+WALK cells reached 300/300 missing []
+WALK patrol point blocked at cell 17 19 111
+WALK patrol point blocked at cell 11 16 70
+WALK patrol point blocked at cell 7 7 125
+WALK patrol point blocked at cell 3 19 100
+WALK patrol point blocked at cell 10 23 100
+WALK done
+WALK fix [[15300, 8800, 15350, 8675], [12900, 7600, 12950, 7675], [11300, 4000, 11225, 3900], [9700, 8800, 9700, 8700], [12500, 10400, 12400, 10400]]
+Blender 5.1.2 (hash ec6e62d40fa9 built 2026-05-19 01:37:34)
+
+Blender quit

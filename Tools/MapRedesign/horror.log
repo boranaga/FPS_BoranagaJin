@@ -1,0 +1,31 @@
+00:02.578  cycles           | WARNING HIPEW initialization failed: Error opening HIP dynamic library
+00:05.156  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\SpaceProps\preview\horror\ReactorTower.png'
+00:08.015  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\SpaceProps\preview\horror\DebrisBarricade.png'
+C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\make_horror.py:16: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  m.use_nodes = True
+00:11.375  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\SpaceProps\preview\horror\BioGrowth.png'
+00:19.000  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\SpaceProps\preview\horror\HydroPlanter.png'
+00:21.547  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\SpaceProps\preview\horror\AlarmLamp.png'
+
+FBX export starting... 'C:\\Users\\MS\\Desktop\\BoranProject\\FPS_BoranagaJin\\Tools\\SpaceProps\\fbx\\horror\\SM_SP_ReactorTower.fbx'
+export finished in 0.0177 sec.
+PROP ReactorTower tris=14812 size=5.95x5.20x5.00
+
+FBX export starting... 'C:\\Users\\MS\\Desktop\\BoranProject\\FPS_BoranagaJin\\Tools\\SpaceProps\\fbx\\horror\\SM_SP_DebrisBarricade.fbx'
+export finished in 0.0129 sec.
+PROP DebrisBarricade tris=8460 size=2.10x1.00x2.15
+
+FBX export starting... 'C:\\Users\\MS\\Desktop\\BoranProject\\FPS_BoranagaJin\\Tools\\SpaceProps\\fbx\\horror\\SM_SP_BioGrowth.fbx'
+export finished in 0.0091 sec.
+PROP BioGrowth tris=5520 size=2.76x2.58x0.51
+
+FBX export starting... 'C:\\Users\\MS\\Desktop\\BoranProject\\FPS_BoranagaJin\\Tools\\SpaceProps\\fbx\\horror\\SM_SP_HydroPlanter.fbx'
+export finished in 0.0159 sec.
+PROP HydroPlanter tris=12024 size=3.04x1.00x1.79
+
+FBX export starting... 'C:\\Users\\MS\\Desktop\\BoranProject\\FPS_BoranagaJin\\Tools\\SpaceProps\\fbx\\horror\\SM_SP_AlarmLamp.fbx'
+export finished in 0.0070 sec.
+PROP AlarmLamp tris=1428 size=0.34x0.34x0.22
+Blender 5.1.2 (hash ec6e62d40fa9 built 2026-05-19 01:37:34)
+
+Blender quit

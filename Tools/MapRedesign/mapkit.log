@@ -1,0 +1,22 @@
+00:39.125  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\mapkit\corridor_tech_before.png'
+00:39.656  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\mapkit\corridor_tech_after.png'
+00:40.125  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\mapkit\corridor_storage_before.png'
+00:40.640  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\mapkit\corridor_storage_after.png'
+00:41.094  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\mapkit\corridor_medical_before.png'
+00:41.609  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\mapkit\corridor_medical_after.png'
+00:42.078  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\mapkit\corridor_crew_before.png'
+00:42.578  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\mapkit\corridor_crew_after.png'
+00:43.031  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\mapkit\corridor_life_before.png'
+00:43.531  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\mapkit\corridor_life_after.png'
+00:43.984  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\mapkit\hall_before.png'
+00:44.469  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\mapkit\hall_after.png'
+00:44.937  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\mapkit\junction_before.png'
+00:45.453  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\mapkit\junction_after.png'
+KIT samples 255
+KIT hall 11708 1412 ceiling above floor 623
+KIT hall 11782 12063 ceiling above floor 623
+KIT plan 406 {'KitPilaster': 50, 'KitBeam': 25, 'KitFloorLine': 250, 'KitCableTray': 22, 'KitZoneSign': 17, 'KitCeilingRing': 21, 'KitChandelier': 2, 'KitWallPanel': 19}
+KIT previews done ['crew', 'life', 'medical', 'storage', 'tech']
+Blender 5.1.2 (hash ec6e62d40fa9 built 2026-05-19 01:37:34)
+
+Blender quit

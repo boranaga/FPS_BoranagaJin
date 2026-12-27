@@ -1,0 +1,32 @@
+TILE BP_Room    at 10710  3555 half 522 440 open=S    parts= 89 floor=SM_Hall_Floor_Main_B
+TILE BP_Room3   at 12780  4055 half 388 442 open=S    parts= 89 floor=SM_Hall_Floor_Main_B
+TILE BP_Room4   at 12780  4980 half 388 442 open=SN   parts= 92 floor=SM_Hall_Floor_Main_B
+TILE BP_Room5   at 12720  6020 half 446 442 open=SWN  parts= 57 floor=
+TILE BP_Room6   at 12780  7010 half 388 442 open=S    parts= 83 floor=SM_Hall_Floor_Main_B
+TILE BP_Room7   at 12780  7985 half 388 442 open=ESN  parts= 61 floor=
+TILE BP_Room8   at 12780  8925 half 388 442 open=N    parts= 88 floor=SM_Hall_Floor_Main_B
+TILE BP_Room9   at 13750  8020 half 388 411 open=EW   parts= 72 floor=SM_Hall_Floor_Main_B
+TILE BP_Room10  at 14725  8000 half 428 438 open=ESWN parts= 63 floor=
+TILE BP_Room11  at 15685  8000 half 456 438 open=W    parts= 87 floor=SM_Hall_Floor_Main_B
+TILE BP_Room12  at 11755  6020 half 473 442 open=EW   parts= 72 floor=SM_Hall_Floor_Main_B
+TILE BP_Room13  at 10755  6020 half 473 442 open=ESWN parts= 66 floor=
+TILE BP_Room15  at 10755  7005 half 473 474 open=SN   parts= 76 floor=SM_Hall_Floor_Main_B
+TILE BP_Room16  at 10755  8095 half 473 474 open=SN   parts= 78 floor=SM_Hall_Floor_Main_B
+TILE BP_Room17  at  9825  6050 half 416 440 open=E    parts= 92 floor=SM_Hall_Floor_Main_B
+TILE BP_Room18  at 10755  9100 half 473 439 open=ESWN parts= 60 floor=
+TILE BP_Room19  at 11730  9100 half 441 439 open=W    parts= 91 floor=SM_Hall_Floor_Main_B
+TILE BP_Room20  at 10760 10060 half 441 439 open=N    parts= 95 floor=SM_Hall_Floor_Main_B
+TILE BP_Room21  at  9765  9115 half 441 439 open=EW   parts= 75 floor=SM_Hall_Floor_Main_B
+TILE BP_Room22  at  8810  9115 half 434 439 open=ESN  parts= 65 floor=
+TILE BP_Room23  at 14725  6970 half 428 438 open=S    parts= 85 floor=SM_Hall_Floor_Main_B
+TILE BP_Room28  at 13695  1705 half 520 210 open=EW   parts= 47 floor=
+TILE BP_Room29  at  9750  1705 half 520 172 open=EW   parts= 58 floor=
+TILE BP_Room34  at  8805  5980 half 472 507 open=SN   parts= 69 floor=SM_FloorPanel_A,SM_FloorPanel_A_2,SM_FloorPanel_D
+TILE BP_Room36  at  8805  8355 half 436 239 open=SN   parts= 98 floor=SM_Hall_Floor_Main_B
+TILE BP_Room37  at  8720 10090 half 484 386 open=SN   parts= 90 floor=SM_Hall_Floor_Main_B
+TILE BP_Room39  at  9795 11775 half 520 247 open=EW   parts= 47 floor=
+TILE BP_Room40  at 13755 11775 half 520 247 open=EW   parts= 47 floor=
+TILE BP_Room44  at  8370  6582 half 149 250 open=ESN  parts= 42 floor=SM_FloorPanel_A
+Blender 5.1.2 (hash ec6e62d40fa9 built 2026-05-19 01:37:34)
+
+Blender quit
