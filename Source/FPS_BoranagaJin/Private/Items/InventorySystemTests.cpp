@@ -18,6 +18,7 @@
 #include "Misc/AutomationTest.h"
 #include "ObjectPoolSubsystem.h"
 #include "SaveSystem/SaveDataTypes.h"
+#include "UI/InventorySlotWidget.h"
 #include "UI/PickupNoticeWidget.h"
 #include "Blueprint/WidgetTree.h"
 
@@ -167,6 +168,43 @@ bool FInventoryFlashlightSaveTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Battery"), Light->GetCurrentBatteryCharge(), 40.f);
 	TestTrue(TEXT("Broken"), Light->IsBroken());
 	TestTrue(TEXT("Held"), Loaded->GetInventorySystemComponent()->GetCurrentItem() == Light);
+	return true;
+}
+
+INVENTORY_TEST(FInventoryFlashlightDepletionTest, "FlashlightDepletionUpdatesIcon")
+bool FInventoryFlashlightDepletionTest::RunTest(const FString& Parameters)
+{
+	InventorySystemTests::FScope Scope;
+	if (!TestNotNull(TEXT("Inventory"), Scope.Inventory)) return false;
+	if (!TestTrue(TEXT("Picked up"), Scope.PickUp(InventorySystemTests::Flashlight))) return false;
+	Scope.Tick(3.f);
+	AFlashlightItem* Light = Scope.GetFlashlight();
+	if (!TestTrue(TEXT("Equipped"), Light && Light->IsEquipped())) return false;
+
+	int32 Notifications = 0;
+	Scope.Inventory->OnItemDepletionChanged.AddLambda([&Notifications](const TArray<FInventorySlot>&) { ++Notifications; });
+	// The real slot widget: the flashlight has no ItemDataTable of its own, so the slot looks its icon up in DT_Item.
+	UClass* SlotClass = LoadClass<UInventorySlotWidget>(nullptr, TEXT("/Game/BORANAGA/UI/WBP_InventorySlot.WBP_InventorySlot_C"));
+	UInventorySlotWidget* SlotWidget = SlotClass ? CreateWidget<UInventorySlotWidget>(Scope.World, SlotClass) : nullptr;
+	if (!TestNotNull(TEXT("Slot widget"), SlotWidget)) return false;
+	UTexture2D* NormalIcon = SlotWidget->ResolveItemIcon(*Light);
+	TestNotNull(TEXT("Normal icon"), NormalIcon);
+
+	Light->ReplaceBatteryByCharge(1.f);
+	TestEqual(TEXT("Swap between charged batteries is silent"), Notifications, 0);
+	Light->TurnOnFlashlight();
+	Scope.Tick(5.f);
+	TestTrue(TEXT("Depleted"), Light->IsDepleted());
+	TestFalse(TEXT("Turned off"), Light->IsFlashlightOn());
+	TestEqual(TEXT("Notified once on depletion"), Notifications, 1);
+	UTexture2D* DepletedIcon = SlotWidget->ResolveItemIcon(*Light);
+	TestNotNull(TEXT("Depleted icon"), DepletedIcon);
+	TestTrue(TEXT("Icon changed"), DepletedIcon != NormalIcon);
+
+	Light->ReplaceBatteryByCharge(50.f);
+	TestFalse(TEXT("Usable again"), Light->IsDepleted());
+	TestEqual(TEXT("Notified on battery replacement"), Notifications, 2);
+	TestTrue(TEXT("Normal icon again"), SlotWidget->ResolveItemIcon(*Light) == NormalIcon);
 	return true;
 }
 

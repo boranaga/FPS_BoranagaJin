@@ -143,6 +143,7 @@ private:
     void HandleHealthChanged(float MaxHealth, float CurrentHealth);
     void HandleStaminaChanged(float CurrentStamina, float MaxStamina);
     void HandleHeadgearSlotChanged(const FInventorySlot& HeadgearSlot);
+    void HandleItemDepletionChanged(const TArray<FInventorySlot>& ItemSlots);
     void RequestHeadgearSlotTransfer(int32 ItemSlotIndex, bool bEquip);
     void RequestWeaponAttachmentTransfer(FName WeaponInventoryName, int32 WeaponIndex, EWeaponAttachmentSlot SlotType,
         int32 ItemIndex, bool bAttach);

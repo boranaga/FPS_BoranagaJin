@@ -638,6 +638,16 @@ void AFlashlightItem::HandleBatteryDepleted()
 	SetLightEnabled(false);
 
 	UE_LOG(LogTemp, Log, TEXT("%s: Flashlight battery depleted."), *GetName());
+	NotifyDepletionChanged();
+}
+
+void AFlashlightItem::NotifyDepletionChanged() const
+{
+	if (!IsValid(Character)) { return; }
+	if (UInventorySystemComponent* Inventory = Character->GetInventorySystemComponent())
+	{
+		Inventory->NotifyItemDepletionChanged(this);
+	}
 }
 
 float AFlashlightItem::GetBatteryPercent() const
@@ -673,6 +683,7 @@ bool AFlashlightItem::ReplaceBatteryByCharge(float NewBatteryCharge)
 	}
 
 	const bool bWasTurnedOn = bIsFlashlightOn;
+	const bool bWasDepleted = IsDepleted();
 
 	/*
 	 * 배터리 "교체"이므로 기존 잔량에 더하지 않고
@@ -683,6 +694,7 @@ bool AFlashlightItem::ReplaceBatteryByCharge(float NewBatteryCharge)
 		0.0f,
 		MaxBatteryCharge
 	);
+	if (bWasDepleted != IsDepleted()) { NotifyDepletionChanged(); }
 
 	if (!HasBatteryCharge())
 	{

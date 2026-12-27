@@ -1247,6 +1247,15 @@ void UInventorySystemComponent::RegisterRemainingItem(EInventoryName InventoryNa
 	if (QuickIndex != INDEX_NONE && SourceIndex != INDEX_NONE) RegisterQuickSlot(QuickIndex, InventoryName, SourceIndex);
 }
 
+void UInventorySystemComponent::NotifyItemDepletionChanged(const AItem* Item)
+{
+	if (!IsValid(Item)) return;
+	if (ItemInventory.ContainsByPredicate([Item](const FInventorySlot& Slot) { return Slot.Item.Get() == Item; }))
+	{
+		OnItemDepletionChanged.Broadcast(ItemInventory);
+	}
+}
+
 void UInventorySystemComponent::UseItemInventorySlot(FName InventoryName, int32 SlotIndex)
 {
 	const bool bSucceeded = TryUseItemInventorySlot(InventoryName, SlotIndex);

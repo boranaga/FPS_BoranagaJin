@@ -35,6 +35,7 @@ class AWeaponPickUp;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnHeadgearInventoryChanged, AHeadgearItem*, Headgear);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnHeadgearSlotChanged, const FInventorySlot&);
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnItemDepletionChanged, const TArray<FInventorySlot>&);
 
 struct FInputActionValue;
 struct FInventorySlot;
@@ -226,6 +227,10 @@ public:
 	// Synchronous operation result, independent of presentation/audio.
 	DECLARE_MULTICAST_DELEGATE_OneParam(FOnInventoryOperationResolved, bool);
 	FOnInventoryOperationResolved OnInventoryOperationResolved;
+	// An item in ItemInventory became depleted or usable again. The slot contents themselves did not change.
+	FOnItemDepletionChanged OnItemDepletionChanged;
+	/** Called by an item whose IsDepleted() changed. Ignored unless the item is in ItemInventory. */
+	void NotifyItemDepletionChanged(const AItem* Item);
 private:
 	bool TrySwapItemInventorySlots(FName InventoryName, int32 FromIndex, int32 ToIndex);
 	bool TryDropItemInventorySlot(FName InventoryName, int32 SlotIndex);

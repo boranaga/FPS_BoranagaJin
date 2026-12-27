@@ -164,6 +164,7 @@ public:
 	float GetBatteryPercent() const;
 	UFUNCTION(BlueprintPure, Category = "Flashlight|Battery")
 	bool HasBatteryCharge() const { return CurrentBatteryCharge > UE_KINDA_SMALL_NUMBER; }
+	virtual bool IsDepleted() const override { return !HasBatteryCharge(); }
 protected:
 	void StartBatteryDrain();
 	void StopBatteryDrain();
@@ -171,6 +172,8 @@ protected:
 	void DrainBattery();
 	UFUNCTION()
 	void HandleBatteryDepleted();
+	/** Lets the owning inventory refresh this item's slot icon. Call after IsDepleted() has changed. */
+	void NotifyDepletionChanged() const;
 protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Flashlight|Battery", meta = (ClampMin = "0.0"))
 	float MaxBatteryCharge = 100.0f;

@@ -523,6 +523,10 @@ void UPlayerUISubsystem::BindCharacterDelegates()
         {
             Inventory->OnHeadgearSlotChanged.AddUObject(this, &ThisClass::HandleHeadgearSlotChanged);
         }
+        if (!Inventory->OnItemDepletionChanged.IsBoundToObject(this))
+        {
+            Inventory->OnItemDepletionChanged.AddUObject(this, &ThisClass::HandleItemDepletionChanged);
+        }
     }
 
     UHealthComponent* Health = CharacterPlayer->GetHealthComponent();
@@ -582,6 +586,7 @@ void UPlayerUISubsystem::UnbindCharacterDelegates()
     if (UInventorySystemComponent* Inventory = CharacterPlayer->GetInventorySystemComponent())
     {
         Inventory->OnHeadgearSlotChanged.RemoveAll(this);
+        Inventory->OnItemDepletionChanged.RemoveAll(this);
         Inventory->OnInventoryOperationResolved.RemoveAll(this);
     }
     CharacterPlayer->OnInteractionUIPopUpDelegate.RemoveAll(this);
@@ -939,6 +944,14 @@ void UPlayerUISubsystem::HandleHeadgearSlotChanged(const FInventorySlot& Headgea
     if (UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory)))
     {
         Display->UpdateHeadgearInventorySlot(HeadgearSlot);
+    }
+}
+
+void UPlayerUISubsystem::HandleItemDepletionChanged(const TArray<FInventorySlot>& ItemSlots)
+{
+    if (UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory)))
+    {
+        Display->UpdateItemInventorySlots(ItemSlots);
     }
 }
 
