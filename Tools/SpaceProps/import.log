@@ -1,0 +1,511 @@
+[2026.12.26-05.09.58:143][  0]LogInit: Display: Running engine for game: FPS_BoranagaJin
+[2026.12.26-05.09.58:143][  0]LogCore: Display: Requested channels: 'cpu,gpu,frame,log,bookmark,screenshot,region'
+[2026.12.26-05.09.58:143][  0]LogTrace: Display: Control listening on port 1985
+[2026.12.26-05.09.58:143][  0]LogCsvProfiler: Display: Metadata set : platform="Windows"
+[2026.12.26-05.09.58:143][  0]LogCsvProfiler: Display: Metadata set : config="Development"
+[2026.12.26-05.09.58:143][  0]LogCsvProfiler: Display: Metadata set : buildversion="++UE5+Release-5.7-CL-51494982"
+[2026.12.26-05.09.58:143][  0]LogCsvProfiler: Display: Metadata set : engineversion="5.7.4-51494982+++UE5+Release-5.7"
+[2026.12.26-05.09.58:143][  0]LogCsvProfiler: Display: Metadata set : enginereleaseversion="5.7.4"
+[2026.12.26-05.09.58:143][  0]LogCsvProfiler: Display: Metadata set : os="Windows 11 (26H2) [10.0.26300.10251] "
+[2026.12.26-05.09.58:143][  0]LogCsvProfiler: Display: Metadata set : cpu="AuthenticAMD|AMD Ryzen 5 7500F 6-Core Processor"
+[2026.12.26-05.09.58:143][  0]LogCsvProfiler: Display: Metadata set : pgoenabled="0"
+[2026.12.26-05.09.58:143][  0]LogCsvProfiler: Display: Metadata set : pgoprofilingenabled="0"
+[2026.12.26-05.09.58:143][  0]LogCsvProfiler: Display: Metadata set : ltoenabled="0"
+[2026.12.26-05.09.58:143][  0]LogCsvProfiler: Display: Metadata set : asan="0"
+[2026.12.26-05.09.58:143][  0]LogCsvProfiler: Display: Metadata set : mergedmodules="0"
+[2026.12.26-05.09.58:143][  0]LogCsvProfiler: Display: Metadata set : commandline="" C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/FPS_BoranagaJin.uproject -run=pythonscript -script=C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/import_props.py -unattended -nosplash""
+[2026.12.26-05.09.58:143][  0]LogCsvProfiler: Display: Metadata set : loginid="02af4b4e49442fbde57149ace587f0e8"
+[2026.12.26-05.09.58:143][  0]LogCsvProfiler: Display: Metadata set : llm="0"
+[2026.12.26-05.09.58:143][  0]LogCsvProfiler: Display: Metadata set : systemresolution.resx="1280"
+[2026.12.26-05.09.58:143][  0]LogCsvProfiler: Display: Metadata set : systemresolution.resy="720"
+[2026.12.26-05.09.58:143][  0]LogAudio: Display: Audio Device Manager not initializing due to all audio being disabled. If this is not intentional, please check command line arguments for "-nosound".
+[2026.12.26-05.09.58:143][  0]LogConfig: Display: Loading VulkanPC ini files took 0.09 seconds
+[2026.12.26-05.09.58:143][  0]LogConfig: Display: Loading Android ini files took 0.09 seconds
+[2026.12.26-05.09.58:143][  0]LogConfig: Display: Loading IOS ini files took 0.10 seconds
+[2026.12.26-05.09.58:143][  0]LogConfig: Display: Loading Mac ini files took 0.10 seconds
+[2026.12.26-05.09.58:143][  0]LogConfig: Display: Loading Unix ini files took 0.12 seconds
+[2026.12.26-05.09.58:143][  0]LogConfig: Display: Loading TVOS ini files took 0.13 seconds
+[2026.12.26-05.09.58:143][  0]LogConfig: Display: Loading Windows ini files took 0.13 seconds
+[2026.12.26-05.09.58:143][  0]LogConfig: Display: Loading Linux ini files took 0.16 seconds
+[2026.12.26-05.09.58:143][  0]LogConfig: Display: Loading VisionOS ini files took 0.10 seconds
+[2026.12.26-05.09.58:143][  0]RenderDocPlugin: Display: RenderDoc plugin will not be loaded. Use '-AttachRenderDoc' on the cmd line or enable 'renderdoc.AutoAttach' in the plugin settings.
+[2026.12.26-05.09.58:143][  0]LogHAL: Display: Platform has ~ 32 GB [33948598272 / 34359738368 / 32], which maps to Largest [LargestMinGB=32, LargerMinGB=12, DefaultMinGB=8, SmallerMinGB=6, SmallestMinGB=0)
+[2026.12.26-05.09.58:143][  0]LogCsvProfiler: Display: Metadata set : extradevelopmentmemorymb="0"
+[2026.12.26-05.09.58:469][  0]LogObj: Display: Attempting to load config data for Default__SlateThemeManager before the Class has been constructed/registered/linked (likely during module loading or early startup). This will result in the load silently failing and should be fixed.
+[2026.12.26-05.09.58:773][  0]LogCsvProfiler: Display: Metadata set : verbatimrhiname="Null"
+[2026.12.26-05.09.58:774][  0]LogCsvProfiler: Display: Metadata set : rhiname="Null"
+[2026.12.26-05.09.58:774][  0]LogCsvProfiler: Display: Metadata set : rhifeaturelevel="SM6"
+[2026.12.26-05.09.58:774][  0]LogCsvProfiler: Display: Metadata set : shaderplatform="PCD3D_SM6"
+[2026.12.26-05.09.58:789][  0]LogTextureFormatASTC: Display: ASTCEnc version 5.0.1 library loaded
+[2026.12.26-05.09.58:789][  0]LogTextureFormatManager: Display: Loaded Base TextureFormat: TextureFormatASTC
+[2026.12.26-05.09.58:789][  0]LogTextureFormatManager: Display: Loaded Base TextureFormat: TextureFormatDXT
+[2026.12.26-05.09.58:790][  0]LogTextureFormatManager: Display: Loaded Base TextureFormat: TextureFormatETC2
+[2026.12.26-05.09.58:790][  0]LogTextureFormatManager: Display: Loaded Base TextureFormat: TextureFormatIntelISPCTexComp
+[2026.12.26-05.09.58:790][  0]LogTextureFormatManager: Display: Loaded Base TextureFormat: TextureFormatUncompressed
+[2026.12.26-05.09.58:790][  0]LogTextureFormatOodle: Display: Oodle Texture TFO init; latest sdk version = 2.9.14
+[2026.12.26-05.09.58:790][  0]LogTextureFormatOodle: Display: Oodle Texture loading DLL: oo2tex_win64_2.9.14.dll
+[2026.12.26-05.09.58:791][  0]LogTextureFormatOodle: Display: Oodle Texture loading DLL: oo2tex_win64_2.9.5.dll
+[2026.12.26-05.09.58:793][  0]LogTextureFormatManager: Display: Loaded Base TextureFormat: TextureFormatOodle
+[2026.12.26-05.09.58:854][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Android'
+[2026.12.26-05.09.58:854][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Android_ASTC'
+[2026.12.26-05.09.58:854][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Android_DXT'
+[2026.12.26-05.09.58:854][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Android_ETC2'
+[2026.12.26-05.09.58:854][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Android_OpenXR'
+[2026.12.26-05.09.58:854][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'AndroidClient'
+[2026.12.26-05.09.58:854][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Android_ASTCClient'
+[2026.12.26-05.09.58:854][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Android_DXTClient'
+[2026.12.26-05.09.58:854][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Android_ETC2Client'
+[2026.12.26-05.09.58:854][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Android_OpenXRClient'
+[2026.12.26-05.09.58:854][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Android_Multi'
+[2026.12.26-05.09.58:854][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Android_MultiClient'
+[2026.12.26-05.09.58:895][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'IOS'
+[2026.12.26-05.09.58:895][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'IOSClient'
+[2026.12.26-05.09.58:937][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Linux'
+[2026.12.26-05.09.58:937][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'LinuxEditor'
+[2026.12.26-05.09.58:937][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'LinuxServer'
+[2026.12.26-05.09.58:937][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'LinuxClient'
+[2026.12.26-05.09.58:977][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Mac'
+[2026.12.26-05.09.58:977][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'MacEditor'
+[2026.12.26-05.09.58:978][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'MacServer'
+[2026.12.26-05.09.58:978][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'MacClient'
+[2026.12.26-05.09.59:019][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'TVOS'
+[2026.12.26-05.09.59:019][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'TVOSClient'
+[2026.12.26-05.09.59:059][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'Windows'
+[2026.12.26-05.09.59:059][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'WindowsEditor'
+[2026.12.26-05.09.59:059][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'WindowsServer'
+[2026.12.26-05.09.59:059][  0]LogTargetPlatformManager: Display: Loaded TargetPlatform 'WindowsClient'
+[2026.12.26-05.09.59:059][  0]LogTargetPlatformManager: Display: Building Assets For WindowsEditor
+[2026.12.26-05.09.59:069][  0]LogAudioDebug: Display: Lib vorbis DLL was dynamically loaded.
+[2026.12.26-05.09.59:137][  0]LogDerivedDataCache: Display: Memory: Max Cache Size: -1 MB
+[2026.12.26-05.09.59:372][  0]LogDerivedDataCache: Display: ../../../Engine/DerivedDataCache/Compressed.ddp: Opened pak cache for reading. (1729 MiB)
+[2026.12.26-05.09.59:374][  0]LogZenServiceInstance: Display: Launching zen utility 'C:/UE_5.7/Engine/Binaries/Win64/zen.exe service status'.
+[2026.12.26-05.09.59:682][  0]LogZenServiceInstance: Display: Launching zen utility 'C:/UE_5.7/Engine/Binaries/Win64/zen.exe service status'.
+[2026.12.26-05.09.59:889][  0]LogZenServiceInstance: Display: Read zen version cache file from 'C:/Users/MS/AppData/Local/UnrealEngine/5.7/Saved/Zen/zen.version', version: '5.7.6-202510061608-windows-x64-release-9a1ebb9'
+[2026.12.26-05.09.59:889][  0]LogZenServiceInstance: Display: Read zen version cache file from 'C:/Users/MS/AppData/Local/UnrealEngine/Common/Zen/Install/zen.version', version: '5.7.6-202510061608-windows-x64-release-9a1ebb9'
+[2026.12.26-05.09.59:889][  0]LogZenServiceInstance: Display: Installed service at 'C:/Users/MS/AppData/Local/UnrealEngine/Common/Zen/Install/zenserver.exe' is up to date
+[2026.12.26-05.09.59:892][  0]LogZenServiceInstance: Display: Launching executable 'C:/Users/MS/AppData/Local/UnrealEngine/Common/Zen/Install/zenserver.exe', working dir 'C:/Users/MS/AppData/Local/UnrealEngine/Common/Zen/Install', data dir 'C:/Users/MS/AppData/Local/UnrealEngine/Common/Zen/Data', args '--port 8558 --data-dir C:\Users\MS\AppData\Local\UnrealEngine\Common\Zen\Data --http asio --gc-cache-duration-seconds 1209600 --gc-interval-seconds 21600 --gc-low-diskspace-threshold 2147483648 --cache-bucket-limit-overwrites --quiet --http-forceloopback --owner-pid 28576  --child-id Zen_28576_Startup'
+[2026.12.26-05.10.00:110][  0]LogZenServiceInstance: Display: Unreal Zen Storage Server HTTP service at http://[::1]:8558 status: OK!.
+[2026.12.26-05.10.00:112][  0]LogDerivedDataCache: Display: ZenLocal: Using ZenServer HTTP service at [::1] with namespace ue.ddc status: OK!.
+[2026.12.26-05.10.00:128][  0]LogDerivedDataCache: Display: C:/Users/MS/AppData/Local/UnrealEngine/Common/DerivedDataCache: Performance: Latency=0.03ms. RandomReadSpeed=208.15MBs, RandomWriteSpeed=89.64MBs. Assigned SpeedClass 'Local'
+[2026.12.26-05.10.00:132][  0]LogUbaHorde: Display: UBA/Horde Configuration [Uba.Provider.Horde]: Not Enabled
+[2026.12.26-05.10.00:132][  0]LogShaderCompilers: Display: No distributed shader compiler controller found
+[2026.12.26-05.10.00:132][  0]LogShaderCompilers: Display: Using 9 local workers for shader compilation
+[2026.12.26-05.10.00:134][  0]LogShaderCompilers: Display: Compiling shader autogen file: ../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Intermediate/ShaderAutogen/PCD3D_SM6/AutogenShaderHeaders.ush
+[2026.12.26-05.10.00:134][  0]LogShaderCompilers: Display: Autogen file is unchanged, skipping write.
+[2026.12.26-05.10.00:754][  0]LogEditorDomain: Display: EditorDomain is Disabled
+[2026.12.26-05.10.00:986][  0]LogDeviceProfileManager: Display: Deviceprofile LinuxArm64Editor not found.
+[2026.12.26-05.10.00:986][  0]LogDeviceProfileManager: Display: Deviceprofile LinuxArm64 not found.
+[2026.12.26-05.10.01:017][  0]LogCsvProfiler: Display: Metadata set : deviceprofile="WindowsEditor"
+[2026.12.26-05.10.01:020][  0]LogStreaming: Display: FlushAsyncLoading(1): 1 QueuedPackages, 0 AsyncPackages
+[2026.12.26-05.10.01:031][  0]LogStreaming: Display: Flushing package /Engine/Functions/Engine_MaterialFunctions01/Shading/PowerToRoughness (state: WaitingForIo) recursively from another package /Engine/EngineMaterials/DefaultTextMaterialOpaque (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-05.10.01:032][  0]LogStreaming: Display: Package /Engine/EngineMaterials/DefaultTextMaterialOpaque is adding a dynamic import to package /Engine/Functions/Engine_MaterialFunctions01/Shading/PowerToRoughness because of a recursive sync load
+[2026.12.26-05.10.01:032][  0]LogStreaming: Display: Flushing package /Engine/Functions/Engine_MaterialFunctions01/Shading/PowerToRoughness (state: DeferredPostLoad) recursively from another package /Engine/EngineMaterials/DefaultTextMaterialOpaque (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-05.10.01:032][  0]LogStreaming: Display: Flushing package /Engine/Functions/Engine_MaterialFunctions01/Shading/ConvertFromDiffSpec (state: WaitingForIo) recursively from another package /Engine/EngineMaterials/DefaultTextMaterialOpaque (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-05.10.01:033][  0]LogStreaming: Display: Package /Engine/EngineMaterials/DefaultTextMaterialOpaque is adding a dynamic import to package /Engine/Functions/Engine_MaterialFunctions01/Shading/ConvertFromDiffSpec because of a recursive sync load
+[2026.12.26-05.10.01:033][  0]LogStreaming: Display: Flushing package /Engine/Functions/Engine_MaterialFunctions01/Shading/ConvertFromDiffSpec (state: DeferredPostLoad) recursively from another package /Engine/EngineMaterials/DefaultTextMaterialOpaque (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-05.10.01:033][  0]LogStreaming: Display: Flushing package /Engine/EngineMaterials/WorldGridMaterial (state: WaitingForIo) recursively from another package /Engine/EngineMaterials/DefaultTextMaterialOpaque (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-05.10.01:037][  0]LogStreaming: Display: Flushing package /Engine/EngineMaterials/DefaultDeferredDecalMaterial (state: WaitingForIo) recursively from another package /Engine/EngineMaterials/WorldGridMaterial (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-05.10.01:038][  0]LogStreaming: Display: Flushing package /Engine/EngineMaterials/DefaultLightFunctionMaterial (state: WaitingForIo) recursively from another package /Engine/EngineMaterials/DefaultDeferredDecalMaterial (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-05.10.01:039][  0]LogStreaming: Display: Flushing package /Engine/EngineMaterials/DefaultPostProcessMaterial (state: WaitingForIo) recursively from another package /Engine/EngineMaterials/DefaultLightFunctionMaterial (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-05.10.01:040][  0]LogStreaming: Display: Package /Engine/EngineMaterials/DefaultLightFunctionMaterial is adding a dynamic import to package /Engine/EngineMaterials/DefaultPostProcessMaterial because of a recursive sync load
+[2026.12.26-05.10.01:040][  0]LogStreaming: Display: Flushing package /Engine/EngineMaterials/DefaultPostProcessMaterial (state: DeferredPostLoad) recursively from another package /Engine/EngineMaterials/DefaultLightFunctionMaterial (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-05.10.01:042][  0]LogStreaming: Display: Package /Engine/EngineMaterials/DefaultDeferredDecalMaterial is adding a dynamic import to package /Engine/EngineMaterials/DefaultLightFunctionMaterial because of a recursive sync load
+[2026.12.26-05.10.01:042][  0]LogStreaming: Display: Flushing package /Engine/EngineMaterials/DefaultLightFunctionMaterial (state: DeferredPostLoad) recursively from another package /Engine/EngineMaterials/DefaultDeferredDecalMaterial (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-05.10.01:042][  0]LogStreaming: Display: Package /Engine/EngineMaterials/WorldGridMaterial is adding a dynamic import to package /Engine/EngineMaterials/DefaultDeferredDecalMaterial because of a recursive sync load
+[2026.12.26-05.10.01:042][  0]LogStreaming: Display: Flushing package /Engine/EngineMaterials/DefaultDeferredDecalMaterial (state: DeferredPostLoad) recursively from another package /Engine/EngineMaterials/WorldGridMaterial (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-05.10.01:042][  0]LogStreaming: Display: Package /Engine/EngineMaterials/DefaultTextMaterialOpaque is adding a dynamic import to package /Engine/EngineMaterials/WorldGridMaterial because of a recursive sync load
+[2026.12.26-05.10.01:042][  0]LogStreaming: Display: Flushing package /Engine/EngineMaterials/WorldGridMaterial (state: DeferredPostLoad) recursively from another package /Engine/EngineMaterials/DefaultTextMaterialOpaque (state: CreateLinkerLoadExports) will result in a partially loaded package to avoid a deadlock.
+[2026.12.26-05.10.01:043][  0]LogTextureEncodingSettings: Display: Texture Encode Speed: Final (cook).
+[2026.12.26-05.10.01:043][  0]LogTextureEncodingSettings: Display: Oodle Texture Encode Speed settings: Fast: RDO Off Lambda=0, Effort=Normal Final: RDO Off Lambda=0, Effort=Normal
+[2026.12.26-05.10.01:043][  0]LogTextureEncodingSettings: Display: Shared linear texture encoding: Disabled
+[2026.12.26-05.10.01:069][  0]LogMeshReduction: Display: Using QuadricMeshReduction for automatic static mesh reduction
+[2026.12.26-05.10.01:070][  0]LogMeshReduction: Display: Using SkeletalMeshReduction for automatic skeletal mesh reduction
+[2026.12.26-05.10.01:070][  0]LogMeshReduction: Display: Using ProxyLODMeshReduction for automatic mesh merging
+[2026.12.26-05.10.01:070][  0]LogMeshReduction: Display: No distributed automatic mesh merging module available
+[2026.12.26-05.10.01:240][  0]LogShaderCompilers: Display: Compiling shader autogen file: ../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Intermediate/ShaderAutogen/PCD3D_SM5/AutogenShaderHeaders.ush
+[2026.12.26-05.10.01:240][  0]LogShaderCompilers: Display: Autogen file is unchanged, skipping write.
+[2026.12.26-05.10.01:240][  0]LogVirtualization: Display: VirtualizationSystem name found in ini file: None
+[2026.12.26-05.10.01:240][  0]LogVirtualization: Display: FNullVirtualizationSystem mounted, virtualization will be disabled
+[2026.12.26-05.10.01:360][  0]LogWorldPartition: Display: FWorldPartitionClassDescRegistry::Initialize started...
+[2026.12.26-05.10.01:362][  0]LogWorldPartition: Display: FWorldPartitionClassDescRegistry::Initialize took 1.740 ms
+[2026.12.26-05.10.02:281][  0]LogMetaSound: Display: MetaSound Page Target Initialized to 'Default'
+[2026.12.26-05.10.02:282][  0]LogAudio: Display: Registering Engine Module Parameter Interfaces...
+[2026.12.26-05.10.03:090][  0]LogAudioCaptureCore: Display: No Audio Capture implementations found. Audio input will be silent.
+[2026.12.26-05.10.03:090][  0]LogAudioCaptureCore: Display: No Audio Capture implementations found. Audio input will be silent.
+[2026.12.26-05.10.03:531][  0]LogAssetRegistry: Display: No AssetDiscovery cache present at ../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Intermediate/CachedAssetRegistryDiscovery.bin. AssetRegistry discovery of files will be uncached.
+[2026.12.26-05.10.03:669][  0]LogAssetRegistry: Display: Asset registry cache read as 106.9 MiB from ../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Intermediate/CachedAssetRegistry_0.bin.
+[2026.12.26-05.10.03:671][  0]LogAssetRegistry: Display: AssetDataGatherer spent 0.071s loading caches ../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Intermediate/CachedAssetRegistry_*.bin.
+[2026.12.26-05.10.03:922][  0]LogCsvProfiler: Display: Metadata set : largeworldcoordinates="1"
+[2026.12.26-05.10.03:985][  0]LogPython: Display: No pip-enabled plugins with python dependencies found, skipping
+[2026.12.26-05.10.04:169][  0]LogPython: Warning: '/Script/FPS_BoranagaJin.EEnemyStateType' and '/Script/FPS_BoranagaJin.EnemyStateType' have the same name (EnemyStateType) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-05.10.04:171][  0]LogPython: Warning: '/Script/FPS_BoranagaJin.EGameFlowState' and '/Script/FPS_BoranagaJin.GameFlowState' have the same name (GameFlowState) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-05.10.04:173][  0]LogPython: Warning: '/Script/FPS_BoranagaJin.EItemName' and '/Script/FPS_BoranagaJin.ItemName' have the same name (ItemName) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-05.10.04:174][  0]LogPython: Warning: '/Script/FPS_BoranagaJin.EThrowableWeaponName' and '/Script/FPS_BoranagaJin.ThrowableWeaponName' have the same name (ThrowableWeaponName) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-05.10.04:176][  0]LogPython: Warning: '/Script/FPS_BoranagaJin.EUIType' and '/Script/FPS_BoranagaJin.UIType' have the same name (UIType) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-05.10.04:179][  0]LogPython: Warning: '/Script/FPS_BoranagaJin.EWeaponAction' and '/Script/FPS_BoranagaJin.WeaponAction' have the same name (WeaponAction) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-05.10.04:181][  0]LogPython: Warning: '/Script/FPS_BoranagaJin.EWeaponName' and '/Script/FPS_BoranagaJin.WeaponName' have the same name (WeaponName) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-05.10.04:182][  0]LogPython: Warning: '/Script/FPS_BoranagaJin.EWeaponStateType' and '/Script/FPS_BoranagaJin.WeaponStateType' have the same name (WeaponStateType) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-05.10.04:398][  0]LogPython: Display: 스타트업 스크립트 C:/UE_5.7/Engine/Plugins/Animation/IKRig/Content/Python/init_unreal.py 실행 중... started...
+[2026.12.26-05.10.04:433][  0]LogPython: Display: 스타트업 스크립트 C:/UE_5.7/Engine/Plugins/Animation/IKRig/Content/Python/init_unreal.py 실행 중... took 35.134 ms
+[2026.12.26-05.10.04:435][  0]LogPython: Display: 스타트업 스크립트 C:/UE_5.7/Engine/Plugins/Animation/ControlRig/Content/Python/init_unreal.py 실행 중... started...
+[2026.12.26-05.10.04:454][  0]LogPython: Display: 스타트업 스크립트 C:/UE_5.7/Engine/Plugins/Animation/ControlRig/Content/Python/init_unreal.py 실행 중... took 21.753 ms (total: 56.888 ms)
+[2026.12.26-05.10.04:456][  0]LogPython: Display: 스타트업 스크립트 C:/UE_5.7/Engine/Plugins/Importers/USDImporter/Content/Python/init_unreal.py 실행 중... started...
+[2026.12.26-05.10.04:458][  0]LogPython: Display: 스타트업 스크립트 C:/UE_5.7/Engine/Plugins/Importers/USDImporter/Content/Python/init_unreal.py 실행 중... took 605 us (total: 57.494 ms)
+[2026.12.26-05.10.04:459][  0]LogPythonScriptCommandlet: Display: Running Python script: C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Tools/SpaceProps/import_props.py
+[2026.12.26-05.10.04:552][  0]LogEditorFactories: Display: Image imported as : TSF BGRA8
+[2026.12.26-05.10.04:557][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Steps_12_13_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:559][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_328_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:561][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_320_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:563][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_316_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:564][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_312_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:566][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_308_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:567][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_303_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:569][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_247_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:570][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_247_SIDE_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:571][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_245_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:573][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_244_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:575][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_240_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:577][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_234_236_237_238_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:578][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_228_230_231_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:580][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_220_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:582][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_219_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:583][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_215_216_217.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:585][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_155_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:587][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_134_135_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:589][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_124_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:590][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_118_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:591][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_113_114_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:593][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_110_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:595][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_104_107_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:597][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_101_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:599][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Panel_001.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:601][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Light_57_58_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:602][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Light_253_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:604][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Grill_289_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:605][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Grill_285_286_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:606][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Grill_282_284_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:608][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Grill_278_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:610][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Substance_Grill_263_Type1.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:612][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Steps_12_13_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:614][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Steps_12_13_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:616][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Steps_12_13_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:618][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Steps_12_13_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:619][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Steps_12_13_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:621][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Steps_12_13_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:623][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Steps_12_13_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:626][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_328_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:628][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_328_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:629][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_328_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:631][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_328_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:633][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_328_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:635][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_328_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:637][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_320_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:639][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_320_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:641][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_320_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:642][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_320_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:644][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_320_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:645][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_320_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:647][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_316_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:649][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_316_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:650][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_316_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:652][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_316_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:653][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_316_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:655][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_316_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:656][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_312_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:658][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_312_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:661][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_312_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:663][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_312_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:664][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_312_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:666][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_312_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:668][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_308_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:670][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_308_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:671][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_308_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:673][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_308_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:675][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_308_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:676][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_308_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:678][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_303_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:680][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_303_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:681][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_303_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:683][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_303_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:684][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_303_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:686][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_303_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:687][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_SIDE_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:689][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_SIDE_INST_output.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:691][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_SIDE_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:693][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_SIDE_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:694][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_SIDE_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:697][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_SIDE_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:698][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_SIDE_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:700][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:701][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:703][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:706][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:707][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:708][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:710][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_247_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:713][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_245_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:715][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_245_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:718][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_245_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:719][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_245_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:722][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_245_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:724][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_245_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:725][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_245_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:728][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_244_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:729][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_244_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:733][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_244_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:735][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_244_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:737][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_244_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:739][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_244_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:741][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_244_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:742][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_240_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:744][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_240_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:746][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_240_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:748][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_240_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:751][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_240_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:753][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_240_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:755][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_240_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:757][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_234_236_237_238_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:760][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_234_236_237_238_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:761][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_234_236_237_238_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:763][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_234_236_237_238_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:765][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_234_236_237_238_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:767][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_234_236_237_238_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:769][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_228_230_231_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:771][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_228_230_231_INST_opacity.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:773][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_228_230_231_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:775][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_228_230_231_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:777][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_228_230_231_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:779][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_228_230_231_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:781][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_228_230_231_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:783][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:785][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_INST_Opacity.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:786][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:788][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:790][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:792][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:794][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:795][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:797][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_220_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:799][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_220_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:801][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_220_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:803][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_220_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:805][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_220_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:806][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_219_220_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:808][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_215_216_217_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:810][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_215_216_217_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:812][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_215_216_217_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:814][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_215_216_217_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:816][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_215_216_217_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:818][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_215_216_217_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:820][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_155_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:821][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_155_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:823][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_155_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:826][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_155_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:827][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_155_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:829][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_155_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:831][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_134_135_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:833][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_134_135_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:835][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_134_135_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:837][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_134_135_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:839][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_134_135_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:841][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_134_135_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:843][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_124_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:845][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_124_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:847][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_124_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:849][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_124_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:852][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_124_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:854][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_124_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:855][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_124_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:857][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_118_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:859][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_118_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:862][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_118_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:864][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_118_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:866][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_118_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:867][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_118_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:869][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_113_114_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:872][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_113_114_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:874][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_113_114_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:876][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_113_114_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:878][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_113_114_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:879][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_113_114_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:881][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_110_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:883][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_110_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:885][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_110_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:887][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_110_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:889][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_110_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:892][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_110_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:894][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_110_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:896][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_104_107_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:898][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_104_107_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:899][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_104_107_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:901][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_104_107_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:903][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_104_107_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:905][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_104_107_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:907][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_104_107_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:909][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_101_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:911][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_101_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:913][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_101_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:915][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_101_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:917][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_101_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:920][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_101_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:922][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_101_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:923][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_001_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:926][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_001_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:927][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_001_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:929][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_001_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:932][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_001_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:933][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Panel_001_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:935][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_57_58_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:936][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_57_58_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:938][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_57_58_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:940][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_57_58_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:942][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_57_58_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:944][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_57_58_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:945][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_57_58_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:947][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_253_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:949][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_253_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:950][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_253_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:952][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_253_INST_Emissive.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:954][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_253_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:957][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_253_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:958][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Light_253_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:960][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_289_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:961][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_289_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:964][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_289_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:966][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_289_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:967][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_289_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:969][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_289_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:971][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_285_286_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:974][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_285_286_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:976][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_285_286_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:978][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_285_286_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:981][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_285_286_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:984][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_285_286_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:986][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_282_284_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:987][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_282_284_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:989][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_282_284_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:992][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_282_284_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:994][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_282_284_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:996][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_282_284_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.04:998][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_278_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.05:000][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_278_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.05:002][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_278_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.05:004][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_278_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.05:006][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_278_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.05:009][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_278_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.05:011][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_263_INST_Roughness.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.05:013][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_263_INST_Normal.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.05:015][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_263_INST_Metallic.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.05:018][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_263_INST_BaseColor.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.05:020][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_263_INST_AO.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.05:023][  0]LogAssetRegistry: Display: Package C:/Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Content/Material/Grill_263_INST.uasset uses an unknown custom version and cannot be loaded for the AssetRegistry
+[2026.12.26-05.10.05:025][  0]LogSourceControl: Display: Uncontrolled Changelist persistency file loaded ../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SourceControl/UncontrolledChangelists.json
+[2026.12.26-05.10.05:141][  0]LogFbx: Display: Triangulating static mesh SM_SP_OxygenRack
+[2026.12.26-05.10.05:712][  0]LogStaticMesh: Display: SM_SP_OxygenRack스태틱 메시 빌드 중(필요 메모리 예상: 42.895187MB)...
+[2026.12.26-05.10.05:967][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_OxygenRack)...
+[2026.12.26-05.10.06:030][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_OxygenRack)...
+[2026.12.26-05.10.06:093][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_OxygenRack)...
+[2026.12.26-05.10.06:155][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_OxygenRack)...
+[2026.12.26-05.10.06:222][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_OxygenRack)...
+[2026.12.26-05.10.06:287][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_OxygenRack)...
+[2026.12.26-05.10.06:350][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_OxygenRack)...
+[2026.12.26-05.10.06:413][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_OxygenRack)...
+[2026.12.26-05.10.06:474][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_OxygenRack)...
+[2026.12.26-05.10.06:536][  0]LogFbx: Display: Triangulating static mesh SM_SP_CryoPod
+[2026.12.26-05.10.06:638][  0]LogStaticMesh: Display: SM_SP_CryoPod스태틱 메시 빌드 중(필요 메모리 예상: 11.150616MB)...
+[2026.12.26-05.10.07:304][  0]LogFbx: Display: Triangulating static mesh SM_SP_HydroponicsRack
+[2026.12.26-05.10.07:706][  0]LogStaticMesh: Display: SM_SP_HydroponicsRack스태틱 메시 빌드 중(필요 메모리 예상: 50.667108MB)...
+[2026.12.26-05.10.08:172][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_HydroponicsRack)...
+[2026.12.26-05.10.08:303][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_HydroponicsRack)...
+[2026.12.26-05.10.08:413][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_HydroponicsRack)...
+[2026.12.26-05.10.08:524][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_HydroponicsRack)...
+[2026.12.26-05.10.08:626][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_HydroponicsRack)...
+[2026.12.26-05.10.08:734][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_HydroponicsRack)...
+[2026.12.26-05.10.08:842][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_HydroponicsRack)...
+[2026.12.26-05.10.08:943][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_HydroponicsRack)...
+[2026.12.26-05.10.09:045][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_HydroponicsRack)...
+[2026.12.26-05.10.09:144][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_HydroponicsRack)...
+[2026.12.26-05.10.09:221][  0]LogFbx: Display: Triangulating static mesh SM_SP_HoloTable
+[2026.12.26-05.10.09:476][  0]LogStaticMesh: Display: SM_SP_HoloTable스태틱 메시 빌드 중(필요 메모리 예상: 25.061548MB)...
+[2026.12.26-05.10.09:694][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_HoloTable)...
+[2026.12.26-05.10.09:792][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_HoloTable)...
+[2026.12.26-05.10.09:891][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_HoloTable)...
+[2026.12.26-05.10.09:993][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_HoloTable)...
+[2026.12.26-05.10.10:095][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_HoloTable)...
+[2026.12.26-05.10.10:195][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_HoloTable)...
+[2026.12.26-05.10.10:302][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_HoloTable)...
+[2026.12.26-05.10.10:354][  0]LogFbx: Display: Triangulating static mesh SM_SP_ReactorCore
+[2026.12.26-05.10.10:727][  0]LogStaticMesh: Display: SM_SP_ReactorCore스태틱 메시 빌드 중(필요 메모리 예상: 37.983279MB)...
+[2026.12.26-05.10.11:005][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_ReactorCore)...
+[2026.12.26-05.10.11:140][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_ReactorCore)...
+[2026.12.26-05.10.11:273][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_ReactorCore)...
+[2026.12.26-05.10.11:407][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_ReactorCore)...
+[2026.12.26-05.10.11:540][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_ReactorCore)...
+[2026.12.26-05.10.11:673][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_ReactorCore)...
+[2026.12.26-05.10.11:835][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_ReactorCore)...
+[2026.12.26-05.10.11:970][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_ReactorCore)...
+[2026.12.26-05.10.12:029][  0]LogFbx: Display: Triangulating static mesh SM_SP_MedScanBed
+[2026.12.26-05.10.12:127][  0]LogStaticMesh: Display: SM_SP_MedScanBed스태틱 메시 빌드 중(필요 메모리 예상: 7.134656MB)...
+[2026.12.26-05.10.12:822][  0]LogFbx: Display: Triangulating static mesh SM_SP_CommDish
+[2026.12.26-05.10.12:944][  0]LogStaticMesh: Display: SM_SP_CommDish스태틱 메시 빌드 중(필요 메모리 예상: 11.158773MB)...
+[2026.12.26-05.10.13:629][  0]LogFbx: Display: Triangulating static mesh SM_SP_EVAChargeStation
+[2026.12.26-05.10.13:877][  0]LogStaticMesh: Display: SM_SP_EVAChargeStation스태틱 메시 빌드 중(필요 메모리 예상: 24.788498MB)...
+[2026.12.26-05.10.14:061][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_EVAChargeStation)...
+[2026.12.26-05.10.14:141][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_EVAChargeStation)...
+[2026.12.26-05.10.14:225][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_EVAChargeStation)...
+[2026.12.26-05.10.14:306][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_EVAChargeStation)...
+[2026.12.26-05.10.14:387][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_EVAChargeStation)...
+[2026.12.26-05.10.14:474][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_EVAChargeStation)...
+[2026.12.26-05.10.14:553][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_EVAChargeStation)...
+[2026.12.26-05.10.14:632][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_EVAChargeStation)...
+[2026.12.26-05.10.14:717][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_EVAChargeStation)...
+[2026.12.26-05.10.14:803][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_EVAChargeStation)...
+[2026.12.26-05.10.14:886][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_EVAChargeStation)...
+[2026.12.26-05.10.14:968][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_EVAChargeStation)...
+[2026.12.26-05.10.15:017][  0]LogFbx: Display: Triangulating static mesh SM_SP_VentFan
+[2026.12.26-05.10.15:204][  0]LogStaticMesh: Display: SM_SP_VentFan스태틱 메시 빌드 중(필요 메모리 예상: 15.861104MB)...
+[2026.12.26-05.10.15:765][  0]LogFbx: Display: Triangulating static mesh SM_SP_MaintDrone
+[2026.12.26-05.10.16:182][  0]LogStaticMesh: Display: SM_SP_MaintDrone스태틱 메시 빌드 중(필요 메모리 예상: 44.627677MB)...
+[2026.12.26-05.10.16:444][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_MaintDrone)...
+[2026.12.26-05.10.16:515][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_MaintDrone)...
+[2026.12.26-05.10.16:591][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_MaintDrone)...
+[2026.12.26-05.10.16:666][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_MaintDrone)...
+[2026.12.26-05.10.16:739][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_MaintDrone)...
+[2026.12.26-05.10.16:814][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_MaintDrone)...
+[2026.12.26-05.10.16:889][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_MaintDrone)...
+[2026.12.26-05.10.16:963][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_MaintDrone)...
+[2026.12.26-05.10.17:031][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_MaintDrone)...
+[2026.12.26-05.10.17:100][  0]LogFbx: Display: Triangulating static mesh SM_SP_AirlockHatch
+[2026.12.26-05.10.17:269][  0]LogStaticMesh: Display: SM_SP_AirlockHatch스태틱 메시 빌드 중(필요 메모리 예상: 18.238875MB)...
+[2026.12.26-05.10.17:791][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_AirlockHatch)...
+[2026.12.26-05.10.18:061][  0]LogFbx: Display: Triangulating static mesh SM_SP_ServerRack
+[2026.12.26-05.10.18:366][  0]LogStaticMesh: Display: SM_SP_ServerRack스태틱 메시 빌드 중(필요 메모리 예상: 32.460002MB)...
+[2026.12.26-05.10.18:611][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_ServerRack)...
+[2026.12.26-05.10.18:675][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_ServerRack)...
+[2026.12.26-05.10.18:786][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_ServerRack)...
+[2026.12.26-05.10.18:872][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_ServerRack)...
+[2026.12.26-05.10.18:945][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_ServerRack)...
+[2026.12.26-05.10.19:029][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_ServerRack)...
+[2026.12.26-05.10.19:103][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_ServerRack)...
+[2026.12.26-05.10.19:175][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_ServerRack)...
+[2026.12.26-05.10.19:255][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_ServerRack)...
+[2026.12.26-05.10.19:326][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_ServerRack)...
+[2026.12.26-05.10.19:397][  0]LogStaticMesh: Display: 스태틱 메시가 준비 되기를 기다리는 중 0/1 (/Game/Fab/SpaceProps/SM_SP_ServerRack)...
+[2026.12.26-05.10.19:436][  0]LogPythonScriptCommandlet: Display: Python script executed successfully
+[2026.12.26-05.10.19:436][  0]LogInit: Display: 
+[2026.12.26-05.10.19:438][  0]LogInit: Display: Warning/Error Summary (Unique only)
+[2026.12.26-05.10.19:439][  0]LogInit: Display: -----------------------------------
+[2026.12.26-05.10.19:439][  0]LogInit: Display: LogPython: Warning: '/Script/FPS_BoranagaJin.EEnemyStateType' and '/Script/FPS_BoranagaJin.EnemyStateType' have the same name (EnemyStateType) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-05.10.19:441][  0]LogInit: Display: LogPython: Warning: '/Script/FPS_BoranagaJin.EGameFlowState' and '/Script/FPS_BoranagaJin.GameFlowState' have the same name (GameFlowState) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-05.10.19:443][  0]LogInit: Display: LogPython: Warning: '/Script/FPS_BoranagaJin.EItemName' and '/Script/FPS_BoranagaJin.ItemName' have the same name (ItemName) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-05.10.19:445][  0]LogInit: Display: LogPython: Warning: '/Script/FPS_BoranagaJin.EThrowableWeaponName' and '/Script/FPS_BoranagaJin.ThrowableWeaponName' have the same name (ThrowableWeaponName) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-05.10.19:447][  0]LogInit: Display: LogPython: Warning: '/Script/FPS_BoranagaJin.EUIType' and '/Script/FPS_BoranagaJin.UIType' have the same name (UIType) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-05.10.19:449][  0]LogInit: Display: LogPython: Warning: '/Script/FPS_BoranagaJin.EWeaponAction' and '/Script/FPS_BoranagaJin.WeaponAction' have the same name (WeaponAction) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-05.10.19:451][  0]LogInit: Display: LogPython: Warning: '/Script/FPS_BoranagaJin.EWeaponName' and '/Script/FPS_BoranagaJin.WeaponName' have the same name (WeaponName) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-05.10.19:453][  0]LogInit: Display: LogPython: Warning: '/Script/FPS_BoranagaJin.EWeaponStateType' and '/Script/FPS_BoranagaJin.WeaponStateType' have the same name (WeaponStateType) when exposed to Python. Rename one of them using 'ScriptName' meta-data.
+[2026.12.26-05.10.19:455][  0]LogInit: Display: 
+[2026.12.26-05.10.19:455][  0]LogInit: Display: Success - 0 error(s), 8 warning(s)
+[2026.12.26-05.10.19:456][  0]LogInit: Display: 
+Execution of commandlet took:  15.04 seconds
+[2026.12.26-05.10.19:668][  0]LogShaderCompilers: Display: Shaders left to compile 0
+[2026.12.26-05.10.19:854][  0]LogSourceControl: Display: Uncontrolled Changelist persistency file saved ../../../../Users/MS/Desktop/BoranProject/FPS_BoranagaJin/Saved/SourceControl/UncontrolledChangelists.json
