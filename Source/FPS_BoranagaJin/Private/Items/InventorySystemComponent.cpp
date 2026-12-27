@@ -8,6 +8,7 @@
 #include "Items/Weapons/Weapon.h"
 #include "Items/Weapons/WeaponAttachmentItem.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
+#include "Items/BatteryItem.h"
 #include "Items/FlashlightItem.h"
 #include "Animations/PlayerCharacterAnimInstance.h"
 #include "Items/HeadgearItem.h"
@@ -59,6 +60,7 @@ void UInventorySystemComponent::BeginPlay()
 	PlayerOwner->OnInventorySwapRequestedDelegate.AddUObject(this, &UInventorySystemComponent::SwapItemInventorySlots);
 	PlayerOwner->OnInventorySlotDropRequestedDelegate.AddUObject(this, &UInventorySystemComponent::DropItemInventorySlot);
 	PlayerOwner->OnInventorySlotUseRequestedDelegate.AddUObject(this, &UInventorySystemComponent::UseItemInventorySlot);
+	PlayerOwner->OnInventoryBatteryReplaceRequestedDelegate.AddUObject(this, &UInventorySystemComponent::ReplaceFlashlightBattery);
 
 	PlayerOwner->OnThrowableWeaponEquipRequestedDelegate.AddUObject(this, &UInventorySystemComponent::EquipThrowableWeapon);
 	PlayerOwner->OnThrowableWeaponInventoryUpdateRequestedDelegate.AddUObject(this, &UInventorySystemComponent::UpdateThrowableWeaponInventorySlots);
@@ -1254,6 +1256,39 @@ void UInventorySystemComponent::NotifyItemDepletionChanged(const AItem* Item)
 	{
 		OnItemDepletionChanged.Broadcast(ItemInventory);
 	}
+}
+
+int32 UInventorySystemComponent::FindFlashlightBatterySlot() const
+{
+	return ItemInventory.IndexOfByPredicate([](const FInventorySlot& Slot)
+	{
+		const ABatteryItem* Battery = Slot.IsEmpty() ? nullptr : Cast<ABatteryItem>(Slot.GetItem());
+		return IsValid(Battery) && Battery->HasCharge();
+	});
+}
+
+void UInventorySystemComponent::ReplaceFlashlightBattery(FName InventoryName, int32 SlotIndex)
+{
+	const bool bSucceeded = TryReplaceFlashlightBattery(InventoryName, SlotIndex);
+	OnInventoryOperationResolved.Broadcast(bSucceeded);
+}
+
+bool UInventorySystemComponent::TryReplaceFlashlightBattery(FName InventoryName, int32 SlotIndex)
+{
+	if (bEquipmentTransactionInProgress || !IsValid(PlayerOwner)) return false;
+	if (InventoryName != FName(TEXT("ItemInventory")) || !ItemInventory.IsValidIndex(SlotIndex)) return false;
+	AFlashlightItem* Light = Cast<AFlashlightItem>(ItemInventory[SlotIndex].GetItem());
+	if (!IsValid(Light) || !Light->NeedsBatteryReplacement()) return false;
+
+	const int32 BatterySlot = FindFlashlightBatterySlot();
+	if (BatterySlot == INDEX_NONE) return false;
+	// 마지막 한 개를 소모하면 배터리 액터가 풀로 돌아가므로 충전량을 먼저 읽는다.
+	const float Charge = CastChecked<ABatteryItem>(ItemInventory[BatterySlot].GetItem())->GetBatteryCharge();
+	if (!RemoveItemAtSlot(ItemInventory, BatterySlot, 1, false)) return false;
+
+	const bool bReplaced = Light->ReplaceBatteryByCharge(Charge);
+	NotifyItemInventoryChanged();
+	return bReplaced;
 }
 
 void UInventorySystemComponent::UseItemInventorySlot(FName InventoryName, int32 SlotIndex)

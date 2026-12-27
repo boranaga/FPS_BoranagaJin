@@ -649,6 +649,7 @@ void UPlayerUISubsystem::ReleaseWidgetsOfType(EUIType UIType)
                     Inventory->OnDropInventorySlotRequestedDelegate.RemoveAll(this);
                     Inventory->OnSwapInventorySlotsRequestedDelegate.RemoveAll(this);
                     Inventory->OnUseInventorySlotRequestedDelegate.RemoveAll(this);
+                    Inventory->OnReplaceBatteryRequestedDelegate.RemoveAll(this);
                 };
             UnbindInventory(Display->GetItemInventoryUIWidget());
             UnbindInventory(Display->GetPrimaryWeaponInventoryUIWidget());
@@ -973,6 +974,7 @@ void UPlayerUISubsystem::InitInventoryUI(TSubclassOf<UPlayerDisplayWidget> Widge
         InventoryWidget->GetItemInventoryUIWidget()->OnDropInventorySlotRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestDropInventorySlot);
         InventoryWidget->GetItemInventoryUIWidget()->OnSwapInventorySlotsRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestSwapInventorySlots);
         InventoryWidget->GetItemInventoryUIWidget()->OnUseInventorySlotRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestUseInventorySlot);
+        InventoryWidget->GetItemInventoryUIWidget()->OnReplaceBatteryRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestReplaceBattery);
     }
     if (InventoryWidget->GetPrimaryWeaponInventoryUIWidget())
     {
@@ -1539,6 +1541,17 @@ void UPlayerUISubsystem::RequestUseInventorySlot(FName InventoryName, int32 Slot
         TGuardValue<bool> AwaitResult(bAwaitingInventoryUIResult, true);
         TGuardValue<ESoundID> SuccessSound(InventoryUISuccessSound, ESoundID::UI_Confirm);
         CharacterPlayer->OnInventorySlotUseRequestedDelegate.Broadcast(InventoryName, SlotIndex);
+    }
+}
+
+void UPlayerUISubsystem::RequestReplaceBattery(FName InventoryName, int32 SlotIndex)
+{
+    const UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory));
+    if (IsValid(CharacterPlayer) && IsValid(Display) && Display->IsInventoryOpen() && !InventoryName.IsNone())
+    {
+        TGuardValue<bool> AwaitResult(bAwaitingInventoryUIResult, true);
+        TGuardValue<ESoundID> SuccessSound(InventoryUISuccessSound, ESoundID::UI_Confirm);
+        CharacterPlayer->OnInventoryBatteryReplaceRequestedDelegate.Broadcast(InventoryName, SlotIndex);
     }
 }
 

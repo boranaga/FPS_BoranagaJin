@@ -153,4 +153,7 @@ protected:
 
 	void OnUseItemRequested();
 	void OnDropItemRequested();
+	void OnReplaceBatteryRequested();
+	/** Shows the battery button of an open or opening tool only if the item needs it. */
+	void RefreshToolActions();
 };

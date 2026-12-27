@@ -5,6 +5,7 @@
 #include "UI/ItemToolWidget.h"
 #include "UI/InventoryDragDropOperation.h"
 #include "Items/InventorySlot.h"
+#include "Items/FlashlightItem.h"
 #include "Data/ItemData.h"
 #include "Components/Button.h"
 #include "Components/TextBlock.h"
@@ -218,6 +219,13 @@ void UInventorySlotWidget::SetItemSlotSnapshot(const FInventorySlot& slot)
     AItem* Item = slot.GetItem();
     if (slot.IsEmpty() || !IsValid(Item)) { ClearItemSlotData(); return; }
     ApplySnapshot(slot.ItemID, slot.ItemName, slot.Num(), Item, ResolveItemIcon(*Item), true);
+    // The battery can run low, or the last spare one can be used up, while the tool is open.
+    if (ToolRevision != 0 && ToolRevision == DataRevision && IsValid(ItemToolWidget))
+    {
+        RefreshToolActions();
+        ItemToolWidget->ForceLayoutPrepass();
+        SetItemToolPosition(GetCachedGeometry());
+    }
 }
 
 UTexture2D* UInventorySlotWidget::ResolveItemIcon(const AItem& Item)
@@ -232,6 +240,7 @@ UTexture2D* UInventorySlotWidget::ResolveItemIcon(const AItem& Item)
         if (Row)
         {
             if (Item.IsDepleted()) Icon = Row->DepletedItemImage.Get();
+            else if (Item.IsRunningLow()) Icon = Row->LowItemImage.Get();
             if (!Icon) Icon = Item.ItemImage ? Item.ItemImage : Row->ItemImage;
         }
     }
@@ -296,6 +305,7 @@ void UInventorySlotWidget::InitializeItemToolWidget()
     ItemToolWidget->OnToolWidgetLeave.AddUObject(this, &ThisClass::OnMouseLeaveFromToolWidget);
     ItemToolWidget->OnUseItemRequested.AddUObject(this, &ThisClass::OnUseItemRequested);
     ItemToolWidget->OnDropItemRequested.AddUObject(this, &ThisClass::OnDropItemRequested);
+    ItemToolWidget->OnReplaceBatteryRequested.AddUObject(this, &ThisClass::OnReplaceBatteryRequested);
 }
 
 void UInventorySlotWidget::DisplayItemTool()
@@ -306,7 +316,15 @@ void UInventorySlotWidget::DisplayItemTool()
     if (!ItemToolWidget->IsInViewport()) ItemToolWidget->ResetHoverState();
     ItemToolWidget->SetVisibility(ESlateVisibility::Visible);
     if (!ItemToolWidget->IsInViewport() && !ItemToolWidget->AddToPlayerScreen(4)) { HideItemTool(); return; }
+    RefreshToolActions();
     ItemToolWidget->ForceLayoutPrepass();
+}
+
+void UInventorySlotWidget::RefreshToolActions()
+{
+    const AFlashlightItem* Light = Cast<AFlashlightItem>(CurrentItem.Get());
+    const bool bNeedsBattery = IsValid(Light) && Light->NeedsBatteryReplacement();
+    ItemToolWidget->SetReplaceBatteryAction(bNeedsBattery, bNeedsBattery && Light->HasSpareBattery());
 }
 
 void UInventorySlotWidget::SetItemToolPosition(const FGeometry& Geometry)
@@ -345,6 +363,7 @@ void UInventorySlotWidget::DestroyItemTool()
     ItemToolWidget->OnToolWidgetLeave.RemoveAll(this);
     ItemToolWidget->OnUseItemRequested.RemoveAll(this);
     ItemToolWidget->OnDropItemRequested.RemoveAll(this);
+    ItemToolWidget->OnReplaceBatteryRequested.RemoveAll(this);
     ItemToolWidget = nullptr;
 }
 
@@ -380,4 +399,11 @@ void UInventorySlotWidget::OnDropItemRequested()
     const bool bValid = CanInteract() && HasItem() && ToolRevision == DataRevision && !UWidgetBlueprintLibrary::IsDragDropping();
     HideItemTool();
     if (bValid) OwnerInventoryWidget->RequestDropInventorySlot(Index);
+}
+
+void UInventorySlotWidget::OnReplaceBatteryRequested()
+{
+    const bool bValid = CanInteract() && HasItem() && ToolRevision == DataRevision && !UWidgetBlueprintLibrary::IsDragDropping();
+    HideItemTool();
+    if (bValid) OwnerInventoryWidget->RequestReplaceBattery(Index);
 }

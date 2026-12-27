@@ -111,11 +111,13 @@ void AItem::LoadItemData()
 
 	ItemImage = ItemData->ItemImage;
 	DepletedItemImage = ItemData->DepletedItemImage;
+	LowItemImage = ItemData->LowItemImage;
 }
 
 UTexture2D* AItem::GetInventoryImage() const
 {
-	return IsDepleted() ? DepletedItemImage.Get() : ItemImage;
+	if (IsDepleted()) return DepletedItemImage.Get();
+	return IsRunningLow() && LowItemImage ? LowItemImage.Get() : ItemImage;
 }
 
 bool AItem::AttachItemToPlayer(ACharacterPlayer* TargetCharacter)
@@ -305,6 +307,7 @@ bool AItem::LoadItemSaveData(const FItemInstanceSaveData& SaveData)
 		// Initialization may already have loaded icons for the previous item ID.
 		ItemImage = GetClass()->GetDefaultObject<AItem>()->ItemImage;
 		DepletedItemImage = nullptr;
+		LowItemImage = nullptr;
 		LoadItemData();
 	}
 	OnItemStateRestored();

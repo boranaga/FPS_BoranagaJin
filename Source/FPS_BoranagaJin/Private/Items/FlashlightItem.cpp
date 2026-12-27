@@ -1,9 +1,7 @@
 ﻿#include "Items/FlashlightItem.h"
-#include "Items/BatteryItem.h"
 #include "Items/InventorySystemComponent.h"
 #include "Data/PlayerAnimationData.h"
 #include "Characters/Player/CharacterPlayer.h"
-#include "Characters/Player/PlayerCameraComponent.h"
 #include "Characters/Enemies/EnemyLightSourceSubsystem.h"
 
 #include "Components/SpotLightComponent.h"
@@ -48,11 +46,18 @@ AFlashlightItem::AFlashlightItem()
 	CurrentDurability = MaxDurability;
 }
 
+void AFlashlightItem::PostInitializeComponents()
+{
+	Super::PostInitializeComponents();
+	// 생성자에서는 Blueprint가 바꾼 최대치를 알 수 없으므로 여기서 가득 채운다.
+	// 저장된 값은 이 뒤에 LoadItemSaveData()가 복원하므로 덮어쓰지 않는다. (BeginPlay는 복원보다 늦을 수 있다)
+	CurrentBatteryCharge = MaxBatteryCharge;
+	CurrentDurability = MaxDurability;
+}
+
 void AFlashlightItem::BeginPlay()
 {
 	Super::BeginPlay();
-	CurrentBatteryCharge = FMath::Clamp(CurrentBatteryCharge, 0.0f, MaxBatteryCharge);
-	CurrentDurability = FMath::Clamp(CurrentDurability, 0.0f, MaxDurability);
 	SetLightEnabled(false);
 }
 
@@ -60,10 +65,10 @@ void AFlashlightItem::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	UnregisterLightForEnemyAI();
 	ResetInputActionBinding();
-	StopZoom();
 
 	if (UWorld* World = GetWorld())
 	{
+		World->GetTimerManager().ClearTimer(LowBatteryFlickerTimerHandle);
 		World->GetTimerManager().ClearTimer(BatteryDrainTimerHandle);
 		World->GetTimerManager().ClearTimer(FlickerTimerHandle);
 	}
@@ -174,14 +179,13 @@ void AFlashlightItem::StartEquip(ACharacterPlayer* TargetCharacter, float Durati
 
 void AFlashlightItem::Unequip(ACharacterPlayer* TargetCharacter)
 {
-	// Unequip 시작과 동시에 손전등 전용 입력 및 Zoom을 해제한다.
+	// Unequip 시작과 동시에 손전등 전용 입력을 해제한다.
 	// 장착 중에 호출되면 아래의 SetTimer가 남아 있는 장착 타이머를 대체한다.
 	const float OffHandProgress = GetOffHandProgress();
 	bIsEquipping = false;
 	bIsEquipped = false;
 	UnregisterLightForEnemyAI();
 	ResetInputActionBinding();
-	StopZoom();
 
 	// 전원 OFF 자체는 Unequip을 뜻하지 않지만,
 	// 실제 Unequip 시에는 빛을 끄는 정책을 유지한다.
@@ -237,7 +241,7 @@ void AFlashlightItem::OnUnequipEnded()
 
 void AFlashlightItem::OnDeactivateToPool()
 {
-	// 버리거나 로드로 교체될 때 타이머, 입력, 줌, 조명이 남지 않도록 모두 정리한다.
+	// 버리거나 로드로 교체될 때 타이머, 입력, 조명이 남지 않도록 모두 정리한다.
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(SwitchingTimer);
@@ -246,7 +250,6 @@ void AFlashlightItem::OnDeactivateToPool()
 	bIsEquipped = false;
 	bIsOffHand = false;
 	ResetInputActionBinding();
-	StopZoom();
 	TurnOffFlashlight();
 	UnregisterLightForEnemyAI();
 	DetachFromPlayer();
@@ -380,18 +383,6 @@ void AFlashlightItem::SetInputActionBinding()
 
 		InputActionBindingHandles.Add(Binding.GetHandle());
 	}
-
-	if (IsValid(RightMouseAction))
-	{
-		FEnhancedInputActionEventBinding& Binding = EnhancedInputComponent->BindAction(
-			RightMouseAction,
-			ETriggerEvent::Started,
-			this,
-			&AFlashlightItem::HandleRightMouseInput
-		);
-
-		InputActionBindingHandles.Add(Binding.GetHandle());
-	}
 }
 
 void AFlashlightItem::ResetInputActionBinding()
@@ -442,100 +433,8 @@ void AFlashlightItem::HandleLeftMouseInput()
 	UseItem(Character);
 }
 
-void AFlashlightItem::HandleRightMouseInput()
-{
-	if (IsGameplayItemInputBlocked()) return;
-	if (!bIsEquipped)
-	{
-		return;
-	}
-
-	// 우클릭: Zoom ON/OFF 토글.
-	ToggleZoom();
-}
 #pragma endregion
 
-#pragma region Zoom
-void AFlashlightItem::ToggleZoom()
-{
-	if (IsGameplayItemInputBlocked()) return;
-	if (!bIsEquipped)
-	{
-		return;
-	}
-
-	if (bIsZoomed)
-	{
-		StopZoom();
-	}
-	else
-	{
-		StartZoom();
-	}
-}
-
-bool AFlashlightItem::StartZoom()
-{
-	if (IsGameplayItemInputBlocked()) return false;
-	if (!bIsEquipped || !IsValid(Character))
-	{
-		return false;
-	}
-
-	if (bIsZoomed)
-	{
-		return true;
-	}
-
-	UPlayerCameraComponent* PlayerCameraComponent = GetPlayerCameraComponent();
-	if (!IsValid(PlayerCameraComponent))
-	{
-		UE_LOG(LogTemp, Warning, TEXT("%s: PlayerCameraComponent is invalid. Zoom request failed."), *GetName());
-		return false;
-	}
-
-	FPlayerCameraZoomRequest ZoomRequest;
-	ZoomRequest.TargetFOV = ZoomTargetFOV;
-	ZoomRequest.BlendInSpeed = ZoomBlendInSpeed;
-	ZoomRequest.BlendOutSpeed = ZoomBlendOutSpeed;
-	ZoomRequest.Priority = ZoomPriority;
-
-	ZoomRequestHandle = PlayerCameraComponent->RequestZoom(ZoomRequest);
-	if (!ZoomRequestHandle.IsValid())
-	{
-		return false;
-	}
-
-	bIsZoomed = true;
-	return true;
-}
-
-void AFlashlightItem::StopZoom()
-{
-	if (ZoomRequestHandle.IsValid())
-	{
-		if (UPlayerCameraComponent* PlayerCameraComponent = GetPlayerCameraComponent())
-		{
-			PlayerCameraComponent->ReleaseZoom(ZoomRequestHandle);
-		}
-
-		ZoomRequestHandle.Invalidate();
-	}
-
-	// 원래 손 위치 Getter로 복귀.
-	bIsZoomed = false;
-}
-
-UPlayerCameraComponent* AFlashlightItem::GetPlayerCameraComponent() const
-{
-	if (!IsValid(Character))
-	{
-		return nullptr;
-	}
-
-	return Character->FindComponentByClass<UPlayerCameraComponent>();
-}
-#pragma endregion
 
 
 void AFlashlightItem::ToggleFlashlight()
@@ -567,6 +466,7 @@ bool AFlashlightItem::TurnOnFlashlight()
 	else
 	{
 		SetLightEnabled(true);
+		RefreshLowBatteryFlicker();
 	}
 	return true;
 }
@@ -599,19 +499,28 @@ void AFlashlightItem::StartBatteryDrain()
 		return;
 	}
 
+	// 끄기 전에 지난 시간을 이어서 계산한다. 짧게 껐다 켜기를 반복해도 켜져 있던 만큼 줄어든다.
 	TimerManager.SetTimer(
 		BatteryDrainTimerHandle,
 		this,
 		&AFlashlightItem::DrainBattery,
 		BatteryDrainInterval,
-		true
+		true,
+		BatteryDrainTimeLeft > 0.0f ? FMath::Min(BatteryDrainTimeLeft, BatteryDrainInterval) : -1.0f
 	);
+	BatteryDrainTimeLeft = 0.0f;
 }
 
 void AFlashlightItem::StopBatteryDrain()
 {
 	if (!GetWorld()) { return; }
-	GetWorld()->GetTimerManager().ClearTimer(BatteryDrainTimerHandle);
+	FTimerManager& TimerManager = GetWorld()->GetTimerManager();
+	// 이미 멈춘 상태에서 다시 호출되면 앞서 기억한 값을 유지한다.
+	if (TimerManager.IsTimerActive(BatteryDrainTimerHandle))
+	{
+		BatteryDrainTimeLeft = FMath::Max(TimerManager.GetTimerRemaining(BatteryDrainTimerHandle), 0.0f);
+	}
+	TimerManager.ClearTimer(BatteryDrainTimerHandle);
 }
 
 void AFlashlightItem::DrainBattery()
@@ -621,10 +530,16 @@ void AFlashlightItem::DrainBattery()
 		StopBatteryDrain();
 		return;
 	}
+	const EFlashlightBatteryState PreviousState = GetBatteryState();
 	CurrentBatteryCharge = FMath::Max(0.0f, CurrentBatteryCharge - BatteryDrainAmount);
 	if (!HasBatteryCharge())
 	{
 		HandleBatteryDepleted();
+	}
+	else if (GetBatteryState() != PreviousState)
+	{
+		RefreshLowBatteryFlicker();
+		NotifyBatteryStateChanged();
 	}
 }
 
@@ -638,10 +553,22 @@ void AFlashlightItem::HandleBatteryDepleted()
 	SetLightEnabled(false);
 
 	UE_LOG(LogTemp, Log, TEXT("%s: Flashlight battery depleted."), *GetName());
-	NotifyDepletionChanged();
+	NotifyBatteryStateChanged();
 }
 
-void AFlashlightItem::NotifyDepletionChanged() const
+EFlashlightBatteryState AFlashlightItem::GetBatteryState() const
+{
+	if (!HasBatteryCharge()) { return EFlashlightBatteryState::Depleted; }
+	return GetBatteryPercent() <= LowBatteryPercent ? EFlashlightBatteryState::Low : EFlashlightBatteryState::Normal;
+}
+
+bool AFlashlightItem::HasSpareBattery() const
+{
+	const UInventorySystemComponent* Inventory = IsValid(Character) ? Character->GetInventorySystemComponent() : nullptr;
+	return IsValid(Inventory) && Inventory->HasFlashlightBattery();
+}
+
+void AFlashlightItem::NotifyBatteryStateChanged() const
 {
 	if (!IsValid(Character)) { return; }
 	if (UInventorySystemComponent* Inventory = Character->GetInventorySystemComponent())
@@ -660,21 +587,6 @@ float AFlashlightItem::GetBatteryPercent() const
 	return FMath::Clamp(CurrentBatteryCharge / MaxBatteryCharge, 0.0f, 1.0f);
 }
 
-bool AFlashlightItem::ReplaceBattery(ABatteryItem* BatteryItem)
-{
-	if (!IsValid(BatteryItem))
-	{
-		return false;
-	}
-	if (!BatteryItem->HasCharge())
-	{
-		return false;
-	}
-	const float NewCharge = BatteryItem->ConsumeBattery();
-
-	return ReplaceBatteryByCharge(NewCharge);
-}
-
 bool AFlashlightItem::ReplaceBatteryByCharge(float NewBatteryCharge)
 {
 	if (NewBatteryCharge <= 0.0f)
@@ -683,7 +595,7 @@ bool AFlashlightItem::ReplaceBatteryByCharge(float NewBatteryCharge)
 	}
 
 	const bool bWasTurnedOn = bIsFlashlightOn;
-	const bool bWasDepleted = IsDepleted();
+	const EFlashlightBatteryState PreviousState = GetBatteryState();
 
 	/*
 	 * 배터리 "교체"이므로 기존 잔량에 더하지 않고
@@ -694,7 +606,7 @@ bool AFlashlightItem::ReplaceBatteryByCharge(float NewBatteryCharge)
 		0.0f,
 		MaxBatteryCharge
 	);
-	if (bWasDepleted != IsDepleted()) { NotifyDepletionChanged(); }
+	if (GetBatteryState() != PreviousState) { NotifyBatteryStateChanged(); }
 
 	if (!HasBatteryCharge())
 	{
@@ -712,6 +624,7 @@ bool AFlashlightItem::ReplaceBatteryByCharge(float NewBatteryCharge)
 	{
 		TurnOnFlashlight();
 	}
+	RefreshLowBatteryFlicker();
 
 	UE_LOG(
 		LogTemp,
@@ -776,6 +689,7 @@ void AFlashlightItem::RepairFlashlight()
 	if (bIsFlashlightOn && HasBatteryCharge())
 	{
 		SetLightEnabled(true);
+		RefreshLowBatteryFlicker();
 	}
 	else
 	{
@@ -792,11 +706,14 @@ void AFlashlightItem::StartFlickering()
 		return;
 	}
 
+	// 고장으로 인한 깜빡임이 배터리 부족 깜빡임보다 우선한다.
+	StopLowBatteryFlicker();
 	ScheduleNextFlicker();
 }
 
 void AFlashlightItem::StopFlickering()
 {
+	StopLowBatteryFlicker();
 	if (GetWorld())
 	{
 		GetWorld()->GetTimerManager().ClearTimer(FlickerTimerHandle);
@@ -860,6 +777,62 @@ void AFlashlightItem::UpdateFlicker()
 
 	ScheduleNextFlicker();
 }
+
+#pragma region LowBatteryFlicker
+void AFlashlightItem::RefreshLowBatteryFlicker()
+{
+	UWorld* World = GetWorld();
+	if (!World) { return; }
+
+	if (!bIsFlashlightOn || bIsBroken || !IsRunningLow())
+	{
+		const bool bWasBlinking = LowBatteryBlinkSteps > 0;
+		StopLowBatteryFlicker();
+		// 깜빡이는 도중에 배터리를 교체하면 꺼진 채로 남지 않게 한다.
+		if (bWasBlinking && !bIsBroken) { SetLightEnabled(true); }
+		return;
+	}
+	if (!World->GetTimerManager().IsTimerActive(LowBatteryFlickerTimerHandle))
+	{
+		ScheduleLowBatteryFlicker(MinLowBatteryFlickerPause, MaxLowBatteryFlickerPause);
+	}
+}
+
+void AFlashlightItem::UpdateLowBatteryFlicker()
+{
+	if (!bIsFlashlightOn || bIsBroken || !IsRunningLow())
+	{
+		RefreshLowBatteryFlicker();
+		return;
+	}
+
+	if (LowBatteryBlinkSteps <= 0)
+	{
+		const int32 MinBlinks = FMath::Max(1, MinLowBatteryBlinks);
+		LowBatteryBlinkSteps = 2 * FMath::RandRange(MinBlinks, FMath::Max(MinBlinks, MaxLowBatteryBlinks));
+	}
+	// 짝수에서 시작해 꺼짐, 켜짐을 번갈아 반복하고 항상 켜진 상태로 끝난다.
+	--LowBatteryBlinkSteps;
+	SetLightEnabled(LowBatteryBlinkSteps % 2 == 0);
+
+	if (LowBatteryBlinkSteps > 0) { ScheduleLowBatteryFlicker(MinLowBatteryBlinkTime, MaxLowBatteryBlinkTime); }
+	else { ScheduleLowBatteryFlicker(MinLowBatteryFlickerPause, MaxLowBatteryFlickerPause); }
+}
+
+void AFlashlightItem::ScheduleLowBatteryFlicker(float MinDelay, float MaxDelay)
+{
+	const float SafeMinDelay = FMath::Max(0.01f, MinDelay);
+	GetWorld()->GetTimerManager().SetTimer(LowBatteryFlickerTimerHandle, this, &AFlashlightItem::UpdateLowBatteryFlicker,
+		FMath::FRandRange(SafeMinDelay, FMath::Max(SafeMinDelay, MaxDelay)), false);
+}
+
+void AFlashlightItem::StopLowBatteryFlicker()
+{
+	LowBatteryBlinkSteps = 0;
+	if (UWorld* World = GetWorld()) { World->GetTimerManager().ClearTimer(LowBatteryFlickerTimerHandle); }
+}
+#pragma endregion
+
 // ---- AI Light Perception: no additional Tick or fake sound -------------------
 void AFlashlightItem::RegisterLightForEnemyAI()
 {
@@ -883,11 +856,4 @@ void AFlashlightItem::UnregisterLightForEnemyAI()
 			Registry->UnregisterPlayerSpotLight(FlashlightLight);
 		}
 	}
-}
-
-
-void AFlashlightItem::OnGameplayItemInputBlockChanged(bool bBlocked)
-{
-	if (bBlocked && bIsZoomed) StopZoom();
-	// Preserve existing light power, battery drain, and damage/flicker simulation.
 }

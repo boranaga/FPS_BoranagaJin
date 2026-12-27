@@ -57,6 +57,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnInventoryUpdated, const TArray<FInventory
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnInventorySwapRequested, FName InventoryName, int32 FromIndex, int32 ToIndex);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnInventorySlotDropRequested, FName InventoryName, int32 SlotIndex);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnInventorySlotUseRequested, FName InventoryName, int32 SlotIndex);
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnInventoryBatteryReplaceRequested, FName InventoryName, int32 SlotIndex);
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnWeaponInventoryCreated, int32 SlotNum);
 //DECLARE_MULTICAST_DELEGATE_OneParam(FOnWeaponInventoryUpdated, const TArray<FInventorySlot>& InventorySlots);
@@ -176,6 +177,7 @@ public:
 	FOnInventorySwapRequested OnInventorySwapRequestedDelegate;
 	FOnInventorySlotDropRequested OnInventorySlotDropRequestedDelegate;
 	FOnInventorySlotUseRequested OnInventorySlotUseRequestedDelegate;
+	FOnInventoryBatteryReplaceRequested OnInventoryBatteryReplaceRequestedDelegate;
 
 	FOnWeaponInventoryCreated OnPrimaryWeaponInventoryCreatedDelegate;
 	FOnWeaponInventoryCreated OnSecondaryWeaponInventoryCreatedDelegate;

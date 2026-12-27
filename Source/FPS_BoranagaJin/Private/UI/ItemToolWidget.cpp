@@ -1,9 +1,37 @@
 #include "UI/ItemToolWidget.h"
 #include "UI/ItemActionWidget.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
+#include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
+#include "Components/PanelWidget.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Engine/World.h"
+
+bool UItemToolWidget::Initialize()
+{
+    if (!Super::Initialize()) return false;
+    if (IsDesignTime()) return true;
+    if (!ItemAction_ReplaceBattery && ItemAction_Use && WidgetTree)
+    {
+        if (UPanelWidget* Panel = ItemAction_Use->GetParent())
+        {
+            ItemAction_ReplaceBattery = WidgetTree->ConstructWidget<UItemActionWidget>(ItemAction_Use->GetClass(), TEXT("ItemAction_ReplaceBattery"));
+            if (ItemAction_ReplaceBattery)
+                Panel->InsertChildAt(Panel->GetChildIndex(ItemAction_Use) + 1, ItemAction_ReplaceBattery, ItemAction_Use->Slot);
+        }
+    }
+    if (ItemAction_ReplaceBattery)
+        ItemAction_ReplaceBattery->SetActionText(NSLOCTEXT("ItemTool", "ReplaceBattery", "Swap Battery"));
+    SetReplaceBatteryAction(false, false);
+    return true;
+}
+
+void UItemToolWidget::SetReplaceBatteryAction(bool bShow, bool bHasBattery)
+{
+    if (!ItemAction_ReplaceBattery) return;
+    ItemAction_ReplaceBattery->SetVisibility(bShow ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+    ItemAction_ReplaceBattery->SetIsEnabled(bHasBattery);
+}
 
 void UItemToolWidget::NativePreConstruct() { Super::NativePreConstruct(); }
 
@@ -21,6 +49,11 @@ void UItemToolWidget::NativeConstruct()
         ItemAction_Drop->OnItemActionClicked.RemoveAll(this);
         ItemAction_Drop->OnItemActionClicked.AddUObject(this, &ThisClass::OnDropClicked);
     }
+    if (ItemAction_ReplaceBattery)
+    {
+        ItemAction_ReplaceBattery->OnItemActionClicked.RemoveAll(this);
+        ItemAction_ReplaceBattery->OnItemActionClicked.AddUObject(this, &ThisClass::OnReplaceBatteryClicked);
+    }
 }
 
 void UItemToolWidget::NativeDestruct()
@@ -28,6 +61,7 @@ void UItemToolWidget::NativeDestruct()
     ResetHoverState();
     if (ItemAction_Use) ItemAction_Use->OnItemActionClicked.RemoveAll(this);
     if (ItemAction_Drop) ItemAction_Drop->OnItemActionClicked.RemoveAll(this);
+    if (ItemAction_ReplaceBattery) ItemAction_ReplaceBattery->OnItemActionClicked.RemoveAll(this);
     Super::NativeDestruct();
 }
 
@@ -49,6 +83,7 @@ void UItemToolWidget::NativeOnMouseLeave(const FPointerEvent& Event)
 
 void UItemToolWidget::OnUseClicked() { if (IsVisible()) OnUseItemRequested.Broadcast(); }
 void UItemToolWidget::OnDropClicked() { if (IsVisible()) OnDropItemRequested.Broadcast(); }
+void UItemToolWidget::OnReplaceBatteryClicked() { if (IsVisible()) OnReplaceBatteryRequested.Broadcast(); }
 
 FVector2D UItemToolWidget::GetToolDesiredSize() const
 {

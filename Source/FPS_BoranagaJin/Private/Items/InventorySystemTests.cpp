@@ -17,8 +17,11 @@
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
 #include "Misc/AutomationTest.h"
 #include "ObjectPoolSubsystem.h"
+#include "Objects/ExitDoor.h"
 #include "SaveSystem/SaveDataTypes.h"
 #include "UI/InventorySlotWidget.h"
+#include "UI/ItemActionWidget.h"
+#include "UI/ItemToolWidget.h"
 #include "UI/PickupNoticeWidget.h"
 #include "Blueprint/WidgetTree.h"
 
@@ -30,6 +33,8 @@ namespace InventorySystemTests
 
 	const TCHAR* Player = TEXT("/Game/BORANAGA/Character/BP_PlayerCharacter.BP_PlayerCharacter_C");
 	const TCHAR* Flashlight = TEXT("/Game/BORANAGA/Items/ItemPickUp/BP_PickUp_FlashLight.BP_PickUp_FlashLight_C");
+	const TCHAR* Battery = TEXT("/Game/BORANAGA/Items/ItemPickUp/BP_PickUp_Battery.BP_PickUp_Battery_C");
+	const TCHAR* ExitBattery = TEXT("/Game/BORANAGA/Items/ItemPickUp/BP_PickUp_ExitDoorBattery.BP_PickUp_ExitDoorBattery_C");
 	const TCHAR* Pistol = TEXT("/Game/BORANAGA/Weapons/PickUp/BP_PickUp_Pistol.BP_PickUp_Pistol_C");
 	const TCHAR* Rifle = TEXT("/Game/BORANAGA/Weapons/PickUp/BP_PickUp_Rifle.BP_PickUp_Rifle_C");
 	const TCHAR* Shotgun = TEXT("/Game/BORANAGA/Weapons/PickUp/BP_PickUp_ShotGun.BP_PickUp_ShotGun_C");
@@ -190,20 +195,28 @@ bool FInventoryFlashlightDepletionTest::RunTest(const FString& Parameters)
 	UTexture2D* NormalIcon = SlotWidget->ResolveItemIcon(*Light);
 	TestNotNull(TEXT("Normal icon"), NormalIcon);
 
-	Light->ReplaceBatteryByCharge(1.f);
+	Light->ReplaceBatteryByCharge(50.f);
 	TestEqual(TEXT("Swap between charged batteries is silent"), Notifications, 0);
+	Light->ReplaceBatteryByCharge(21.f);
 	Light->TurnOnFlashlight();
+	Scope.Tick(1.5f);
+	TestTrue(TEXT("Low"), Light->IsRunningLow() && !Light->IsDepleted() && Light->IsFlashlightOn());
+	TestEqual(TEXT("Notified once on low battery"), Notifications, 1);
+	UTexture2D* LowIcon = SlotWidget->ResolveItemIcon(*Light);
+	TestTrue(TEXT("Low icon"), LowIcon && LowIcon != NormalIcon);
+
+	Light->ReplaceBatteryByCharge(1.f);
+	TestEqual(TEXT("Still low is silent"), Notifications, 1);
 	Scope.Tick(5.f);
-	TestTrue(TEXT("Depleted"), Light->IsDepleted());
+	TestTrue(TEXT("Depleted"), Light->IsDepleted() && !Light->IsRunningLow());
 	TestFalse(TEXT("Turned off"), Light->IsFlashlightOn());
-	TestEqual(TEXT("Notified once on depletion"), Notifications, 1);
+	TestEqual(TEXT("Notified once on depletion"), Notifications, 2);
 	UTexture2D* DepletedIcon = SlotWidget->ResolveItemIcon(*Light);
-	TestNotNull(TEXT("Depleted icon"), DepletedIcon);
-	TestTrue(TEXT("Icon changed"), DepletedIcon != NormalIcon);
+	TestTrue(TEXT("Depleted icon"), DepletedIcon && DepletedIcon != NormalIcon && DepletedIcon != LowIcon);
 
 	Light->ReplaceBatteryByCharge(50.f);
 	TestFalse(TEXT("Usable again"), Light->IsDepleted());
-	TestEqual(TEXT("Notified on battery replacement"), Notifications, 2);
+	TestEqual(TEXT("Notified on battery replacement"), Notifications, 3);
 	TestTrue(TEXT("Normal icon again"), SlotWidget->ResolveItemIcon(*Light) == NormalIcon);
 	return true;
 }
@@ -239,6 +252,215 @@ bool FInventoryQuickSlotRestoreTest::RunTest(const FString& Parameters)
 	Legacy->LoadPlayerSaveData(Data);
 	TestEqual(TEXT("Legacy slot"), Legacy->GetInventorySystemComponent()->GetCurrentQuickSlotIndex(), 0);
 	TestNotNull(TEXT("Legacy held item"), Legacy->GetInventorySystemComponent()->GetCurrentItem());
+	return true;
+}
+
+INVENTORY_TEST(FInventoryBatteryReplaceTest, "FlashlightBatteryReplacement")
+bool FInventoryBatteryReplaceTest::RunTest(const FString& Parameters)
+{
+	InventorySystemTests::FScope Scope;
+	if (!TestNotNull(TEXT("Inventory"), Scope.Inventory)) return false;
+	if (!TestTrue(TEXT("Picked up"), Scope.PickUp(InventorySystemTests::Flashlight))) return false;
+	AFlashlightItem* Light = Scope.GetFlashlight();
+	if (!TestNotNull(TEXT("Flashlight"), Light)) return false;
+	TestFalse(TEXT("No spare battery"), Light->HasSpareBattery());
+	for (int32 Count = 0; Count < 2; ++Count) TestTrue(TEXT("Battery"), Scope.PickUp(InventorySystemTests::Battery));
+
+	const auto CountBatteries = [&]()
+	{
+		int32 Count = 0;
+		for (const FInventorySlot& Slot : *Scope.Inventory->GetInventoryConst(EInventoryName::Item))
+			if (Slot.ItemName == EItemName::ItemName_Battery) Count += Slot.GetStackItemNum();
+		return Count;
+	};
+	bool bSucceeded = false;
+	Scope.Inventory->OnInventoryOperationResolved.AddLambda([&bSucceeded](bool bResult) { bSucceeded = bResult; });
+	const auto Replace = [&](int32 SlotIndex)
+	{
+		bSucceeded = false;
+		Scope.Character->OnInventoryBatteryReplaceRequestedDelegate.Broadcast(TEXT("ItemInventory"), SlotIndex);
+		return bSucceeded;
+	};
+
+	TestTrue(TEXT("Two in one stack"), CountBatteries() == 2 && Light->HasSpareBattery());
+	TestFalse(TEXT("Full flashlight takes none"), Replace(0));
+	TestFalse(TEXT("The battery slot is no flashlight"), Replace(1));
+	TestEqual(TEXT("None used"), CountBatteries(), 2);
+
+	Light->ReplaceBatteryByCharge(10.f);
+	TestTrue(TEXT("Low battery replaced"), Replace(0));
+	TestEqual(TEXT("Full again"), Light->GetBatteryPercent(), 1.f);
+	TestEqual(TEXT("One used, one left"), CountBatteries(), 1);
+	TestTrue(TEXT("The rest of the stack is still usable"), Light->HasSpareBattery());
+
+	Light->ReplaceBatteryByCharge(1.f);
+	Scope.Tick(3.f);
+	Light->TurnOnFlashlight();
+	Scope.Tick(3.f);
+	TestTrue(TEXT("Depleted"), Light->IsDepleted());
+	TestTrue(TEXT("Empty battery replaced"), Replace(0));
+	TestTrue(TEXT("Last one used"), Light->GetBatteryPercent() == 1.f && CountBatteries() == 0 && !Light->HasSpareBattery());
+
+	Light->ReplaceBatteryByCharge(10.f);
+	TestFalse(TEXT("Nothing left to use"), Replace(0));
+	TestEqual(TEXT("Charge unchanged"), Light->GetCurrentBatteryCharge(), 10.f);
+	return true;
+}
+
+// The flashlight battery and the battery an exit needs are different items.
+INVENTORY_TEST(FInventoryExitBatteryTest, "ExitBatteryIsSeparate")
+bool FInventoryExitBatteryTest::RunTest(const FString& Parameters)
+{
+	const FName ExitID(TEXT("ExitDoor_Battery"));
+	const FName LightID(TEXT("Battery"));
+
+	InventorySystemTests::FScope Scope;
+	if (!TestNotNull(TEXT("Inventory"), Scope.Inventory)) return false;
+	if (!TestTrue(TEXT("Picked up"), Scope.PickUp(InventorySystemTests::Flashlight))) return false;
+	AFlashlightItem* Light = Scope.GetFlashlight();
+	if (!TestNotNull(TEXT("Flashlight"), Light)) return false;
+	Light->ReplaceBatteryByCharge(10.f);
+	const auto Replace = [&]()
+	{
+		Scope.Character->OnInventoryBatteryReplaceRequestedDelegate.Broadcast(TEXT("ItemInventory"), 0);
+		return Light->GetBatteryPercent() == 1.f;
+	};
+
+	TestTrue(TEXT("Exit battery"), Scope.PickUp(InventorySystemTests::ExitBattery));
+	TestTrue(TEXT("Only counts for the exit"), Scope.Inventory->GetItemNumByID(ExitID) == 1 && Scope.Inventory->GetItemNumByID(LightID) == 0);
+	TestFalse(TEXT("The flashlight cannot use it"), Light->HasSpareBattery() || Replace());
+
+	TestTrue(TEXT("Flashlight battery"), Scope.PickUp(InventorySystemTests::Battery));
+	TestTrue(TEXT("Separate stacks"), Scope.Inventory->GetItemNumByID(ExitID) == 1 && Scope.Inventory->GetItemNumByID(LightID) == 1);
+	TestTrue(TEXT("The flashlight uses its own"), Light->HasSpareBattery() && Replace());
+	TestTrue(TEXT("Exit battery kept"), Scope.Inventory->GetItemNumByID(ExitID) == 1 && Scope.Inventory->GetItemNumByID(LightID) == 0);
+
+	// Every item an exit asks for must exist, or the exit can never open.
+	TSet<FName> ItemIDs;
+	for (const TCHAR* Name : { TEXT("BP_KeyCardItem"), TEXT("BP_ExitDoorBatteryItem"), TEXT("BP_FuseItem"), TEXT("BP_ChipItem") })
+	{
+		const UClass* Class = LoadClass<AItem>(nullptr, *FString::Printf(TEXT("/Game/BORANAGA/Items/%s.%s_C"), Name, Name));
+		if (TestNotNull(Name, Class)) ItemIDs.Add(Class->GetDefaultObject<AItem>()->GetItemID());
+	}
+	for (int32 Number = 1; Number <= 4; ++Number)
+	{
+		const FString Name = FString::Printf(TEXT("BP_ExitDoor_%d"), Number);
+		const UClass* Class = LoadClass<AExitDoor>(nullptr, *FString::Printf(TEXT("/Game/BORANAGA/Objects/ExitDoor/%s.%s_C"), *Name, *Name));
+		if (!TestNotNull(*Name, Class)) continue;
+		const FArrayProperty* SlotsProperty = FindFProperty<FArrayProperty>(Class, TEXT("RequiredSlots"));
+		const FMapProperty* IconsProperty = FindFProperty<FMapProperty>(Class, TEXT("ItemIcons"));
+		if (!TestTrue(TEXT("Properties"), SlotsProperty && IconsProperty)) continue;
+		const auto& Slots = *SlotsProperty->ContainerPtrToValuePtr<TArray<FExitRequirementSlot>>(Class->GetDefaultObject());
+		const auto& Icons = *IconsProperty->ContainerPtrToValuePtr<TMap<FName, TObjectPtr<UTexture2D>>>(Class->GetDefaultObject());
+		TestEqual(*Name, Slots.Num(), 3);
+		for (const FExitRequirementSlot& Slot : Slots)
+		{
+			const FString What = Name + TEXT(" ") + Slot.ItemID.ToString();
+			TestTrue(*What, ItemIDs.Contains(Slot.ItemID));
+			TestTrue(*(What + TEXT(" icon")), Icons.FindRef(Slot.ItemID) != nullptr);
+		}
+	}
+	return true;
+}
+
+INVENTORY_TEST(FInventoryBatteryDrainTest, "FlashlightBatteryDrain")
+bool FInventoryBatteryDrainTest::RunTest(const FString& Parameters)
+{
+	InventorySystemTests::FScope Scope;
+	if (!TestNotNull(TEXT("Inventory"), Scope.Inventory)) return false;
+	if (!TestTrue(TEXT("Picked up"), Scope.PickUp(InventorySystemTests::Flashlight))) return false;
+	Scope.Tick(3.f);
+	AFlashlightItem* Light = Scope.GetFlashlight();
+	if (!TestTrue(TEXT("Equipped"), Light && Light->IsEquipped())) return false;
+
+	const float Before = Light->GetCurrentBatteryCharge();
+	for (int32 Count = 0; Count < 10; ++Count)
+	{
+		Light->TurnOnFlashlight();
+		Scope.Tick(0.5f);
+		Light->TurnOffFlashlight();
+		Scope.Tick(0.5f);
+	}
+	const float Used = Before - Light->GetCurrentBatteryCharge();
+	TestTrue(FString::Printf(TEXT("5 s of light in short bursts: used %.0f"), Used), FMath::Abs(Used - 5.f) <= 1.f);
+
+	// A larger battery set in the Blueprint starts full.
+	FFloatProperty* Max = FindFProperty<FFloatProperty>(AFlashlightItem::StaticClass(), TEXT("MaxBatteryCharge"));
+	AFlashlightItem* Large = Scope.World->SpawnActorDeferred<AFlashlightItem>(Light->GetClass(), FTransform::Identity);
+	if (!TestNotNull(TEXT("Large"), Large)) return false;
+	Max->SetPropertyValue_InContainer(Large, 200.f);
+	Large->FinishSpawning(FTransform::Identity);
+	TestTrue(TEXT("Starts full"), Large->GetCurrentBatteryCharge() == 200.f);
+	return true;
+}
+
+INVENTORY_TEST(FInventoryLowBatteryFlickerTest, "FlashlightLowBatteryFlicker")
+bool FInventoryLowBatteryFlickerTest::RunTest(const FString& Parameters)
+{
+	InventorySystemTests::FScope Scope;
+	if (!TestNotNull(TEXT("Inventory"), Scope.Inventory)) return false;
+	if (!TestTrue(TEXT("Picked up"), Scope.PickUp(InventorySystemTests::Flashlight))) return false;
+	Scope.Tick(3.f);
+	AFlashlightItem* Light = Scope.GetFlashlight();
+	if (!TestTrue(TEXT("Equipped"), Light && Light->IsEquipped())) return false;
+	const USpotLightComponent* Spot = Light->FindComponentByClass<USpotLightComponent>();
+
+	int32 Flickers = 0;
+	const auto CountDarkFrames = [&](float Seconds)
+	{
+		int32 Dark = 0;
+		int32 LitInARow = 100;
+		for (float Time = 0.f; Time < Seconds; Time += 0.05f)
+		{
+			Scope.Tick(0.05f);
+			if (Spot->IsVisible()) { ++LitInARow; continue; }
+			++Dark;
+			if (LitInARow > 20) ++Flickers; // More than 1 s of steady light before it.
+			LitInARow = 0;
+		}
+		return Dark;
+	};
+
+	Light->TurnOnFlashlight();
+	TestEqual(TEXT("Steady with a full battery"), CountDarkFrames(20.f), 0);
+	Light->ReplaceBatteryByCharge(20.f);
+	const int32 Dark = CountDarkFrames(18.f);
+	TestTrue(FString::Printf(TEXT("Short flickers with long pauses: %d in 18 s, %d of 360 frames dark"), Flickers, Dark), Flickers >= 1 && Flickers <= 5 && Dark < 72);
+	TestTrue(TEXT("Still switched on"), Light->IsFlashlightOn() && !Light->IsBroken());
+
+	Light->ReplaceBatteryByCharge(100.f);
+	TestTrue(TEXT("Lit at once"), Spot->IsVisible());
+	TestEqual(TEXT("Steady with a new battery"), CountDarkFrames(20.f), 0);
+
+	Light->ReplaceBatteryByCharge(20.f);
+	Light->TurnOffFlashlight();
+	Scope.Tick(10.f);
+	TestFalse(TEXT("No flicker while switched off"), Spot->IsVisible());
+	return true;
+}
+
+INVENTORY_TEST(FInventoryBatteryButtonTest, "FlashlightBatteryButton")
+bool FInventoryBatteryButtonTest::RunTest(const FString& Parameters)
+{
+	InventorySystemTests::FScope Scope;
+	UClass* ToolClass = LoadClass<UItemToolWidget>(nullptr, TEXT("/Game/BORANAGA/UI/WBP_ItemTool.WBP_ItemTool_C"));
+	UItemToolWidget* Tool = ToolClass ? CreateWidget<UItemToolWidget>(Scope.World, ToolClass) : nullptr;
+	if (!TestTrue(TEXT("Tool with a battery button"), Tool && Tool->ItemAction_ReplaceBattery)) return false;
+	const TSharedRef<SWidget> Slate = Tool->TakeWidget();
+	int32 Requests = 0;
+	Tool->OnReplaceBatteryRequested.AddLambda([&Requests]() { ++Requests; });
+
+	TestFalse(TEXT("Hidden by default"), Tool->ItemAction_ReplaceBattery->IsVisible());
+	Tool->ForceLayoutPrepass();
+	const double Height = Tool->GetToolDesiredSize().Y;
+	Tool->SetReplaceBatteryAction(true, false);
+	TestTrue(TEXT("Shown but disabled without a battery"), Tool->ItemAction_ReplaceBattery->IsVisible() && !Tool->ItemAction_ReplaceBattery->GetIsEnabled());
+	Tool->ForceLayoutPrepass();
+	TestTrue(TEXT("The tool grows"), Tool->GetToolDesiredSize().Y > Height);
+	Tool->SetReplaceBatteryAction(true, true);
+	TestTrue(TEXT("Enabled"), Tool->ItemAction_ReplaceBattery->GetIsEnabled());
+	Tool->ItemAction_ReplaceBattery->OnItemActionClicked.Broadcast();
+	TestEqual(TEXT("One request per click"), Requests, 1);
 	return true;
 }
 

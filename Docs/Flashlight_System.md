@@ -1,8 +1,8 @@
 # 손전등 시스템 (AFlashlightItem)
 
-- 작성일: 2026-12-27 (커밋 `da95396a` 기준)
-- 상태: **전원, 배터리 소모와 소진, 고장, 줌, 왼손 파지, 저장, 소진 아이콘은 구현되어 있다. 게임 안에서 배터리를 교체하는 경로는 아직 없다.**
-- 확인 방법: C++ 코드를 읽고 정리했다. Blueprint는 에셋 파일에 저장된 이름만 검색했고, 에디터에서 열어 보지는 않았다. 이 문서를 쓰면서 빌드, 테스트, PIE는 실행하지 않았다.
+- 작성일: 2026-12-27 / 갱신: 2026-12-27 (줌 삭제, 배터리 부족 상태, 배터리 교체 버튼, 문제점 수정, 탈출용 배터리 분리)
+- 상태: **전원, 배터리 소모와 부족과 소진, 배터리 교체, 고장, 왼손 파지, 저장, 상태별 아이콘까지 구현되어 있다. PIE 확인이 남았다.**
+- 확인 방법: C++ 코드를 읽고 정리했다. 빌드하고 자동 테스트를 실행했으며, 배터리 교체 버튼은 `WBP_ItemTool`을 이미지로 그려 확인했다. Blueprint는 에셋 파일에 저장된 이름만 검색했다. PIE로 플레이해 보지는 않았다.
 
 함께 볼 문서: [Harries Technique](HarriesTechnique_Design.md), [손전등만 들었을 때의 왼손 동작](Flashlight_LeftHand.md), [인벤토리 분석](InventorySystem_Analysis.md), [적 상태머신 분석](EnemyStateMachine_Analysis.md)
 
@@ -16,7 +16,7 @@
 | 시작 함수 | `Equip()` | `EquipOffHand()` |
 | 켜는 방법 | 좌클릭 | 꺼내기가 끝나면 자동 |
 | 끄는 방법 | 좌클릭, 장착 해제 | 장착 해제 (인벤토리의 "사용"으로도 켜고 끌 수 있다) |
-| 줌 | 우클릭 | 없음 (우클릭은 무기가 쓴다) |
+| 우클릭 | 동작 없음 | 무기가 쓴다 |
 | 팔 몽타주 | 재생 | 재생하지 않음 |
 
 ### 1.1 관련 파일
@@ -25,17 +25,19 @@
 
 | 파일 | 역할 |
 |---|---|
-| `Items/FlashlightItem` | 손전등 본체. 장착, 입력, 줌, 전원, 배터리, 고장 |
+| `Items/FlashlightItem` | 손전등 본체. 장착, 입력, 전원, 배터리, 고장 |
 | `Items/BatteryItem` | 배터리 아이템 |
-| `Items/InventorySystemComponent` | 손전등 키, 퀵슬롯, 왼손 파지, 소진 알림 |
-| `PlayerUISubsystem` | 소진 알림을 인벤토리 위젯에 전달 |
-| `UI/InventorySlotWidget` | 슬롯 아이콘 결정 |
+| `Items/InventorySystemComponent` | 손전등 키, 퀵슬롯, 왼손 파지, 배터리 상태 알림, 배터리 교체 |
+| `PlayerUISubsystem` | 배터리 상태 알림을 인벤토리 위젯에, 교체 요청을 플레이어에게 전달 |
+| `UI/InventorySlotWidget` | 슬롯 아이콘 결정, 교체 버튼을 보일지 결정 |
+| `UI/ItemToolWidget` | 슬롯에 마우스를 올리면 나오는 메뉴. 교체 버튼 |
+| `Data/ItemData.h` | `DT_Item` 행 구조. 상태별 아이콘 |
 | `Characters/Enemies/EnemyLightSourceSubsystem` | 플레이어가 켠 조명 목록 |
 | `Characters/Enemies/AIControllers/EnemyBaseAIController` | 조명 감지 |
 | `Data/PlayerAnimationData.h` | 손 위치와 `FHarriesSettings` |
 | `Items/InventorySystemTests.cpp` | 자동 테스트 |
 
-에셋은 `BP_FlashlightItem`, `BP_PickUp_FlashLight`, `BP_BatteryItem`, `BP_PickUp_Battery`, `DT_Item`이다.
+에셋은 `BP_FlashlightItem`, `BP_PickUp_FlashLight`, `BP_BatteryItem`, `BP_PickUp_Battery`, `M_FlashlightBattery`, `DT_Item`, `WBP_ItemTool`이다. 탈출용 배터리의 에셋은 5.7절에 있다.
 
 ### 1.2 구성 요소
 
@@ -56,6 +58,7 @@
 | `SwitchingTimer` | 장착과 장착 해제 완료 |
 | `BatteryDrainTimerHandle` | 배터리 소모 (반복) |
 | `FlickerTimerHandle` | 고장 났을 때의 깜빡임 (매번 다시 예약) |
+| `LowBatteryFlickerTimerHandle` | 배터리가 부족할 때의 깜빡임 (매번 다시 예약) |
 
 ### 1.3 상태 변수
 
@@ -67,7 +70,6 @@
 | `bIsEquipped` | 장착 완료 | X |
 | `bIsOffHand` | 왼손에 들고 있음. 집어넣기가 끝날 때까지 유지 | X |
 | `bIsFlashlightOn` | 전원. 깜빡임으로 빛이 잠시 꺼져도 `true`다 | X |
-| `bIsZoomed` | 줌 중 | X |
 | `CurrentBatteryCharge` | 배터리 잔량 | O |
 | `CurrentDurability` | 내구도 | O |
 | `bIsBroken` | 고장 | O |
@@ -117,35 +119,26 @@ HandleFlashLightAction()
 
 `Unequip()`은 두 경우를 모두 처리한다.
 
-1. 장착 상태를 풀고 적 AI 목록에서 빼고, 입력과 줌을 해제하고, 전원을 끈다.
+1. 장착 상태를 풀고 적 AI 목록에서 빼고, 입력을 해제하고, 전원을 끈다.
 2. 주 손은 `SwitchingRate`, 왼손은 `StowTime`(0.35초) × 현재 진행도만큼 기다린다.
 3. `OnUnequipEnded()`가 플레이어에게서 떼어 내고 인벤토리에 알린다.
 
 장착 도중에 호출해도 같은 타이머를 덮어쓰므로 장착이 뒤늦게 완료되지 않는다. 왼손일 때 몽타주를 재생하지 않는 것은 총을 든 팔까지 내려가기 때문이다.
 
-버리거나 풀로 돌아갈 때는 `OnDeactivateToPool()`이 타이머, 입력, 줌, 전원을 바로 정리한다.
+버리거나 풀로 돌아갈 때는 `OnDeactivateToPool()`이 타이머, 입력, 전원을 바로 정리한다.
 
-## 3. 입력과 줌
+## 3. 입력
 
 | 입력 | 동작 | 함수 |
 |---|---|---|
 | 좌클릭 | 전원 켜고 끄기 | `HandleLeftMouseInput()` → `UseItem()` → `ToggleFlashlight()` |
-| 우클릭 | 줌 켜고 끄기 | `HandleRightMouseInput()` → `ToggleZoom()` |
 
 - 주 손에 장착이 끝났을 때만 연결하고, 해제할 때 끊는다.
 - 인벤토리에서 "사용"을 골라도 `UseItem()`이 호출된다. 장착하지 않았으면 실패한다.
 - `IsConsumable()`이 `false`라서 사용해도 수량이 줄지 않는다.
-- 아이템 입력이 막히면 줌만 풀린다. 전원, 배터리 소모, 깜빡임은 그대로 이어진다.
+- 아이템 입력이 막혀도 전원, 배터리 소모, 깜빡임은 그대로 이어진다.
 
-줌은 `UPlayerCameraComponent`에 요청을 보내고, 받은 핸들로 해제한다.
-
-| 항목 | 기본값 |
-|---|---|
-| `ZoomTargetFOV` | 65 |
-| `ZoomBlendInSpeed` / `ZoomBlendOutSpeed` | 12 / 12 |
-| `ZoomPriority` | 10 |
-
-줌은 카메라 시야각만 바꾼다. 빛의 각도와 배터리 소모에는 영향이 없다. `RightHandSocketTransform_Zoom`은 아직 애니메이션에서 쓰지 않는다.
+우클릭 줌은 삭제했다. 줌 설정, `RightMouseAction`, 쓰지 않던 `RightHandSocketTransform_Zoom`도 함께 없앴다. 무기의 조준(ADS)은 별도 코드이므로 그대로다.
 
 ## 4. 전원
 
@@ -163,6 +156,9 @@ HandleFlashLightAction()
 | `CurrentBatteryCharge` | 100 | 현재 잔량 (`SaveGame`) |
 | `BatteryDrainAmount` | 1 | 한 번에 줄어드는 양 |
 | `BatteryDrainInterval` | 1초 | 줄어드는 간격 |
+| `LowBatteryPercent` | 0.2 | 이 비율 이하이면 배터리 부족 |
+
+새로 만든 손전등은 `PostInitializeComponents()`에서 `CurrentBatteryCharge`를 `MaxBatteryCharge`로 맞춘다. Blueprint에서 최대치를 바꿔도 완충으로 시작한다. 내구도도 같다. 저장된 값은 그 뒤에 복원되므로 덮어쓰지 않는다. `BeginPlay()`는 복원보다 늦게 불릴 수 있어서 쓰지 않았다.
 
 `BP_FlashlightItem`에서 이 값들을 바꾼 흔적은 없다. 그래서 완충 상태로 계속 켜 두면 **약 100초** 뒤에 소진된다.
 
@@ -181,8 +177,12 @@ HandleFlashLightAction()
 | `GetBatteryPercent()` | 0~1 비율 |
 | `HasBatteryCharge()` | 잔량이 있는가 |
 | `IsDepleted()` | 소진되었는가 (`!HasBatteryCharge()`) |
+| `GetBatteryState()` | `Normal`, `Low`, `Depleted` 중 하나 |
+| `IsRunningLow()` | `Low`인가. 소진된 상태는 포함하지 않는다 |
+| `NeedsBatteryReplacement()` | `Low` 또는 `Depleted`인가 |
+| `HasSpareBattery()` | 인벤토리에 쓸 수 있는 배터리가 있는가 |
 
-`GetBatteryPercent()`는 C++와 Blueprint 어디에서도 쓰지 않는다. **화면에 잔량을 보여 주는 UI는 없다.**
+**잔량을 숫자나 막대로 보여 주는 UI는 없다.** 슬롯 아이콘의 색(7장)과 깜빡임(5.4절)으로만 알 수 있다.
 
 ### 5.3 소모와 소진
 
@@ -190,39 +190,96 @@ HandleFlashLightAction()
 TurnOnFlashlight()
  └ StartBatteryDrain()          반복 타이머 시작
      └ DrainBattery()           BatteryDrainInterval마다 BatteryDrainAmount만큼 감소
+         ├ Low가 되면 → 배터리 부족 깜빡임을 시작하고 UI에 알린다
          └ 잔량 0 → HandleBatteryDepleted()
              ├ 전원, 소모 타이머, 깜빡임, 조명을 모두 끈다
-             └ NotifyDepletionChanged()   UI에 알린다
+             └ NotifyBatteryStateChanged()   UI에 알린다
 ```
 
 - 전원을 끄거나 장착을 해제하면 타이머도 멈춘다. 켜져 있을 때만 줄어든다.
+- 끌 때 다음 감소까지 남은 시간을 `BatteryDrainTimeLeft`에 기억하고, 다시 켜면 이어서 계산한다. 짧게 껐다 켜기를 반복해도 켜져 있던 시간만큼 줄어든다.
 - 고장으로 깜빡이는 동안에도 전원은 켜진 상태라 배터리는 계속 줄어든다. 빛이 잠시 꺼진 순간도 포함된다.
 - 소진된 뒤에는 `TurnOnFlashlight()`가 실패하므로 좌클릭해도 켜지지 않는다.
 
-### 5.4 교체
+### 5.4 배터리 부족 깜빡임
 
-**함수만 있고, 게임 안에서 호출하는 곳은 없다.** (9장 1번)
+잔량이 `LowBatteryPercent`(20%) 이하이고 켜져 있으면, 고장 나지 않아도 가끔 짧게 깜빡인다.
 
-| 함수 | 동작 |
+```text
+4~8초 동안 정상으로 켜짐 → 2~4번 빠르게 꺼졌다 켜짐 → 다시 4~8초 동안 정상 → ...
+```
+
+| 변수 | 기본값 | 의미 |
+|---|---|---|
+| `MinLowBatteryFlickerPause` / `MaxLowBatteryFlickerPause` | 4초 / 8초 | 깜빡임 사이에 정상으로 켜져 있는 시간 |
+| `MinLowBatteryBlinks` / `MaxLowBatteryBlinks` | 2 / 4 | 한 번 깜빡일 때 꺼지는 횟수 |
+| `MinLowBatteryBlinkTime` / `MaxLowBatteryBlinkTime` | 0.04초 / 0.14초 | 꺼짐과 켜짐 하나의 길이 |
+
+- 기본 소모 속도에서는 부족 상태가 약 20초 이어지므로 소진될 때까지 2~4번쯤 깜빡인다. `BatteryDrainInterval`을 늘려 사용 시간을 늘리면 깜빡임 간격도 함께 늘리는 것이 좋다.
+- 항상 켜진 상태로 끝난다. 깜빡이는 도중에 배터리를 교체해도 바로 켜진 상태로 돌아온다.
+- 고장 난 손전등은 6장의 깜빡임만 쓴다.
+- 꺼진 순간에는 적 AI도 빛을 보지 못한다.
+
+### 5.5 배터리 교체
+
+배터리가 부족하거나 소진되면, 인벤토리에서 손전등에 마우스를 올렸을 때 나오는 메뉴(`UItemToolWidget`)에 **Swap Battery** 버튼이 표시된다. 누르면 인벤토리의 배터리 하나를 소모해 교체한다.
+
+| 상태 | 버튼 |
 |---|---|
-| `ReplaceBattery(ABatteryItem*)` | 배터리에 충전량이 있으면 소모하고 아래 함수를 호출한다 |
-| `ReplaceBatteryByCharge(float)` | 잔량을 새 값으로 바꾼다. 0 이하면 실패한다 |
+| `Normal` | 보이지 않음 |
+| `Low`, `Depleted`이고 배터리가 있음 | 표시 |
+| `Low`, `Depleted`이고 배터리가 없음 | 흐리게 표시되고 누를 수 없음 |
 
-- 기존 잔량에 **더하지 않고 덮어쓴다.** 최대 충전량을 넘으면 잘린다.
+```text
+Swap Battery 클릭
+ → UItemToolWidget::OnReplaceBatteryRequested
+ → UInventorySlotWidget → UInventoryUIWidget::RequestReplaceBattery()
+ → UPlayerUISubsystem::RequestReplaceBattery()
+ → ACharacterPlayer::OnInventoryBatteryReplaceRequestedDelegate
+ → UInventorySystemComponent::ReplaceFlashlightBattery()
+     ├ 손전등이 아니거나 아직 충분하면 실패 (배터리를 쓰지 않는다)
+     ├ 배터리 수량을 하나 줄인다
+     ├ AFlashlightItem::ReplaceBatteryByCharge()
+     └ 인벤토리 UI 갱신
+```
+
+- 메뉴가 열려 있는 동안 배터리가 부족해지면 버튼이 바로 나타난다.
+- `ReplaceBatteryByCharge()`는 기존 잔량에 **더하지 않고 덮어쓴다.** 최대 충전량을 넘으면 잘리고, 0 이하면 실패한다.
 - 켜져 있었거나 왼손에 들고 있으면 켜진 상태가 된다. 왼손에는 켜는 입력이 따로 없기 때문이다.
 - 소진되어 꺼진 주 손의 손전등은 자동으로 켜지지 않는다. 직접 좌클릭해야 한다.
-- 소진 여부가 바뀌었을 때만 UI에 알린다.
+- 버튼은 `WBP_ItemTool`에 없으면 코드가 `ItemAction_Use` 바로 아래에 같은 모양으로 만든다. 위치나 모양을 바꾸려면 `WBP_ItemTool`에 `ItemAction_ReplaceBattery`라는 이름으로 `WBP_ItemAction`을 추가하면 된다. 문구는 코드에서 정한다.
 
-### 5.5 배터리 아이템 (`ABatteryItem`)
+### 5.6 배터리 아이템 (`ABatteryItem`)
 
 | 항목 | 내용 |
 |---|---|
 | `BatteryCharge` | 제공하는 충전량. 기본 100 |
-| `bWasConsumed` | 이미 썼는지 여부 |
 | `bIsStackable` | `true`. 한 슬롯에 여러 개가 쌓인다 |
-| `UseItem()` | **항상 `false`** |
-| `UseBatteryOnFlashlight()` | `ReplaceBattery()`를 호출한다. 호출하는 곳은 없다 |
-| `ConsumeBattery()` | 충전량을 반환하고 사용한 것으로 표시한다 |
+| `HasCharge()` | 충전량이 0보다 큰가 |
+| `UseItem()` | 항상 `false`. 배터리는 손전등 쪽 버튼으로만 쓴다 |
+
+묶음 전체를 사용한 것으로 만들던 `bWasConsumed`와 이를 쓰던 `ConsumeBattery()`, `UseBatteryOnFlashlight()`, `AFlashlightItem::ReplaceBattery()`는 삭제했다. 사용 여부는 수량으로만 관리한다.
+
+### 5.7 탈출용 배터리와의 구분
+
+탈출구(`AExitDoor`)가 요구하는 배터리는 손전등 배터리와 **다른 아이템**이다. 서로 쌓이지 않고, 서로 대신 쓸 수도 없다.
+
+| | 손전등 배터리 | 탈출용 배터리 |
+|---|---|---|
+| ItemID | `Battery` | `ExitDoor_Battery` |
+| `EItemName` | `ItemName_Battery` | `ItemName_ExitDoor_Battery` |
+| 아이템 | `BP_BatteryItem` (`ABatteryItem`) | `BP_ExitDoorBatteryItem` (`AItem`) |
+| 픽업 | `BP_PickUp_Battery` | `BP_PickUp_ExitDoorBattery` |
+| 모양과 아이콘 | 주황색 건전지 (`Battery_Low`, `IMG_Battery`) | 초록색 18650 배터리 (`Battery_18650_LOD0`, `UI/Battery`) |
+| 쓰는 곳 | Swap Battery 버튼 | 탈출구 1, 2, 4 |
+| 아이템 랜덤 생성 | 랜덤 후보 | 필수 아이템으로 1개 이상 |
+
+- 손전등은 `ABatteryItem`만 배터리로 인정한다. 탈출용 배터리는 `AItem`이므로 교체 버튼이 소모하지 않는다.
+- 전에는 두 용도가 `Battery` 하나를 함께 썼고, 픽업은 초록색인데 아이콘은 주황색이었다. 픽업의 모양을 아이콘에 맞추면서 `M_FlashlightBattery` 재질을 새로 만들었다.
+- 필수 아이템 목록(`DA_ItemSpawnConfig_Default`)의 배터리는 탈출용으로 바꿨다. 그래서 손전등 배터리는 더 이상 반드시 나오지는 않는다. 보장하려면 `Guaranteed Items`에 `BP_BatteryItem`을 추가한다.
+- 탈출구 옆이나 임무 위치에 놓인 배터리를 탈출용으로 교체한 맵: `LV_1`, `LV_Boranaga_4`, `LV_Boranaga_5`, `LV_Boranaga_5_3Deck`, `LV_Boranaga_MultiLayer`, `_V2`, `_V3`
+- `Jin/TestWorld_2`와 `Jin/TestWorld_2_v3`는 바꾸지 않았다. 이 맵의 탈출구를 열려면 `BP_PickUp_Battery`를 `BP_PickUp_ExitDoorBattery`로 바꿔야 한다.
+- 분리하기 전에 저장한 게임에는 예전 요구 아이템이 남아 있을 수 있으므로 새 게임으로 확인한다.
 
 ## 6. 고장과 깜빡임
 
@@ -237,24 +294,28 @@ TurnOnFlashlight()
 - `RepairFlashlight()`는 내구도를 최대로 되돌리고 깜빡임을 멈춘다.
 - C++에서 이 함수들을 부르는 곳은 테스트뿐이다. Blueprint에서도 호출을 찾지 못했다. 그래서 현재 게임 안에서는 손전등이 고장 나지 않는다.
 
-## 7. 인벤토리 소진 아이콘
+## 7. 인벤토리 아이콘 색
 
-배터리가 소진되면 인벤토리 슬롯의 아이콘이 빨간색 이미지로 바뀐다.
+| 배터리 상태 | 아이콘 | `DT_Item`의 FlashLight 행 |
+|---|---|---|
+| `Normal` | 원래 색 | `ItemImage` (`IMG_FlashLight`) |
+| `Low` | **주황색** | `LowItemImage` (`LowFlashLightIMG`) |
+| `Depleted` | 빨간색 | `DepletedItemImage` (`DepletedFlashLightIMG`) |
 
 ```text
-AFlashlightItem::NotifyDepletionChanged()
+AFlashlightItem::NotifyBatteryStateChanged()
  → UInventorySystemComponent::NotifyItemDepletionChanged()   아이템이 ItemInventory에 있을 때만
  → OnItemDepletionChanged (Delegate)
  → UPlayerUISubsystem::HandleItemDepletionChanged()
  → UPlayerDisplayWidget::UpdateItemInventorySlots()
- → UInventorySlotWidget::ResolveItemIcon()                   IsDepleted()이면 DepletedItemImage
+ → UInventorySlotWidget::ResolveItemIcon()                   IsDepleted(), IsRunningLow()로 이미지 선택
 ```
 
-- 소진 여부가 **바뀔 때만** 알린다. 잔량이 줄 때마다 알리지 않는다.
-- 이미지는 `DT_Item`의 FlashLight 행 `DepletedItemImage`에 있는 `DepletedFlashLightIMG`다. 원래 이미지를 빨갛게 칠한 별도 텍스처다.
+- 배터리 상태가 **바뀔 때만** 알린다. 잔량이 줄 때마다 알리지 않는다.
+- 아이콘 이미지가 슬롯을 채우므로, 원래 이미지에 색을 입힌 별도 텍스처를 쓴다.
+- `LowItemImage`는 `FItemData`에 새로 추가한 항목이다. 비어 있으면 원래 이미지를 쓴다. 다른 아이템도 `IsRunningLow()`를 구현하면 쓸 수 있다.
 - `BP_FlashlightItem`에는 `ItemDataTable`이 없다. 그래서 슬롯 위젯이 직접 `DT_Item`에서 이미지를 찾는다.
 - 방독면(`AGasMaskItem`)도 `IsDepleted()`를 쓰지만, 알림은 전용 Delegate인 `OnHeadgearSlotChanged`로 보낸다.
-- 배터리를 교체할 수 없으므로, 한번 빨간색이 되면 계속 유지된다.
 
 ## 8. 저장과 적 AI
 
@@ -290,22 +351,20 @@ AFlashlightItem::NotifyDepletionChanged()
 
 위 숫자는 C++ 기본값이다. 적 Blueprint에서 바꿨는지는 확인하지 않았다.
 
-## 9. 확인된 문제점
+## 9. 해결한 문제점
 
-1. **배터리를 쓸 수 없다.** `ABatteryItem::UseItem()`이 항상 `false`를 반환하고, 교체 함수를 부르는 곳은 테스트뿐이다. [인벤토리 분석](InventorySystem_Analysis.md)의 C-4이며 보류된 항목이다.
-2. **그대로 연결하면 묶음이 통째로 소모된다.** 배터리는 여러 개가 액터 하나로 쌓이는데 `bWasConsumed`가 그 액터에 있다. 하나만 써도 나머지까지 방전된 것으로 처리된다.
-3. **짧게 껐다 켜면 배터리가 줄지 않는다.** 전원을 끌 때 소모 타이머가 초기화된다. 1초(`BatteryDrainInterval`) 미만으로 켠 시간은 계산되지 않는다.
-4. **BP에서 최대치만 올리면 완충으로 시작하지 않는다.** 현재 잔량은 C++ 생성자에서 100으로 정해진다. 예를 들어 최대치를 200으로 바꾸면 절반만 찬 상태로 시작한다.
+| | 문제 | 해결 |
+|---|---|---|
+| 1 | 배터리를 쓸 수 없었다. `ABatteryItem::UseItem()`이 항상 실패하고 교체 함수를 부르는 곳이 없었다 ([인벤토리 분석](InventorySystem_Analysis.md)의 C-4) | 인벤토리 메뉴의 Swap Battery 버튼 (5.5절) |
+| 2 | 그대로 연결하면 배터리 묶음이 통째로 소모되었다. `bWasConsumed`가 묶음 전체를 나타내는 액터에 있었다 | `bWasConsumed`를 없애고 수량을 하나만 줄인다 (5.6절) |
+| 3 | 1초 미만으로 짧게 껐다 켜면 배터리가 줄지 않았다 | 남은 시간을 기억해 이어서 계산한다 (5.3절) |
+| 4 | BP에서 최대치만 올리면 완충으로 시작하지 않았다 | 생성할 때 최대치로 맞춘다 (5.1절) |
+| 5 | 탈출구와 손전등이 같은 배터리를 써서, 손전등에 모두 쓰면 탈출할 수 없었다 | 탈출용 배터리를 별도 아이템으로 나눴다 (5.7절) |
 
-### 수정 방향
+남은 점은 다음과 같다.
 
-1번과 2번은 함께 처리하는 것을 추천한다.
-
-| 문제 | 방향 |
-|---|---|
-| 1, 2 | 인벤토리가 보유한 손전등을 찾아 `ReplaceBatteryByCharge()`를 호출하고, 성공하면 배터리 수량을 하나만 줄인다. `bWasConsumed`는 제거한다 |
-| 3 | 끌 때 지난 시간을 기억했다가 다음에 켤 때 이어서 계산한다 |
-| 4 | 새로 만든 손전등은 `BeginPlay()`에서 현재 잔량을 최대치로 맞춘다. 저장된 값을 덮어쓰지 않도록 복원 순서를 확인해야 한다 |
+- 손전등을 고장 내는 코드가 게임 안에 없다 (6장).
+- `Jin` 폴더의 테스트 맵 두 개에는 탈출용 배터리가 아직 없다 (5.7절).
 
 ## 10. 테스트
 
@@ -315,12 +374,17 @@ AFlashlightItem::NotifyDepletionChanged()
 |---|---|
 | `FPS.Inventory.FlashlightUseKeepsItem` | 인벤토리에서 사용하면 켜지고, 아이템은 남는다 |
 | `FPS.Inventory.FlashlightStateSurvivesSave` | 배터리 잔량과 고장 상태가 저장되고 복원된다 |
-| `FPS.Inventory.FlashlightDepletionUpdatesIcon` | 소진과 교체 때 한 번씩 알리고, 아이콘이 바뀌었다가 돌아온다 |
+| `FPS.Inventory.FlashlightDepletionUpdatesIcon` | 부족, 소진, 교체 때 한 번씩 알리고, 상태마다 아이콘이 다르다 |
+| `FPS.Inventory.FlashlightBatteryReplacement` | 부족하거나 소진되었을 때만 배터리를 하나씩 소모하고, 배터리가 없으면 실패한다 |
+| `FPS.Inventory.FlashlightBatteryDrain` | 짧게 껐다 켜도 켜져 있던 만큼 줄고, 최대치를 바꿔도 완충으로 시작한다 |
+| `FPS.Inventory.FlashlightLowBatteryFlicker` | 부족할 때만 긴 간격으로 깜빡이고, 교체하면 바로 멈춘다 |
+| `FPS.Inventory.FlashlightBatteryButton` | `WBP_ItemTool`에 버튼이 만들어지고, 표시와 비활성화와 클릭이 동작한다 |
+| `FPS.Inventory.ExitBatteryIsSeparate` | 두 배터리가 따로 쌓이고 손전등은 탈출용을 쓰지 않는다. 탈출구 1~4가 요구하는 아이템과 아이콘이 모두 존재한다 |
 | `FPS.Inventory.OffHandFlashlight` | 왼손 장착 취소, 휠 전환, 장착 도중 버리기 |
 | `FPS.Inventory.OffHandFlashlightKeepsWeapon` | 왼손에 들어도 무기, 입력, 팔 위치가 유지되고 자동으로 켜진다 |
 
 테스트로 확인하지 않는 것은 다음과 같다.
 
-- `UPlayerUISubsystem`이 알림을 받아 실제 인벤토리 화면을 갱신하는 구간
-- 줌과 깜빡임의 모습
-- PIE에서 본 소진 아이콘
+- 실제 인벤토리 화면에서 마우스를 올리고 버튼을 누르는 전체 과정 (`UPlayerUISubsystem`을 거치는 구간)
+- 깜빡임이 눈에 자연스럽게 보이는지
+- PIE에서 본 아이콘 색
