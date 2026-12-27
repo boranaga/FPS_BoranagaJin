@@ -36,6 +36,10 @@ public:
     UFUNCTION(BlueprintPure, Category="Atmosphere")
     float GetPressureRatio() const { return OxygenConcentration; }
 
+    /** Suffocation damage starts below this concentration. */
+    UFUNCTION(BlueprintPure, Category="Atmosphere")
+    float GetSuffocationThreshold() const { return SuffocationThreshold; }
+
     UFUNCTION(BlueprintPure, Category="Atmosphere")
     float GetVolumeM3() const;
 

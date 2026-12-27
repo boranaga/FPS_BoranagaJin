@@ -74,5 +74,19 @@ enum class ESoundID : uint8
     UI_Error,
     UI_DragStart,
     UI_DropSuccess,
-    UI_TabChange
+    UI_TabChange,
+
+    // Player voice, one ID for each half of a breath (append only).
+    Player_Breath_Light_In,
+    Player_Breath_Light_Out,
+    Player_Breath_Medium_In,
+    Player_Breath_Medium_Out,
+    Player_Breath_Heavy_In,
+    Player_Breath_Heavy_Out,
+    Player_Breath_Injured_In,
+    Player_Breath_Injured_Out,
+    Player_Breath_Mask_In,
+    Player_Breath_Mask_Out,
+    Player_Cough,
+    Player_Gasp
 };

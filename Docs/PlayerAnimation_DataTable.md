@@ -88,6 +88,7 @@ DT_Weapon ────── AWeapon::LoadWeaponAnimationData() ─► 무기의
 | 파라미터 | 현재 값 | 설명 |
 |---|---|---|
 | `AdsLookRateSmoothing` * | 20 | 시점 회전 속도를 매끄럽게 하는 속도. 클수록 sway가 민감하다 |
+| `BreathSway` | 켜짐, 0.1°/0.5°, 0.4 | 호흡에 맞춰 총이 위아래로 움직이는 크기(평상시/숨이 찰 때)와 지향사격 배율. [숨소리 문서](PlayerBreathing_Design.md) 6.3절 |
 | `AdsHandBoneName` * | hand_r | 오른팔 IK의 끝 본. ABP의 IK 설정과 같아야 한다 |
 | `AimPointForwardOffset` ** | 20 | `AimPointLocation`을 카메라 앞 몇 cm에 둘지 |
 | `HandTargetForwardOffset` ** | 10 | `HandTargetRelativeLocation`용 거리. 옛 조준 방식의 값이고 현재 오른팔 IK는 쓰지 않는다 |

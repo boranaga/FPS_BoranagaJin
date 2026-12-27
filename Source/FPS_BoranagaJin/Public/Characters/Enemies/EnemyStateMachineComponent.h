@@ -390,6 +390,8 @@ public:
 	bool IsChaseExhausted() const { return bChaseExhausted; }
 	/** Arrival rule of Patrol: floor distance from the feet, same floor. */
 	static bool HasReachedPatrolGoal(const FVector& Feet, const FVector& Goal, float Radius);
+	/** Where path following may end a move: acceptance plus its share of the capsule, with a small tolerance. */
+	static float CalculateMoveStopDistance(float MoveAcceptanceRadius, float CapsuleRadius);
 	bool IsIdleTimerActive() const;
 
 	/** Strategy layer switch. Off = the legacy FSM, unchanged (EnemyAI_Design.md 2.5.6). */
@@ -585,7 +587,10 @@ private:
 	bool IsStrategyChaseAllowed() const;
 	bool IsPlayerLookingAtEnemy(float CosineThreshold) const;
 	bool IssueStrategicMove(const FVector& Goal, float AcceptanceRadius);
+	/** Arrived = inside AcceptanceRadius, or where the last move to this goal is allowed to stop. */
 	bool HasStrategicArrived(const FVector& Goal, float AcceptanceRadius) const;
+	/** Farthest from its goal that a finished move can leave the Enemy. */
+	float GetMoveStopDistance(float MoveAcceptanceRadius) const;
 
 	void EnterStrategyState(EEnemyStateType State);
 	void ExitStrategyState(EEnemyStateType State);
@@ -721,6 +726,12 @@ private:
 	/** bMayOpenDoors: closed doors that this Enemy can open with their panel do not count as closed. */
 	bool IsReachableByCompletePath(const FVector& Location, bool bMayOpenDoors = false) const;
 	bool IsClosedDoorOnPath(const FNavigationPath& Path, bool bMayOpenDoors) const;
+	/** Null when there is no path, or only a partial one. */
+	FNavPathSharedPtr FindCompletePath(const FVector& Location) const;
+
+	enum class EEnemyHideRoute : uint8 { None, ThroughDoor, Free };
+	/** How the Enemy could get to a hide location now. Doors that the threat is closer to are not used. */
+	EEnemyHideRoute FindHideRoute(const FVector& Location, const FVector& ThreatLocation) const;
 	void ReturnToPreviousBehavior();
 	void StopChase();
 

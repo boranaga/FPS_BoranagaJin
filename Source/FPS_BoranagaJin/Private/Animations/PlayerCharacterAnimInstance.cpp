@@ -3,6 +3,7 @@
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/PickupMotionComponent.h"
 #include "Characters/Player/PlayerCameraComponent.h"
+#include "Characters/Player/PlayerBreathingComponent.h"
 #include "Characters/Player/PlayerMovementComponent.h"
 
 #include "Items/InventorySystemComponent.h"
@@ -1082,9 +1083,18 @@ void UPlayerCharacterAnimInstance::ApplyAdsToRightHand(AWeapon* Weapon, const FW
 	ConvertedCurrentRecoil_Vec = FMath::Lerp(ConvertedCurrentRecoil_Vec, AdsHand.GetLocation(), static_cast<double>(AdsAlpha));
 }
 
+float UPlayerCharacterAnimInstance::GetBreathSwayPitch(const FWeaponAdsSettings& Settings) const
+{
+	const UPlayerBreathingComponent* Breathing = PlayerCharacter ? PlayerCharacter->GetBreathingComponent() : nullptr;
+	if (!Settings.bEnableSway || !IsValid(Breathing)) { return 0.f; }
+	return AnimSettings.BreathSway.GetPitch(Breathing->GetBreathLoad(), Breathing->GetBreathWave(), AdsAlpha);
+}
+
 void UPlayerCharacterAnimInstance::ApplySwayToRightHand(AWeapon* Weapon, const FWeaponAdsSettings& Settings)
 {
-	if (AdsSwayRotation.IsNearlyZero(KINDA_SMALL_NUMBER) && AdsSwayLocation.IsNearlyZero(KINDA_SMALL_NUMBER)) { return; }
+	FRotator SwayRotation = AdsSwayRotation;
+	SwayRotation.Pitch += GetBreathSwayPitch(Settings);
+	if (SwayRotation.IsNearlyZero(KINDA_SMALL_NUMBER) && AdsSwayLocation.IsNearlyZero(KINDA_SMALL_NUMBER)) { return; }
 	if (!PlayerCharacter || !IsValid(Weapon) || !IsValid(Weapon->GetWeaponMesh())) { return; }
 
 	USkeletalMeshComponent* ArmMesh = PlayerCharacter->GetArmMesh();
@@ -1110,7 +1120,7 @@ void UPlayerCharacterAnimInstance::ApplySwayToRightHand(AWeapon* Weapon, const F
 	const FQuat CameraRotation = Camera->GetComponentTransform().GetRelativeTransform(RootTransform).GetRotation();
 	const FTransform Pivot(CameraRotation, SightLocation);
 
-	const FTransform SpringOffset(AdsSwayRotation, AdsSwayLocation);
+	const FTransform SpringOffset(SwayRotation, AdsSwayLocation);
 	const FTransform SwayedHand = FinalHand.GetRelativeTransform(Pivot) * SpringOffset * Pivot;
 
 	ConvertedCurrentRecoil_Rot = SwayedHand.Rotator();

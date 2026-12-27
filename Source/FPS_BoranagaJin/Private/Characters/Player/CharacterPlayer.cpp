@@ -9,6 +9,7 @@
 #include "SaveSystem/SaveDataTypes.h"
 #include "Characters/Player/PickupMotionComponent.h"
 #include "Characters/Player/PlayerCameraComponent.h"
+#include "Characters/Player/PlayerBreathingComponent.h"
 #include "Characters/InteractionComponent.h"
 #include "Characters/Enemies/EnemyBase.h"
 #include "SoundSystem/FootstepComponent.h"
@@ -106,6 +107,8 @@ ACharacterPlayer::ACharacterPlayer()
 	FootstepComponent = CreateDefaultSubobject<UFootstepComponent>(TEXT("FootstepComponent"));
 	// The player profile has no surface set yet: play the generic player footstep.
 	FootstepComponent->SetFallbackSoundID(ESoundID::Player_Footstep);
+
+	BreathingComponent = CreateDefaultSubobject<UPlayerBreathingComponent>(TEXT("BreathingComponent"));
 
 	// <InteractionComponent>
 	InteractionComponent = CreateDefaultSubobject<UInteractionComponent>(TEXT("InteractionComponent"));
@@ -356,6 +359,7 @@ float ACharacterPlayer::ReceiveDamage(const FDamageParams& DamageInfo)
 	FDamageParams AppliedInfo = DamageInfo;
 	AppliedInfo.DamageAmount = AppliedDamage;
 	if (IsValid(MovementComponent)) MovementComponent->NotifyDamageData(AppliedInfo);
+	if (IsValid(BreathingComponent)) BreathingComponent->NotifyDamage(AppliedInfo);
 	if (IsValid(InventorySystem)) InventorySystem->RefreshMovementInputBlock();
 	if (IsValid(CameraMovementComponent) && DamageInfo.DamageType != EGameDamageType::Charge &&
 		!UPlayerMovementComponent::IsEnvironmentalDamage(DamageInfo.DamageType))

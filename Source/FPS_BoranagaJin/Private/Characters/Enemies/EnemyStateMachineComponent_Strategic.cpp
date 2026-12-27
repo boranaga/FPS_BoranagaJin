@@ -265,8 +265,10 @@ void UEnemyStateMachineComponent::UpdateSearch(float DeltaTime)
 		return;
 	}
 
+	// Same rule as HasStrategicArrived: IssueSearchMove may stop slightly outside SearchAcceptanceRadius.
+	const float ArrivalRadius = FMath::Max(SearchAcceptanceRadius, GetMoveStopDistance(SearchAcceptanceRadius * 0.6f));
 	const bool bArrived = FVector::DistSquared2D(Enemy->GetActorLocation(), Point.Location) <=
-		FMath::Square(SearchAcceptanceRadius);
+		FMath::Square(ArrivalRadius);
 	if (bArrived)
 	{
 		Task_StopMovement();
@@ -543,7 +545,25 @@ bool UEnemyStateMachineComponent::IssueStrategicMove(const FVector& Goal, float 
 
 bool UEnemyStateMachineComponent::HasStrategicArrived(const FVector& Goal, float AcceptanceRadius) const
 {
-	return Enemy && FVector::DistSquared2D(Enemy->GetActorLocation(), Goal) <= FMath::Square(AcceptanceRadius);
+	if (!Enemy) { return false; }
+
+	// A smaller radius than the move's own stop distance would leave the Enemy waiting just outside it.
+	const float ArrivalRadius = Goal.Equals(LastStrategicGoal, 1.f)
+		? FMath::Max(AcceptanceRadius, GetMoveStopDistance(LastStrategicAcceptance)) : AcceptanceRadius;
+	return FVector::DistSquared2D(Enemy->GetActorLocation(), Goal) <= FMath::Square(ArrivalRadius);
+}
+
+float UEnemyStateMachineComponent::GetMoveStopDistance(float MoveAcceptanceRadius) const
+{
+	return Enemy ? CalculateMoveStopDistance(MoveAcceptanceRadius, Enemy->GetSimpleCollisionRadius()) : MoveAcceptanceRadius;
+}
+
+float UEnemyStateMachineComponent::CalculateMoveStopDistance(float MoveAcceptanceRadius, float CapsuleRadius)
+{
+	// Path following ends a move at acceptance + 1.1 x capsule radius (MinAgentRadiusPct).
+	constexpr float AgentRadiusScale = 1.1f;
+	constexpr float Tolerance = 5.f;
+	return MoveAcceptanceRadius + CapsuleRadius * AgentRadiusScale + Tolerance;
 }
 
 // -----------------------------------------------------------------------------

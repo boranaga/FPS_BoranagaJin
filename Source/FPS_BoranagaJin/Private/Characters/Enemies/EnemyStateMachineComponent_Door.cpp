@@ -30,9 +30,10 @@ bool UEnemyStateMachineComponent::CanOpenDoorsInState(EEnemyStateType State)
 	case EEnemyStateType::Relocate:
 	case EEnemyStateType::Deceive:
 	case EEnemyStateType::InteractEnvironment:
+	case EEnemyStateType::Flee: // Only when no cover has a free way, see FindHideRoute.
 		return true;
 	default:
-		// Flee, Hide, Recover and EvadeImpact must not stop at a panel under fire.
+		// Hide and Recover stay where they are, EvadeImpact must not stop at a panel.
 		return false;
 	}
 }
@@ -86,6 +87,28 @@ bool UEnemyStateMachineComponent::IsClosedDoorOnPath(const FNavigationPath& Path
 		if (Door && !(bMayOpenDoors && CanOpenDoorFrom(Door, Points[Index - 1].Location))) { return true; }
 	}
 	return false;
+}
+
+UEnemyStateMachineComponent::EEnemyHideRoute UEnemyStateMachineComponent::FindHideRoute(
+	const FVector& Location, const FVector& ThreatLocation) const
+{
+	const FNavPathSharedPtr Path = FindCompletePath(Location);
+	if (!Path.IsValid()) { return EEnemyHideRoute::None; }
+
+	EEnemyHideRoute Route = EEnemyHideRoute::Free;
+	const FVector Feet = Enemy->GetNavAgentLocation();
+	const TArray<FNavPathPoint>& Points = Path->GetPathPoints();
+	for (int32 Index = 1; Index < Points.Num(); ++Index)
+	{
+		FVector Hit;
+		const ADestructibleDoor* Door = FindClosedDoorOnSegment(Points[Index - 1].Location, Points[Index].Location, &Hit);
+		if (!Door) { continue; }
+		// Never wait for a door that the threat is closer to.
+		if (!CanOpenDoorFrom(Door, Points[Index - 1].Location) ||
+			FVector::DistSquared2D(ThreatLocation, Hit) <= FVector::DistSquared2D(Feet, Hit)) { return EEnemyHideRoute::None; }
+		Route = EEnemyHideRoute::ThroughDoor;
+	}
+	return Route;
 }
 
 ADestructibleDoor* UEnemyStateMachineComponent::FindDoorAhead() const
@@ -146,6 +169,7 @@ bool UEnemyStateMachineComponent::TryBeginDoorOpen(ADestructibleDoor* Door)
 	{
 		// Without this the Enemy would try again on every check instead of falling back to BreachDoor.
 		DoorOpenBlockedUntil.Add(Door, Now + DoorOpenFailureCooldown);
+		if (CurrentState == EEnemyStateType::Flee) { bHasValidHideLocation = false; } // UpdateFlee takes another one.
 		UE_LOG(LogEnemyAI, Log, TEXT("[%s] cannot reach the panel of %s"), *GetNameSafe(Enemy), *GetNameSafe(Door));
 		return false;
 	}
@@ -193,8 +217,8 @@ bool UEnemyStateMachineComponent::UpdateDoorOpen(float DeltaTime)
 	}
 
 	// Opening takes about as long as TargetMemoryDuration: the memory of the player waits meanwhile,
-	// or the Chase would end the moment the door is open.
-	if (!bTargetCurrentlyVisible && bHasLastSeenTargetLocation)
+	// or the Chase would end the moment the door is open. A retreat lets it run out as before.
+	if (CurrentState != EEnemyStateType::Flee && !bTargetCurrentlyVisible && bHasLastSeenTargetLocation)
 	{
 		LastSeenTargetTime = FMath::Min(Now, LastSeenTargetTime + DeltaTime);
 		GetWorld()->GetTimerManager().PauseTimer(TargetDurationTimerHandle);
@@ -302,6 +326,12 @@ void UEnemyStateMachineComponent::FinishDoorOpen(bool bOpened)
 	case EEnemyStateType::Chase:
 		ResetPlayerMemoryMove();
 		ResetDoorBreachProgress();
+		break;
+	case EEnemyStateType::Flee:
+		FleeProgressTime = Now;
+		FleeProgressLocation = Enemy->GetActorLocation();
+		if (bOpened) { Task_MoveToHideLocation(); }
+		else { bHasValidHideLocation = false; } // UpdateFlee takes another location at once.
 		break;
 	case EEnemyStateType::Search:
 		SearchStartTime += Elapsed;

@@ -1339,10 +1339,11 @@ void UEnemyStateMachineComponent::EnterState(EEnemyStateType NewState)
 		FleeProgressTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
 		FleeProgressLocation = Enemy ? Enemy->GetActorLocation() : FVector::ZeroVector;
 
+		// Searched here and not before the transition: only Flee may plan a way through a closed door.
 		// Without a location UpdateFlee searches again, or ends the retreat.
-		if (bHasValidHideLocation)
+		if (!SelectNextHideLocation())
 		{
-			Task_MoveToHideLocation();
+			Task_StopMovement();
 		}
 		break;
 	}
@@ -2195,18 +2196,23 @@ bool UEnemyStateMachineComponent::IsFleeOnCooldown() const
 	return GetWorld() && GetWorld()->GetTimeSeconds() < FleeCooldownUntil;
 }
 
-bool UEnemyStateMachineComponent::IsReachableByCompletePath(const FVector& Location, bool bMayOpenDoors) const
+FNavPathSharedPtr UEnemyStateMachineComponent::FindCompletePath(const FVector& Location) const
 {
 	UNavigationSystemV1* NavigationSystem = UNavigationSystemV1::GetCurrent(GetWorld());
-	if (!Enemy || !NavigationSystem) { return false; }
+	if (!Enemy || !NavigationSystem) { return nullptr; }
 
 	const FVector Start = Enemy->GetNavAgentLocation();
 	const ANavigationData* NavData = NavigationSystem->GetNavDataForProps(Enemy->GetNavAgentPropertiesRef(), Start);
-	if (!NavData) { return false; }
+	if (!NavData) { return nullptr; }
 
 	const FPathFindingResult Result = NavigationSystem->FindPathSync(FPathFindingQuery(Enemy, *NavData, Start, Location));
-	return Result.IsSuccessful() && Result.Path.IsValid() && !Result.Path->IsPartial() &&
-		!IsClosedDoorOnPath(*Result.Path, bMayOpenDoors);
+	return Result.IsSuccessful() && Result.Path.IsValid() && !Result.Path->IsPartial() ? Result.Path : nullptr;
+}
+
+bool UEnemyStateMachineComponent::IsReachableByCompletePath(const FVector& Location, bool bMayOpenDoors) const
+{
+	const FNavPathSharedPtr Path = FindCompletePath(Location);
+	return Path.IsValid() && !IsClosedDoorOnPath(*Path, bMayOpenDoors);
 }
 
 void UEnemyStateMachineComponent::UpdateHide(float DeltaTime)
@@ -2224,8 +2230,6 @@ void UEnemyStateMachineComponent::UpdateHide(float DeltaTime)
 
 	if (IsLocationExposedToThreat(Enemy->GetNavAgentLocation()))
 	{
-		bHasValidHideLocation = FindHideLocationFromThreat(HideLocation);
-
 		RequestStateTransition(EEnemyStateType::Flee, EEnemyTransitionReason::HideExposed, EEnemyTransitionPriority::Survival);
 		return;
 	}
@@ -2259,8 +2263,6 @@ void UEnemyStateMachineComponent::UpdateRecover(float DeltaTime)
 
 	if (IsLocationExposedToThreat(Enemy->GetNavAgentLocation()))
 	{
-		bHasValidHideLocation = FindHideLocationFromThreat(HideLocation);
-
 		RequestStateTransition(EEnemyStateType::Flee, EEnemyTransitionReason::HideExposed, EEnemyTransitionPriority::Survival);
 		return;
 	}
@@ -2632,10 +2634,20 @@ bool UEnemyStateMachineComponent::FindHideLocation_Upgrade(const FVector& Threat
 
 	// A point behind a closed door or a wall projects onto the NavMesh too, but only a
 	// partial path leads there. Walking it left the Enemy standing in Flee forever.
-	const FHideCandidate* Best = Candidates.FindByPredicate([this](const FHideCandidate& Candidate)
+	// Opening a door costs a few seconds under fire: an equally good location with a free way comes first.
+	const FHideCandidate* Best = nullptr;
+	for (const FHideCandidate& Candidate : Candidates)
 	{
-		return IsReachableByCompletePath(Candidate.Location);
-	});
+		if (Best && Best->bHidden != Candidate.bHidden) { break; } // Hidden behind a door beats visible.
+
+		const EEnemyHideRoute Route = FindHideRoute(Candidate.Location, ThreatLocation);
+		if (Route == EEnemyHideRoute::Free)
+		{
+			Best = &Candidate;
+			break;
+		}
+		if (Route == EEnemyHideRoute::ThroughDoor && !Best) { Best = &Candidate; }
+	}
 
 	if (!Best)
 	{
@@ -2958,8 +2970,6 @@ void UEnemyStateMachineComponent::BeginFlee(AActor* NewThreat)
 
 	// UpdateFlee owns the destination: hits while running must not change it.
 	if (CurrentState == EEnemyStateType::Flee) { return; }
-
-	bHasValidHideLocation = FindHideLocationFromThreat(HideLocation);
 
 	RequestStateTransition(EEnemyStateType::Flee, EEnemyTransitionReason::DamageFlee, EEnemyTransitionPriority::Survival);
 }

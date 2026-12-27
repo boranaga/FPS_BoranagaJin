@@ -471,7 +471,7 @@ flowchart TD
 - 조건: Enemy 쪽 면에 누를 수 있는 OPEN 버튼이 있고, 패널 앞까지 완전 경로가 있으며, 보호 대상 문이 아니어야 한다.
 - 단계: Approach(패널 앞 이동) → Press(150cm 이내, 패널을 보고 0.4초 뒤 버튼 누름) → Wait(문이 다 열릴 때까지) → 같은 상태의 이동 재개(`FinishDoorOpen`).
 - 실패: 패널 도달 불가, 도중에 잠김, 8초 초과. 그 문은 10초 동안 경로와 시도에서 제외되고, 조건이 맞으면 BreachDoor가 이어받는다.
-- 상태가 바뀌면(`SetState`) 문 열기는 취소된다. Flee, Hide, Recover, EvadeImpact, Idle, AmbushWait, BreachDoor에서는 열지 않는다.
+- 상태가 바뀌면(`SetState`) 문 열기는 취소된다. Hide, Recover, EvadeImpact, Idle, AmbushWait, BreachDoor에서는 열지 않는다. Flee에서는 문을 열지 않고 갈 수 있는 가려진 곳이 없을 때 연다(`FindHideRoute`, 설계서 §12.16).
 - 문 너머로 가는 경로는 `UDoorNavLinkComponent`가 만든다. 닫힌 문은 지금 열 수 있는 Enemy에게만 통과를 허용한다.
 
 설계 이유와 측정 결과는 [설계서](EnemyAI_Design.md) §12.14에 있다.
@@ -785,7 +785,7 @@ PIE에서는 실제 Row 값을 확인한 뒤 Enemy 위 디버그 상태 표시, 
 | 16-1 | ControlPanel이 있는 닫힌 문 + 확인된 목표 | Chase를 유지한 채 패널로 열고 추적 재개. BreachDoor로 가지 않음 |
 | 17 | 일반 발소리만으로 문 뒤 조사 | 문 파괴는 하지 않음. ControlPanel이 있으면 열고 조사 |
 | 18 | 피해 후 HP 30% 이하 또는 1.5초 누적 35 이상 | Flee → Hide → Recover, 회복 한도 검사 |
-| 18-1 | 문이 닫힌 방에서 도주 (갈 수 있는 엄폐 없음) | Flee에 멈춰 있지 않고 Chase 또는 Patrol로 복귀 |
+| 18-1 | 문이 닫힌 방에서 도주 (방 안에 엄폐 없음) | ControlPanel로 문을 열고 나가 Hide. 열 수 없는 문이면 Flee에 멈춰 있지 않고 Chase 또는 이전 상태로 복귀 |
 | 19 | Hide/Recover 중 가림 제거 | Flee 재진입. 시야 인식 자체로 Chase가 되지 않는지 확인 |
 | 20 | Chase/Attack 스태미나 부족, 비용 0 | 상태 반복 및 회복 가능 여부 점검 |
 | 21 | Enemy 사망 | Dead, 이동/상태 Tick 정지. 감지/충돌/Ragdoll/LifeSpan 실제 연결도 별도 검사 |

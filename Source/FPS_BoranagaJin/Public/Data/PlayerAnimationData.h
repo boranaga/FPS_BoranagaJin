@@ -4,6 +4,7 @@
 #include "Engine/DataTable.h"
 #include "Characters/Player/BareHandSwingSettings.h"
 #include "Characters/Player/PickupMotionSettings.h"
+#include "Characters/Player/PlayerBreathingSettings.h"
 #include "Characters/Player/ProneCrawlSettings.h"
 #include "Characters/Player/ThrowMotionSettings.h"
 #include "Items/Weapons/WeaponSprintSettings.h"
@@ -151,6 +152,10 @@ struct FPS_BORANAGAJIN_API FPlayerAnimationData : public FTableRowBase
 	/** Low-pass speed for the camera turn rate that feeds look sway (higher = snappier, noisier). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Aim", meta = (ClampMin = "0"))
 	float AdsLookRateSmoothing = 20.f;
+
+	/** The held weapon rises and falls with the breath. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Aim")
+	FPlayerBreathSwaySettings BreathSway;
 
 	/** Distance (cm) in front of the camera of AimPointLocation. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Aim")

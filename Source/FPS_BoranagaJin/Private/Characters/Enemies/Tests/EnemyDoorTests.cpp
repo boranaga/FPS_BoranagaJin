@@ -168,7 +168,12 @@ bool FEnemyDoorStatesTest::RunTest(const FString& Parameters)
 	Scope.Request(EEnemyStateType::Flee);
 	if (TestTrue(TEXT("In Flee"), Scope.StateMachine->GetCurrentState() == EEnemyStateType::Flee))
 	{
-		TestFalse(TEXT("Flee does not stop at a panel"), Scope.StateMachine->CanPlanPathThroughDoor(Door));
+		TestTrue(TEXT("Flee may open a door"), Scope.StateMachine->CanPlanPathThroughDoor(Door));
+	}
+	Scope.Request(EEnemyStateType::Hide);
+	if (TestTrue(TEXT("In Hide"), Scope.StateMachine->GetCurrentState() == EEnemyStateType::Hide))
+	{
+		TestFalse(TEXT("Hide stays where it is"), Scope.StateMachine->CanPlanPathThroughDoor(Door));
 	}
 	return true;
 }

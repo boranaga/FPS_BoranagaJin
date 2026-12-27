@@ -93,7 +93,7 @@ UAudioComponent* UGameAudioSubsystem::PlaySoundAtLocation(ESoundID SoundID, cons
     );
 }
 
-UAudioComponent* UGameAudioSubsystem::PlaySoundAttached(ESoundID SoundID, USceneComponent* AttachComponent)
+UAudioComponent* UGameAudioSubsystem::PlaySoundAttached(ESoundID SoundID, USceneComponent* AttachComponent, float VolumeScale, float PitchScale)
 {
     if (!IsValid(AttachComponent))
     {
@@ -115,8 +115,8 @@ UAudioComponent* UGameAudioSubsystem::PlaySoundAttached(ESoundID SoundID, UScene
         FRotator::ZeroRotator,
         EAttachLocation::KeepRelativeOffset,
         true,
-        SoundData->GetRandomizedVolume(),
-        SoundData->GetRandomizedPitch(),
+        FMath::Max(0.f, SoundData->GetRandomizedVolume() * (FMath::IsFinite(VolumeScale) ? FMath::Max(0.f, VolumeScale) : 1.f)),
+        FMath::Max(0.01f, SoundData->GetRandomizedPitch() * (FMath::IsFinite(PitchScale) ? FMath::Max(0.01f, PitchScale) : 1.f)),
         0.f,
         SoundData->Attenuation,
         SoundData->Concurrency,

@@ -22,7 +22,7 @@ public:
     bool TryPlaySound2D(ESoundID SoundID);
     /** VolumeScale / PitchScale multiply the registered (randomized) volume and pitch. */
     UAudioComponent* PlaySoundAtLocation(ESoundID SoundID, const FVector& Location, float VolumeScale = 1.f, float PitchScale = 1.f);
-    UAudioComponent* PlaySoundAttached(ESoundID SoundID, USceneComponent* AttachComponent);
+    UAudioComponent* PlaySoundAttached(ESoundID SoundID, USceneComponent* AttachComponent, float VolumeScale = 1.f, float PitchScale = 1.f);
 #pragma region BGM
 public:
     void PlayBGM(ESoundID SoundID, float FadeInDuration = 1.f);

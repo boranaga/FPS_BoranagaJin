@@ -151,6 +151,7 @@ SwayHand  = FinalHand.GetRelativeTransform(Pivot) * SpringOffset * Pivot
   - 정조준(`AdsAlpha = 1`): 1배
   - `bEnableHipSway = false`이면 지향사격 흔들림은 0이고, 정조준할 때만 흔들립니다.
 - 지향사격에서는 기존 SpringDamper(이동 관성) 결과 위에 흔들림이 더해집니다.
+- 스프링 오프셋에 호흡에 맞춘 작은 Pitch가 더해집니다(`DT_PlayerAnim`의 `BreathSway`). 자세한 내용은 [PlayerBreathing_Design.md](PlayerBreathing_Design.md) 6.3절에 있습니다.
 - 사격 킥(`AddAdsRecoilKick`)은 정조준 중에만 들어갑니다. 지향사격 반동은 기존 팔 반동이 담당합니다.
 
 ### 입력별 동작

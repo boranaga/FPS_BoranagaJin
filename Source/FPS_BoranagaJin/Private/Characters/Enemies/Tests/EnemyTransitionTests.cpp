@@ -193,6 +193,18 @@ bool FEnemyPatrolArrivalTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyMoveStopDistanceTest, "FPS.EnemyAI.Move.StopDistance", TransitionTestFlags)
+
+bool FEnemyMoveStopDistanceTest::RunTest(const FString& Parameters)
+{
+	using SM = UEnemyStateMachineComponent;
+	// A 45 cm capsule ends a 60 cm move up to 109.5 cm away, and a Search move (72 cm) up to 121.5 cm away.
+	TestTrue(TEXT("Covers a strategic move"), SM::CalculateMoveStopDistance(60.f, 45.f) > 109.5f);
+	TestTrue(TEXT("Covers a search move"), SM::CalculateMoveStopDistance(72.f, 45.f) > 121.5f);
+	TestTrue(TEXT("Stays close to the goal"), SM::CalculateMoveStopDistance(60.f, 45.f) < 120.f);
+	return true;
+}
+
 // The bare world has no NavMesh, so no hide location is ever reachable.
 IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEnemyFleeWithoutCoverTest, FTransitionTestBase, "FPS.EnemyAI.Flee.EndsWithoutCover", TransitionTestFlags)
 

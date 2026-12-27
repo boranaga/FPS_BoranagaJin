@@ -360,6 +360,9 @@ private:
 #pragma endregion
 
 #pragma region ADS
+public:
+	/** 0 = hip, 1 = fully aimed down sights. */
+	float GetAdsAlpha() const { return AdsAlpha; }
 protected:
 	// Aiming down sights (right mouse): puts the weapon's sight on the screen center, plus look / move sway and recoil kick.
 	// See Docs/ADS_AimSystem.md.
@@ -385,7 +388,9 @@ protected:
 	bool ComputeAdsHandTarget(AWeapon* Weapon, FTransform& OutHandRelative) const;
 	/** Blends the ADS hand target into ConvertedCurrentRecoil_Rot/Vec (the FABRIK effector) by AdsAlpha. */
 	void ApplyAdsToRightHand(AWeapon* Weapon, const FWeaponAdsSettings& Settings);
-	/** Applies the sway/kick spring offset to ConvertedCurrentRecoil_Rot/Vec around the sight, hip and ADS alike. */
+	/** Pitch (deg) of the held weapon from the breath of UPlayerBreathingComponent. */
+	float GetBreathSwayPitch(const FWeaponAdsSettings& Settings) const;
+	/** Applies the breath and the sway/kick spring offset to ConvertedCurrentRecoil_Rot/Vec around the sight, hip and ADS alike. */
 	void ApplySwayToRightHand(AWeapon* Weapon, const FWeaponAdsSettings& Settings);
 	void UpdateAdsSway(float DeltaTime, const FWeaponAdsSettings& Settings);
 	void AddAdsRecoilKick(const FWeaponAdsSettings& Settings);

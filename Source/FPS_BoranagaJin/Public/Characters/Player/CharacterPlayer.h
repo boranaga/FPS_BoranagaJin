@@ -32,6 +32,7 @@ class UPlayerCameraComponent;
 class UInventorySystemComponent;
 class UInteractionComponent;
 class UPickupMotionComponent;
+class UPlayerBreathingComponent;
 class UPlayerSound_DataAsset;
 class UCustomGameInstance;
 struct FPlayerSoundData;
@@ -140,6 +141,7 @@ public:
 
 
 	UFootstepComponent* GetFootstepComponent() const { return FootstepComponent; }
+	UPlayerBreathingComponent* GetBreathingComponent() const { return BreathingComponent; }
 
 	// for damage system comp and interactions with enemies
 	//UACDamageSystem* GetDamageSystemComponent() const { return DamageSystemComponent; }
@@ -238,6 +240,10 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Audio", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UFootstepComponent> FootstepComponent;
+
+	/** Breathing sounds and the rhythm of the breath sway (Docs/PlayerBreathing_Design.md). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Audio", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UPlayerBreathingComponent> BreathingComponent;
 
 
 	// This actor component is for handling camera shakes and state-based movement

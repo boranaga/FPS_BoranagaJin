@@ -1,9 +1,9 @@
-# 플레이어 숨소리 시스템 설계
+# 플레이어 숨소리 시스템
 
-- 작성일: 2026-12-26
-- 상태: **설계만 완료, 미구현.** 이 문서의 새 클래스, 함수, 설정값은 모두 제안이다.
-- 기준: HEAD `2fa2430`의 C++ 코드. 에셋 값은 `DT_CharacterComponents`, `BP_PlayerCharacter` 파일에서 직접 읽었다. 달리기 소모량(50/초), 달리기 하한(50), 대시 비용(100)은 테이블에 저장된 값이 없어 C++ 기본값이다.
-- 검증: 3장의 계산식은 별도 스크립트로 시뮬레이션했다(5장). 빌드, PIE, 청취 확인은 하지 않았다.
+- 작성일: 2026-12-26 (설계), 2026-12-27 (구현)
+- 상태: **1~5단계 구현 완료.** 6단계(AI 청각, 숨 참기)는 9장의 결정에 따라 넣지 않았다.
+- 검증: 빌드와 자동 테스트를 통과했고, 실제 맵을 화면 없이 실행해 재생 시점을 확인했다(8장). **귀로 듣는 확인과 음량 조정은 아직 하지 않았다.**
+- 남은 음원: 기침(`Player_Cough`), 사망(`Player_Death`). 코드는 준비되어 있고, 등록하기 전까지 조용히 넘어간다.
 
 ## 1. 요약
 
@@ -13,7 +13,7 @@
 - 스태미나가 회복되기 시작해도 숨은 몇 초 늦게 가라앉는다. 전력 질주 19초 뒤 숨이 완전히 조용해지기까지 약 24초가 걸린다.
 - 같은 위상을 `UPlayerCharacterAnimInstance`가 읽어 조준 흔들림에 쓰면, 숨소리와 총의 움직임이 맞는다.
 - 소리는 기존 `UGameAudioSubsystem`과 `GameSoundDataAsset`으로 재생한다.
-- **프로젝트에 숨소리 음원이 없다.** 구현 전에 음원을 준비해야 한다(7장).
+- 음원은 `/Game/BORANAGA/Sound/Character/PlayerBreath`의 녹음에서 들숨과 날숨을 하나씩 잘라 만들었다(7장).
 
 ## 2. 현재 코드에서 확인한 사실
 
@@ -24,7 +24,7 @@
 | `UStaminaComponent` | `GetStaminaPercent()`, `CanRun()` | 최대 1000, 달리기 초당 50 소모, 회복 초당 50, 회복 지연 1초 |
 | `UHealthComponent` | `GetHealthPercent()`, `IsBleeding()`, `OnDeath` | 최대 100, 출혈 기준 60%, 큰 피해 기준 25 |
 | `UPlayerMovementComponent` | `GetMovementState()`, `IsRunning()`, `IsCrouching()`, `IsProne()`, `GetActualVelocity()`, 점프/착지/대시/벽 달리기 델리게이트 | `GetMovementResetRevision()`으로 텔레포트와 로드를 감지 |
-| `UPlayerCharacterAnimInstance` | `AdsAlpha`(조준 정도) | `protected`이므로 읽기 함수가 필요 |
+| `UPlayerCharacterAnimInstance` | `GetAdsAlpha()`(조준 정도) | 이번에 추가한 읽기 함수 |
 | `UDecompressionSubsystem` | `FindVolumeAt(위치)`의 `GetOxygenConcentration()` | 질식 시작 기준은 기본 0.3 |
 | `UInventorySystemComponent` | `IsHeadgearActuallyEquipped()`, `GetEquippedHeadgear()` | 방독면 착용 여부 |
 
@@ -86,10 +86,11 @@ A는 지금 하는 동작의 최소 부하다. 땅 위 이동은 `실제 속도 
 | 앉아 걷기 | 0.06 | | 벽 점프 | 0.08 |
 | 걷기 | 0.10 | | 대시 | 0.12 |
 | 포복 | 0.15 | | 맨틀 시작 | 0.10 |
-| 공중 | 0.20 | | 강한 착지 | 0.05~0.12 (낙하 속도) |
+| 공중 | 0.20 | | 강한 착지 | 0.05~0.12 (낙하 속도 400~1200cm/s) |
 | 슬라이드 | 0.35 | | | |
 | 달리기 | 0.45 | | | |
 | 벽 달리기, 맨틀 | 0.50 | | | |
+| 다운 | 0.70 | | | |
 
 B는 최대 0.4까지 쌓이고 반감기 3초로 줄어든다.
 
@@ -145,7 +146,7 @@ $$V = V_{base}(R) \cdot \operatorname{lerp}(\text{은밀 배율}, 1, E^2)$$
 | B. 위상에 맞춘 들숨·날숨 단발음 **(추천)** | 빠르기, 크기, 음색을 각각 조절. 흔들림, AI 소음과 시점 일치. 발소리와 같은 구조 | 짧게 잘린 음원이 필요 |
 | C. MetaSound 안에서 전부 처리 | 샘플 단위로 정확 | 위상이 오디오 쪽에 있어 게임 코드가 읽기 어려움 |
 
-B로 하되, 각 SoundID에는 랜덤 변주가 든 Sound Cue나 MetaSound를 넣는다.
+B로 구현했다. 각 SoundID에는 변주를 무작위로 고르는 Sound Cue가 들어 있다.
 
 ### 4.2 한 호흡의 진행
 
@@ -166,19 +167,21 @@ B로 하되, 각 SoundID에는 랜덤 변주가 든 Sound Cue나 MetaSound를 �
 | 50 | 피격 `Player_Hurt` | 총알, 근접, 폭발, 돌진 피해. 재사용 대기 0.4초 |
 | 10 | 호흡 | 위 소리가 없을 때 |
 
-높은 소리가 나면 숨을 페이드아웃하고, 끝나면 들숨부터 다시 시작한다. `Player_Hurt`와 `Player_Death`는 `ESoundID`에 이미 있지만 C++에서 재생하는 곳이 없다.
+높은 소리가 나면 숨을 페이드아웃한다. 그동안 위상은 숨을 다 내쉰 지점까지만 가서 기다리고, 소리가 끝나면 들숨부터 다시 시작한다. 위상이 건너뛰지 않으므로 총도 튀지 않는다. 등록되지 않은 소리는 숨을 끊지 않는다.
 
 ### 4.4 특수 상황
 
 | 상황 | 처리 |
 |---|---|
-| 다운(`EMS_Downed`) | 첫 0.4초는 숨이 막힌 듯 정지, 이후 Injured 음색 |
+| 다운(`EMS_Downed`) | 첫 0.4초는 숨이 막힌 듯 정지, 이후 Injured 음색. 스태미나가 가득해도 들리도록 활동 값을 0.70으로 둠 |
 | 텔레포트, 로드, 빙의 | `GetMovementResetRevision()`이 바뀌면 재생 중인 숨을 멈추고 B를 0, E를 현재 F로 맞춤 |
 | 캐비닛, 엘리베이터 | 이동 연출 중에는 스태미나가 회복되지 않으므로 숨이 잠시 유지됨. 의도된 동작으로 둠 |
-| 방독면 | 음원은 그대로 쓰고 로패스 필터와 볼륨 1.2배로 답답한 느낌을 줌 |
+| 방독면(`AGasMaskItem`) | 방독면 녹음으로 만든 전용 소리를 씀. 단계별 음색은 없고, 부하에 따라 피치가 0.95에서 1.12로 올라감 |
 | 로컬 플레이어가 아님 | 재생하지 않음 |
 
 ## 5. 시뮬레이션 결과
+
+이 표의 주요 수치는 자동 테스트 `FPS.Breathing.Sprint`와 `.Load`가 C++ 코드로 다시 확인한다.
 
 ### 5.1 19초 전력 질주 후 정지 (체력 100%)
 
@@ -212,133 +215,140 @@ B로 하되, 각 SoundID에는 랜덤 변주가 든 Sound Cue나 MetaSound를 �
 
 | 파일 | 내용 |
 |---|---|
-| `Public/Characters/Player/PlayerBreathingSettings.h` | `FPlayerBreathingSettings`, `EPlayerBreathTier`, 입력/상태 구조체 |
-| `Public/Characters/Player/PlayerBreathingModel.h` | 3장의 계산. 월드와 액터 없이 테스트할 수 있는 순수 함수 |
-| `Public/Characters/Player/PlayerBreathingComponent.h`, `.cpp` | 입력 수집, 위상 진행, 재생 |
+| `Public/Characters/Player/PlayerBreathingSettings.h` | 설정 `FPlayerBreathingSettings`, `FPlayerBreathSwaySettings`, 단계 `EPlayerBreathTier` |
+| `Public/Characters/Player/PlayerBreathingModel.h`, `.cpp` | 3장의 계산과 위상 진행(`FPlayerBreathState`). 월드와 액터 없이 테스트할 수 있음 |
+| `Public/Characters/Player/PlayerBreathingComponent.h`, `.cpp` | `UPlayerBreathingComponent`: 입력 수집, 재생, 우선순위 |
 | `Private/Characters/Player/PlayerBreathingTests.cpp` | 자동 테스트 |
 
-```cpp
-// 제안 코드: 프로젝트에 적용되지 않음
-struct FPlayerBreathInputs
-{
-    float StaminaPercent = 1.f;
-    float MinRunStaminaPercent = 0.05f;
-    float HealthPercent = 1.f;
-    bool bBleeding = false;
-    float Activity = 0.f;       // 3.2의 A
-    float OxygenRatio = 1.f;
-    float SuffocationThreshold = 0.3f;
-};
+다른 코드에서 쓸 함수는 다음과 같다.
 
-struct FPlayerBreathState
-{
-    float Exertion = 0.f, Burst = 0.f, Injury = 0.f, Hypoxia = 0.f;
-    float Load = 0.f;           // R
-    float Phase = 0.f;          // [0, 1): 0 = 들숨 시작
-    float InhaleRatio = 0.4f;   // 이번 호흡에 고정
-    EPlayerBreathTier Tier = EPlayerBreathTier::Calm;
-};
+| 함수 | 용도 |
+|---|---|
+| `ACharacterPlayer::GetBreathingComponent()` | 컴포넌트 |
+| `GetBreathLoad()`, `GetBreathTier()` | 호흡 부하 R과 단계. HUD나 후처리용. 블루프린트에서도 사용 가능 |
+| `GetBreathPhase()`, `GetBreathWave()` | 위상(0~1)과 폐가 찬 정도(−1~1) |
+| `OnBreath` | 들숨과 날숨마다 호출되는 델리게이트 |
+| `GetCurrentVoice()` | 지금 입에서 나는 소리 |
 
-UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
-class UPlayerBreathingComponent : public UActorComponent
-{
-    GENERATED_BODY()
-public:
-    float GetBreathPhase() const;                       // 흔들림용
-    float GetBreathLoad() const;                        // HUD, 후처리 효과용
-    void NotifyDamage(const FDamageParams& Applied);    // ReceiveDamage에서 호출
-
-    DECLARE_MULTICAST_DELEGATE_OneParam(FOnPlayerBreath, const FPlayerBreathEvent&);
-    FOnPlayerBreath OnBreath;                           // 들숨/날숨마다. 테스트와 디버그용
-
-private:
-    UPROPERTY(EditDefaultsOnly, Category = "Breathing")
-    FPlayerBreathingSettings Settings;
-
-    FPlayerBreathState State;
-
-    UPROPERTY(Transient)
-    TObjectPtr<UAudioComponent> VoiceComponent;         // 지금 나는 목소리 하나
-};
-```
-
-**틱 순서**: `UStaminaComponent`는 `TG_PostPhysics`에서 이동 컴포넌트 뒤에 돈다. 숨소리도 `TG_PostPhysics`로 두고 스태미나 컴포넌트를 선행 조건으로 걸어, 같은 프레임의 최신 값을 읽는다.
+**틱 순서**: `UStaminaComponent`는 `TG_PostPhysics`에서 이동 컴포넌트 뒤에 돈다. 숨소리도 `TG_PostPhysics`이고 스태미나 컴포넌트를 선행 조건으로 걸어, 같은 프레임의 최신 값을 읽는다.
 
 ### 6.2 기존 코드 변경
 
 | 대상 | 변경 |
 |---|---|
-| `ACharacterPlayer` | 컴포넌트 생성과 Getter. `ReceiveDamage`에서 `AppliedInfo`를 만든 뒤 `NotifyDamage` 호출 |
-| `UStaminaComponent` | `GetMinimumRunStamina()` 추가 (현재 private 값) |
+| `ACharacterPlayer` | 컴포넌트 생성과 Getter. `ReceiveDamage`에서 실제 적용된 피해를 `NotifyDamage`로 전달 |
+| `UStaminaComponent` | `GetMinimumRunStamina()` 추가 |
 | `AOxygenVolume` | `GetSuffocationThreshold()` 추가 |
-| `ESoundID` | **맨 끝에** 추가: `Player_Breath_Light/Medium/Heavy/Injured_In`과 `_Out` 8개, `Player_Cough`, `Player_Gasp` |
-| `UGameAudioSubsystem::PlaySoundAttached` | `VolumeScale`, `PitchScale` 인자 추가(기본 1). `PlaySoundAtLocation`에는 이미 있음 |
-| `UPlayerCharacterAnimInstance` | `GetAdsAlpha()` 추가, 호흡 흔들림 추가(6.3) |
-
-설정은 발소리와 똑같이 `BP_PlayerCharacter`의 컴포넌트에 둔다. 자주 조정하는 값은 반감기, 분당 호흡 수 범위, 볼륨 구간, 단계 기준이다.
-
-`PlayerCharacterAnimInstance.cpp`는 CP949 인코딩이다(`.h`는 UTF-8). UTF-8로 다시 저장하면 한글 주석이 깨지므로 주의한다.
+| `ESoundID` | 맨 끝에 12개 추가: `Player_Breath_Light/Medium/Heavy/Injured/Mask_In`과 `_Out`, `Player_Cough`, `Player_Gasp` |
+| `UGameAudioSubsystem::PlaySoundAttached` | `VolumeScale`, `PitchScale` 인자 추가(기본 1). 기존 호출의 동작은 그대로임 |
+| `UPlayerCharacterAnimInstance` | `GetAdsAlpha()`, 호흡 흔들림(6.3) |
+| `FPlayerAnimationData` (`DT_PlayerAnim`) | `BreathSway` 추가 |
 
 ### 6.3 조준 흔들림 연동
 
-현재 조준 흔들림(`UpdateAdsSway`)은 시점 회전과 이동 입력에만 반응한다. 호흡 위상으로 만든 작은 상하 회전을 `ApplySwayToRightHand`에서 더한다.
+기존 조준 흔들림(`UpdateAdsSway`)은 시점 회전과 이동 입력에만 반응한다. 여기에 호흡 위상으로 만든 작은 상하 회전을 `ApplySwayToRightHand`에서 더한다. 숨을 들이쉬면 총구가 올라간다.
 
 $$\text{Pitch} = \operatorname{lerp}(0.1°, 0.5°, R) \cdot w(\phi) \cdot \operatorname{lerp}(\text{HipScale}, 1, AdsAlpha)$$
 
-w(φ)는 들숨 동안 −1에서 1로, 날숨 동안 1에서 −1로 부드럽게 움직이는 곡선이다. `ApplySwayToRightHand`는 기존 흔들림이 0이면 바로 반환하므로, 그 검사 **전에** 호흡 값을 합쳐야 한다. 설정은 `DT_PlayerAnim`에 둔다.
+w(φ)는 들숨 동안 −1에서 1로, 날숨 동안 1에서 −1로 부드럽게 움직이는 곡선이다. 설정은 `DT_PlayerAnim`의 `BreathSway`에 있다(`Pitch` 0.1°/0.5°, `HipScale` 0.4). 무기의 `bEnableSway`가 꺼져 있으면 호흡 흔들림도 꺼진다. 총이 아닌 손전등이나 맨손에는 적용되지 않는다.
 
 발사체는 카메라에서 나가므로 이 흔들림은 보이기만 하고 명중에는 영향을 주지 않는다.
 
-### 6.4 AI 청각 (기본 꺼짐)
+### 6.4 설정과 확인 방법
 
-발소리의 AI 소음은 BP에서 켜져 있다. 숨소리도 날숨마다 `UAISense_Hearing::ReportNoiseEvent`를 부르면 되지만 **기본값은 끔**을 추천한다.
+숨소리 설정은 `BP_PlayerCharacter`의 `BreathingComponent`에 있다. 자주 만질 값은 다음과 같다.
+
+| 바꾸고 싶은 것 | 설정 | 기본값 |
+|---|---|---|
+| 숨소리 전체 크기 | `Volume` | 1 |
+| 특정 소리의 크기 | `GameSoundDataAsset`의 해당 항목 `VolumeMultiplier` | 1 (`Player_Hurt`는 0.7) |
+| 평상시에도 들리게 | `VolumeLoadRange`의 X를 낮춤 | 0.15 |
+| 숨이 더 빨리 / 늦게 가라앉게 | `FallHalfLife` | 4초 |
+| 호흡 속도 | `BreathsPerMinute` | 14, 46 |
+| 단계가 바뀌는 시점 | `TierEnter`, `TierExit` | 3.6의 표 |
+| 소리 끄기 | `bEnableSound` (흔들림은 유지) | 켜짐 |
+
+콘솔에서 `fps.Breathing.Debug 1`을 입력하면 부하, 단계, 분당 호흡 수, 현재 소리가 화면에 나온다. `log LogPlayerBreathing Verbose`는 숨마다 한 줄씩 로그를 남긴다.
+
+### 6.5 AI 청각 (구현하지 않음)
+
+발소리의 AI 소음은 BP에서 켜져 있다. 숨소리는 D2의 추천안에 따라 **적에게 들리지 않는다.** 나중에 넣는다면 날숨마다 `UAISense_Hearing::ReportNoiseEvent`를 부르면 된다.
 
 - 적은 일반 소음을 들으면 그 위치를 조사하러 간다. 숨소리가 1~2초마다 보고되면 가만히 숨어 있어도 위치가 계속 갱신된다.
-- 켤 경우: Medium 이상에서만, 3초에 한 번 이하, `MaxRange` 600cm에 Loudness = V. 엔진은 두 값을 곱하므로 최대 6m다.
+- 넣을 경우: Medium 이상에서만, 3초에 한 번 이하, `MaxRange` 600cm에 Loudness = V. 엔진은 두 값을 곱하므로 최대 6m다.
 - 사용자 볼륨 설정과 무관하게 계산해야 한다.
 
-## 7. 필요한 음원
+## 7. 음원
 
-`Content`에서 숨소리로 보이는 이름의 에셋을 찾지 못했다. 아래가 필요하다.
+원본 16개는 그대로 두고, 필요한 부분만 잘라 새 에셋으로 만들었다. 모두 모노이고, 앞쪽 무음을 제거하고 음량을 맞췄다. **파형과 스펙트럼을 분석해 골랐으며, 직접 들어 보고 고른 것은 아니다.**
 
-| 종류 | 변주 수 | 길이 |
+| 소리 | 원본 | 변주 (들숨 / 날숨) |
 |---|---|---|
-| Light 들숨 / 날숨 | 각 4 | 0.8초 이하 |
-| Medium 들숨 / 날숨 | 각 5 | 0.7초 이하 |
-| Heavy 들숨 / 날숨 | 각 6 | 0.6초 이하 |
-| Injured 들숨 / 날숨 | 각 4 | 0.9초 이하 |
-| 기침 / 크게 들이쉼 | 4 / 2 | 1.5초 이하 |
-| 피격 / 사망 | 5 / 2 | 0.6초 / 2초 이하 |
+| Light | `heavy-breath-male-63980`의 느린 뒷부분(13~21초) | 3 / 4 |
+| Medium | 같은 파일의 앞부분(0~6초) | 5 / 5 |
+| Heavy | 같은 파일의 가장 빠른 부분(4~12초) | 6 / 6 |
+| Injured | Light와 같은 구간에 7~8Hz의 떨림을 더함 | 2 / 3 |
+| Mask | `gas-mask-breath-69348` | 4 / 5 |
+| Gasp | `breathe-in-breathe-out-101088`, `inhale-exhale-230173`의 들숨 | 2 |
+| Hurt | 프로젝트에 이미 있던 `Import_Download/Player`의 `paingrunts_02`, `_03` | 2 |
+| 기침, 사망 | **없음** | - |
 
-- 모두 **같은 사람 목소리**여야 한다. 단계가 바뀔 때 다른 사람처럼 들리면 어색하다.
-- 앞쪽 무음은 잘라낸다. 무음이 있으면 흔들림과 어긋난다.
-- 모노, 감쇠 없음, 사운드 클래스는 `SC_SFX`로 한다. 랜덤 피치는 ±0.03 정도로 작게 한다.
+- 네 단계를 모두 `heavy-breath-male` 하나에서 만든 이유는 같은 사람 목소리로 이어지게 하기 위해서다. 들숨과 날숨이 뚜렷하게 나뉘고 잡음도 적었다.
+- 나머지 파일은 여성 목소리로 표시되어 있거나, 배경 잡음이 크거나, 심장 소리가 섞여 있거나, 위 파일과 역할이 겹쳐 쓰지 않았다.
+- Injured는 임시에 가깝다. 실제로 떨리는 숨 녹음이 있으면 바꾸는 것이 좋다.
 
-음원이 없어도 1, 2단계는 진행할 수 있다. 등록되지 않은 소리는 조용히 넘어간다.
+| 위치 (`/Game/BORANAGA/Sound/Character/PlayerBreath/`) | 내용 |
+|---|---|
+| `Clips/SW_PlayerBreath_*` | 잘라낸 소리 45개 |
+| `Cues/PlayerBreath_*_Cue`, `Cues/PlayerHurt_Cue` | 무작위 재생 큐 12개. 사운드 클래스는 `SC_SFX` |
 
-## 8. 구현 순서
+소리를 바꾸려면 큐의 Wave Player를 교체하거나 Random 노드에 추가한다. 기침과 사망 소리는 `GameSoundDataAsset`의 `SoundDataMap`에 `Player_Cough`, `Player_Death` 항목을 추가하면 바로 재생된다. 거리 감쇠(Attenuation)는 비워 둔다.
 
-| 단계 | 작업 | 완료 기준 |
+## 8. 구현 단계와 검증
+
+| 단계 | 작업 | 상태 |
 |---|---|---|
-| 1 | 계산 모델, 설정, 자동 테스트 | 5장 수치가 테스트에서 재현됨 |
-| 2 | 컴포넌트, 입력 수집, 화면 디버그 표시 | PIE에서 R, 분당 호흡, 단계가 상황에 맞게 변함 |
-| 3 | SoundID, 재생, 우선순위, 음원 등록 | 질주, 회복, 부상 숨소리가 끊김 없이 이어짐 |
-| 4 | 기침, 크게 들이쉼, 피격, 사망, 방독면 | 두 목소리가 겹치지 않음 |
-| 5 | 조준 흔들림 | 숨소리와 총 움직임이 맞음 |
-| 6 (선택) | AI 청각, 숨 참기, 달리기 보폭과 호흡 맞추기 | 9장 결정에 따름 |
+| 1 | 계산 모델, 설정, 자동 테스트 | 완료 |
+| 2 | 컴포넌트, 입력 수집, 화면 디버그 표시 | 완료 |
+| 3 | SoundID, 재생, 우선순위, 음원 등록 | 완료 |
+| 4 | 크게 들이쉼, 피격, 방독면 | 완료 |
+| 4 | 기침, 사망 | 코드 완료, 음원 없음 |
+| 5 | 조준 흔들림 | 완료 |
+| 6 (선택) | AI 청각, 숨 참기, 달리기 보폭과 호흡 맞추기 | 하지 않음 (9장) |
 
-### 테스트
+### 자동 테스트 (모두 통과)
 
-- **자동(`FPS.Breathing.*`)**: 30/60/144fps 결과 일치, 스태미나 49에서 F가 1, 단계가 경계에서 깜빡이지 않음, 긴 프레임에서 소리 1회, 비정상 설정값 보정, SoundID 등록 확인
-- **PIE**: 질주 후 회복, Shift 계속 누르기, 저체력 정지, 앉기와 엎드리기, 가스(방독면 유무), 창문 파손으로 산소 감소, 사망 후 로드, 텔레포트, 캐비닛 진입
+| 테스트 | 확인 내용 |
+|---|---|
+| `FPS.Breathing.Sprint` | 5.1의 수치, 30/60/144fps 일치, Shift를 계속 눌러도 단계가 깜빡이지 않음 |
+| `FPS.Breathing.Load` | 스태미나 49에서 탈진, 체력별 부하, 산소, 순간 부하의 한도 |
+| `FPS.Breathing.Phase` | 들숨과 날숨 시점, 멈췄다가 들숨부터 재개, 긴 프레임, 잘못된 설정값 보정, 끊김 없는 흔들림 |
+| `FPS.Breathing.Assets` | 숨소리 10개와 `Player_Gasp`, `Player_Hurt`의 등록, 사운드 클래스, 길이 |
+| `FPS.BreathingRuntime.Player` | 실제 맵: 평상시 무음, 탈진, 피격 후 재개, 저체력, 사망 후 정지 |
+| `FPS.BreathingRuntime.Voices` | 실제 맵: 산소 부족과 크게 들이쉼, 다운, 방독면, 소총이 호흡과 함께 움직임(상관계수 0.998), 이동 상태 리셋 |
 
-## 9. 결정이 필요한 항목
+`FPS.BreathingRuntime`은 플레이어가 있는 맵에서 실행한다.
 
-| 번호 | 질문 | 추천 |
+```text
+UnrealEditor-Cmd <프로젝트.uproject> /Game/LevelS/Boranaga/LV_Boranaga_4 -game -RenderOffscreen -muteaudio -userdir=<임시 폴더> -ExecCmds="Automation RunTests FPS.BreathingRuntime; Quit"
+```
+
+### PIE에서 직접 확인할 것
+
+- 질주 후 회복할 때 단계가 바뀌는 느낌과 숨소리의 크기(발소리, 총소리와 비교)
+- 조준 중 호흡 흔들림의 크기
+- 앉기와 엎드리기의 작은 숨, 저체력의 떨리는 숨, 방독면 숨소리
+- 가스, 창문 파손으로 인한 산소 감소, 세이브 로드, 캐비닛과 엘리베이터
+
+## 9. 결정한 항목
+
+2026-12-27에 모두 추천안으로 정했다.
+
+| 번호 | 질문 | 결정 |
 |---|---|---|
 | D1 | 평상시 숨소리를 낼까? | 내지 않음. 필요하면 볼륨 구간의 시작값(0.15)을 낮추면 됨 |
-| D2 | 적이 숨소리를 듣게 할까? | 우선 끔. 숨 참기와 함께 도입하면 숨는 플레이에 긴장감을 줄 수 있음 |
-| D3 | 숨 참기 키를 넣을까? | 2차 작업. 참는 동안 스태미나를 쓰고, 놓으면 `Player_Gasp` 재생 |
+| D2 | 적이 숨소리를 듣게 할까? | 넣지 않음. 나중에 숨 참기와 함께 도입하면 숨는 플레이에 긴장감을 줄 수 있음 |
+| D3 | 숨 참기 키를 넣을까? | 이번에는 넣지 않음. 넣는다면 참는 동안 스태미나를 쓰고, 놓으면 `Player_Gasp` 재생 |
 | D4 | 호흡 흔들림이 명중에도 영향을 줄까? | 보이기만 함 |
 
 ## 10. 관련 파일과 문서
