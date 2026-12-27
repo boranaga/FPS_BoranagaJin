@@ -529,5 +529,8 @@ void UPlayerMovementComponent::SyncStaminaActivity(bool bDashFrame)
 		bIsRunning && !bDashActive && Input.MovementInput2D.Y > 0.f &&
 		FVector::DotProduct(ActualVelocity, Input.WorldInputDir) > 1.0 && Velocity.Size2D() > 1.0;
 	// Recovery and running drain are mutually exclusive. No recovery during dash, downed or dead.
-	StaminaComponent->SetMovementActivity(bDrain, bActive && !bDashActive && !bDrain);
+	// Climbing costs nothing, but only a climber who hangs still recovers.
+	const bool bClimbing = CurrentMovementState == EMovementState::EMS_Ladder &&
+		(LadderRuntime.Phase != ELadderPhase::Climb || LadderRuntime.Climb.Direction != 0);
+	StaminaComponent->SetMovementActivity(bDrain, bActive && !bDashActive && !bDrain && !bClimbing);
 }

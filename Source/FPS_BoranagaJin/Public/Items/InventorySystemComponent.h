@@ -67,6 +67,31 @@ private:
 	void UpdateGameplayItemInputRelease();
 	void NotifyEquippedItemInputBlockChanged(bool bBlocked);
 
+#pragma region LadderHands
+public:
+	/** Both hands are on a ladder: the held item is put away and comes back after the climb. */
+	bool AreHandsStowed() const { return bHandsStowed; }
+	/** The item that comes back into the hand after the climb. */
+	AItem* GetStowedItem() const { return StowedItem; }
+private:
+	void UpdateLadderHands(float DeltaTime);
+	void StowHeldItems();
+	void TakeOutStowedItem();
+	/** A light that was on keeps shining from the camera. */
+	void StartCarriedLights();
+	void StopCarriedLights();
+	UPROPERTY(Transient)
+	TObjectPtr<AItem> StowedItem = nullptr;
+	/** Unequip was called for this item and its callback is still to come. */
+	TWeakObjectPtr<AItem> ItemBeingStowed;
+	TWeakObjectPtr<AFlashlightItem> CarriedFlashlight;
+	TWeakObjectPtr<class AWeaponLightAttachmentItem> CarriedWeaponLight;
+	bool bHandsStowed = false;
+	/** Time left to bring the off-hand flashlight back, once the weapon is ready. */
+	float OffHandReturnTime = 0.f;
+	bool bStowedOffHandFlashlight = false;
+#pragma endregion
+
 public:
 
 	UPROPERTY(BlueprintAssignable, Category = "Weapon")

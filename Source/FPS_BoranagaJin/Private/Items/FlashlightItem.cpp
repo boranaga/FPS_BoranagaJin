@@ -4,6 +4,7 @@
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Enemies/EnemyLightSourceSubsystem.h"
 
+#include "Camera/CameraComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "EnhancedInputComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -214,7 +215,10 @@ void AFlashlightItem::OnEquipEnded(ACharacterPlayer* UsingCharacter)
 	Character = UsingCharacter;
 	bIsEquipping = false;
 	bIsEquipped = true;
+	const bool bWasCarriedOn = bIsLightCarried && bIsFlashlightOn;
+	ReturnLightToItem();
 	RegisterLightForEnemyAI();
+	if (bWasCarriedOn) { SetLightEnabled(true); }
 
 	// 장착과 전원 상태는 서로 독립적이다.
 	// 장착 완료 시 자동으로 켜지 않고, 좌클릭에서만 ToggleFlashlight()를 호출한다.
@@ -225,6 +229,42 @@ void AFlashlightItem::OnEquipEnded(ACharacterPlayer* UsingCharacter)
 		TurnOnFlashlight();
 	}
 	SetInputActionBinding();
+}
+
+void AFlashlightItem::StartCarriedLight(ACharacterPlayer* Carrier)
+{
+	UCameraComponent* Camera = IsValid(Carrier) ? Carrier->GetCameraComponent() : nullptr;
+	if (!IsValid(Camera) || !IsValid(FlashlightLight) || !HasBatteryCharge()) { return; }
+
+	Character = Carrier;
+	if (!bIsLightCarried)
+	{
+		bIsLightCarried = true;
+		LightOnItem = FlashlightLight->GetRelativeTransform();
+		FlashlightLight->AttachToComponent(Camera, FAttachmentTransformRules::KeepWorldTransform);
+	}
+	// 손이 빛을 가리지 않도록 카메라보다 조금 위에 둔다.
+	FlashlightLight->SetRelativeLocationAndRotation(FVector(10.0, 0.0, 8.0), FRotator::ZeroRotator);
+	TurnOnFlashlight();
+	SetLightEnabled(!bIsBroken);
+	RegisterLightForEnemyAI();
+}
+
+void AFlashlightItem::StopCarriedLight()
+{
+	if (!bIsLightCarried) { return; }
+	ReturnLightToItem();
+	TurnOffFlashlight();
+	if (!bIsEquipped) { UnregisterLightForEnemyAI(); }
+}
+
+void AFlashlightItem::ReturnLightToItem()
+{
+	if (!bIsLightCarried) { return; }
+	bIsLightCarried = false;
+	if (!IsValid(FlashlightLight)) { return; }
+	FlashlightLight->AttachToComponent(ItemMesh, FAttachmentTransformRules::KeepRelativeTransform);
+	FlashlightLight->SetRelativeTransform(LightOnItem);
 }
 
 void AFlashlightItem::OnUnequipEnded()
@@ -249,6 +289,7 @@ void AFlashlightItem::OnDeactivateToPool()
 	bIsEquipping = false;
 	bIsEquipped = false;
 	bIsOffHand = false;
+	ReturnLightToItem();
 	ResetInputActionBinding();
 	TurnOffFlashlight();
 	UnregisterLightForEnemyAI();
@@ -297,7 +338,8 @@ bool AFlashlightItem::AttachItemToPlayer(ACharacterPlayer* TargetCharacter)
 	ItemMesh->SetVisibility(true);
 
 	// 장착만 수행한다. 전원 ON/OFF는 좌클릭 UseItem()에서 별도로 처리한다.
-	SetLightEnabled(false);
+	// 카메라에서 비추던 빛은 장착이 끝날 때 손으로 옮긴다.
+	if (!bIsLightCarried) { SetLightEnabled(false); }
 
 	return true;
 }

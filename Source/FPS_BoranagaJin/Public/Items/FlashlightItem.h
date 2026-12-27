@@ -53,6 +53,17 @@ public:
 	void UpdateOffHandPose(const FTransform& InHand, float InHandAlpha);
 	virtual void Unequip(ACharacterPlayer* TargetCharacter) override;
 	virtual bool IsEquipFinished() const override { return bIsEquipped; }
+	/**
+	 * The light shines from the camera of the player while the item is put away (both hands on a ladder). It keeps using the
+	 * battery and enemies keep seeing it. Equipping the flashlight again moves the light back into the hand.
+	 */
+	void StartCarriedLight(ACharacterPlayer* Carrier);
+	void StopCarriedLight();
+	bool IsLightCarried() const { return bIsLightCarried; }
+private:
+	void ReturnLightToItem();
+	bool bIsLightCarried = false;
+	FTransform LightOnItem;
 protected:
 	void StartEquip(ACharacterPlayer* TargetCharacter, float Duration);
 	void OnEquipEnded(ACharacterPlayer* UsingCharacter);

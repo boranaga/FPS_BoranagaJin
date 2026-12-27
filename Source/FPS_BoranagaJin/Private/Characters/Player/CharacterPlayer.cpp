@@ -21,7 +21,9 @@
 #include "Data/PlayerSoundData.h"
 #include "Settings/FPSGameUserSettings.h"
 
+#include "Objects/DestructibleLadder.h"
 #include "Objects/DestructibleObject.h"
+#include "GameFramework/InputSettings.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -401,6 +403,13 @@ void ACharacterPlayer::WritePlayerSaveData(FPlayerSaveData& OutSaveData) const
 	// Never retain a previous equipment snapshot when writing into reused save data.
 	OutSaveData.HeadgearInventorySlots.Reset();
 	OutSaveData.PlayerTransform = GetActorTransform();
+	OutSaveData.LadderID.Invalidate();
+	OutSaveData.LadderRung = 0;
+	if (IsValid(MovementComponent) && MovementComponent->IsOnLadder() && IsValid(MovementComponent->GetLadder()))
+	{
+		OutSaveData.LadderID = MovementComponent->GetLadder()->GetInstanceID();
+		OutSaveData.LadderRung = MovementComponent->GetLadderRung();
+	}
 
 	if (HealthComponent)
 	{
@@ -447,6 +456,8 @@ void ACharacterPlayer::LoadPlayerSaveData(const FPlayerSaveData& SaveData)
 
 	SetActorTransform(SaveData.PlayerTransform, false, nullptr, ETeleportType::TeleportPhysics);
 	ResetPlayerMovementAfterTeleport();
+	// An invalid id also cancels a restore that is still waiting.
+	if (IsValid(MovementComponent)) MovementComponent->RequestLadderRestore(SaveData.LadderID, SaveData.LadderRung);
 	if (InventorySystem)
 	{
 		UE_LOG(LogTemp, Error, TEXT("void ACharacterPlayer::LoadPlayerSaveData(const FPlayerSaveData& SaveData 2)"));
@@ -821,6 +832,21 @@ void ACharacterPlayer::ClearMoveInput()
 	if (IsToggleMode(&UFPSGameUserSettings::SprintMode)) { MovementComponent->SetShiftPressed(false); }
 }
 
+float ACharacterPlayer::LimitLadderLook(float YawInput) const
+{
+	if (!MovementComponent->IsOnLadder()) { return YawInput; }
+	// The limit is in degrees, the input still gets the scale of APlayerController::AddYawInput.
+	float Scale = 1.f;
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	if (GetDefault<UInputSettings>()->bEnableLegacyInputScales && IsValid(PC))
+	{
+		PRAGMA_DISABLE_DEPRECATION_WARNINGS
+		Scale = PC->GetDeprecatedInputYawScale();
+		PRAGMA_ENABLE_DEPRECATION_WARNINGS
+	}
+	return FMath::IsNearlyZero(Scale) ? YawInput : MovementComponent->LimitLadderYawInput(YawInput * Scale) / Scale;
+}
+
 void ACharacterPlayer::HandleLookInput(const FInputActionValue& Value)
 {
 	//UE_LOG(LogTemp, Error, TEXT("Player Mouse Input!"));
@@ -841,7 +867,7 @@ void ACharacterPlayer::HandleLookInput(const FInputActionValue& Value)
 			FVector2D(InputVector.X, Settings && Settings->bInvertY ? -InputVector.Y : InputVector.Y) * Sensitivity);
 		return;
 	}
-	AddControllerYawInput(InputVector.X);
+	AddControllerYawInput(LimitLadderLook(InputVector.X));
 	AddControllerPitchInput(InputVector.Y);
 }
 
@@ -936,7 +962,7 @@ void ACharacterPlayer::StartCrouchInput()
 
 void ACharacterPlayer::StartProneInput()
 {
-	if (!IsValid(MovementComponent)) { return; }
+	if (!IsValid(MovementComponent) || MovementComponent->IsOnLadder()) { return; }
 	// 엎드리면 앉기 토글을 풀어, 다시 Z로 일어설 때 선 자세까지 일어선다.
 	if (MovementComponent->SetProneWanted(!MovementComponent->IsProneWanted()) && IsToggleMode(&UFPSGameUserSettings::CrouchMode))
 	{

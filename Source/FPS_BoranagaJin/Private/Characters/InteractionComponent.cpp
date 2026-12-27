@@ -1,10 +1,12 @@
 ﻿#include "Characters/InteractionComponent.h"
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/PickupMotionComponent.h"
+#include "Characters/Player/PlayerMovementComponent.h"
 #include "PlayerUISubsystem.h"
 #include "Items/InventorySystemComponent.h"
 #include "Items/ItemPickUp.h"
 #include "Items/Weapons/Weapon.h"
+#include "Objects/DestructibleLadder.h"
 #include "Objects/ExitDoor.h"
 #include "Objects/Monitor.h"
 #include "Components/ControlPanelButtonComponent.h"
@@ -15,6 +17,7 @@
 #include "GameFramework/Actor.h"
 #include "Engine/EngineTypes.h"
 #include "Engine/LocalPlayer.h"
+#include "EngineUtils.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "GameFramework/InputSettings.h"
@@ -114,6 +117,13 @@ void UInteractionComponent::TryInteract()
     if (AMonitor* Monitor = FocusedMonitor.Get())
     {
         Monitor->StopScreenFocus();
+        return;
+    }
+
+    if (UPlayerMovementComponent* Movement = OwnerCharacter ? OwnerCharacter->GetPlayerMovementComponent() : nullptr;
+        Movement && Movement->IsOnLadder())
+    {
+        Movement->LetGoOfLadder();
         return;
     }
 
@@ -274,6 +284,15 @@ void UInteractionComponent::UpdateInteractionTarget()
         return;
     }
 
+    // Both hands are on the ladder. The interact key lets go (TryInteract).
+    if (const UPlayerMovementComponent* Movement = OwnerCharacter->GetPlayerMovementComponent(); Movement && Movement->IsOnLadder())
+    {
+        SetControlPanel(nullptr);
+        ClearInteractionTarget();
+        UpdateInteractionPrompt();
+        return;
+    }
+
     // Explicit camera-traced world interactables (e.g., ExitDoor) take priority.
     // If no valid interface actor is hit, reuse the legacy nearby-item search.
     AActor* NextTarget = nullptr;
@@ -298,6 +317,10 @@ void UInteractionComponent::UpdateInteractionTarget()
         }
     }
 
+    if (!IsValid(NextTarget))
+    {
+        NextTarget = SearchLadders();
+    }
     if (!IsValid(NextTarget))
     {
         NextTarget = SearchItems();
@@ -588,6 +611,10 @@ bool UInteractionComponent::FindBestInteractionPoint(AActor* Target, FVector& Ou
         {
             OutLocation = ExitDoor->GetInteractionPromptLocation();
         }
+        else if (const ADestructibleLadder* Ladder = Cast<ADestructibleLadder>(Target))
+        {
+            OutLocation = Ladder->GetPromptLocation(IsValid(OwnerCharacter) ? OwnerCharacter->GetNavAgentLocation() : Target->GetActorLocation());
+        }
         else
         {
             OutLocation = Target->GetActorLocation();
@@ -771,6 +798,24 @@ void UInteractionComponent::ClearInteractionTarget()
 bool UInteractionComponent::IsActorInteractable(AActor* TargetActor) const
 {
     return IsValid(TargetActor) && TargetActor->Implements<UInteractableInterface>();
+}
+
+AActor* UInteractionComponent::SearchLadders() const
+{
+    // The trace misses a ladder easily: it goes between the rungs, and from the upper floor the ladder is below the view.
+    // ADestructibleLadder::CanInteract checks the place and the view itself.
+    AActor* Best = nullptr;
+    double BestDistance = TNumericLimits<double>::Max();
+    for (TActorIterator<ADestructibleLadder> It(GetWorld()); It; ++It)
+    {
+        const double Distance = FVector::DistSquared2D(It->GetActorLocation(), OwnerCharacter->GetActorLocation());
+        if (Distance < BestDistance && CanInteractWithActor(*It))
+        {
+            Best = *It;
+            BestDistance = Distance;
+        }
+    }
+    return Best;
 }
 
 bool UInteractionComponent::CanInteractWithActor(AActor* TargetActor) const

@@ -104,6 +104,8 @@ void UPlayerMovementComponent::TickComponent(float DeltaTime, enum ELevelTick Ti
 	RefreshGroundInfo(true);
 	ConsumeRuntimeReset();
 	ConsumeDeadRequest();
+	ConsumeLadderRestore();
+	UpdateIgnoredLadder();
 	if (!IsValid(UpdatedComponent) || !IsValid(CharacterPlayer)) return;
 	const uint32 FrameRevision = ResetRuntime.MovementResetRevision;
 	const uint32 FrameObservation = ObservationRuntime.MovementObservationRevision;
@@ -229,6 +231,10 @@ bool UPlayerMovementComponent::SimulateMovementStep(float DeltaTime, FVector& Ou
 	{
 		MoveMantle(DeltaTime);
 	}
+	else if (CurrentMovementState == EMovementState::EMS_Ladder)
+	{
+		MoveLadder(DeltaTime);
+	}
 	else
 	{
 		const float LocomotionTime = CurrentMovementState == EMovementState::EMS_WallRun ? WallRuntime.WallRunStepSeconds : DeltaTime;
@@ -333,6 +339,9 @@ void UPlayerMovementComponent::OnMovementStateChanged(EMovementState OldState, E
 	case EMovementState::EMS_Mantle:
 		ResetMantlePath();
 		break;
+	case EMovementState::EMS_Ladder:
+		ResetLadder();
+		break;
 	case EMovementState::EMS_Slide:
 	{
 		OnSlideEndDelegate.Broadcast();
@@ -409,6 +418,16 @@ void UPlayerMovementComponent::OnMovementStateChanged(EMovementState OldState, E
 		SlideElapsedTime = 0.f;
 		break;
 	}
+	case EMovementState::EMS_Ladder:
+	{
+		bHasRecentlySlid = false;
+		SlideElapsedTime = 0.f;
+		CurrentJumpCount = MaxJumpCount;
+		bCoyoteTimeActivated = false;
+		JumpRuntime.bCanExtendJump = false;
+		bIsRunning = false;
+		break;
+	}
 	case EMovementState::EMS_Slide:
 	{
 		bHasRecentlySlid = true;
@@ -468,6 +487,7 @@ void UPlayerMovementComponent::UpdateIndependentStates(EMovementState State)
 	case EMovementState::EMS_Slide: LocomotionMode = EPlayerLocomotionMode::Slide; break;
 	case EMovementState::EMS_WallRun: LocomotionMode = EPlayerLocomotionMode::WallRun; break;
 	case EMovementState::EMS_Mantle: LocomotionMode = EPlayerLocomotionMode::Mantle; break;
+	case EMovementState::EMS_Ladder: LocomotionMode = EPlayerLocomotionMode::Ladder; break;
 	case EMovementState::EMS_Downed: ActionState = EPlayerActionState::Downed; RefreshIncapacitatedLocomotionMode(); break;
 	case EMovementState::EMS_Dead: ActionState = EPlayerActionState::Dead; RefreshIncapacitatedLocomotionMode(); break;
 	}
@@ -491,6 +511,7 @@ void UPlayerMovementComponent::TickState(float DeltaTime)
 	case EPlayerLocomotionMode::Airborne: TickAirborne(DeltaTime); break;
 	case EPlayerLocomotionMode::WallRun: TickWallRun(DeltaTime); break;
 	case EPlayerLocomotionMode::Mantle: TickMantle(DeltaTime); break;
+	case EPlayerLocomotionMode::Ladder: TickLadder(DeltaTime); break;
 	}
 }
 
@@ -543,6 +564,7 @@ void UPlayerMovementComponent::ClearDeathMovementState()
 	SlideResetTimer = 0.f;
 
 	ResetMantlePath();
+	ResetLadder();
 	ResetMovementObservation();
 	CurrentJumpCount = MaxJumpCount;
 	JumpRuntime.AirborneCarrySpeed = 0.f;

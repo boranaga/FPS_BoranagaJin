@@ -124,6 +124,17 @@ bool UFootstepComponent::PlayLandingAtLocation(const FVector& FootLocation, ESou
 	return true;
 }
 
+void UFootstepComponent::PlayLadderSound(ESoundID SoundID, const FVector& Location, float VolumeScale, float PitchScale, float NoiseScale)
+{
+	if (!IsValid(PawnOwner) || Location.ContainsNaN()) { return; }
+	const UGameInstance* GameInstance = PawnOwner->GetGameInstance();
+	if (UGameAudioSubsystem* AudioSubsystem = IsValid(GameInstance) ? GameInstance->GetSubsystem<UGameAudioSubsystem>() : nullptr)
+	{
+		AudioSubsystem->PlaySoundAtLocation(SoundID, Location, VolumeScale, PitchScale);
+	}
+	if (bReportNoise && NoiseScale > 0.f) { ReportFootstepNoise(Location, NoiseScale); }
+}
+
 bool UFootstepComponent::TraceGround(FName FootSocketName, FHitResult& OutHitResult) const
 {
 	if (!IsValid(PawnOwner)) { return false; }

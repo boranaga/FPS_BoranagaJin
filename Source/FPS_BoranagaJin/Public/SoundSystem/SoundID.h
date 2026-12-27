@@ -93,5 +93,10 @@ enum class ESoundID : uint8
     // Player heart, one ID for each pace (append only).
     Player_Heartbeat_Slow,
     Player_Heartbeat_Medium,
-    Player_Heartbeat_Fast
+    Player_Heartbeat_Fast,
+
+    // Climbing a ladder: a hand on a rung, a foot on a rung, letting go (append only).
+    Ladder_Grab,
+    Ladder_Step,
+    Ladder_Release
 };

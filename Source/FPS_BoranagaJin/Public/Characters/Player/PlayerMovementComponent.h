@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Characters/DamageParams.h"
 #include "GameFramework/PawnMovementComponent.h"
+#include "Characters/Player/LadderClimbState.h"
 #include "Characters/Player/MovementTriggerEnums.h"
 #include "Characters/Player/PlayerMovementData.h"
 #include "PlayerMovementComponent.generated.h"
@@ -15,6 +16,7 @@ class UCurveFloat;
 class APlayerController;
 class ACharacterPlayer;
 class UStaminaComponent;
+class ADestructibleLadder;
 
 USTRUCT(BlueprintType)
 struct FCachedInput
@@ -70,12 +72,13 @@ enum class EMovementState : uint8
 	EMS_Mantle,
 	EMS_Downed,
 	EMS_Dead,
+	EMS_Ladder,
 };
 
 UENUM(BlueprintType)
 enum class EPlayerLocomotionMode : uint8
 {
-	Grounded, Airborne, Slide, WallRun, Mantle
+	Grounded, Airborne, Slide, WallRun, Mantle, Ladder
 };
 
 UENUM(BlueprintType)
@@ -156,6 +159,25 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnWallJumpSignature);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDashSignature, FVector2D, InputVector);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnDashEndSignature);
 
+/** Location: where it happens, world space. */
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnLadderEventSignature, ELadderEvent, const FVector&);
+
+/** Where the climber is, for the hands, the camera and the breath. They only read it: the movement owns the progress. */
+struct FPlayerLadderPose
+{
+	ELadderPhase Phase = ELadderPhase::None;
+	/** Progress of a path phase (Mount, TopEntry, TopExit), 0..1. */
+	float PhaseAlpha = 0.f;
+	FLadderClimbState Climb;
+	FLadderGeometry Geometry;
+	/** Ladder space to world space. */
+	FTransform Ladder = FTransform::Identity;
+	/** World space, from the body now to the body at the asked time. */
+	FVector BodyShift = FVector::ZeroVector;
+
+	bool IsActive() const { return Phase != ELadderPhase::None; }
+};
+
 UCLASS()
 class FPS_BORANAGAJIN_API UPlayerMovementComponent : public UPawnMovementComponent
 {
@@ -209,6 +231,29 @@ public:
 	UFUNCTION(BlueprintCallable)
 	float GetProneSpeed() const { return ProneSettings.ProneSpeed; }
 	const FPlayerProneSettings& GetProneSettings() const { return ProneSettings; }
+
+	// ----------------------------------------------------------------
+	// Ladder (see Docs/Ladder_Design.md)
+	// ----------------------------------------------------------------
+	/** Standing on the ground within reach, looking at the ladder, hands not busy, and the way to the ladder is free. */
+	bool CanGrabLadder(const ADestructibleLadder* Ladder) const;
+	bool TryGrabLadder(ADestructibleLadder* Ladder);
+	/** Lets go and drops. Only while hanging or climbing, not while getting on or off. */
+	bool LetGoOfLadder();
+	UFUNCTION(BlueprintPure, Category = "Movement|Ladder")
+	bool IsOnLadder() const { return CurrentMovementState == EMovementState::EMS_Ladder; }
+	ADestructibleLadder* GetLadder() const;
+	/** The rung to come back to after a load. */
+	int32 GetLadderRung() const { return LadderRuntime.Climb.Rung; }
+	ELadderPhase GetLadderPhase() const { return LadderRuntime.Phase; }
+	/** The climber DeltaTime from now. Animation runs before the movement of the frame, so it asks for the coming state. */
+	FPlayerLadderPose GetLadderPose(float DeltaTime = 0.f) const;
+	/** Cuts a yaw input (deg) to the view range on the ladder. Unchanged when not on a ladder. */
+	float LimitLadderYawInput(float YawDegrees) const;
+	/** After a load: hang on this rung again as soon as the pending movement reset is done. */
+	void RequestLadderRestore(const FGuid& LadderID, int32 Rung);
+	const FPlayerLadderSettings& GetLadderSettings() const { return LadderSettings; }
+	FOnLadderEventSignature OnLadderEvent;
 
 	// Unscaled dimensions, matching UCapsuleComponent::SetCapsuleSize.
 	void SetDefaultCapsuleValues(float Radius, float HalfHeight)
@@ -429,6 +474,51 @@ private:
 	};
 	FPlayerMantleRuntime MantleRuntime;
 
+	struct FPlayerLadderRuntime
+	{
+		TWeakObjectPtr<ADestructibleLadder> Ladder;
+		ELadderPhase Phase = ELadderPhase::None;
+		FLadderClimbState Climb;
+		/** Path of the feet in ladder space, for the phases other than Climb. */
+		TArray<FVector, TInlineAllocator<4>> Path;
+		float PhaseTime = 0.f;
+		float PhaseDuration = 0.f;
+		/** View yaw from the front of the ladder at the start of the phase. */
+		float StartYaw = 0.f;
+		/** To turn the view with a turning ladder. */
+		float LadderYaw = 0.f;
+		/** The back key has to be released before it lets go at the bottom. */
+		bool bNeedNewBackPress = false;
+	};
+	FPlayerLadderRuntime LadderRuntime;
+	/** The capsule passes through this ladder until it is clear of it again. */
+	TWeakObjectPtr<ADestructibleLadder> IgnoredLadder;
+	double LadderReentryTime = 0.0;
+	FGuid PendingLadderID;
+	int32 PendingLadderRung = 0;
+	int32 LadderRestoreAttempts = 0;
+
+	enum class ELadderRequest : uint8 { None, TopExit, LetGo };
+	/** Moves the runtime on in time. Without CanStep every rung is taken as free. Does not touch the world. */
+	ELadderRequest AdvanceLadder(FPlayerLadderRuntime& Runtime, const FLadderGeometry& Geometry, float DeltaTime,
+		TFunctionRef<bool(int32)> CanStep, TArray<ELadderEvent, TInlineAllocator<4>>* OutEvents) const;
+	/** Feet in ladder space. */
+	FVector GetLadderFeet(const FPlayerLadderRuntime& Runtime, const FLadderGeometry& Geometry) const;
+	FVector GetFeetLocation() const;
+	/** The standing capsule can follow these feet positions (ladder space), the ladder itself left out. */
+	bool IsLadderPathClear(const ADestructibleLadder& Ladder, TConstArrayView<FVector> Feet) const;
+	bool MakeLadderEntry(const ADestructibleLadder& Ladder, FPlayerLadderRuntime& OutRuntime) const;
+	bool TryStartLadderExit();
+	void StartLadder(ADestructibleLadder* Ladder, const FPlayerLadderRuntime& Runtime);
+	void TickLadder(float DeltaTime);
+	void MoveLadder(float DeltaTime);
+	void LeaveLadder(const FVector& NewVelocity);
+	void ResetLadder();
+	void UpdateIgnoredLadder();
+	void ConsumeLadderRestore();
+	void SetLadderView(float YawFromFront);
+	void BroadcastLadderEvent(ELadderEvent Event);
+
 	struct FPlayerDamageRuntime
 	{
 
@@ -530,6 +620,10 @@ protected:
 	/** Prone and crawl. Overwritten by the DataTable row when MovementDataTable is set. */
 	UPROPERTY(EditAnywhere, Category = "Movement|Prone")
 	FPlayerProneSettings ProneSettings;
+
+	/** Ladder climbing. Overwritten by the DataTable row when MovementDataTable is set. */
+	UPROPERTY(EditAnywhere, Category = "Movement|Ladder")
+	FPlayerLadderSettings LadderSettings;
 
 	UPROPERTY(EditAnywhere, Category = "Movement|Jump")
 	float PrimaryJumpHeight = 200.f;

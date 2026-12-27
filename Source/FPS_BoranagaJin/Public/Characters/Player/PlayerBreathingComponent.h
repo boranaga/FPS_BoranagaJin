@@ -8,6 +8,7 @@
 #include "SoundSystem/SoundID.h"
 #include "PlayerBreathingComponent.generated.h"
 
+enum class ELadderEvent : uint8;
 class ACharacterPlayer;
 class UAudioComponent;
 struct FDamageParams;
@@ -117,6 +118,10 @@ private:
 	void HandleWallJump();
 	UFUNCTION()
 	void HandleMantle();
+	void HandleLadderEvent(ELadderEvent Event, const FVector& Location);
+	/** Climbing up: the exhale follows the pull. */
+	float GetLadderBreathRate() const;
+	float BreathRate = 1.f;
 	UFUNCTION()
 	void HandleDash(FVector2D InputVector);
 	UFUNCTION()

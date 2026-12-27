@@ -153,6 +153,9 @@ void UPlayerCharacterAnimInstance::NativeUpdateAnimation(float DeltaTime)
 			// <Prone> last: its own outputs for the prone layer, plus the low carry of the right hand item, which it
 			// applies to the final right hand of this frame (after ADS, camera bob and the throw pose).
 			UpdateProneCrawl(DeltaTime);
+
+			// <Ladder> its own outputs for the ladder layer, and the fingers.
+			UpdateLadderPose(DeltaTime);
 		}
 	}
 }
@@ -1740,6 +1743,58 @@ FTransform UPlayerCharacterAnimInstance::OffsetHandInCameraAxes(const FTransform
 	const FQuat CameraRotation = Camera->GetComponentTransform().GetRelativeTransform(ArmMesh->GetComponentTransform()).GetRotation();
 	const FTransform Pivot(CameraRotation, Hand.TransformPosition(PivotOffset));
 	return Hand.GetRelativeTransform(Pivot) * FTransform(OffsetRotation, OffsetLocation) * Pivot;
+}
+#pragma endregion
+
+#pragma region Ladder
+void UPlayerCharacterAnimInstance::UpdateLadderPose(float DeltaTime)
+{
+	const UPlayerMovementComponent* Movement = PlayerCharacter ? PlayerCharacter->GetPlayerMovementComponent() : nullptr;
+	const UInventorySystemComponent* Inventory = PlayerCharacter ? PlayerCharacter->GetInventorySystemComponent() : nullptr;
+	if (!IsValid(Movement) || !IsValid(Inventory) || DeltaTime <= 0.f || !FMath::IsFinite(DeltaTime)) { return; }
+	const FLadderPoseSettings& Settings = AnimSettings.LadderSettings;
+
+	// The movement of this frame comes after the animation: ask for the state it will have then.
+	const FPlayerLadderPose Pose = Movement->GetLadderPose(DeltaTime);
+	if (!Pose.IsActive() || !Settings.bEnable)
+	{
+		// Let go: the hands stay where they are relative to the view and fade out.
+		UpdateLayerAlpha(LadderLeftAlpha, LadderLeftVelocity, false, Settings.ReleaseHalfLife, Settings.ReleaseHalfLife, DeltaTime);
+		UpdateLayerAlpha(LadderRightAlpha, LadderRightVelocity, false, Settings.ReleaseHalfLife, Settings.ReleaseHalfLife, DeltaTime);
+		LadderFreeAlpha = LadderFreeVelocity = 0.f;
+		return;
+	}
+	const USkeletalMeshComponent* ArmMesh = PlayerCharacter->GetArmMesh();
+	const UCameraComponent* Camera = PlayerCharacter->GetCameraComponent();
+	if (!IsValid(ArmMesh) || !IsValid(Camera)) { return; }
+
+	// An item on its way down keeps the arms until it is gone.
+	UpdateLayerAlpha(LadderFreeAlpha, LadderFreeVelocity, !IsValid(Inventory->GetCurrentItem()), 0.05f, 0.05f, DeltaTime);
+
+	// --- Ladder space -> ArmMesh component space, with the camera where it will be when this pose is drawn. The camera
+	// component takes over the control rotation only at the end of the frame. The view bob is not part of it: it moves the
+	// view, not the hands on the ladder.
+	const FTransform& ArmTransform = ArmMesh->GetComponentTransform();
+	const FTransform& CameraNow = Camera->GetComponentTransform();
+	const FTransform CameraThen(PlayerCharacter->GetControlRotation().Quaternion(), CameraNow.GetLocation() + Pose.BodyShift);
+	const FTransform ArmThen = ArmTransform.GetRelativeTransform(CameraNow) * CameraThen;
+	const FTransform ToComponent = Pose.Ladder.GetRelativeTransform(ArmThen);
+
+	const auto Solve = [&](bool bRight, float& Alpha, FVector& OutLocation, FRotator& OutRotation, FVector& OutElbow)
+	{
+		const FLadderHandPose Hand = Settings.Evaluate(bRight, Pose, Movement->GetLadderSettings());
+		// The rise is limited for a climb that starts on the ladder (load).
+		const float Wanted = Hand.Weight * LadderFreeAlpha;
+		Alpha = Wanted > Alpha ? FMath::Min(Wanted, Alpha + 8.f * DeltaTime) : Wanted;
+		const FVector Shoulder = ArmTransform.InverseTransformPosition(ArmMesh->GetSocketLocation(bRight ? TEXT("upperarm_r") : TEXT("upperarm_l")));
+		OutLocation = Shoulder + (ToComponent.TransformPosition(Hand.Arm.Hand) - Shoulder).GetClampedToMaxSize(Settings.MaxReach);
+		OutRotation = (ToComponent.GetRotation() * Hand.Arm.Rotation).Rotator();
+		OutElbow = Shoulder + ToComponent.TransformVectorNoScale(FVector(Settings.Elbow.X, (bRight ? 1.0 : -1.0) * Settings.Elbow.Y, Settings.Elbow.Z));
+		return Alpha * Hand.Grip;
+	};
+	LadderLeftVelocity = LadderRightVelocity = 0.f;
+	PickupLeftGripAlpha = FMath::Max(PickupLeftGripAlpha, Solve(false, LadderLeftAlpha, LadderLeftLocation, LadderLeftRotation, LadderLeftElbow));
+	PickupRightGripAlpha = FMath::Max(PickupRightGripAlpha, Solve(true, LadderRightAlpha, LadderRightLocation, LadderRightRotation, LadderRightElbow));
 }
 #pragma endregion
 

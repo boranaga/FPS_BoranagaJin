@@ -75,6 +75,7 @@ void UPlayerMovementComponent::ApplyMovementDataTable()
 
 	LeanSettings = Row->Lean;
 	ProneSettings = Row->Prone;
+	LadderSettings = Row->Ladder;
 	if (Row->bUseGroupedSettings)
 	{
 		WalkSpeed = Row->Ground.WalkSpeed;
@@ -236,6 +237,7 @@ void UPlayerMovementComponent::ValidateMovementData()
 	Validate(WallRunCameraTiltAngle, 15.f, 0.f, TNumericLimits<float>::Max());
 	LeanSettings.Validate();
 	ProneSettings.Validate();
+	LadderSettings.Validate();
 	const UCapsuleComponent* Capsule = IsValid(CharacterPlayer) ? CharacterPlayer->GetCapsuleComponent() : nullptr;
 	const float FallbackRadius = IsValid(Capsule) ? Capsule->GetUnscaledCapsuleRadius() : 40.f;
 	const float FallbackHalfHeight = IsValid(Capsule) ? Capsule->GetUnscaledCapsuleHalfHeight() : 90.f;

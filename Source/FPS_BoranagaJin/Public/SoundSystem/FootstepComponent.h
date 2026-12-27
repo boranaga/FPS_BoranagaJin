@@ -74,6 +74,8 @@ public:
 	 * and reports the noise like a footstep. Returns false when there is no ground there.
 	 */
 	bool PlayLandingAtLocation(const FVector& FootLocation, ESoundID LandSoundID, float VolumeScale = 1.f, float PitchScale = 1.f, float NoiseScale = 1.f);
+	/** Hand or foot on a ladder: no ground to trace. Silent while no sound is registered for the ID, the AI noise still counts. */
+	void PlayLadderSound(ESoundID SoundID, const FVector& Location, float VolumeScale, float PitchScale, float NoiseScale);
 private:
 	bool TraceGround(FName FootSocketName, FHitResult& OutHitResult) const;
 	bool TraceGroundAt(const FVector& FootLocation, FHitResult& OutHitResult) const;

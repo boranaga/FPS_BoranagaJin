@@ -4,6 +4,7 @@
 #include "PlayerCameraMovementData.h"
 #include "PlayerGaitBobSettings.h"
 #include "PlayerFootstepSettings.h"
+#include "PlayerLadderBobSettings.h"
 #include "Components/ActorComponent.h"
 #include "Engine/EngineTypes.h"
 #include "PlayerCameraComponent.generated.h"
@@ -16,6 +17,7 @@ class UCameraShakeBase;
 class UCurveFloat;
 class UPlayerMovementComponent;
 enum class EMovementState : uint8;
+enum class ELadderEvent : uint8;
 
 struct FActiveCameraZoomRequest
 {
@@ -218,6 +220,14 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Footstep")
 	FPlayerFootstepSettings FootstepSettings;
+
+	/** View movement of one rung on a ladder (Docs/Ladder_Design.md). Scaled by the head bob setting of the player. */
+	UPROPERTY(EditDefaultsOnly, Category = "Ladder")
+	FPlayerLadderBobSettings LadderBob;
+	void HandleLadderEvent(ELadderEvent Event, const FVector& Location);
+	void UpdateLadderBob(float DeltaTime);
+	FVector LadderBobLocation = FVector::ZeroVector;
+	FRotator LadderBobRotation = FRotator::ZeroRotator;
 
 	/** Called by UpdateLocomotionBob with the phase before this frame's advance. */
 	void TickFootsteps(float PreviousPhase, float Advance, int32 ActiveGait, float Speed, float ReferenceSpeed);

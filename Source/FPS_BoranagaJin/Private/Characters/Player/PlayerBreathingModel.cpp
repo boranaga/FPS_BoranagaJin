@@ -38,6 +38,7 @@ void FPlayerBreathingSettings::Sanitize()
 	InjuryWeight = BreathClamp01(InjuryWeight);
 	HypoxiaWeight = BreathClamp01(HypoxiaWeight);
 	Burst.Max = BreathClamp01(Burst.Max);
+	Activity.LadderAlign = FMath::Clamp(BreathFinite(Activity.LadderAlign, 0.15f), 0.f, 0.3f);
 	BreathsPerMinute.X = FMath::Clamp(BreathFinite(BreathsPerMinute.X, 14.f), 1.f, 120.f);
 	BreathsPerMinute.Y = FMath::Clamp(BreathFinite(BreathsPerMinute.Y, 46.f), 1.f, 120.f);
 	InhaleRatio.X = FMath::Clamp(BreathFinite(InhaleRatio.X, 0.4f), 0.1f, 0.9f);
@@ -125,12 +126,21 @@ void FPlayerBreathState::UpdateTier(const FPlayerBreathingSettings& Settings)
 	Tier = static_cast<EPlayerBreathTier>(Index);
 }
 
-EPlayerBreathStep FPlayerBreathState::AdvancePhase(const FPlayerBreathingSettings& Settings, float DeltaTime, bool bHold)
+float FPlayerBreathState::GetAlignRate(float TimeToExhale, float NextEffort, float EffortPeriod, float MaxChange)
+{
+	if (TimeToExhale <= KINDA_SMALL_NUMBER || EffortPeriod <= KINDA_SMALL_NUMBER || MaxChange <= 0.f) { return 1.f; }
+	// The effort closest to where the exhale would start by itself.
+	const float Steps = FMath::Max(FMath::RoundToFloat((TimeToExhale - NextEffort) / EffortPeriod), 0.f);
+	const float Effort = NextEffort + Steps * EffortPeriod;
+	return FMath::Clamp(TimeToExhale / FMath::Max(Effort, KINDA_SMALL_NUMBER), 1.f - MaxChange, 1.f + MaxChange);
+}
+
+EPlayerBreathStep FPlayerBreathState::AdvancePhase(const FPlayerBreathingSettings& Settings, float DeltaTime, bool bHold, float RateScale)
 {
 	EPlayerBreathStep Step = EPlayerBreathStep::None;
 	if (!FMath::IsFinite(DeltaTime) || DeltaTime <= 0.f) { return Step; }
 
-	float Advance = FMath::Min(DeltaTime * GetBreathsPerMinute(Settings) / 60.f, 2.f);
+	float Advance = FMath::Min(DeltaTime * RateScale * GetBreathsPerMinute(Settings) / 60.f, 2.f);
 	while (Advance > 0.f)
 	{
 		const bool bInhaling = Phase < InhaleRatio;

@@ -51,7 +51,9 @@ struct FPS_BORANAGAJIN_API FPlayerBreathState
 	/** Jumps to the values the inputs ask for (teleport, load, possession). The phase stays, so the weapon does not jump. */
 	void Reset(const FPlayerBreathingSettings& Settings, const FPlayerBreathInputs& Inputs);
 	/** bHold: the breath waits, with empty lungs, before the next inhale (cough, pain, knockdown). */
-	EPlayerBreathStep AdvancePhase(const FPlayerBreathingSettings& Settings, float DeltaTime, bool bHold = false);
+	EPlayerBreathStep AdvancePhase(const FPlayerBreathingSettings& Settings, float DeltaTime, bool bHold = false, float RateScale = 1.f);
+	/** Rate of the inhale that lets the exhale start together with a repeated effort (the pull on a ladder). 1 +- MaxChange. */
+	static float GetAlignRate(float TimeToExhale, float NextEffort, float EffortPeriod, float MaxChange);
 
 	float GetBreathsPerMinute(const FPlayerBreathingSettings& Settings) const;
 	/** Fill of the lungs, -1..1. */

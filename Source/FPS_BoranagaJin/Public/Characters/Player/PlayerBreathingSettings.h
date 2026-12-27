@@ -35,6 +35,16 @@ struct FPS_BORANAGAJIN_API FPlayerBreathActivitySettings
 	/** Wall run and mantle. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float Climb = 0.50f;
+	/** On a ladder: climbing up, climbing down, hanging still. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float LadderUp = 0.35f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float LadderDown = 0.18f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float LadderHang = 0.08f;
+	/** The breath goes at most this much faster or slower, so that the exhale falls on the pull. 0 = off. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing", meta = (ClampMin = "0.0", ClampMax = "0.3"))
+	float LadderAlign = 0.15f;
 	/** Knocked down. Keeps the breath audible at full stamina. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float Downed = 0.70f;
@@ -54,6 +64,11 @@ struct FPS_BORANAGAJIN_API FPlayerBreathBurstSettings
 	float Dash = 0.12f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float Mantle = 0.10f;
+	/** Getting on a ladder and climbing over its upper end. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float LadderGrab = 0.06f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float LadderTop = 0.10f;
 	/** Softest (X) and hardest (Y) landing, at the fall speeds LandFallSpeed. Softer landings add nothing. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing")
 	FVector2f Land = FVector2f(0.05f, 0.12f);

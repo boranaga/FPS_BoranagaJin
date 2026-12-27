@@ -170,6 +170,13 @@ void UPlayerMovementComponent::ResetMovementObservation()
 		ResetMantlePath();
 		if (!ResetRuntime.bResettingMovement && IsValid(CharacterPlayer) && IsValid(PlayerController) && IsValid(UpdatedComponent) && GetWorld()) AbortMantle();
 	}
+	// Neither can the hold on a ladder.
+	else if (CurrentMovementState == EMovementState::EMS_Ladder && LadderRuntime.Phase != ELadderPhase::None)
+	{
+		ResetLadder();
+		if (!ResetRuntime.bResettingMovement && IsValid(CharacterPlayer) && IsValid(PlayerController) && IsValid(UpdatedComponent) && GetWorld())
+			SetMovementState(EMovementState::EMS_Airborne);
+	}
 	if (IsValid(UpdatedComponent)) UpdatedComponent->ComponentVelocity = FVector::ZeroVector;
 }
 
@@ -465,6 +472,8 @@ void UPlayerMovementComponent::FinishMovement(const FVector& PreMoveVelocity, co
 		else AbortMantle();
 		return;
 	}
+	// The rungs carry the climber, not a floor below.
+	if (State == EMovementState::EMS_Ladder) return;
 	if (State == EMovementState::EMS_Move || State == EMovementState::EMS_Slide)
 	{
 		SnapToGround();

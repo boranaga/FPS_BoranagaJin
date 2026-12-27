@@ -92,6 +92,8 @@ protected:
 
     /** Finds the closest active pickup within the old inventory search sphere/viewport. */
     AItemPickUp* SearchItems() const;
+    /** The nearest ladder that can be grabbed from here. */
+    AActor* SearchLadders() const;
     bool IsPickupAvailable(AItemPickUp* Pickup) const;
     bool TryPickUpItem(AItemPickUp* Pickup);
     void ShowPickupNotice(EPickupResult Result) const;

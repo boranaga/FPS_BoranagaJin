@@ -63,6 +63,7 @@ void UPlayerCameraComponent::BeginPlay()
 		MovementComponent->OnPrimaryJumpDelegate.AddDynamic(this, &UPlayerCameraComponent::OnPrimaryJump);
 		MovementComponent->OnWallJumpDelegate.AddDynamic(this, &UPlayerCameraComponent::OnWallJump);
 		MovementComponent->OnMantleDelegate.AddDynamic(this, &UPlayerCameraComponent::OnMantle);
+		MovementComponent->OnLadderEvent.AddUObject(this, &UPlayerCameraComponent::HandleLadderEvent);
 		MovementComponent->OnDashDelegate.AddDynamic(this, &UPlayerCameraComponent::OnDash);
 		// Downed/death presentation is entered once from the post-movement state snapshot.
 	}
@@ -93,6 +94,7 @@ void UPlayerCameraComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		MovementComponent->OnPrimaryJumpDelegate.RemoveDynamic(this, &UPlayerCameraComponent::OnPrimaryJump);
 		MovementComponent->OnWallJumpDelegate.RemoveDynamic(this, &UPlayerCameraComponent::OnWallJump);
 		MovementComponent->OnMantleDelegate.RemoveDynamic(this, &UPlayerCameraComponent::OnMantle);
+		MovementComponent->OnLadderEvent.RemoveAll(this);
 		MovementComponent->OnDashDelegate.RemoveDynamic(this, &UPlayerCameraComponent::OnDash);
 		RemoveTickPrerequisiteComponent(MovementComponent);
 	}
@@ -643,6 +645,11 @@ void UPlayerCameraComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		else if (State == EMovementState::EMS_WallRun) ChangeCameraLoopShake(WallRunCameraShake);
 		else if (State == EMovementState::EMS_Slide) ChangeCameraLoopShake(SlideCameraShake);
 		else if (State == EMovementState::EMS_Mantle) ChangeCameraLoopShake(nullptr);
+		else if (State == EMovementState::EMS_Ladder)
+		{
+			ChangeCameraLoopShake(nullptr);
+			InterpCameraData(IdleCameraData, DeltaTime);
+		}
 	}
 	TickMovementPresentation(DeltaTime);
 	if (!bReaction)
@@ -1256,8 +1263,69 @@ void UPlayerCameraComponent::ResetLocomotionBob()
 	}
 	SprintBobZoomWeight = 0.f;
 	LocomotionBobOffset = FTransform::Identity;
+	LadderBobLocation = FVector::ZeroVector;
+	LadderBobRotation = FRotator::ZeroRotator;
 	PendingLandPhaseAlignment = 0.f;
 	// The stride phase is kept: resuming a walk / sprint never jumps.
+}
+
+void UPlayerCameraComponent::UpdateLadderBob(float DeltaTime)
+{
+	// Usually asked for by the anim instance, before the movement of this frame.
+	const FPlayerLadderPose Pose = MovementComponent->GetLadderPose(DeltaTime);
+	if (!Pose.IsActive())
+	{
+		// Let go in the middle of a step: fade out.
+		LadderBobLocation = FMath::VInterpTo(LadderBobLocation, FVector::ZeroVector, DeltaTime, 10.f);
+		LadderBobRotation = FMath::RInterpTo(LadderBobRotation, FRotator::ZeroRotator, DeltaTime, 10.f);
+		return;
+	}
+	const auto Bump = [](float Value, float Start, float End)
+	{
+		const float Alpha = FMath::Clamp((Value - Start) / (End - Start), 0.f, 1.f);
+		return FMath::Square(FMath::Sin(UE_PI * Alpha));
+	};
+	float Lean = 0.f;
+	float Dip = 0.f;
+	if (Pose.Phase == ELadderPhase::Climb)
+	{
+		if (Pose.Climb.Direction != 0)
+		{
+			// The weight goes over to the hand that keeps its hold.
+			const float Side = Pose.Climb.IsRightHandMoving() ? -1.f : 1.f;
+			const float Scale = Pose.Climb.Direction > 0 ? 1.f : LadderBob.DownScale;
+			Lean = Side * Scale * Bump(Pose.Climb.Progress, 0.f, 0.95f);
+			Dip = Scale * Bump(Pose.Climb.Progress, 0.68f, 1.f);
+		}
+	}
+	else if (Pose.Phase == ELadderPhase::TopExit)
+	{
+		Lean = 0.6f * Bump(Pose.PhaseAlpha, 0.1f, 0.7f);
+		Dip = LadderBob.ExitDip * Bump(Pose.PhaseAlpha, 0.55f, 1.f);
+	}
+	else
+	{
+		Dip = LadderBob.ExitDip * Bump(Pose.PhaseAlpha, 0.35f, 0.9f);
+	}
+	LadderBobLocation = FVector(0.0, LadderBob.Sway * Lean, -LadderBob.Dip * Dip);
+	LadderBobRotation = FRotator(-LadderBob.DipPitch * Dip, LadderBob.Yaw * Lean, LadderBob.Roll * Lean);
+}
+
+void UPlayerCameraComponent::HandleLadderEvent(ELadderEvent Event, const FVector& Location)
+{
+	UFootstepComponent* Footstep = IsValid(PlayerRef) ? PlayerRef->GetFootstepComponent() : nullptr;
+	if (!IsValid(Footstep)) return;
+	const float Noise = MovementComponent->GetLadderSettings().NoiseScale;
+	const float Pitch = FMath::FRandRange(0.95f, 1.05f);
+	switch (Event)
+	{
+	case ELadderEvent::Grab: Footstep->PlayLadderSound(ESoundID::Ladder_Grab, Location, 1.f, Pitch, Noise); break;
+	// The hand is quiet for the ears of an enemy: one noise for each rung, from the foot.
+	case ELadderEvent::HandPlant: Footstep->PlayLadderSound(ESoundID::Ladder_Grab, Location, 0.6f, Pitch, 0.f); break;
+	case ELadderEvent::FootStep: Footstep->PlayLadderSound(ESoundID::Ladder_Step, Location, 0.8f, Pitch, Noise); break;
+	case ELadderEvent::Release: Footstep->PlayLadderSound(ESoundID::Ladder_Release, Location, 0.8f, Pitch, 0.f); break;
+	default: break;
+	}
 }
 
 void UPlayerCameraComponent::UpdateLocomotionBob()
@@ -1352,6 +1420,10 @@ void UPlayerCameraComponent::UpdateLocomotionBob()
 		Location += FVector(-Gait.BobLocation.X * Step, Gait.BobLocation.Y * Stride, -Gait.BobLocation.Z * Step) * Weight;
 		Rotation += FRotator(-Gait.BobRotation.Pitch * Step, Gait.BobRotation.Yaw * Stride, Gait.BobRotation.Roll * Stride) * Weight;
 	}
+
+	UpdateLadderBob(DeltaTime);
+	Location += LadderBobLocation;
+	Rotation += LadderBobRotation;
 
 	const UFPSGameUserSettings* Settings = UFPSGameUserSettings::Get();
 	const float BobScale = Settings ? Settings->HeadBobScale : 1.f;

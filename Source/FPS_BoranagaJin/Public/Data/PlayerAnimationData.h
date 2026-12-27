@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
 #include "Characters/Player/BareHandSwingSettings.h"
+#include "Characters/Player/LadderPoseSettings.h"
 #include "Characters/Player/PickupMotionSettings.h"
 #include "Characters/Player/PlayerBreathingSettings.h"
 #include "Characters/Player/ProneCrawlSettings.h"
@@ -246,6 +247,13 @@ struct FPS_BORANAGAJIN_API FPlayerAnimationData : public FTableRowBase
 	FProneCrawlSettings ProneSettings;
 
 	//--------------------------------------------------------------
+	// Ladder
+
+	/** Hands on the rungs and rails of a ladder. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ladder")
+	FLadderPoseSettings LadderSettings;
+
+	//--------------------------------------------------------------
 	// Not read by any code.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Unused")
 	FRotator RotationWhenCrouching_Hand_R = FRotator();
@@ -277,5 +285,6 @@ struct FPS_BORANAGAJIN_API FPlayerAnimationData : public FTableRowBase
 		ThrowSettings.Sanitize();
 		PickupSettings.Sanitize();
 		ProneSettings.Sanitize();
+		LadderSettings.Sanitize();
 	}
 };

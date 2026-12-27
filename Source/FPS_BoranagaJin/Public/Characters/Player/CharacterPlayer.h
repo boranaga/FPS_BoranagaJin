@@ -325,6 +325,8 @@ protected:
 	void HandleMoveInput(const FInputActionValue& Value);
 	void ClearMoveInput();
 	void HandleLookInput(const FInputActionValue& Value);
+	/** Cuts the yaw input to the view range on a ladder. */
+	float LimitLadderLook(float YawInput) const;
 	/** 플레이어 감도·반전·조준 배율. 시점 회전과 반동 회복이 같은 값을 쓴다. */
 	FVector2D GetLookInputScale();
 	void StartJumpInput();

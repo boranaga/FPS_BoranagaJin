@@ -738,6 +738,49 @@ private:
 	float ProneBareVelocity = 0.f;
 #pragma endregion
 
+#pragma region Ladder
+protected:
+	// Hands on the rungs (AnimSettings.LadderSettings, Docs/Ladder_Design.md). The targets are fixed to the ladder, so the
+	// hands stay on their rungs while the body and the view move. The output drives the ladder layer in ABP_PlayerCharacter,
+	// the last one in front of the output pose. The fingers use the grip of the pick-up layer.
+
+	/** 0 = other poses, 1 = on the ladder. Never leaves [0, 1], so it can be used as a node alpha. */
+	UPROPERTY(BlueprintReadOnly, Category = "Ladder")
+	float LadderLeftAlpha = 0.f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Ladder")
+	float LadderRightAlpha = 0.f;
+
+	/** TwoBoneIK effectors, hand rotations and joint targets, ArmMesh component space. */
+	UPROPERTY(BlueprintReadOnly, Category = "Ladder")
+	FVector LadderLeftLocation = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Ladder")
+	FRotator LadderLeftRotation = FRotator::ZeroRotator;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Ladder")
+	FVector LadderLeftElbow = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Ladder")
+	FVector LadderRightLocation = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Ladder")
+	FRotator LadderRightRotation = FRotator::ZeroRotator;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Ladder")
+	FVector LadderRightElbow = FVector::ZeroVector;
+
+	/** After the pick-up pose: it takes over its finger alphas. */
+	void UpdateLadderPose(float DeltaTime);
+
+private:
+	/** 1 = the item is put away and the hands are free for the ladder. */
+	float LadderFreeAlpha = 0.f;
+	float LadderFreeVelocity = 0.f;
+	float LadderLeftVelocity = 0.f;
+	float LadderRightVelocity = 0.f;
+#pragma endregion
+
 #pragma region SkillWeapon
 protected:
 	// Socket and recoil of a skill weapon, the same way as the right hand and its recoil.

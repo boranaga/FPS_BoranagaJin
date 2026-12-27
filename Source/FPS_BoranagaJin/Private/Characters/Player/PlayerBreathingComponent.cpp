@@ -51,6 +51,7 @@ void UPlayerBreathingComponent::BeginPlay()
 		Movement->OnPrimaryJumpDelegate.AddDynamic(this, &UPlayerBreathingComponent::HandleJump);
 		Movement->OnWallJumpDelegate.AddDynamic(this, &UPlayerBreathingComponent::HandleWallJump);
 		Movement->OnMantleDelegate.AddDynamic(this, &UPlayerBreathingComponent::HandleMantle);
+		Movement->OnLadderEvent.AddUObject(this, &UPlayerBreathingComponent::HandleLadderEvent);
 		Movement->OnDashDelegate.AddDynamic(this, &UPlayerBreathingComponent::HandleDash);
 		Movement->OnLandDelegate.AddDynamic(this, &UPlayerBreathingComponent::HandleLand);
 		MovementResetRevision = Movement->GetMovementResetRevision();
@@ -68,6 +69,7 @@ void UPlayerBreathingComponent::EndPlay(const EEndPlayReason::Type EndPlayReason
 			Movement->OnPrimaryJumpDelegate.RemoveAll(this);
 			Movement->OnWallJumpDelegate.RemoveAll(this);
 			Movement->OnMantleDelegate.RemoveAll(this);
+			Movement->OnLadderEvent.RemoveAll(this);
 			Movement->OnDashDelegate.RemoveAll(this);
 			Movement->OnLandDelegate.RemoveAll(this);
 		}
@@ -132,7 +134,11 @@ void UPlayerBreathingComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 
 	const bool bOtherVoice = IsVoiceActive(Voice_Breath);
 	if (bOtherVoice) { bBreathStarted = false; }
-	const EPlayerBreathStep Step = State.AdvancePhase(Settings, DeltaTime, bOtherVoice || Now < HoldUntil);
+	if (!Movement->IsOnLadder()) { BreathRate = 1.f; }
+	const EPlayerBreathStep Step = State.AdvancePhase(Settings, DeltaTime, bOtherVoice || Now < HoldUntil, BreathRate);
+	// Only the inhale is stretched, chosen once for each breath, so the rate never wobbles.
+	if (Step == EPlayerBreathStep::Inhale) { BreathRate = GetLadderBreathRate(); }
+	else if (Step == EPlayerBreathStep::Exhale) { BreathRate = 1.f; }
 	if (Step != EPlayerBreathStep::None) { HandleBreathStep(Step == EPlayerBreathStep::Inhale); }
 
 	DrawDebug();
@@ -173,6 +179,12 @@ float UPlayerBreathingComponent::GetActivity() const
 	case EMovementState::EMS_Airborne: return Activity.Airborne;
 	case EMovementState::EMS_WallRun:
 	case EMovementState::EMS_Mantle: return Activity.Climb;
+	case EMovementState::EMS_Ladder:
+	{
+		const FPlayerLadderPose Ladder = Movement->GetLadderPose();
+		if (Ladder.Phase != ELadderPhase::Climb) { return Activity.LadderUp; }
+		return Ladder.Climb.Direction > 0 ? Activity.LadderUp : (Ladder.Climb.Direction < 0 ? Activity.LadderDown : Activity.LadderHang);
+	}
 	case EMovementState::EMS_Downed: return Activity.Downed;
 	case EMovementState::EMS_Dead: return 0.f;
 	default: break;
@@ -204,6 +216,25 @@ bool UPlayerBreathingComponent::IsDowned() const
 void UPlayerBreathingComponent::HandleJump() { State.AddBurst(Settings, Settings.Burst.Jump); }
 void UPlayerBreathingComponent::HandleWallJump() { State.AddBurst(Settings, Settings.Burst.WallJump); }
 void UPlayerBreathingComponent::HandleMantle() { State.AddBurst(Settings, Settings.Burst.Mantle); }
+void UPlayerBreathingComponent::HandleLadderEvent(ELadderEvent Event, const FVector& Location)
+{
+	if (Event == ELadderEvent::Grab) { State.AddBurst(Settings, Settings.Burst.LadderGrab); }
+	else if (Event == ELadderEvent::TopReached) { State.AddBurst(Settings, Settings.Burst.LadderTop); }
+}
+
+float UPlayerBreathingComponent::GetLadderBreathRate() const
+{
+	const UPlayerMovementComponent* Movement = Player->GetPlayerMovementComponent();
+	const FPlayerLadderPose Ladder = Movement->GetLadderPose();
+	if (Ladder.Phase != ELadderPhase::Climb || Ladder.Climb.Direction <= 0) { return 1.f; }
+	// The pull is strongest at this share of a step.
+	constexpr float Pull = 0.25f;
+	const float Period = Movement->GetLadderSettings().StepUpTime;
+	const float NextPull = FMath::Fmod(Pull - Ladder.Climb.Progress + 1.f, 1.f) * Period;
+	const float TimeToExhale = State.InhaleRatio * 60.f / FMath::Max(State.GetBreathsPerMinute(Settings), 1.f);
+	return FPlayerBreathState::GetAlignRate(TimeToExhale, NextPull, Period, Settings.Activity.LadderAlign);
+}
+
 void UPlayerBreathingComponent::HandleDash(FVector2D InputVector) { State.AddBurst(Settings, Settings.Burst.Dash); }
 void UPlayerBreathingComponent::HandleLand(float ZSpeed) { State.AddBurst(Settings, Settings.Burst.GetLanding(FMath::Abs(ZSpeed))); }
 #pragma endregion
