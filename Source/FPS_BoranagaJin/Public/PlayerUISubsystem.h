@@ -82,6 +82,11 @@ public:
     bool OpenExitDoorUI(AExitDoor* Door, ACharacterPlayer* InteractingPlayer);
     void CloseExitDoorUI();
     bool IsExitDoorUIOpen() const { return bExitDoorPanelOpen; }
+    /** 체력, 스태미나, 탄약, 퀵슬롯의 불투명도. 각 위젯의 Visibility와 별개라서 1로 되돌리면 원래 상태가 된다. */
+    void SetHUDOpacity(float Opacity);
+    float GetHUDOpacity() const { return HUDOpacity; }
+    /** 크로스헤어(WeaponAim)는 자기 불투명도를 직접 관리하므로 제외한다. */
+    static bool IsHUDType(EUIType Type);
     // The active exit may update the shared widget returned by GetUIWidget(EUIType::ExitDoor).
     bool IsActiveExitDoor(const AExitDoor* Door) const;
     void SetExitDoorCursorWanted(const AExitDoor* Door, bool bWantCursor);
@@ -124,6 +129,7 @@ private:
     UFUNCTION()
     void HandleModalVisibilityChanged(ESlateVisibility NewVisibility);
 
+    float HUDOpacity = 1.f;
     double LastUIHoverRequestTime = -1.0;
     bool bSuppressUISounds = false;
     bool bAwaitingInventoryUIResult = false;
@@ -244,7 +250,8 @@ public:
     void ConfigurePickupNotice(EPickupNoticeStyle Style, TSubclassOf<UPickupNoticeWidget> WidgetClass, float Duration);
     void ShowPickupNotice(const FText& Message);
     void ConfigureControlPanelAim(TSubclassOf<UControlPanelAimWidget> WidgetClass);
-    void UpdateControlPanelAim(bool bVisible, bool bOnButton);
+    /** ViewOffset: 화면 중앙에서 점까지의 각도의 탄젠트. X는 오른쪽, Y는 위쪽이다. */
+    void UpdateControlPanelAim(bool bVisible, bool bOnButton, const FVector2D& ViewOffset = FVector2D::ZeroVector);
     void UpdateInteractionUI(bool bFlag = false, FVector NewLocation = FVector::ZeroVector);
 
 

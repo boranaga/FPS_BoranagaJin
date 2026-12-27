@@ -1,5 +1,23 @@
 # BORANAGA 궤도 정거장 | 7층 공간 설계
 
+## 전체 목차
+
+- [1. 단면과 길 찾기](#1-단면과-길-찾기)
+- [2. 탈출 한 판의 흐름](#2-탈출-한-판의-흐름)
+- [3. 갑판별 평면과 플레이](#3-갑판별-평면과-플레이)
+- [4. UE 블록아웃 기준](#4-ue-블록아웃-기준)
+- [5. 검증 범위](#5-검증-범위)
+
+### 층별 상세 구현 바로가기
+
+- [1층 · 기관 갑판 상세 구현](BoranagaStation_Decks/D1_Engineering.md)
+- [2층 · 정비 갑판 상세 구현](BoranagaStation_Decks/D2_Maintenance.md)
+- [3층 · 환경제어 갑판 상세 구현](BoranagaStation_Decks/D3_EnvironmentalControl.md)
+- [4층 · 생활 갑판 상세 구현](BoranagaStation_Decks/D4_Habitation.md)
+- [5층 · 의료·연구 갑판 상세 구현](BoranagaStation_Decks/D5_MedicalResearch.md)
+- [6층 · 물류 갑판 상세 구현](BoranagaStation_Decks/D6_Logistics.md)
+- [7층 · 도킹 갑판 상세 구현](BoranagaStation_Decks/D7_Docking.md)
+
 **D4 소생실에서 깨어나 D1에서 퓨즈를 회수하고 D7 탈출정으로 향한다.** 승강기는 여섯 층을 단번에 오를 수 있지만 문이 열릴 때까지 도착지의 상황을 알기 어렵다. 양쪽 계단에서는 중간층으로 빠져 추격자를 따돌리거나 보급품을 챙길 수 있다.
 
 기존 3층 × 15구역을 **7층 × 35칸(가로 7열 × 세로 5행), 총 245칸**으로 확장한 블록아웃 설계다. 생활 갑판 418을 원점으로 두고 **인접한 두 층의 바닥 간격을 12 m로 설정했다.** 일반실과 대형실의 천장 높이는 각각 3.4 m와 7 m다. 아래 도면은 신규 배치안이며 기존 `LV_Boranaga_5_3Deck`과 [3층 생성 스크립트](../Tools/Python/create_boranaga_3deck.py)는 그대로다.
@@ -265,7 +283,21 @@ D2의 229·224·225에서 개구부로 향하던 문을 없앤다. 224 분해·�
 
 ## 3. 갑판별 평면과 플레이
 
+각 갑판의 상세 구현 문서에서 방별 좌표와 크기, 연결 구역, 외벽 창문, 구현 순서와 PIE 검증 항목을 확인할 수 있다.
+
+| 상세 구현 | 바닥 Z (m) | 통행 구역 | 배치 면적 (m²) | 주요 작업 |
+|---|---:|---:|---:|---|
+| [D1 기관](BoranagaStation_Decks/D1_Engineering.md) | -36 | 24 | 12,960 | 퓨즈 회수와 전력 복구 |
+| [D2 정비](BoranagaStation_Decks/D2_Maintenance.md) | -24 | 20 | 11,376 | 용접실 화재와 정비 동선 |
+| [D3 환경제어](BoranagaStation_Decks/D3_EnvironmentalControl.md) | -12 | 26 | 12,672 | 산소 누출과 차단밸브 접근 |
+| [D4 생활](BoranagaStation_Decks/D4_Habitation.md) | 0 | 22 | 12,672 | 시작 지점과 보안 키카드 |
+| [D5 의료·연구](BoranagaStation_Decks/D5_MedicalResearch.md) | 12 | 22 | 11,580 | 의료 보급과 두 갈래 우회로 |
+| [D6 물류](BoranagaStation_Decks/D6_Logistics.md) | 24 | 28 | 12,672 | 배터리 회수와 검색대 우회 |
+| [D7 도킹](BoranagaStation_Decks/D7_Docking.md) | 36 | 24 | 12,672 | 탈출 부품 등록과 탑승 판정 |
+
 ### D1 기관 | 퓨즈 회수와 전력 복구
+
+[D1 기관 갑판 상세 구현](BoranagaStation_Decks/D1_Engineering.md)
 
 ![D1 기관 갑판 7열 5행](Images/BoranagaStation_1.svg)
 
@@ -298,6 +330,8 @@ D2의 229·224·225에서 개구부로 향하던 문을 없앤다. 224 분해·�
 122 보호구실에 방독면을 두고 123 배관실의 분사 방향은 통로를 가로지르게 한다. 가스가 퍼졌을 때 122 → 129 → 131 → 126으로 선미를 돌아 나갈 수 있다.
 
 ### D2 정비 | 화재를 지나갈지 결정하는 층
+
+[D2 정비 갑판 상세 구현](BoranagaStation_Decks/D2_Maintenance.md)
 
 ![D2 정비 갑판 7열 5행](Images/BoranagaStation_2.svg)
 
@@ -332,6 +366,8 @@ D2의 229·224·225에서 개구부로 향하던 문을 없앤다. 224 분해·�
 
 ### D3 환경제어 | 소리로 읽는 누출
 
+[D3 환경제어 갑판 상세 구현](BoranagaStation_Decks/D3_EnvironmentalControl.md)
+
 ![D3 환경제어 갑판 7열 5행](Images/BoranagaStation_3.svg)
 
 **333 순환·배출 펌프실** · 연결 구역 326·327·328·332
@@ -353,6 +389,8 @@ D2의 229·224·225에서 개구부로 향하던 문을 없앤다. 224 분해·�
 316 수경농장은 낮은 재배대 사이로 맞은편의 움직임이 보이게 하고 송풍실 쪽에서는 팬 소리로 발소리를 가린다.
 
 ### D4 생활 | 첫 시야와 귀환 지점
+
+[D4 생활 갑판 상세 구현](BoranagaStation_Decks/D4_Habitation.md)
 
 ![D4 생활 갑판 7열 5행](Images/BoranagaStation_4.svg)
 
@@ -386,6 +424,8 @@ D2의 229·224·225에서 개구부로 향하던 문을 없앤다. 224 분해·�
 
 ### D5 의료·연구 | 추격 중 회복할 기회
 
+[D5 의료·연구 갑판 상세 구현](BoranagaStation_Decks/D5_MedicalResearch.md)
+
 ![D5 의료·연구 갑판 7열 5행](Images/BoranagaStation_5.svg)
 
 **509 제독·전처리실** · 연결 구역 502·508·516
@@ -414,6 +454,8 @@ D2의 229·224·225에서 개구부로 향하던 문을 없앤다. 224 분해·�
 
 ### D6 물류 | 배터리 회수 후 경로 바꾸기
 
+[D6 물류 갑판 상세 구현](BoranagaStation_Decks/D6_Logistics.md)
+
 ![D6 물류 갑판 7열 5행](Images/BoranagaStation_6.svg)
 
 **603 화물 분류장** · 연결 구역 601·604·608·611·616·617
@@ -427,6 +469,8 @@ D2의 229·224·225에서 개구부로 향하던 문을 없앤다. 224 분해·�
 623 충전실의 거치대는 616·622·624·630 네 문에서 보인다. 서쪽에서 들어온 플레이어는 616을 통해 북쪽 운반로로 나가거나 622 → 615로 되돌아갈 수 있다. 605 검색대의 레이저에 걸려도 611 → 612 → 619 → 620 → 614로 우회한다. 606 통관실과 607 반출구 사이에도 문을 내어 605가 폐쇄돼도 606에 접근할 수 있게 한다. 603 내부의 저상랙은 시야를 열고 고상랙은 적의 접근 소리만 들리게 배치한다.
 
 ### D7 도킹 | 중앙 탑승홀과 탈출전실
+
+[D7 도킹 갑판 상세 구현](BoranagaStation_Decks/D7_Docking.md)
 
 ![D7 도킹 갑판 7열 5행](Images/BoranagaStation_7.svg)
 

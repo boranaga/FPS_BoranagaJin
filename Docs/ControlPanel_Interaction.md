@@ -78,7 +78,10 @@ Button->PressCheck.BindUObject(this, &AMyMachine::CanUse);        // 선택: boo
 | 버튼 | `ButtonId` | 없음 | 버튼 구분용 이름 |
 | 버튼 | `bHighlightAttachedMeshes`, `HighlightStencilValue` | true, 1 | 조준 강조 |
 | 버튼 | `OnPressed(Button, Presser)` / `OnAimed(Button, bAimed)` | | 이벤트 |
+| 버튼 | `IsHeld` / `OnHoldEnded(Button, Presser)` | | 마우스 왼쪽 버튼을 누르고 있는지, 뗐거나 조준이 벗어났을 때의 이벤트. 상호작용 키로 누르면 유지되지 않는다 |
 | `UInteractionComponent` | `GetCurrentControlPanel`, `GetAimedPanelButton` | | 현재 패널과 조준한 버튼 |
+
+모니터(`AMonitor`)에 포커싱한 동안에는 점이 화면 중앙에 고정되지 않고 마우스를 따라 움직이며, 버튼은 항상 마우스 클릭으로 누른다. [CCTVSystem.md](CCTVSystem.md) 참고.
 
 ### 점 모양 바꾸기
 

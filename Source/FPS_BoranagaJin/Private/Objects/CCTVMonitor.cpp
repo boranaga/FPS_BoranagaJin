@@ -1,7 +1,10 @@
 #include "Objects/CCTVMonitor.h"
 
+#include "Components/ControlPanelButtonComponent.h"
+#include "Components/ControlPanelComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -11,75 +14,111 @@
 #include "Objects/CCTVMonitorSchedulerSubsystem.h"
 #include "UObject/ConstructorHelpers.h"
 
-ACCTVMonitor::ACCTVMonitor()
+namespace
 {
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Body(TEXT("/Engine/BasicShapes/Cube"));
-	IntactMesh->SetStaticMesh(Body.Object);
-	IntactMesh->SetRelativeScale3D(FVector(0.08, 0.84, 0.49));
+	// Left, right, up, down. X is yaw to the right, Y is pitch up.
+	const FVector2D TurnDirections[] = { { -1.0, 0.0 }, { 1.0, 0.0 }, { 0.0, 1.0 }, { 0.0, -1.0 } };
+	const TCHAR* const TurnNames[] = { TEXT("Left"), TEXT("Right"), TEXT("Up"), TEXT("Down") };
+	// Distance from the center of the group to a button, in button sizes.
+	constexpr double ButtonSpacing = 1.1;
+	constexpr double ButtonDepth = 1.0;
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Display(
-		TEXT("/Engine/EngineMaterials/Widget3DPassThrough_Opaque_OneSided"));
-	Screen = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Screen"));
-	Screen->SetupAttachment(SceneRoot);
-	Screen->SetStaticMesh(Plane.Object);
-	Screen->SetMaterial(0, Display.Object);
-	Screen->SetRelativeLocation(FVector(4.1, 0, 0));
-	Screen->SetRelativeRotation(FRotator(0, 90, -90));
-	Screen->SetRelativeScale3D(FVector(0.8, 0.45, 1));
-	Screen->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Screen->SetGenerateOverlapEvents(false);
-	Screen->SetCastShadow(false);
-	Screen->SetHiddenInSceneCapture(true);
+	void SetupControlMesh(UStaticMeshComponent& Mesh, UStaticMesh* Shape, UMaterialInterface* Material)
+	{
+		Mesh.SetStaticMesh(Shape);
+		Mesh.SetMaterial(0, Material);
+		Mesh.SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Mesh.SetGenerateOverlapEvents(false);
+		Mesh.SetCanEverAffectNavigation(false);
+		Mesh.SetCastShadow(false);
+		Mesh.SetHiddenInSceneCapture(true);
+	}
 }
 
-void ACCTVMonitor::OnConstruction(const FTransform& Transform)
+ACCTVMonitor::ACCTVMonitor()
 {
-	Super::OnConstruction(Transform);
-	UpdateScreenLayout();
+	Screen->SetHiddenInSceneCapture(true);
+
+	ControlPanel = CreateDefaultSubobject<UControlPanelComponent>(TEXT("ControlPanel"));
+	ControlPanel->SetupAttachment(SceneRoot);
+	ControlPanel->SetPanelEnabled(false);
+
+	// A flat cone is an arrow. The screen's material gives it a plain color that does not depend on the light.
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cone(TEXT("/Engine/BasicShapes/Cone"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Display(
+		TEXT("/Engine/EngineMaterials/Widget3DPassThrough_Opaque_OneSided"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube"));
+	ControlPlate = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ControlPlate"));
+	ControlPlate->SetupAttachment(ControlPanel);
+	SetupControlMesh(*ControlPlate, Cube.Object, Display.Object);
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(TurnDirections); ++Index)
+	{
+		const FVector2D& Direction = TurnDirections[Index];
+		const FString Name = FString(TEXT("Turn")) + TurnNames[Index];
+		auto* Button = CreateDefaultSubobject<UControlPanelButtonComponent>(*(Name + TEXT("Button")));
+		Button->SetupAttachment(ControlPanel);
+		Button->ButtonId = *Name;
+		ControlButtons.Add(Button);
+
+		auto* Arrow = CreateDefaultSubobject<UStaticMeshComponent>(*(Name + TEXT("Arrow")));
+		Arrow->SetupAttachment(Button);
+		SetupControlMesh(*Arrow, Cone.Object, Display.Object);
+		// The tip is at +Z. The viewer's right is local -Y.
+		Arrow->SetRelativeRotation(FRotator(0.0, 0.0, Direction.X != 0.0 ? -90.0 * Direction.X : (Direction.Y > 0.0 ? 0.0 : 180.0)));
+		ControlArrows.Add(Arrow);
+	}
 }
 
 void ACCTVMonitor::UpdateScreenLayout()
 {
+	Super::UpdateScreenLayout();
 	const FVector ActorScale = GetActorScale3D().GetAbs();
 	if (ActorScale.GetMin() <= UE_SMALL_NUMBER)
 	{
 		return;
 	}
 
-	// Component scales multiply per axis and ignore the screen's 90 degree rotation,
-	// so convert the actor's Y/Z scale to the screen's local X/Y axes.
-	if (const UStaticMesh* Mesh = Screen->GetStaticMesh())
-	{
-		const FVector Size = Mesh->GetBoundingBox().GetSize();
-		if (FMath::Min(Size.X, Size.Y) > UE_SMALL_NUMBER)
-		{
-			FVector Scale = Screen->GetRelativeScale3D();
-			Scale.X = ScreenSize.X * ActorScale.Y / (Size.X * ActorScale.X);
-			Scale.Y = ScreenSize.Y * ActorScale.Z / (Size.Y * ActorScale.Y);
-			Screen->SetRelativeScale3D(Scale);
-		}
-	}
+	// Work in world cm and divide by the actor scale, so the buttons keep their shape on a stretched monitor.
+	const FVector2D WorldSize = ScreenSize * FVector2D(ActorScale.Y, ActorScale.Z);
+	const double Size = WorldSize.Y * ControlButtonSize;
+	const FVector Center(ButtonDepth, (0.5 - ControlAnchor.X) * WorldSize.X, (0.5 - ControlAnchor.Y) * WorldSize.Y);
+	// Follow a screen that was moved or turned in a Blueprint.
+	const FQuat Turn = Screen->GetRelativeRotation().Quaternion() * FRotator(0, -90, 90).Quaternion().Inverse();
+	ControlPanel->SetRelativeLocationAndRotation(Screen->GetRelativeLocation() + Turn.RotateVector(Center / ActorScale), Turn);
+	const double PanelExtent = Size * (ButtonSpacing + 0.75);
+	ControlPanel->SetBoxExtent(FVector(ButtonDepth, PanelExtent, PanelExtent) / ActorScale);
 
-	const UStaticMesh* BodyMesh = IntactMesh->GetStaticMesh();
-	if (bFitBodyToScreen && BodyMesh)
+	ControlPlate->SetRelativeLocation(FVector(-0.5 * ButtonDepth, 0.0, 0.0) / ActorScale);
+	ControlPlate->SetRelativeScale3D(FVector(0.1, PanelExtent * 2.0, PanelExtent * 2.0) / 100.0 / ActorScale);
+	for (int32 Index = 0; Index < ControlButtons.Num(); ++Index)
 	{
-		const FVector Size = BodyMesh->GetBoundingBox().GetSize();
-		if (FMath::Min(Size.Y, Size.Z) > UE_SMALL_NUMBER)
-		{
-			FVector Scale = IntactMesh->GetRelativeScale3D();
-			Scale.Y = (ScreenSize.X + 2.0 * BezelWidth) / Size.Y;
-			Scale.Z = (ScreenSize.Y + 2.0 * BezelWidth) / Size.Z;
-			IntactMesh->SetRelativeScale3D(Scale);
-		}
+		const FVector2D Offset = TurnDirections[Index] * Size * ButtonSpacing;
+		ControlButtons[Index]->SetRelativeLocation(FVector(0.0, -Offset.X, Offset.Y) / ActorScale);
+		ControlButtons[Index]->SetBoxExtent(FVector(ButtonDepth, Size * 0.5, Size * 0.5) / ActorScale);
+		// The basic shapes are 100 cm.
+		ControlArrows[Index]->SetRelativeScale3D(FVector(0.2, Size, Size * 0.8) / 100.0 / ActorScale);
 	}
 }
 
 void ACCTVMonitor::BeginPlay()
 {
 	Super::BeginPlay();
-	UpdateScreenLayout(); // Placed actors saved before a layout change are not reconstructed on load.
 	Screen->SetVisibility(false);
+
+	for (int32 Index = 0; Index < ControlButtons.Num(); ++Index)
+	{
+		ControlButtons[Index]->PressCheck.BindWeakLambda(this, [this, Index](const AActor*)
+		{
+			return bControlsVisible && IsValid(TargetCamera) && TargetCamera->CanTurn(TurnDirections[Index]);
+		});
+		ControlMaterials.Add(MakePlainMaterial(*ControlArrows[Index]));
+	}
+	if (UMaterialInstanceDynamic* Plate = MakePlainMaterial(*ControlPlate))
+	{
+		Plate->SetVectorParameterValue(TEXT("TintColorAndOpacity"), ControlPlateColor);
+	}
+	SetControlsVisible(false);
+
 	if (GetNetMode() != NM_DedicatedServer)
 	{
 		if (auto* Scheduler = GetWorld()->GetSubsystem<UCCTVMonitorSchedulerSubsystem>())
@@ -98,9 +137,72 @@ void ACCTVMonitor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
-void ACCTVMonitor::BreakObject(const FVector& HitLocation, const FVector& HitDirection)
+UMaterialInstanceDynamic* ACCTVMonitor::MakePlainMaterial(UStaticMeshComponent& Mesh)
 {
-	Super::BreakObject(HitLocation, HitDirection);
+	UMaterialInstanceDynamic* Material = Mesh.CreateDynamicMaterialInstance(0);
+	if (Material)
+	{
+		Material->SetTextureParameterValue(TEXT("SlateUI"),
+			LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineResources/WhiteSquareTexture")));
+	}
+	return Material;
+}
+
+void ACCTVMonitor::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	SetControlsVisible(IsScreenFocused() && bShowCameraControls && HasSignal());
+	if (!bControlsVisible)
+	{
+		return;
+	}
+	for (int32 Index = 0; Index < ControlButtons.Num(); ++Index)
+	{
+		if (ControlButtons[Index]->IsHeld())
+		{
+			TargetCamera->Turn(TurnDirections[Index], DeltaTime);
+		}
+	}
+	UpdateControlColors();
+}
+
+void ACCTVMonitor::OnScreenFocusChanged(bool bFocused)
+{
+	SetControlsVisible(bFocused && bShowCameraControls && HasSignal());
+	Super::OnScreenFocusChanged(bFocused);
+}
+
+void ACCTVMonitor::SetControlsVisible(bool bVisible)
+{
+	bControlsVisible = bVisible;
+	// The panel would otherwise cover the monitor's own interaction.
+	ControlPanel->SetPanelEnabled(bVisible);
+	ControlPlate->SetVisibility(bVisible);
+	for (UStaticMeshComponent* Arrow : ControlArrows)
+	{
+		Arrow->SetVisibility(bVisible);
+	}
+	if (bVisible)
+	{
+		UpdateControlColors();
+	}
+}
+
+void ACCTVMonitor::UpdateControlColors()
+{
+	for (int32 Index = 0; Index < ControlMaterials.Num(); ++Index)
+	{
+		if (ControlMaterials[Index])
+		{
+			ControlMaterials[Index]->SetVectorParameterValue(TEXT("TintColorAndOpacity"), !TargetCamera->CanTurn(TurnDirections[Index])
+				? ControlLimitColor : ControlButtons[Index]->IsAimed() ? ControlAimedColor : ControlColor);
+		}
+	}
+}
+
+void ACCTVMonitor::UpdateScreenVisibility()
+{
+	// The scheduler turns the screen on with the next picture.
 	if (IsDead())
 	{
 		Screen->SetVisibility(false);

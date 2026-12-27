@@ -20,6 +20,13 @@ void UControlPanelButtonComponent::Press(AActor* Presser)
 	if (CanPress(Presser)) OnPressed.Broadcast(this, Presser);
 }
 
+void UControlPanelButtonComponent::SetHeld(bool bNewHeld, AActor* Presser)
+{
+	if (bHeld == bNewHeld) return;
+	bHeld = bNewHeld;
+	if (!bHeld) OnHoldEnded.Broadcast(this, Presser);
+}
+
 void UControlPanelButtonComponent::SetAimed(bool bNewAimed)
 {
 	if (bAimed == bNewAimed) return;

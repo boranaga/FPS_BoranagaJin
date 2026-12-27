@@ -38,8 +38,12 @@
 
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/GameViewportClient.h"
+#include "SceneView.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMathLibrary.h"
+#include "UObject/UObjectIterator.h"
 
 void UPlayerUISubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -1726,7 +1730,7 @@ void UPlayerUISubsystem::ReleaseControlPanelAim()
     ControlPanelAimWidget = nullptr;
 }
 
-void UPlayerUISubsystem::UpdateControlPanelAim(bool bVisible, bool bOnButton)
+void UPlayerUISubsystem::UpdateControlPanelAim(bool bVisible, bool bOnButton, const FVector2D& ViewOffset)
 {
     if (!bVisible)
     {
@@ -1744,6 +1748,19 @@ void UPlayerUISubsystem::UpdateControlPanelAim(bool bVisible, bool bOnButton)
         ControlPanelAimWidget->AddToPlayerScreen(GetUIZOrder(EUIType::WeaponAim));
     }
     ControlPanelAimWidget->ShowAim(bOnButton);
+
+    FVector2D Position = FVector2D::ZeroVector;
+    const ULocalPlayer* LocalPlayer = GetLocalPlayer();
+    FSceneViewProjectionData Projection;
+    if (!ViewOffset.IsZero() && LocalPlayer && LocalPlayer->ViewportClient &&
+        LocalPlayer->GetProjectionData(LocalPlayer->ViewportClient->Viewport, Projection))
+    {
+        const FIntPoint ViewSize = Projection.GetConstrainedViewRect().Size();
+        const float DPIScale = FMath::Max(UWidgetLayoutLibrary::GetViewportScale(LocalPlayer->ViewportClient.Get()), UE_KINDA_SMALL_NUMBER);
+        Position = FVector2D(ViewOffset.X * Projection.ProjectionMatrix.M[0][0] * ViewSize.X,
+            -ViewOffset.Y * Projection.ProjectionMatrix.M[1][1] * ViewSize.Y) * 0.5 / DPIScale;
+    }
+    ControlPanelAimWidget->SetAimPosition(Position);
 }
 
 void UPlayerUISubsystem::UpdateInteractionUI(bool bFlag, FVector NewLocation)
@@ -1899,6 +1916,29 @@ bool UPlayerUISubsystem::IsPassiveHUDType(EUIType Type)
 {
     return Type == EUIType::Health || Type == EUIType::Stamina ||
         Type == EUIType::WeaponAim || Type == EUIType::AmmoCounter;
+}
+
+bool UPlayerUISubsystem::IsHUDType(EUIType Type)
+{
+    return Type == EUIType::Health || Type == EUIType::Stamina ||
+        Type == EUIType::AmmoCounter || Type == EUIType::QuickSlot;
+}
+
+void UPlayerUISubsystem::SetHUDOpacity(float Opacity)
+{
+    Opacity = FMath::Clamp(Opacity, 0.f, 1.f);
+    if (HUDOpacity == Opacity) { return; }
+    HUDOpacity = Opacity;
+
+    // Weapons own their ammo counters, so not every HUD widget is in UIWidgets.
+    // Widgets that are added later take the value in UBaseUIWidget::NativeConstruct.
+    for (TObjectIterator<UBaseUIWidget> It; It; ++It)
+    {
+        if (IsHUDType(It->GetUIType()) && It->GetOwningLocalPlayer() == GetLocalPlayer())
+        {
+            It->SetRenderOpacity(HUDOpacity);
+        }
+    }
 }
 
 void UPlayerUISubsystem::HandleModalVisibilityChanged(ESlateVisibility NewVisibility)

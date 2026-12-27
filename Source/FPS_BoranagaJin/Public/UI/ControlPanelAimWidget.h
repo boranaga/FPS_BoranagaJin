@@ -7,7 +7,7 @@
 class UImage;
 
 /**
- * 조작 패널을 볼 때 화면 중앙에 나타나는 점.
+ * 조작 패널을 볼 때 화면 중앙에 나타나는 점. 모니터에 포커싱한 동안에는 커서처럼 움직인다.
  * 모양은 C++에서 만든다. 바꾸려면 AimDot이라는 Image가 있는 Blueprint 자식 위젯을 사용한다.
  */
 UCLASS()
@@ -20,6 +20,8 @@ public:
 	/** bOnButton: 누를 수 있는 버튼을 조준하고 있는지 */
 	void ShowAim(bool bOnButton);
 	void HideAim();
+	/** 화면 중앙에서 점까지의 거리(슬레이트 단위). 위젯 전체를 옮기므로 Blueprint 자식 위젯에도 적용된다. */
+	void SetAimPosition(const FVector2D& Position) { SetRenderTranslation(Position); }
 
 	UFUNCTION(BlueprintPure, Category = "Control Panel")
 	bool IsOnButton() const { return bIsOnButton; }

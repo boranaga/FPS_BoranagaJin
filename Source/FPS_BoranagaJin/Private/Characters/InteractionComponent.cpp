@@ -6,6 +6,7 @@
 #include "Items/ItemPickUp.h"
 #include "Items/Weapons/Weapon.h"
 #include "Objects/ExitDoor.h"
+#include "Objects/Monitor.h"
 #include "Components/ControlPanelButtonComponent.h"
 #include "Components/ControlPanelComponent.h"
 #include "Components/InteractionPointComponent.h"
@@ -16,6 +17,7 @@
 #include "Engine/LocalPlayer.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "GameFramework/InputSettings.h"
 #include "GameFramework/PlayerController.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
@@ -58,6 +60,7 @@ void UInteractionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
     {
         World->GetTimerManager().ClearTimer(InteractionTraceTimerHandle);
     }
+    if (AMonitor* Monitor = FocusedMonitor.Get()) { Monitor->StopScreenFocus(true); }
     SetControlPanel(nullptr);
     ClearInteractionTarget();
     Super::EndPlay(EndPlayReason);
@@ -69,7 +72,7 @@ void UInteractionComponent::TickComponent(float DeltaTime, ELevelTick TickType,
     Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
     // Aiming at small buttons has to follow the camera every frame.
-    if (CurrentControlPanel.IsValid())
+    if (CurrentControlPanel.IsValid() || FocusedMonitor.IsValid())
     {
         UpdateInteractionTarget();
         return;
@@ -107,6 +110,12 @@ bool UInteractionComponent::IsWorldInteractionBlocked() const
 void UInteractionComponent::TryInteract()
 {
     if (IsWorldInteractionBlocked()) { return; }
+
+    if (AMonitor* Monitor = FocusedMonitor.Get())
+    {
+        Monitor->StopScreenFocus();
+        return;
+    }
 
     // Revalidate at the moment of input rather than relying on an old timer result.
     UpdateInteractionTarget();
@@ -254,6 +263,17 @@ void UInteractionComponent::UpdateInteractionTarget()
         return;
     }
 
+    if (const AMonitor* Monitor = FocusedMonitor.Get())
+    {
+        FHitResult Hit;
+        UControlPanelComponent* Panel = GetAimingMonitor() && PerformInteractionTrace(Hit)
+            ? Cast<UControlPanelComponent>(Hit.GetComponent()) : nullptr;
+        const AActor* PanelOwner = Panel ? Panel->GetOwner() : nullptr;
+        SetControlPanel(PanelOwner && (PanelOwner == Monitor || PanelOwner->IsAttachedTo(Monitor)) ? Panel : nullptr);
+        ClearInteractionTarget();
+        return;
+    }
+
     // Explicit camera-traced world interactables (e.g., ExitDoor) take priority.
     // If no valid interface actor is hit, reuse the legacy nearby-item search.
     AActor* NextTarget = nullptr;
@@ -297,6 +317,8 @@ void UInteractionComponent::SetupControlPanelInput(UEnhancedInputComponent* Inpu
         PanelClickContext->MapKey(PanelClickAction, EKeys::LeftMouseButton);
     }
     InputComponent->BindAction(PanelClickAction, ETriggerEvent::Started, this, &UInteractionComponent::HandleControlPanelClick);
+    InputComponent->BindAction(PanelClickAction, ETriggerEvent::Completed, this, &UInteractionComponent::ReleaseHeldPanelButton);
+    InputComponent->BindAction(PanelClickAction, ETriggerEvent::Canceled, this, &UInteractionComponent::ReleaseHeldPanelButton);
 }
 
 UControlPanelComponent* UInteractionComponent::GetCurrentControlPanel() const
@@ -317,8 +339,9 @@ void UInteractionComponent::SetControlPanel(UControlPanelComponent* NewPanel)
     if (NewPanel)
     {
         const FVector Start = GetTraceStart();
-        NewButton = NewPanel->FindAimedButton(Start, Start + GetTraceDirection() * InteractionDistance, GetOwner());
+        NewButton = NewPanel->FindAimedButton(Start, Start + GetTraceDirection() * GetTraceLength(), GetOwner());
     }
+    if (HeldPanelButton.Get() != NewButton) { ReleaseHeldPanelButton(); }
     if (UControlPanelButtonComponent* OldButton = AimedPanelButton.Get(); OldButton != NewButton)
     {
         AimedPanelButton = NewButton;
@@ -327,7 +350,19 @@ void UInteractionComponent::SetControlPanel(UControlPanelComponent* NewPanel)
     }
 
     UpdateControlPanelClickCapture();
-    if (UPlayerUISubsystem* UI = ResolvePlayerUISubsystem()) { UI->UpdateControlPanelAim(NewPanel != nullptr, NewButton != nullptr); }
+    if (UPlayerUISubsystem* UI = ResolvePlayerUISubsystem())
+    {
+        // On a focused monitor the dot is a cursor: it moves, and shows beside the panels as well.
+        const AMonitor* Monitor = UI->IsWorldInteractionInputBlocked() ? nullptr : GetAimingMonitor();
+        UI->UpdateControlPanelAim(NewPanel || Monitor, NewButton != nullptr, Monitor ? Monitor->GetAimViewOffset() : FVector2D::ZeroVector);
+    }
+}
+
+void UInteractionComponent::ReleaseHeldPanelButton()
+{
+    UControlPanelButtonComponent* Button = HeldPanelButton.Get();
+    HeldPanelButton.Reset();
+    if (Button) { Button->SetHeld(false, GetOwner()); }
 }
 
 void UInteractionComponent::HandleControlPanelClick()
@@ -337,7 +372,13 @@ void UInteractionComponent::HandleControlPanelClick()
     UpdateInteractionTarget();
     const UControlPanelComponent* Panel = CurrentControlPanel.Get();
     UControlPanelButtonComponent* Button = AimedPanelButton.Get();
-    if (Panel && Button && Panel->GetInputMode() == EControlPanelInputMode::MouseClick) { Button->Press(GetOwner()); }
+    // The interact key leaves a focused monitor, so its buttons always take the click.
+    if (!Panel || !Button || (Panel->GetInputMode() != EControlPanelInputMode::MouseClick && !FocusedMonitor.IsValid())) { return; }
+
+    ReleaseHeldPanelButton();
+    HeldPanelButton = Button;
+    Button->SetHeld(true, GetOwner());
+    Button->Press(GetOwner());
 }
 
 void UInteractionComponent::UpdateControlPanelClickCapture()
@@ -345,7 +386,8 @@ void UInteractionComponent::UpdateControlPanelClickCapture()
     const UControlPanelComponent* Panel = CurrentControlPanel.Get();
     const APlayerController* Controller = IsValid(OwnerCharacter) ? Cast<APlayerController>(OwnerCharacter->GetController()) : nullptr;
     UEnhancedInputLocalPlayerSubsystem* Subsystem = nullptr;
-    if (Panel && PanelClickContext && Controller && Panel->GetInputMode() == EControlPanelInputMode::MouseClick)
+    const bool bWantsClick = FocusedMonitor.IsValid() || (Panel && Panel->GetInputMode() == EControlPanelInputMode::MouseClick);
+    if (bWantsClick && PanelClickContext && Controller)
     {
         Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(Controller->GetLocalPlayer());
     }
@@ -361,6 +403,42 @@ void UInteractionComponent::UpdateControlPanelClickCapture()
     if (Active) { Active->RemoveMappingContext(PanelClickContext); }
     if (Subsystem) { Subsystem->AddMappingContext(PanelClickContext, ClickPriority); }
     PanelClickSubsystem = Subsystem;
+}
+#pragma endregion
+
+#pragma region Monitor
+void UInteractionComponent::SetFocusedMonitor(AMonitor* Monitor)
+{
+    FocusedMonitor = Monitor;
+    UpdateInteractionTarget();
+}
+
+AMonitor* UInteractionComponent::GetFocusedMonitor() const
+{
+    return FocusedMonitor.Get();
+}
+
+AMonitor* UInteractionComponent::GetAimingMonitor() const
+{
+    AMonitor* Monitor = FocusedMonitor.Get();
+    return Monitor && Monitor->IsScreenFocused() ? Monitor : nullptr;
+}
+
+bool UInteractionComponent::HandleMonitorLookInput(const FVector2D& LookInput)
+{
+    AMonitor* Monitor = FocusedMonitor.Get();
+    if (!Monitor) { return false; }
+
+    // The same conversion to degrees as APlayerController::AddYawInput and AddPitchInput.
+    FVector2D Degrees = LookInput;
+    if (GetDefault<UInputSettings>()->bEnableLegacyInputScales && IsValid(OwnerPlayerController))
+    {
+        PRAGMA_DISABLE_DEPRECATION_WARNINGS
+        Degrees *= FVector2D(OwnerPlayerController->GetDeprecatedInputYawScale(), OwnerPlayerController->GetDeprecatedInputPitchScale());
+        PRAGMA_ENABLE_DEPRECATION_WARNINGS
+    }
+    Monitor->AddAimInput(Degrees);
+    return true;
 }
 #pragma endregion
 
@@ -621,7 +699,7 @@ bool UInteractionComponent::PerformInteractionTrace(FHitResult& OutHitResult) co
     if (!GetWorld() || !IsValid(OwnerCharacter)) { return false; }
 
     const FVector TraceStart = GetTraceStart();
-    const FVector TraceEnd = TraceStart + GetTraceDirection() * InteractionDistance;
+    const FVector TraceEnd = TraceStart + GetTraceDirection() * GetTraceLength();
 
     FCollisionQueryParams QueryParams(
         SCENE_QUERY_STAT(InteractionTrace), bTraceComplex, GetOwner());
@@ -705,8 +783,21 @@ bool UInteractionComponent::CanInteractWithActor(AActor* TargetActor) const
         IInteractableInterface::Execute_CanInteract(TargetActor, GetOwner());
 }
 
+float UInteractionComponent::GetTraceLength() const
+{
+    const AMonitor* Monitor = GetAimingMonitor();
+    return Monitor ? Monitor->GetAimTraceLength() : InteractionDistance;
+}
+
 FVector UInteractionComponent::GetTraceStart() const
 {
+    if (const AMonitor* Monitor = GetAimingMonitor())
+    {
+        FVector Start;
+        FVector Direction;
+        Monitor->GetAimRay(Start, Direction);
+        return Start;
+    }
     if (IsValid(OwnerPlayerController))
     {
         FVector ViewLocation;
@@ -720,6 +811,13 @@ FVector UInteractionComponent::GetTraceStart() const
 
 FVector UInteractionComponent::GetTraceDirection() const
 {
+    if (const AMonitor* Monitor = GetAimingMonitor())
+    {
+        FVector Start;
+        FVector Direction;
+        Monitor->GetAimRay(Start, Direction);
+        return Direction;
+    }
     if (IsValid(OwnerPlayerController))
     {
         FVector ViewLocation;

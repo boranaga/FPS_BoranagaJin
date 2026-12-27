@@ -24,6 +24,7 @@ public:
 protected:
 	//UUIManagerComponent* OwnerUIManager = nullptr;
 protected:
+    virtual void NativeConstruct() override;
     virtual void NativeDestruct() override;
     void BindUIHoverSound(UButton* Button);
     UFUNCTION(BlueprintCallable, Category = "UI|Audio")

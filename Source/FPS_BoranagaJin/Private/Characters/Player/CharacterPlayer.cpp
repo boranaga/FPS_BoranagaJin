@@ -12,6 +12,7 @@
 #include "Characters/Player/PlayerBreathingComponent.h"
 #include "Characters/Player/PlayerHeartbeatComponent.h"
 #include "Characters/InteractionComponent.h"
+#include "Objects/Monitor.h"
 #include "Characters/Enemies/EnemyBase.h"
 #include "SoundSystem/FootstepComponent.h"
 #include "Items/InventorySystemComponent.h"
@@ -586,6 +587,11 @@ void ACharacterPlayer::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 	// rotation before UCameraComponent produces the final camera view.
 	if (IsValid(CameraMovementComponent)) CameraMovementComponent->RefreshLeanViewRotation();
 	Super::CalcCamera(DeltaTime, OutResult);
+	// A monitor in use takes over only the final view. The camera component and the control rotation keep their state.
+	if (const AMonitor* Monitor = IsValid(InteractionComponent) ? InteractionComponent->GetFocusedMonitor() : nullptr)
+	{
+		Monitor->ApplyFocusView(OutResult);
+	}
 }
 
 void ACharacterPlayer::PossessedBy(AController* NewController)
@@ -826,6 +832,13 @@ void ACharacterPlayer::HandleLookInput(const FInputActionValue& Value)
 	}
 
 	const FVector2D InputVector = Value.Get<FVector2D>() * GetLookInputScale() * UFPSGameUserSettings::BaseLookRate;
+	if (IsValid(InteractionComponent) && InteractionComponent->GetFocusedMonitor())
+	{
+		// On a monitor the mouse moves a cursor, so an inverted view axis does not apply.
+		const UFPSGameUserSettings* Settings = UFPSGameUserSettings::Get();
+		InteractionComponent->HandleMonitorLookInput(FVector2D(InputVector.X, Settings && Settings->bInvertY ? -InputVector.Y : InputVector.Y));
+		return;
+	}
 	AddControllerYawInput(InputVector.X);
 	AddControllerPitchInput(InputVector.Y);
 }

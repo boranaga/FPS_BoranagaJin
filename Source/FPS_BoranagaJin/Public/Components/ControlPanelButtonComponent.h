@@ -30,6 +30,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Control Panel")
 	void Press(AActor* Presser);
 
+	/**
+	 * Called by the player's interaction: true after a mouse press, false when the mouse is released or the aim leaves.
+	 * A press with the interact key is never held.
+	 */
+	void SetHeld(bool bNewHeld, AActor* Presser);
+
+	/** For controls that work for as long as the mouse button is down. */
+	UFUNCTION(BlueprintPure, Category = "Control Panel")
+	bool IsHeld() const { return bHeld; }
+
 	/** Called by the player's interaction when the aim enters or leaves this button. */
 	void SetAimed(bool bNewAimed);
 
@@ -38,6 +48,9 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "Control Panel")
 	FOnControlPanelButtonPressed OnPressed;
+	/** The end of a held mouse press. */
+	UPROPERTY(BlueprintAssignable, Category = "Control Panel")
+	FOnControlPanelButtonPressed OnHoldEnded;
 	UPROPERTY(BlueprintAssignable, Category = "Control Panel")
 	FOnControlPanelButtonAimed OnAimed;
 
@@ -61,4 +74,5 @@ public:
 
 private:
 	bool bAimed = false;
+	bool bHeld = false;
 };

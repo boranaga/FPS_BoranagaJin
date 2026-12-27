@@ -77,10 +77,10 @@ void UWeaponAimUIWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTi
 
     UpdateHitIndicator(InDeltaTime);
 
-    // The control panel's aim dot takes the place of the crosshair.
+    // The aim dot of a control panel or monitor takes the place of the crosshair.
     const ACharacterPlayer* Player = Cast<ACharacterPlayer>(GetOwningPlayerPawn());
     const UInteractionComponent* Interaction = Player ? Player->GetInteractionComponent() : nullptr;
-    SetRenderOpacity(Interaction && Interaction->GetCurrentControlPanel() ? 0.f : 1.f);
+    SetRenderOpacity(Interaction && (Interaction->GetCurrentControlPanel() || Interaction->GetFocusedMonitor()) ? 0.f : 1.f);
 }
 
 #pragma region ThrowableFireMode
