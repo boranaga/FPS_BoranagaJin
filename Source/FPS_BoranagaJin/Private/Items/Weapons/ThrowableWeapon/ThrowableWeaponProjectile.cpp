@@ -1,4 +1,5 @@
 ﻿#include "Items/Weapons/ThrowableWeapon/ThrowableWeaponProjectile.h"
+#include "Objects/FireVisualLibrary.h"
 #include "Settings/FPSGameUserSettings.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
 #include "Characters/DamageParams.h"
@@ -696,9 +697,9 @@ void AThrowableWeaponProjectile::SpawnImpactEffect(FVector SpawnLocation, FRotat
 }
 void AThrowableWeaponProjectile::SpawnExplosionEffect(FVector SpawnLocation)
 {
-	if (ExplosionEffect)
+	if (ExplosionEffect || bIsExplosive)
 	{
-		UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), ExplosionEffect, SpawnLocation, FRotator::ZeroRotator, FVector(1.0f), true, true, ENCPoolMethod::AutoRelease);
+		UFireVisualLibrary::Blast(this, SpawnLocation, ExplosionEffect, EFireVisualPreset::GrenadeBlast);
 	}
 }
 void AThrowableWeaponProjectile::SpawnTrailEffect(bool bShouldAttachedToWeapon)

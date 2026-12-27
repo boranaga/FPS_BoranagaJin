@@ -32,6 +32,7 @@ bool FGameSettingsValuesTest::RunTest(const FString& Parameters)
 	// 잘못된 ini 값
 	Settings->FieldOfView = 500.f;
 	Settings->MouseSensitivity = std::numeric_limits<float>::quiet_NaN();
+	Settings->MonitorSensitivityMultiplier = 0.f;
 	Settings->MasterVolume = -3.f;
 	Settings->CrosshairColor = 99;
 	Settings->ColorVisionMode = -1;
@@ -39,6 +40,7 @@ bool FGameSettingsValuesTest::RunTest(const FString& Parameters)
 	Settings->ValidateSettings();
 	TestEqual(TEXT("FOV 최댓값"), Settings->FieldOfView, 110.f);
 	TestEqual(TEXT("NaN 감도는 기본값"), Settings->MouseSensitivity, 1.f);
+	TestEqual(TEXT("모니터 감도 최솟값"), Settings->MonitorSensitivityMultiplier, FPSSettingRanges::MonitorSensitivity.Min);
 	TestEqual(TEXT("음량 최솟값"), Settings->MasterVolume, 0.f);
 	TestEqual(TEXT("조준점 색상 범위"), Settings->CrosshairColor, UFPSGameUserSettings::GetCrosshairColors().Num());
 	TestEqual(TEXT("색각 보정 범위"), Settings->ColorVisionMode, 0);

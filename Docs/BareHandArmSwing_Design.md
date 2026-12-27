@@ -9,6 +9,7 @@
 - `IsBareHanded()`로 빈손을 판정하고, `UpdateBareHandSwing()`이 매 프레임 양손과 팔꿈치 위치를 계산합니다.
 - 조정 값은 `DT_PlayerAnim`의 `BareHandSettings`에 있습니다. [PlayerAnimation_DataTable.md](PlayerAnimation_DataTable.md) 참고.
 - 결정 사항은 권장안대로 적용했습니다 (9절).
+- 손전등만 들었을 때의 빈 왼손도 같은 동작을 씁니다 (2026-12-20). [Flashlight_LeftHand.md](Flashlight_LeftHand.md) 참고.
 
 | 확인 | 결과 |
 |---|---|

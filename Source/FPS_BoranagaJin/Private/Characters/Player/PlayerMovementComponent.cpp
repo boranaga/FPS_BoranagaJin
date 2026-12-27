@@ -104,6 +104,8 @@ void UPlayerMovementComponent::TickComponent(float DeltaTime, enum ELevelTick Ti
 	RefreshGroundInfo(true);
 	ConsumeRuntimeReset();
 	ConsumeDeadRequest();
+	ConsumeLadderRestore();
+	UpdateIgnoredLadder();
 	if (!IsValid(UpdatedComponent) || !IsValid(CharacterPlayer)) return;
 	const uint32 FrameRevision = ResetRuntime.MovementResetRevision;
 	const uint32 FrameObservation = ObservationRuntime.MovementObservationRevision;
@@ -229,6 +231,10 @@ bool UPlayerMovementComponent::SimulateMovementStep(float DeltaTime, FVector& Ou
 	{
 		MoveMantle(DeltaTime);
 	}
+	else if (CurrentMovementState == EMovementState::EMS_Ladder)
+	{
+		MoveLadder(DeltaTime);
+	}
 	else
 	{
 		const float LocomotionTime = CurrentMovementState == EMovementState::EMS_WallRun ? WallRuntime.WallRunStepSeconds : DeltaTime;
@@ -286,6 +292,12 @@ void UPlayerMovementComponent::SetMovementState(EMovementState NewState)
 void UPlayerMovementComponent::OnMovementStateChanged(EMovementState OldState, EMovementState NewState)
 {
 	const uint32 StateRevision = ResetRuntime.MovementResetRevision;
+	// Prone lives in EMS_Move. Downed, death, a slide or a wall run end the wish; the capsule gets up once back in EMS_Move.
+	if (bProneWanted && NewState != EMovementState::EMS_Move)
+	{
+		bProneWanted = false;
+		bProneTransition = true;
+	}
 	switch (OldState)
 	{
 	case EMovementState::EMS_Move:
@@ -326,6 +338,9 @@ void UPlayerMovementComponent::OnMovementStateChanged(EMovementState OldState, E
 
 	case EMovementState::EMS_Mantle:
 		ResetMantlePath();
+		break;
+	case EMovementState::EMS_Ladder:
+		ResetLadder();
 		break;
 	case EMovementState::EMS_Slide:
 	{
@@ -403,6 +418,16 @@ void UPlayerMovementComponent::OnMovementStateChanged(EMovementState OldState, E
 		SlideElapsedTime = 0.f;
 		break;
 	}
+	case EMovementState::EMS_Ladder:
+	{
+		bHasRecentlySlid = false;
+		SlideElapsedTime = 0.f;
+		CurrentJumpCount = MaxJumpCount;
+		bCoyoteTimeActivated = false;
+		JumpRuntime.bCanExtendJump = false;
+		bIsRunning = false;
+		break;
+	}
 	case EMovementState::EMS_Slide:
 	{
 		bHasRecentlySlid = true;
@@ -462,6 +487,7 @@ void UPlayerMovementComponent::UpdateIndependentStates(EMovementState State)
 	case EMovementState::EMS_Slide: LocomotionMode = EPlayerLocomotionMode::Slide; break;
 	case EMovementState::EMS_WallRun: LocomotionMode = EPlayerLocomotionMode::WallRun; break;
 	case EMovementState::EMS_Mantle: LocomotionMode = EPlayerLocomotionMode::Mantle; break;
+	case EMovementState::EMS_Ladder: LocomotionMode = EPlayerLocomotionMode::Ladder; break;
 	case EMovementState::EMS_Downed: ActionState = EPlayerActionState::Downed; RefreshIncapacitatedLocomotionMode(); break;
 	case EMovementState::EMS_Dead: ActionState = EPlayerActionState::Dead; RefreshIncapacitatedLocomotionMode(); break;
 	}
@@ -485,6 +511,7 @@ void UPlayerMovementComponent::TickState(float DeltaTime)
 	case EPlayerLocomotionMode::Airborne: TickAirborne(DeltaTime); break;
 	case EPlayerLocomotionMode::WallRun: TickWallRun(DeltaTime); break;
 	case EPlayerLocomotionMode::Mantle: TickMantle(DeltaTime); break;
+	case EPlayerLocomotionMode::Ladder: TickLadder(DeltaTime); break;
 	}
 }
 
@@ -537,6 +564,7 @@ void UPlayerMovementComponent::ClearDeathMovementState()
 	SlideResetTimer = 0.f;
 
 	ResetMantlePath();
+	ResetLadder();
 	ResetMovementObservation();
 	CurrentJumpCount = MaxJumpCount;
 	JumpRuntime.AirborneCarrySpeed = 0.f;
@@ -562,8 +590,13 @@ void UPlayerMovementComponent::ClearDeathMovementState()
 	// Keep the actual capsule size: standing up under a ceiling is unsafe.
 	if (IsValid(CharacterPlayer) && IsValid(CharacterPlayer->GetCapsuleComponent()))
 	{
-		bIsCrouching = CharacterPlayer->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()
+		const UCapsuleComponent* Capsule = CharacterPlayer->GetCapsuleComponent();
+		bIsCrouching = Capsule->GetUnscaledCapsuleHalfHeight()
 			< DefaultCapsuleHalfHeight - KINDA_SMALL_NUMBER;
+		// A prone capsule gets up by itself where there is room (also back to the standing radius).
+		bProneWanted = false;
+		bIsProne = Capsule->GetUnscaledCapsuleHalfHeight() < CrouchCapsuleHalfHeight - 0.01f;
+		bProneTransition = bIsProne || Capsule->GetUnscaledCapsuleRadius() < DefaultCapsuleRadius - 0.01f;
 	}
 	if (IsValid(StaminaComponent))
 	{

@@ -5,10 +5,17 @@
 #include "FlashlightItem.generated.h"
 
 class USpotLightComponent;
-class ABatteryItem;
 class UInputAction;
-class UPlayerCameraComponent;
 struct FHarriesSettings;
+
+UENUM(BlueprintType)
+enum class EFlashlightBatteryState : uint8
+{
+	Normal,
+	/** At or below LowBatteryPercent, but not empty. */
+	Low,
+	Depleted
+};
 
 UCLASS()
 class FPS_BORANAGAJIN_API AFlashlightItem : public AItem
@@ -16,7 +23,7 @@ class FPS_BORANAGAJIN_API AFlashlightItem : public AItem
 	GENERATED_BODY()
 public:
 	AFlashlightItem();
-	virtual void OnGameplayItemInputBlockChanged(bool bBlocked) override;
+	virtual void PostInitializeComponents() override;
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -46,6 +53,17 @@ public:
 	void UpdateOffHandPose(const FTransform& InHand, float InHandAlpha);
 	virtual void Unequip(ACharacterPlayer* TargetCharacter) override;
 	virtual bool IsEquipFinished() const override { return bIsEquipped; }
+	/**
+	 * The light shines from the camera of the player while the item is put away (both hands on a ladder). It keeps using the
+	 * battery and enemies keep seeing it. Equipping the flashlight again moves the light back into the hand.
+	 */
+	void StartCarriedLight(ACharacterPlayer* Carrier);
+	void StopCarriedLight();
+	bool IsLightCarried() const { return bIsLightCarried; }
+private:
+	void ReturnLightToItem();
+	bool bIsLightCarried = false;
+	FTransform LightOnItem;
 protected:
 	void StartEquip(ACharacterPlayer* TargetCharacter, float Duration);
 	void OnEquipEnded(ACharacterPlayer* UsingCharacter);
@@ -59,13 +77,9 @@ protected:
 	virtual void SetInputActionBinding() override;
 	virtual void ResetInputActionBinding() override;
 	void HandleLeftMouseInput();
-	void HandleRightMouseInput();
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UInputAction> LeftMouseAction = nullptr;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input", meta = (AllowPrivateAccess = "true"))
-	TObjectPtr<UInputAction> RightMouseAction = nullptr;
 
 	TArray<uint32> InputActionBindingHandles;
 #pragma endregion
@@ -107,52 +121,11 @@ private:
 	void UnregisterLightForEnemyAI();
 #pragma endregion
 
-#pragma region Zoom
-public:
-	UFUNCTION(BlueprintCallable, Category = "Flashlight|Zoom")
-	void ToggleZoom();
-
-	UFUNCTION(BlueprintCallable, Category = "Flashlight|Zoom")
-	bool StartZoom();
-
-	UFUNCTION(BlueprintCallable, Category = "Flashlight|Zoom")
-	void StopZoom();
-
-	UFUNCTION(BlueprintPure, Category = "Flashlight|Zoom")
-	bool IsZoomed() const { return bIsZoomed; }
-
-protected:
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flashlight|Zoom", meta = (ClampMin = "5.0", ClampMax = "170.0"))
-	float ZoomTargetFOV = 65.0f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flashlight|Zoom", meta = (ClampMin = "0.0"))
-	float ZoomBlendInSpeed = 12.0f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flashlight|Zoom", meta = (ClampMin = "0.0"))
-	float ZoomBlendOutSpeed = 12.0f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flashlight|Zoom")
-	int32 ZoomPriority = 10;
-
-private:
-	UPlayerCameraComponent* GetPlayerCameraComponent() const;
-
-	UPROPERTY(VisibleInstanceOnly, Category = "Flashlight|Zoom")
-	bool bIsZoomed = false;
-
-	FGuid ZoomRequestHandle;
-#pragma endregion
-
 #pragma region Battery
 public:
 	/**
-	 * 배터리 아이템을 사용하여 배터리를 교체한다.
-	 * 성공하면 true를 반환한다.
-	 */
-	UFUNCTION(BlueprintCallable, Category = "Flashlight|Battery")
-	bool ReplaceBattery(ABatteryItem* BatteryItem);
-	/**
-	 * 인벤토리 시스템에서 배터리 액터를 직접 전달하기 어려울 때 사용한다.
+	 * 배터리를 교체한다. 기존 잔량에 더하지 않고 새 충전량으로 덮어쓴다.
+	 * 인벤토리의 배터리를 소모하는 것은 UInventorySystemComponent::ReplaceFlashlightBattery()가 처리한다.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Flashlight|Battery")
 	bool ReplaceBatteryByCharge(float NewBatteryCharge);
@@ -164,6 +137,14 @@ public:
 	float GetBatteryPercent() const;
 	UFUNCTION(BlueprintPure, Category = "Flashlight|Battery")
 	bool HasBatteryCharge() const { return CurrentBatteryCharge > UE_KINDA_SMALL_NUMBER; }
+	UFUNCTION(BlueprintPure, Category = "Flashlight|Battery")
+	EFlashlightBatteryState GetBatteryState() const;
+	virtual bool IsDepleted() const override { return !HasBatteryCharge(); }
+	virtual bool IsRunningLow() const override { return GetBatteryState() == EFlashlightBatteryState::Low; }
+	/** Low or depleted: the inventory offers the battery replacement. */
+	bool NeedsBatteryReplacement() const { return GetBatteryState() != EFlashlightBatteryState::Normal; }
+	/** True if the owning inventory holds a battery to swap in. */
+	bool HasSpareBattery() const;
 protected:
 	void StartBatteryDrain();
 	void StopBatteryDrain();
@@ -171,6 +152,8 @@ protected:
 	void DrainBattery();
 	UFUNCTION()
 	void HandleBatteryDepleted();
+	/** Lets the owning inventory refresh this item's slot icon. Call after GetBatteryState() has changed. */
+	void NotifyBatteryStateChanged() const;
 protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Flashlight|Battery", meta = (ClampMin = "0.0"))
 	float MaxBatteryCharge = 100.0f;
@@ -180,8 +163,40 @@ protected:
 	float BatteryDrainAmount = 1.0f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Flashlight|Battery", meta = (ClampMin = "0.01"))
 	float BatteryDrainInterval = 1.0f;
+	/** At or below this share of MaxBatteryCharge the battery counts as low: orange slot icon, short flickers now and then. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Flashlight|Battery", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float LowBatteryPercent = 0.2f;
 private:
 	FTimerHandle BatteryDrainTimerHandle;
+	/** Time (s) left to the next drain when the light was turned off. 0 = start a full interval. */
+	float BatteryDrainTimeLeft = 0.0f;
+#pragma endregion
+#pragma region LowBatteryFlicker
+protected:
+	/** Starts or stops the flicker to match the current state. Does nothing if it already matches. */
+	void RefreshLowBatteryFlicker();
+	void UpdateLowBatteryFlicker();
+	/** Steady light (s) between two flickers. A random value in between is used each time. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Flashlight|Battery|Flicker", meta = (ClampMin = "0.1"))
+	float MinLowBatteryFlickerPause = 4.0f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Flashlight|Battery|Flicker", meta = (ClampMin = "0.1"))
+	float MaxLowBatteryFlickerPause = 8.0f;
+	/** How often the light goes out in one flicker. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Flashlight|Battery|Flicker", meta = (ClampMin = "1"))
+	int32 MinLowBatteryBlinks = 2;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Flashlight|Battery|Flicker", meta = (ClampMin = "1"))
+	int32 MaxLowBatteryBlinks = 4;
+	/** Length (s) of each dark and each lit part within one flicker. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Flashlight|Battery|Flicker", meta = (ClampMin = "0.01"))
+	float MinLowBatteryBlinkTime = 0.04f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Flashlight|Battery|Flicker", meta = (ClampMin = "0.01"))
+	float MaxLowBatteryBlinkTime = 0.14f;
+private:
+	void ScheduleLowBatteryFlicker(float MinDelay, float MaxDelay);
+	void StopLowBatteryFlicker();
+	FTimerHandle LowBatteryFlickerTimerHandle;
+	/** Light changes left in the running flicker, 0 = waiting for the next one. Odd = the light is out. */
+	int32 LowBatteryBlinkSteps = 0;
 #pragma endregion
 #pragma region DamageAndFlicker
 public:
@@ -256,14 +271,4 @@ private:
 	float OffHandStowTime = 0.35f;
 	FTransform OffHandGripTransform = FTransform::Identity;
 
-#pragma region Animation
-protected:
-	// The hip and crouch hand sockets are in DT_PlayerAnim (FPlayerAnimationData::FlashlightHandSocketTransform).
-	// The zoom socket is not used by the animation yet.
-	UPROPERTY(EditAnywhere, Category = "Socket")
-	FTransform RightHandSocketTransform_Zoom;
-
-public:
-	FTransform GetRightHandSocketTransform_Zoom() const { return RightHandSocketTransform_Zoom; }
-#pragma endregion
 };

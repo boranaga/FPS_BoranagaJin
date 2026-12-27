@@ -3,6 +3,11 @@
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
 #include "Characters/Player/BareHandSwingSettings.h"
+#include "Characters/Player/LadderPoseSettings.h"
+#include "Characters/Player/PickupMotionSettings.h"
+#include "Characters/Player/PlayerBreathingSettings.h"
+#include "Characters/Player/ProneCrawlSettings.h"
+#include "Characters/Player/ThrowMotionSettings.h"
 #include "Items/Weapons/WeaponSprintSettings.h"
 #include "PlayerAnimationData.generated.h"
 
@@ -149,6 +154,10 @@ struct FPS_BORANAGAJIN_API FPlayerAnimationData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Aim", meta = (ClampMin = "0"))
 	float AdsLookRateSmoothing = 20.f;
 
+	/** The held weapon rises and falls with the breath. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Aim")
+	FPlayerBreathSwaySettings BreathSway;
+
 	/** Distance (cm) in front of the camera of AimPointLocation. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Aim")
 	float AimPointForwardOffset = 20.f;
@@ -192,6 +201,13 @@ struct FPS_BORANAGAJIN_API FPlayerAnimationData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flashlight")
 	FWeaponGaitMotionSettings FlashlightCrouchMotion = FWeaponGaitMotionSettings::MakeCrouchDefault();
 
+	/**
+	 * The empty left hand swings like a bare hand (BareHandSettings). This multiplies its FrontInward, so it does not go through
+	 * the flashlight. 1 = same as bare hands, 0 = swings straight, < 0 = away from the flashlight.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flashlight")
+	float FlashlightLeftHandInwardScale = -0.5f;
+
 	//--------------------------------------------------------------
 	// Flashlight held in the left hand next to a one-handed weapon.
 
@@ -208,6 +224,34 @@ struct FPS_BORANAGAJIN_API FPlayerAnimationData : public FTableRowBase
 	/** Blend out (s) of an unequip montage that holds its last frame, when nothing is equipped after it. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BareHand", meta = (ClampMin = "0"))
 	float UnequipMontageBlendOutTime = 0.2f;
+
+	//--------------------------------------------------------------
+	// Throwables
+
+	/** Hold, aim and throw motion of every throwable. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throw")
+	FThrowMotionSettings ThrowSettings;
+
+	//--------------------------------------------------------------
+	// Item pick-up
+
+	/** One hand reaches for the item and puts it away. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pickup")
+	FPickupMotionSettings PickupSettings;
+
+	//--------------------------------------------------------------
+	// Prone
+
+	/** Arm crawl while prone, bare hands or with an item in the right hand. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Prone")
+	FProneCrawlSettings ProneSettings;
+
+	//--------------------------------------------------------------
+	// Ladder
+
+	/** Hands on the rungs and rails of a ladder. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ladder")
+	FLadderPoseSettings LadderSettings;
 
 	//--------------------------------------------------------------
 	// Not read by any code.
@@ -238,5 +282,9 @@ struct FPS_BORANAGAJIN_API FPlayerAnimationData : public FTableRowBase
 		SpringDamperResetDeltaTime = FMath::Max(SpringDamperResetDeltaTime, 0.02f);
 		SprintAlphaMax = FMath::Max(SprintAlphaMax, 1.f);
 		HarriesSettings.Sanitize();
+		ThrowSettings.Sanitize();
+		PickupSettings.Sanitize();
+		ProneSettings.Sanitize();
+		LadderSettings.Sanitize();
 	}
 };

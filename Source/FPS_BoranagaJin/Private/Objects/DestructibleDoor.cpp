@@ -4,12 +4,20 @@
 #include "Characters/InteractionComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "Perception/AISense_Hearing.h"
+#include "Sound/SoundBase.h"
 
+#include "Components/AudioComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/InteractionPointComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/ChildActorComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "GeometryCollection/GeometryCollectionComponent.h"
+#include "Components/ControlPanelButtonComponent.h"
+#include "Objects/DoorControlPanel.h"
+#include "Objects/DoorNavLinkComponent.h"
 
 ADestructibleDoor::ADestructibleDoor()
 {
@@ -46,6 +54,16 @@ ADestructibleDoor::ADestructibleDoor()
 	InteractionVolume->SetGenerateOverlapEvents(false);
 	InteractionVolume->SetCanEverAffectNavigation(false);
 
+	ControlPanelClass = ADoorControlPanel::StaticClass();
+	FrontPanel = CreateDefaultSubobject<UChildActorComponent>(TEXT("FrontPanel"));
+	FrontPanel->SetupAttachment(SceneRoot);
+	FrontPanel->SetUsingAbsoluteScale(true);
+	FrontPanel->SetRelativeLocation(FVector(15.f, 90.f, 110.f));
+	BackPanel = CreateDefaultSubobject<UChildActorComponent>(TEXT("BackPanel"));
+	BackPanel->SetupAttachment(SceneRoot);
+	BackPanel->SetUsingAbsoluteScale(true);
+	BackPanel->SetRelativeLocationAndRotation(FVector(-15.f, 90.f, 110.f), FRotator(0.f, 180.f, 0.f));
+
 	/*
 	 * 기존 ADestructibleObject에서는 IntactMesh와 BrokenMesh가
 	 * SceneRoot에 붙어 있습니다.
@@ -73,6 +91,196 @@ void ADestructibleDoor::OnConstruction(const FTransform& Transform)
 	}
 	SynchronizeDestructionMeshTransforms();
 	UpdateInteractionVolumeCollision();
+	UpdateControlPanels();
+}
+
+void ADestructibleDoor::UpdateControlPanels()
+{
+	if (UsesControlPanel() && bAutoPlacePanels) { PlaceControlPanels(); }
+
+	const auto Update = [this](UChildActorComponent* Component, bool bCreate)
+	{
+		if (!IsValid(Component)) { return; }
+		const TSubclassOf<AActor> Wanted = bCreate && UsesControlPanel() ? TSubclassOf<AActor>(ControlPanelClass) : nullptr;
+		// Setting the class spawns the actor again, even when it is the same.
+		if (Component->GetChildActorClass() != Wanted) { Component->SetChildActorClass(Wanted); }
+	};
+	Update(FrontPanel, bCreateFrontPanel);
+	Update(BackPanel, bCreateBackPanel);
+}
+
+bool ADestructibleDoor::GetPanelBoxes(FBox& OutDoor, FBox& OutFrame) const
+{
+	if (!IsValid(IntactMesh) || !IntactMesh->GetStaticMesh() || !IsValid(SceneRoot) || !IsValid(DoorPivot)) { return false; }
+
+	const FTransform Root = SceneRoot->GetComponentTransform();
+	const auto GetBox = [&Root](const UStaticMeshComponent* Mesh)
+	{
+		return Mesh->GetStaticMesh()->GetBoundingBox().TransformBy(Mesh->GetComponentTransform().GetRelativeTransform(Root));
+	};
+	OutDoor = GetBox(IntactMesh);
+	// A frame made in Blueprint is usually thicker than the door.
+	OutFrame = OutDoor;
+	TInlineComponentArray<UStaticMeshComponent*> Meshes(this);
+	for (const UStaticMeshComponent* Mesh : Meshes)
+	{
+		if (Mesh != BrokenMesh && Mesh->GetStaticMesh() && Mesh->IsVisible()) { OutFrame += GetBox(Mesh); }
+	}
+	return true;
+}
+
+void ADestructibleDoor::PlaceControlPanels()
+{
+	FBox DoorBox, FrameBox;
+	if (!GetPanelBoxes(DoorBox, FrameBox)) { return; }
+	const FTransform Root = SceneRoot->GetComponentTransform();
+
+	const FVector Scale = Root.GetScale3D().GetAbs().ComponentMax(FVector(0.01));
+	const FVector Size = DoorBox.GetSize() * Scale;
+	const int32 Thin = Size.X <= Size.Y ? 0 : 1;
+	const int32 Wide = 1 - Thin;
+
+	double Side = 1.0;
+	if (DoorOpenType == EDoorOpenType::Slide)
+	{
+		if (SlideOffset[Wide] > 1.0) { Side = -1.0; }
+	}
+	else if (DoorPivot->GetRelativeLocation()[Wide] > DoorBox.GetCenter()[Wide] + 1.0)
+	{
+		Side = -1.0;
+	}
+	if (bFlipPanelSide) { Side = -Side; }
+
+	FVector Location;
+	Location[Wide] = (Side > 0.0 ? DoorBox.Max : DoorBox.Min)[Wide] + Side * PanelSideDistance / Scale[Wide];
+	Location.Z = DoorBox.Min.Z + PanelHeight / Scale.Z;
+	const auto Place = [&](UChildActorComponent* Component, bool bFront)
+	{
+		if (!IsValid(Component)) { return; }
+		const double Sign = bFront ? 1.0 : -1.0;
+		FVector Normal = FVector::ZeroVector;
+		Normal[Thin] = Sign;
+		Location[Thin] = (bFront ? FrameBox.Max : FrameBox.Min)[Thin];
+		const double Wall = FindWallInFront(Root.TransformPosition(Location), Root.TransformVectorNoScale(Normal));
+		Location[Thin] += Sign * (Wall + PanelWallOffset) / Scale[Thin];
+		Component->SetRelativeLocationAndRotation(Location, Normal.Rotation());
+	};
+	Place(FrontPanel, true);
+	Place(BackPanel, false);
+}
+
+double ADestructibleDoor::FindWallInFront(const FVector& Surface, const FVector& Outward) const
+{
+	const UWorld* World = GetWorld();
+	if (!World || PanelWallSearchDistance <= 0.f) { return 0.0; }
+
+	double Best = 0.0;
+	// The complex shape is what the player sees, the simple one is what stops the interaction trace.
+	for (const bool bComplex : { true, false })
+	{
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(DoorPanelWall), bComplex, this);
+		TArray<AActor*> Attached;
+		GetAttachedActors(Attached, true, true);
+		Params.AddIgnoredActors(Attached);
+		// Skip a few movable things. Starting inside a mesh says nothing about its surface.
+		for (int32 Try = 0; Try < 8; ++Try)
+		{
+			FHitResult Hit;
+			if (!World->LineTraceSingleByChannel(Hit, Surface + Outward * PanelWallSearchDistance, Surface, ECC_Visibility, Params)) { break; }
+			const UPrimitiveComponent* Component = Hit.GetComponent();
+			if (!Component) { break; }
+			if (!Hit.bStartPenetrating && Component->IsA<UStaticMeshComponent>() && Component->Mobility != EComponentMobility::Movable)
+			{
+				Best = FMath::Max(Best, FVector::DotProduct(Hit.ImpactPoint - Surface, Outward));
+				break;
+			}
+			Params.AddIgnoredComponent(Component);
+		}
+	}
+	return Best;
+}
+
+ADoorControlPanel* ADestructibleDoor::GetFrontControlPanel() const
+{
+	return FrontPanel ? Cast<ADoorControlPanel>(FrontPanel->GetChildActor()) : nullptr;
+}
+
+ADoorControlPanel* ADestructibleDoor::GetBackControlPanel() const
+{
+	return BackPanel ? Cast<ADoorControlPanel>(BackPanel->GetChildActor()) : nullptr;
+}
+
+void ADestructibleDoor::RegisterControlPanel(ADoorControlPanel* Panel)
+{
+	ControlPanels.AddUnique(Panel);
+	UpdateNavLink();
+}
+
+void ADestructibleDoor::UnregisterControlPanel(ADoorControlPanel* Panel)
+{
+	ControlPanels.Remove(Panel);
+	if (HasActorBegunPlay() && !IsActorBeingDestroyed()) { UpdateNavLink(); }
+}
+
+ADoorControlPanel* ADestructibleDoor::FindOpenPanel(const FVector& From, const AActor* Presser) const
+{
+	ADoorControlPanel* Best = nullptr;
+	double BestDistance = TNumericLimits<double>::Max();
+	for (const TWeakObjectPtr<ADoorControlPanel>& Entry : ControlPanels)
+	{
+		ADoorControlPanel* Panel = Entry.Get();
+		if (!IsValid(Panel) || !Panel->GetOpenButton()->CanPress(Presser)) { continue; }
+		const FVector ToFrom = From - Panel->GetActorLocation();
+		if (FVector::DotProduct(ToFrom, Panel->GetActorForwardVector()) <= 0.0) { continue; }
+		if (ToFrom.SizeSquared() < BestDistance)
+		{
+			BestDistance = ToFrom.SizeSquared();
+			Best = Panel;
+		}
+	}
+	return Best;
+}
+
+void ADestructibleDoor::UpdateNavLink()
+{
+	// Panels may start before the door does; BeginPlay comes back here.
+	if (NavLinkFront == NavLinkBack || !IsValid(SceneRoot)) { return; }
+
+	const FVector Front = SceneRoot->GetComponentTransform().TransformVectorNoScale(NavLinkFront - NavLinkBack);
+	bool bFront = false;
+	bool bBack = false;
+	for (const TWeakObjectPtr<ADoorControlPanel>& Entry : ControlPanels)
+	{
+		if (!Entry.IsValid()) { continue; }
+		(FVector::DotProduct(Entry->GetActorForwardVector(), Front) > 0.0 ? bFront : bBack) = true;
+	}
+	if (!SupportsControlPanel() || (!bFront && !bBack))
+	{
+		if (NavLink) { NavLink->DestroyComponent(); }
+		NavLink = nullptr;
+		return;
+	}
+
+	const ENavLinkDirection::Type Direction = bFront && bBack ? ENavLinkDirection::BothWays
+		: bFront ? ENavLinkDirection::LeftToRight : ENavLinkDirection::RightToLeft;
+	if (!NavLink)
+	{
+		// Made at runtime only, so maps and door Blueprints are not touched.
+		NavLink = NewObject<UDoorNavLinkComponent>(this, NAME_None, RF_Transient);
+		NavLink->Setup(NavLinkFront, NavLinkBack, Direction);
+		NavLink->RegisterComponent();
+		return;
+	}
+	FVector Start, End;
+	ENavLinkDirection::Type Current;
+	NavLink->GetLinkData(Start, End, Current);
+	if (Current != Direction) { NavLink->Setup(NavLinkFront, NavLinkBack, Direction); }
+}
+
+bool ADestructibleDoor::CanUseControlPanel(bool bOpen) const
+{
+	return SupportsControlPanel() && !bDestroyed && !bIsMoving && IsValid(DoorPivot) && bIsOpen != bOpen &&
+		!(bOpen && bEmergencyLocked);
 }
 
 void ADestructibleDoor::SetInteractionVolumeEnabled(bool bEnabled)
@@ -92,7 +300,8 @@ void ADestructibleDoor::UpdateInteractionVolumeCollision()
 	InteractionVolume->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 	InteractionVolume->SetGenerateOverlapEvents(false);
 
-	const bool bShouldTrace = bEnableInteractionVolume && !bDestroyed && !bIsMoving &&
+	// In ControlPanel mode the box would only cover the buttons beside the door.
+	const bool bShouldTrace = bEnableInteractionVolume && !UsesControlPanel() && !bDestroyed && !bIsMoving &&
 		(bInteractionVolumeActiveWhenOpen || !bIsOpen);
 	InteractionVolume->SetCollisionEnabled(
 		bShouldTrace ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
@@ -128,6 +337,21 @@ void ADestructibleDoor::BeginPlay()
 
 	OpenRelativeLocation = ClosedRelativeLocation + SlideOffset;
 	OpenRelativeRotation = ClosedRelativeRotation + GetRotationOffset();
+	UpdateControlPanels();
+
+	FBox DoorBox, FrameBox;
+	if (GetPanelBoxes(DoorBox, FrameBox))
+	{
+		const FVector Scale = SceneRoot->GetComponentScale().GetAbs().ComponentMax(FVector(0.01));
+		const FVector Size = DoorBox.GetSize() * Scale;
+		const int32 Thin = Size.X <= Size.Y ? 0 : 1;
+		DoorwayCenter = DoorBox.GetCenter();
+		DoorwayFloor = FVector(DoorwayCenter.X, DoorwayCenter.Y, DoorBox.Min.Z);
+		NavLinkFront = NavLinkBack = DoorwayFloor;
+		NavLinkFront[Thin] = DoorBox.Max[Thin] + EnemyPassageDistance / Scale[Thin];
+		NavLinkBack[Thin] = DoorBox.Min[Thin] - EnemyPassageDistance / Scale[Thin];
+		UpdateNavLink();
+	}
 
 	bIsOpen = bStartsOpen;
 	bIsMoving = false;
@@ -152,6 +376,7 @@ void ADestructibleDoor::BeginPlay()
 	SetActorTickEnabled(false);
 	SynchronizeDestructionMeshTransforms();
 	UpdateInteractionVolumeCollision();
+	OnDoorStateChanged.Broadcast(); // Panels may have started before the door.
 }
 
 void ADestructibleDoor::Tick(float DeltaTime)
@@ -182,6 +407,12 @@ void ADestructibleDoor::Tick(float DeltaTime)
 	default:
 		FinishDoorMovement();
 		break;
+	}
+
+	if (bIsMoving && bStopSoundPending && GetDoorProgress() >= StopSoundProgress)
+	{
+		bStopSoundPending = false;
+		HandleDoorSoundEvent(bIsOpen ? EDoorSoundEvent::OpenStop : EDoorSoundEvent::CloseStop);
 	}
 }
 
@@ -219,13 +450,97 @@ void ADestructibleDoor::SetDoorOpen(bool bOpen)
 		IntactMesh->SetRenderCustomDepth(false);
 	}
 	SetActorTickEnabled(true);
+	bStopSoundPending = !bMuteDoorSound;
+	if (!bMuteDoorSound)
+	{
+		HandleDoorSoundEvent(bIsOpen ? EDoorSoundEvent::OpenStart : EDoorSoundEvent::CloseStart);
+	}
 	RefreshDoorInteraction(true);
+}
+
+void ADestructibleDoor::SetDoorOpenBy(bool bOpen, AActor* InInstigator)
+{
+	TGuardValue<AActor*> Guard(DoorInstigator, InInstigator);
+	SetDoorOpen(bOpen);
+}
+
+double ADestructibleDoor::GetDoorProgress() const
+{
+	double Total, Left;
+	if (DoorOpenType == EDoorOpenType::Slide)
+	{
+		Total = FVector::Dist(OpenRelativeLocation, ClosedRelativeLocation);
+		Left = FVector::Dist(DoorPivot->GetRelativeLocation(), GetTargetLocation());
+	}
+	else
+	{
+		// Normalized like RInterpTo, which takes the short way around.
+		Total = (OpenRelativeRotation - ClosedRelativeRotation).GetNormalized().Euler().Size();
+		Left = (GetTargetRotation() - DoorPivot->GetRelativeRotation()).GetNormalized().Euler().Size();
+	}
+	return Total > UE_KINDA_SMALL_NUMBER ? 1.0 - Left / Total : 1.0;
+}
+
+void ADestructibleDoor::HandleDoorSoundEvent(EDoorSoundEvent Event)
+{
+	PlayDoorSound(Event);
+	ReportDoorNoise(Event);
+	OnDoorSoundEvent.Broadcast(Event);
+}
+
+void ADestructibleDoor::PlayDoorSound(EDoorSoundEvent Event)
+{
+	const bool bStart = Event == EDoorSoundEvent::OpenStart || Event == EDoorSoundEvent::CloseStart;
+	USoundBase* Sound = nullptr;
+	switch (Event)
+	{
+	case EDoorSoundEvent::OpenStart: Sound = OpenSound; break;
+	case EDoorSoundEvent::CloseStart: Sound = CloseSound; break;
+	case EDoorSoundEvent::OpenStop: Sound = OpenStopSound; break;
+	case EDoorSoundEvent::CloseStop: Sound = CloseStopSound; break;
+	}
+	if (!Sound || !IsValid(SceneRoot)) { return; }
+
+	// Attached, because occlusion ignores only the owner of a sound: the closed door would muffle a sound without one.
+	// To the doorway, because the door itself may slide up into the ceiling.
+	const float Pitch = DoorSoundPitch * (1.f + FMath::FRandRange(-DoorSoundPitchVariation, DoorSoundPitchVariation));
+	UAudioComponent* Audio = UGameplayStatics::SpawnSoundAttached(Sound, SceneRoot, NAME_None, DoorwayCenter,
+		EAttachLocation::KeepRelativeOffset, false, DoorSoundVolume, Pitch, 0.f, DoorSoundAttenuation, DoorSoundConcurrency);
+	if (bStart) { MoveSound = Audio; }
+}
+
+void ADestructibleDoor::StopDoorSound()
+{
+	bStopSoundPending = false;
+	if (IsValid(MoveSound)) { MoveSound->FadeOut(0.1f, 0.f); }
+	MoveSound = nullptr;
+}
+
+void ADestructibleDoor::ReportDoorNoise(EDoorSoundEvent Event)
+{
+	// One noise for each use of the door. A door that moved by itself is no clue about the player.
+	const bool bOpening = Event == EDoorSoundEvent::OpenStart;
+	if (!bReportDoorNoise || (!bOpening && Event != EDoorSoundEvent::CloseStart) || !IsValid(DoorInstigator) ||
+		!HasAuthority() || !IsValid(SceneRoot))
+	{
+		return;
+	}
+
+	// On the floor like a footstep: from the center of the door, Enemies could look for the ground on the deck above.
+	UAISense_Hearing::ReportNoiseEvent(this, SceneRoot->GetComponentTransform().TransformPosition(DoorwayFloor),
+		bOpening ? OpenNoiseLoudness : CloseNoiseLoudness, DoorInstigator, DoorNoiseRange, TEXT("Door"));
 }
 
 void ADestructibleDoor::FinishDoorMovement()
 {
 	bIsMoving = false;
 	SetActorTickEnabled(false);
+	// A long frame can skip the point at which the stop sound plays.
+	if (bStopSoundPending && !bDestroyed)
+	{
+		HandleDoorSoundEvent(bIsOpen ? EDoorSoundEvent::OpenStop : EDoorSoundEvent::CloseStop);
+	}
+	bStopSoundPending = false;
 	UpdateInteractionVolumeCollision();
 	// A player still looking at the doorway can acquire it again immediately.
 	RefreshDoorInteraction(false);
@@ -233,6 +548,9 @@ void ADestructibleDoor::FinishDoorMovement()
 
 void ADestructibleDoor::RefreshDoorInteraction(bool bOnlyCurrentTarget)
 {
+	// Every change of the door state comes through here.
+	OnDoorStateChanged.Broadcast();
+
 	UWorld* World = GetWorld();
 	if (!World || !HasActorBegunPlay()) { return; }
 
@@ -314,6 +632,8 @@ void ADestructibleDoor::OnBeforeSave()
 void ADestructibleDoor::OnAfterLoad()
 {
 	const bool bHasPose = HasSavedDoorRuntimeState() && IsValid(DoorPivot);
+	// A door saved while moving finishes silently.
+	StopDoorSound();
 
 	// Set the moving pivot BEFORE parent restores fractured/broken visuals:
 	// their initial transforms must be based on the saved pose, not BeginPlay.
@@ -415,6 +735,7 @@ void ADestructibleDoor::BreakObject(
 
 	bIsMoving = false;
 	SetActorTickEnabled(false);
+	StopDoorSound();
 
 	if (IntactMesh)
 	{
@@ -454,8 +775,7 @@ void ADestructibleDoor::UpdateSlidingDoor(float DeltaTime)
 	const FVector CurrentLocation = DoorPivot->GetRelativeLocation();
 	const FVector TargetLocation = GetTargetLocation();
 
-	const float InterpSpeed =
-		bIsOpen ? OpenInterpSpeed : CloseInterpSpeed;
+	const float InterpSpeed = GetDoorInterpSpeed();
 
 	const FVector NewLocation = FMath::VInterpTo(
 		CurrentLocation,
@@ -479,8 +799,7 @@ void ADestructibleDoor::UpdateRotatingDoor(float DeltaTime)
 	const FRotator CurrentRotation = DoorPivot->GetRelativeRotation();
 	const FRotator TargetRotation = GetTargetRotation();
 
-	const float InterpSpeed =
-		bIsOpen ? OpenInterpSpeed : CloseInterpSpeed;
+	const float InterpSpeed = GetDoorInterpSpeed();
 
 	const FRotator NewRotation = FMath::RInterpTo(
 		CurrentRotation,
@@ -547,12 +866,12 @@ void ADestructibleDoor::Interact_Implementation(AActor* Interactor)
 		return;
 	}
 
-	ToggleDoor();
+	SetDoorOpenBy(!bIsOpen, Interactor);
 }
 
 bool ADestructibleDoor::CanInteract_Implementation(AActor* Interactor) const
 {
-	return !bDestroyed && !bIsMoving && !bEmergencyLocked && IsValid(DoorPivot) && IsValid(Interactor);
+	return !UsesControlPanel() && !bDestroyed && !bIsMoving && !bEmergencyLocked && IsValid(DoorPivot) && IsValid(Interactor);
 }
 
 FText ADestructibleDoor::GetInteractionText_Implementation(AActor* Interactor) const

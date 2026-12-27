@@ -231,8 +231,8 @@ void AEnemyBaseAIController::ApplyGasFilteredSight(AActor* Actor, bool bVisible)
             SM->NotifyThreatSeen(Actor);
             return;
         }
-        if (SM->GetCurrentState() != EEnemyStateType::BreachDoor)
-            SM->SetState(EEnemyStateType::Chase);
+        // BreachDoor keeps its committed strike; stamina exhaustion may hold Chase back.
+        SM->RequestChaseFromSight();
     }
     else if (SM->GetTrackedTarget() == Actor && SM->IsTargetCurrentlyVisible())
     {
@@ -375,11 +375,21 @@ void AEnemyBaseAIController::HandleHearingStimulus(AActor* Actor, const FAIStimu
     if (SM->HasPriorityPlayerPositionMemory()) return;
 
     // Footsteps, Reloading and other ordinary gameplay cues.
+    SM->RememberHeardClue(HeardLocation, Stimulus.Strength);
     SM->SetLastHeardLocation(HeardLocation);
-    if (State != EEnemyStateType::Investigate)
+    if (UEnemyStateMachineComponent::IsStrategyOwnedState(State))
     {
-        SM->SetState(EEnemyStateType::Investigate);
+        // An ambush or stalk keeps its plan; the new clue goes to the next decision.
+        SM->RequestStrategyEvaluation(EEnemyTransitionReason::HearingClue);
+        return;
     }
+    if (State == EEnemyStateType::Investigate)
+    {
+        SM->ResumeInvestigation();
+        return;
+    }
+    SM->RequestStateTransition(EEnemyStateType::Investigate,
+        EEnemyTransitionReason::HearingClue, EEnemyTransitionPriority::Strategy);
 }
 
 bool AEnemyBaseAIController::FindGroundNavLocation(
@@ -388,30 +398,28 @@ bool AEnemyBaseAIController::FindGroundNavLocation(
     UWorld* World = GetWorld();
     if (!World) return false;
 
-    const FVector TraceStart = InputLocation + FVector::UpVector * GroundTraceHeight;
     const FVector TraceEnd = InputLocation - FVector::UpVector * GroundTraceDepth;
     FCollisionQueryParams Params(SCENE_QUERY_STAT(AIMoveGroundTrace), false);
     if (const APawn* pawn = GetPawn()) Params.AddIgnoredActor(pawn);
 
-    FHitResult GroundHit;
-    if (!World->LineTraceSingleByChannel(
-        GroundHit, TraceStart, TraceEnd, ECC_Visibility, Params))
-    {
-        return false;
-    }
-
     UNavigationSystemV1* Nav = UNavigationSystemV1::GetCurrent(World);
     if (!Nav) return false;
 
-    FNavLocation Projected;
-    if (!Nav->ProjectPointToNavigation(
-        GroundHit.ImpactPoint, Projected, NavProjectionExtent))
+    // Under a low ceiling the first trace starts above it and hits its top side,
+    // so the second one starts at the location itself.
+    for (const float StartHeight : { GroundTraceHeight, 0.f })
     {
-        return false;
+        FHitResult GroundHit;
+        FNavLocation Projected;
+        if (World->LineTraceSingleByChannel(GroundHit, InputLocation + FVector::UpVector * StartHeight,
+                TraceEnd, ECC_Visibility, Params) &&
+            Nav->ProjectPointToNavigation(GroundHit.ImpactPoint, Projected, NavProjectionExtent))
+        {
+            OutLocation = Projected.Location;
+            return true;
+        }
     }
-
-    OutLocation = Projected.Location;
-    return true;
+    return false;
 }
 
 AEnemyBase* AEnemyBaseAIController::GetEnemyCharacter() const
@@ -629,7 +637,17 @@ void AEnemyBaseAIController::OnMoveCompleted(FAIRequestID RequestID, const FPath
 {
     Super::OnMoveCompleted(RequestID, Result);
 
-    if (RequestID != ChaseMoveRequestID) return;
+    if (RequestID != ChaseMoveRequestID)
+    {
+        // Location moves (Search, Investigate...) report back by id; the Chase cache is separate.
+        if (Result.Code != EPathFollowingResult::Success)
+        {
+            UE_LOG(LogEnemyAI, Verbose, TEXT("[%s] location move %u ended: %s"),
+                *GetNameSafe(GetPawn()), RequestID.GetID(), *Result.ToString());
+        }
+        OnLocationMoveFinished.Broadcast(RequestID, Result.Code);
+        return;
+    }
 
     ChaseMoveRequestID = FAIRequestID::InvalidRequest;
     bChaseMoveReachedGoal = Result.Code == EPathFollowingResult::Success;
@@ -669,6 +687,8 @@ bool AEnemyBaseAIController::MoveToDoorBreachPosition(const FVector& Location, f
     Request.SetProjectGoalLocation(false); // projected by state machine
     Request.SetAllowPartialPath(false);
     Request.SetAcceptanceRadius(FMath::Max(20.f, AcceptanceRadius));
+    // Otherwise the capsule radius is added and the Enemy stops out of reach of the door.
+    Request.SetReachTestIncludesAgentRadius(false);
 
     FNavPathSharedPtr Path;
     const FPathFollowingRequestResult Result = MoveTo(Request, &Path);
@@ -687,7 +707,21 @@ void AEnemyBaseAIController::MoveToLocationPoint(const FVector& Location, float 
     MoveTo(Request, &Path);
 }
 
-void AEnemyBaseAIController::MoveToLocationPoint_Upgrade(
+bool AEnemyBaseAIController::MoveToExactLocationPoint(const FVector& Location, float AcceptanceRadius)
+{
+    ResetChaseMoveCache();
+    FAIMoveRequest Request;
+    Request.SetGoalLocation(Location);
+    Request.SetProjectGoalLocation(true);
+    Request.SetAcceptanceRadius(FMath::Max(0.f, AcceptanceRadius));
+    Request.SetReachTestIncludesAgentRadius(false);
+    Request.SetUsePathfinding(true);
+    Request.SetAllowPartialPath(false);
+    FNavPathSharedPtr Path;
+    return MoveTo(Request, &Path).Code != EPathFollowingRequestResult::Failed;
+}
+
+FAIRequestID AEnemyBaseAIController::MoveToLocationPoint_Upgrade(
     const FVector& Location, float AcceptanceRadius)
 {
     ResetChaseMoveCache();
@@ -695,9 +729,9 @@ void AEnemyBaseAIController::MoveToLocationPoint_Upgrade(
     if (!FindGroundNavLocation(Location, GroundLocation))
     {
         // Keep legacy behavior: no new path when correction fails.
-        UE_LOG(LogTemp, Verbose, TEXT("MoveToLocationPoint_Upgrade: no ground-nav point for %s"),
+        UE_LOG(LogEnemyAI, Verbose, TEXT("MoveToLocationPoint_Upgrade: no ground-nav point for %s"),
             *Location.ToString());
-        return;
+        return FAIRequestID::InvalidRequest;
     }
 
     FAIMoveRequest Request;
@@ -707,7 +741,8 @@ void AEnemyBaseAIController::MoveToLocationPoint_Upgrade(
     Request.SetProjectGoalLocation(false);
     Request.SetAllowPartialPath(false);
     FNavPathSharedPtr Path;
-    MoveTo(Request, &Path);
+    const FPathFollowingRequestResult Result = MoveTo(Request, &Path);
+    return Result.Code == EPathFollowingRequestResult::Failed ? FAIRequestID::InvalidRequest : Result.MoveId;
 }
 
 void AEnemyBaseAIController::StopAIMovement()

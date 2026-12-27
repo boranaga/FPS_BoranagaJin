@@ -75,6 +75,13 @@ public:
     UPROPERTY(SaveGame)
     TArray<FQuickSlotSaveData> QuickSlots;
 
+    // The ladder the player hangs on, invalid = none.
+    UPROPERTY(SaveGame)
+    FGuid LadderID;
+
+    UPROPERTY(SaveGame)
+    int32 LadderRung = 0;
+
     //UPROPERTY(SaveGame, BlueprintReadOnly)
     //FName EquippedWeaponID = NAME_None; //TODO: ����?
 
@@ -91,6 +98,8 @@ public:
         EquippedQuickSlotIndex = INDEX_NONE;
         bHasQuickSlotData = false;
         QuickSlots.Reset();
+        LadderID.Invalidate();
+        LadderRung = 0;
         //EquippedWeaponID = NAME_None;
     }
 };

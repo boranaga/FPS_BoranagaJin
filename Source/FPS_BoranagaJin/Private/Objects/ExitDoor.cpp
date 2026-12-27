@@ -28,7 +28,7 @@ namespace
 	const TCHAR* const GExitItemOrder[] =
 	{
 		TEXT("ExitDoor_KeyCard"),
-		TEXT("Battery"),
+		TEXT("ExitDoor_Battery"),
 		TEXT("ExitDoor_Fuse"),
 		TEXT("ExitDoor_Chip")
 	};
@@ -203,7 +203,7 @@ int32 AExitDoor::GetInsertedCount() const
 FText AExitDoor::GetDefaultItemDisplayName(FName ItemID)
 {
 	if (ItemID == FName(TEXT("ExitDoor_KeyCard"))) { return FText::FromString(TEXT("키카드")); }
-	if (ItemID == FName(TEXT("Battery"))) { return FText::FromString(TEXT("배터리")); }
+	if (ItemID == FName(TEXT("ExitDoor_Battery"))) { return FText::FromString(TEXT("탈출용 배터리")); }
 	if (ItemID == FName(TEXT("ExitDoor_Fuse"))) { return FText::FromString(TEXT("퓨즈")); }
 	if (ItemID == FName(TEXT("ExitDoor_Chip"))) { return FText::FromString(TEXT("칩")); }
 	return FText::FromName(ItemID);
@@ -252,6 +252,7 @@ void AExitDoor::OnAfterLoad()
 
 	// Legacy saves lack the parent's movement snapshot: reconstruct the old
 	// puzzle-controlled open/closed target from bUnlocked as a fallback.
+	TGuardValue<bool> Mute(bMuteDoorSound, true);
 	SetLinkedActorsLocked(!bUnlocked,
 		!bHasDoorPose && !bDestroyed,
 		bUpdateLegacyLinkedDoor);
@@ -690,7 +691,7 @@ void AExitDoor::Interact_Implementation(AActor* Interactor)
 		if (bAllowManualDoorInteractionAfterUnlock && !bKeepDoorOpenAfterUnlock &&
 			Super::CanInteract_Implementation(Interactor))
 		{
-			ToggleDoor();
+			SetDoorOpenBy(!IsDoorOpen(), Interactor);
 		}
 		return;
 	}

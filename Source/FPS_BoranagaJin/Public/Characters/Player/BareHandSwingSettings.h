@@ -124,6 +124,7 @@ struct FPS_BORANAGAJIN_API FBareHandSwingSettings
 	 * @param Side		-1 = left, +1 = right
 	 * @param Phase		shared stride phase in [0, 1). 0 / 0.5 = the two foot plants
 	 * @param Weights	X = walk, Y = crouch, Z = sprint. The remainder up to 1 is the rest pose
+	 * @param InwardScale	multiplies FrontInward. 0 = swings straight, < 0 = away from the body at the front end
 	 */
-	FBareHandArmPose EvaluateArm(float Side, float Phase, FVector Weights) const;
+	FBareHandArmPose EvaluateArm(float Side, float Phase, FVector Weights, float InwardScale = 1.f) const;
 };

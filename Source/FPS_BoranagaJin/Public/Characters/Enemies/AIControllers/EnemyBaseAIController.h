@@ -12,6 +12,9 @@ class UAIPerceptionComponent;
 class UAISenseConfig_Sight;
 class UAISenseConfig_Hearing;
 
+/** A location move (not the Chase actor move) finished; carries its request id. */
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnEnemyLocationMoveFinished, FAIRequestID /*RequestID*/, EPathFollowingResult::Type /*Result*/);
+
 /**
  * Perception receives ALL sound stimuli. Gameplay semantics live in
  * EnemyStateMachineComponent, not in the sense or the weapon.
@@ -68,8 +71,6 @@ private:
 
     /** Push sight/hearing config changes to UAIPerceptionComponent. */
     void ApplyPerceptionSettings(const struct FEnemyAIControllerSettings& Settings);
-
-    bool FindGroundNavLocation(const FVector& InputLocation, FVector& OutLocation) const;
 
     // An Actor MoveTo is a persistent, moving-goal request. Never re-issue it
     // every Tick; it would restart/cancel the current path.
@@ -166,6 +167,9 @@ protected:
     bool bIgnoreEnemyGeneratedNoise = true;
 
 public:
+    /** The NavMesh point on the floor at or below a location, where a move to that location leads. */
+    bool FindGroundNavLocation(const FVector& InputLocation, FVector& OutLocation) const;
+
     AEnemyBase* GetEnemyCharacter() const;
     void MoveToTarget(AActor* Target);
     /** Navigation on the current side of a closed door (no partial routes). */
@@ -173,7 +177,11 @@ public:
     /** Single path request to a validated lateral waypoint (never per Tick). */
     bool MoveToCombatDodgeLocation(const FVector& Location, float AcceptanceRadius = 95.f);
     void MoveToLocationPoint(const FVector& Location, float AcceptanceRadius = 50.f);
-    void MoveToLocationPoint_Upgrade(const FVector& Location, float AcceptanceRadius = 50.f);
+    /** Complete paths only, and stops within AcceptanceRadius of the exact point (no agent radius added). */
+    bool MoveToExactLocationPoint(const FVector& Location, float AcceptanceRadius = 30.f);
+    /** Returns the move request id (invalid when no ground point or path was found). */
+    FAIRequestID MoveToLocationPoint_Upgrade(const FVector& Location, float AcceptanceRadius = 50.f);
+    FOnEnemyLocationMoveFinished OnLocationMoveFinished;
     void StopAIMovement();
     void DisablePerception();
 };

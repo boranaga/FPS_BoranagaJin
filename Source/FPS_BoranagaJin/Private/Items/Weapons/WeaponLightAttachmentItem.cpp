@@ -27,6 +27,25 @@ void AWeaponLightAttachmentItem::ToggleLight()
     OnMountPresentationChanged();
 }
 
+void AWeaponLightAttachmentItem::SetCarrier(USceneComponent* NewCarrier)
+{
+    if (CarrierComponent.Get() == NewCarrier) return;
+    if (!CarrierComponent.IsValid()) LightOnWeapon = WeaponSpotLight->GetRelativeTransform();
+    CarrierComponent = NewCarrier;
+    if (NewCarrier)
+    {
+        WeaponSpotLight->AttachToComponent(NewCarrier, FAttachmentTransformRules::KeepWorldTransform);
+        // A little above the camera, so the hands do not cover the light.
+        WeaponSpotLight->SetRelativeLocationAndRotation(FVector(10.0, 0.0, 8.0), FRotator::ZeroRotator);
+    }
+    else
+    {
+        WeaponSpotLight->AttachToComponent(AttachmentMesh, FAttachmentTransformRules::KeepRelativeTransform);
+        WeaponSpotLight->SetRelativeTransform(LightOnWeapon);
+    }
+    OnMountPresentationChanged();
+}
+
 void AWeaponLightAttachmentItem::OnMountPresentationChanged()
 {
     AWeapon* Weapon = GetMountedWeapon();
@@ -35,6 +54,7 @@ void AWeaponLightAttachmentItem::OnMountPresentationChanged()
     {
         Carrier = Weapon->GetAttachParentActor();
     }
+    if (const USceneComponent* CarriedBy = CarrierComponent.Get()) Carrier = CarriedBy->GetOwner();
 
     bLightOn = bLightOn && IsValid(Carrier);
     WeaponSpotLight->SetVisibility(bLightOn);

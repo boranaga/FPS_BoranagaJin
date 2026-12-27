@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "PlayerCameraMovementData.h"
 #include "PlayerGaitBobSettings.h"
+#include "PlayerFootstepSettings.h"
+#include "PlayerLadderBobSettings.h"
 #include "Components/ActorComponent.h"
 #include "Engine/EngineTypes.h"
 #include "PlayerCameraComponent.generated.h"
@@ -15,6 +17,7 @@ class UCameraShakeBase;
 class UCurveFloat;
 class UPlayerMovementComponent;
 enum class EMovementState : uint8;
+enum class ELadderEvent : uint8;
 
 struct FActiveCameraZoomRequest
 {
@@ -94,6 +97,17 @@ public:
 	float GetSprintBobWeight();
 	/** Per-gait weight x speed ratio (no zoom scaling). The weapon uses the same weights for its own cycle. */
 	void GetGaitMotionWeights(float& OutWalk, float& OutCrouch, float& OutSprint);
+	/** Crawl weight x speed ratio, like GetGaitMotionWeights. */
+	float GetProneMotionWeight();
+	/** Crawl gait weight without the speed ratio (0..1), so a stop keeps the hands planted. */
+	float GetProneBobWeight();
+	/** Distance of one crawl cycle (one pull of each arm), cm. */
+	float GetProneStrideLength() const { return FMath::Max(ProneBob.StrideLength, 10.f); }
+
+	/** Every player footstep (stride plants and landings), also when no sound is registered. */
+	DECLARE_MULTICAST_DELEGATE_OneParam(FOnPlayerFootstep, const FPlayerFootstepEvent&);
+	FOnPlayerFootstep OnFootstep;
+	const FPlayerFootstepSettings& GetFootstepSettings() const { return FootstepSettings; }
 
 	// Called before CalcCamera and on discontinuities, respectively.
 	void RefreshLeanViewRotation();
@@ -117,27 +131,7 @@ protected:
 
 	bool bIsMoveState = false;
 
-	// Camera-only peek settings. Distances are world centimeters; roll is degrees.
-	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean")
-	bool bEnableLean = true;
-	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean", meta = (ClampMin = "0.0", ClampMax = "100.0"))
-	float LeanDistance = 45.f;
-	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean", meta = (ClampMin = "0.0", ClampMax = "45.0"))
-	float LeanRollAngle = 15.f;
-	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean", meta = (ClampMin = "0.0", ClampMax = "30.0"))
-	float LeanDownOffset = 4.f;
-	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean", meta = (ClampMin = "0.01", ClampMax = "2.0"))
-	float LeanInTime = 0.18f;
-	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean", meta = (ClampMin = "0.01", ClampMax = "2.0"))
-	float LeanOutTime = 0.15f;
-	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean|Collision")
-	bool bCheckLeanCollision = true;
-	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean|Collision", meta = (ClampMin = "1.0", ClampMax = "40.0"))
-	float LeanCollisionRadius = 10.f;
-	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean|Collision", meta = (ClampMin = "0.0", ClampMax = "10.0"))
-	float LeanCollisionPadding = 2.f;
-	UPROPERTY(EditDefaultsOnly, Category = "Camera|Lean|Collision")
-	TEnumAsByte<ECollisionChannel> LeanCollisionChannel = ECC_Camera;
+	// Lean settings live in the movement DataTable row (FPlayerMovementRow::Lean), see UPlayerMovementComponent::GetLeanSettings.
 
 	UPROPERTY(EditDefaultsOnly)
 	TObjectPtr<UDataTable> CameraDataTable;
@@ -158,6 +152,9 @@ protected:
 	FMovementCameraData FallCameraData;
 	UPROPERTY(EditDefaultsOnly, Category = "Camera Transition")
 	FMovementCameraData CrouchCameraData;
+	/** Camera position (relative to the capsule center) while prone. The other prone camera values come from CrouchCameraData. Eye height = prone half height + Z. */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera Transition|Prone")
+	FVector ProneCameraPosition = FVector(0.f, 0.f, 14.f);
 
 	// =========================================================================
 	// Sprint Bob (procedural, synced with the weapon sprint cycle)
@@ -211,16 +208,48 @@ protected:
 	FPlayerGaitBobSettings WalkBob;
 	UPROPERTY(EditDefaultsOnly, Category = "Camera|Gait Bob")
 	FPlayerGaitBobSettings CrouchBob = FPlayerGaitBobSettings::MakeCrouchDefault();
+	/** Crawl: one stride = one pull of each arm. The phase drives the arm crawl in UPlayerCharacterAnimInstance too. */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Gait Bob")
+	FPlayerGaitBobSettings ProneBob = FPlayerGaitBobSettings::MakeProneDefault();
 
-	enum EGaitIndex : int32 { GaitIndex_Walk = 0, GaitIndex_Crouch, GaitIndex_Sprint, GaitIndex_Num };
+	enum EGaitIndex : int32 { GaitIndex_Walk = 0, GaitIndex_Crouch, GaitIndex_Sprint, GaitIndex_Prone, GaitIndex_Num };
+
+	// =========================================================================
+	// Footsteps: played on the foot plants of the same stride phase (see Docs/PlayerFootstep_Design.md)
+	// =========================================================================
+
+	UPROPERTY(EditDefaultsOnly, Category = "Footstep")
+	FPlayerFootstepSettings FootstepSettings;
+
+	/** View movement of one rung on a ladder (Docs/Ladder_Design.md). Scaled by the head bob setting of the player. */
+	UPROPERTY(EditDefaultsOnly, Category = "Ladder")
+	FPlayerLadderBobSettings LadderBob;
+	void HandleLadderEvent(ELadderEvent Event, const FVector& Location);
+	void UpdateLadderBob(float DeltaTime);
+	FVector LadderBobLocation = FVector::ZeroVector;
+	FRotator LadderBobRotation = FRotator::ZeroRotator;
+
+	/** Called by UpdateLocomotionBob with the phase before this frame's advance. */
+	void TickFootsteps(float PreviousPhase, float Advance, int32 ActiveGait, float Speed, float ReferenceSpeed);
+	/** Traces under the foot and plays through UFootstepComponent, then broadcasts OnFootstep. */
+	void PlayPlayerFootstep(FPlayerFootstepEvent& Event, float SideSign);
+	double LastFootstepTime = -1.0e9;
+	/** Stride phase still to be added after a landing (see FPlayerFootstepSettings::bAlignStrideOnLand). */
+	float PendingLandPhaseAlignment = 0.f;
+	float LandPhaseAlignmentRate = 0.f;
+	void PlayPlayerLanding(float FallSpeed);
+public:
+	/** True when this component plays the landing sound (ACharacterPlayer then skips its own). */
+	bool HandlesLandingSound() const { return FootstepSettings.bEnable && FootstepSettings.bPlayOnLand; }
+private:
 
 	FPlayerGaitBobSettings MakeSprintGaitBobSettings() const;
 	void UpdateLocomotionBob();
 	void ResetLocomotionBob();
 
 	uint64 LocomotionBobFrame = MAX_uint64;
-	float GaitBobWeight[GaitIndex_Num] = { 0.f, 0.f, 0.f };
-	float GaitMotionWeight[GaitIndex_Num] = { 0.f, 0.f, 0.f };
+	float GaitBobWeight[GaitIndex_Num] = { 0.f, 0.f, 0.f, 0.f };
+	float GaitMotionWeight[GaitIndex_Num] = { 0.f, 0.f, 0.f, 0.f };
 	FTransform LocomotionBobOffset = FTransform::Identity;
 
 
@@ -251,6 +280,25 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Camera Shake|One Shot")
 	TSubclassOf<UCameraShakeBase> PrimaryJumpCameraShake;
+
+	/** Crouch and stand-up transitions, on the ground only. Empty = no shake for that moment. */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera Shake|Crouch")
+	TSubclassOf<UCameraShakeBase> CrouchStartCameraShake;
+	UPROPERTY(EditDefaultsOnly, Category = "Camera Shake|Crouch")
+	TSubclassOf<UCameraShakeBase> CrouchEndCameraShake;
+	UPROPERTY(EditDefaultsOnly, Category = "Camera Shake|Crouch")
+	TSubclassOf<UCameraShakeBase> StandStartCameraShake;
+	UPROPERTY(EditDefaultsOnly, Category = "Camera Shake|Crouch")
+	TSubclassOf<UCameraShakeBase> StandEndCameraShake;
+	/** The crouch or stand-up counts as finished this close to the end (0..1 of the capsule change). The capsule eases in, so the exact end comes late. */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera Shake|Crouch", meta = (ClampMin = "0", ClampMax = "0.5"))
+	float CrouchShakeEndMargin = 0.05f;
+	/** The body touches the ground (prone capsule reached). Empty = none. The crouch shakes do not play while going prone or getting up from it. */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera Shake|Prone")
+	TSubclassOf<UCameraShakeBase> ProneDownCameraShake;
+	/** Pushing off the ground to get up. Empty = none. */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera Shake|Prone")
+	TSubclassOf<UCameraShakeBase> ProneUpCameraShake;
 	UPROPERTY(EditDefaultsOnly, Category = "Camera Shake|One Shot")
 	TSubclassOf<UCameraShakeBase> DoubleJumpCameraShake;
 	UPROPERTY(EditDefaultsOnly, Category = "Camera Shake|One Shot")
@@ -361,6 +409,8 @@ private:
 	void RestoreLeanViewRotation();
 
 	float CurrentLeanAlpha = 0.f;
+	/** Linear progress toward the lean target, -1..1. CurrentLeanAlpha is this after easing and the wall clamp. */
+	float LeanProgress = 0.f;
 	float AppliedLeanRoll = 0.f;
 	FVector AppliedLeanRelativeOffset = FVector::ZeroVector;
 	bool bOwnsLeanRotation = false;
@@ -374,6 +424,14 @@ protected:
 	void TickWallRunStateCamera(float DeltaTime);
 	void TickSlideStateCamera(float DeltaTime);
 	void TickAirborneStateCamera(float DeltaTime);
+	/** Plays the crouch shakes when the capsule starts or finishes going down or up. */
+	void TickCrouchTransitionShakes();
+	float LastCrouchAlpha = -1.f;
+	/** +1 going down, -1 going up, 0 not moved yet. Kept after the end so the eased tail does not count as a new start. */
+	int32 CrouchTransitionDirection = 0;
+	bool bCrouchTransitionEnded = true;
+	bool bWasProneWanted = false;
+	bool bProneDownShakePlayed = true;
 
 	void InterpCameraData(const FMovementCameraData& InData, float DeltaTime);
 

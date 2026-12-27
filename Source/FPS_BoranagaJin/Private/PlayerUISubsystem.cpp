@@ -15,6 +15,7 @@
 #include "UI/ThrowableWeaponInventoryWidget.h"
 #include "UI/InteractionWidget.h"
 #include "UI/PickupNoticeWidget.h"
+#include "UI/ControlPanelAimWidget.h"
 #include "UI/QuickSlotWidget.h"
 #include "UI/ExitDoorWidget.h"
 #include "UI/SettingsMenuWidget.h"
@@ -37,8 +38,12 @@
 
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/GameViewportClient.h"
+#include "SceneView.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMathLibrary.h"
+#include "UObject/UObjectIterator.h"
 
 void UPlayerUISubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -522,6 +527,10 @@ void UPlayerUISubsystem::BindCharacterDelegates()
         {
             Inventory->OnHeadgearSlotChanged.AddUObject(this, &ThisClass::HandleHeadgearSlotChanged);
         }
+        if (!Inventory->OnItemDepletionChanged.IsBoundToObject(this))
+        {
+            Inventory->OnItemDepletionChanged.AddUObject(this, &ThisClass::HandleItemDepletionChanged);
+        }
     }
 
     UHealthComponent* Health = CharacterPlayer->GetHealthComponent();
@@ -581,6 +590,7 @@ void UPlayerUISubsystem::UnbindCharacterDelegates()
     if (UInventorySystemComponent* Inventory = CharacterPlayer->GetInventorySystemComponent())
     {
         Inventory->OnHeadgearSlotChanged.RemoveAll(this);
+        Inventory->OnItemDepletionChanged.RemoveAll(this);
         Inventory->OnInventoryOperationResolved.RemoveAll(this);
     }
     CharacterPlayer->OnInteractionUIPopUpDelegate.RemoveAll(this);
@@ -643,6 +653,7 @@ void UPlayerUISubsystem::ReleaseWidgetsOfType(EUIType UIType)
                     Inventory->OnDropInventorySlotRequestedDelegate.RemoveAll(this);
                     Inventory->OnSwapInventorySlotsRequestedDelegate.RemoveAll(this);
                     Inventory->OnUseInventorySlotRequestedDelegate.RemoveAll(this);
+                    Inventory->OnReplaceBatteryRequestedDelegate.RemoveAll(this);
                 };
             UnbindInventory(Display->GetItemInventoryUIWidget());
             UnbindInventory(Display->GetPrimaryWeaponInventoryUIWidget());
@@ -659,6 +670,7 @@ void UPlayerUISubsystem::ReleaseCharacterWidgets(bool bIncludeVitals)
 {
     ReleaseWidgetsOfType(EUIType::Interaction);
     ReleasePickupNotice();
+    ReleaseControlPanelAim();
     ReleaseWidgetsOfType(EUIType::Inventory);
     ReleaseWidgetsOfType(EUIType::ThrowableWeaponInventory);
     ReleaseWidgetsOfType(EUIType::QuickSlot);
@@ -940,6 +952,14 @@ void UPlayerUISubsystem::HandleHeadgearSlotChanged(const FInventorySlot& Headgea
     }
 }
 
+void UPlayerUISubsystem::HandleItemDepletionChanged(const TArray<FInventorySlot>& ItemSlots)
+{
+    if (UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory)))
+    {
+        Display->UpdateItemInventorySlots(ItemSlots);
+    }
+}
+
 void UPlayerUISubsystem::InitInventoryUI(TSubclassOf<UPlayerDisplayWidget> WidgetClass)
 {
     if (!WidgetClass || !IsValid(CharacterPlayer) || GetUIWidget(EUIType::Inventory)) { return; }
@@ -958,6 +978,7 @@ void UPlayerUISubsystem::InitInventoryUI(TSubclassOf<UPlayerDisplayWidget> Widge
         InventoryWidget->GetItemInventoryUIWidget()->OnDropInventorySlotRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestDropInventorySlot);
         InventoryWidget->GetItemInventoryUIWidget()->OnSwapInventorySlotsRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestSwapInventorySlots);
         InventoryWidget->GetItemInventoryUIWidget()->OnUseInventorySlotRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestUseInventorySlot);
+        InventoryWidget->GetItemInventoryUIWidget()->OnReplaceBatteryRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestReplaceBattery);
     }
     if (InventoryWidget->GetPrimaryWeaponInventoryUIWidget())
     {
@@ -1527,6 +1548,17 @@ void UPlayerUISubsystem::RequestUseInventorySlot(FName InventoryName, int32 Slot
     }
 }
 
+void UPlayerUISubsystem::RequestReplaceBattery(FName InventoryName, int32 SlotIndex)
+{
+    const UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory));
+    if (IsValid(CharacterPlayer) && IsValid(Display) && Display->IsInventoryOpen() && !InventoryName.IsNone())
+    {
+        TGuardValue<bool> AwaitResult(bAwaitingInventoryUIResult, true);
+        TGuardValue<ESoundID> SuccessSound(InventoryUISuccessSound, ESoundID::UI_Confirm);
+        CharacterPlayer->OnInventoryBatteryReplaceRequestedDelegate.Broadcast(InventoryName, SlotIndex);
+    }
+}
+
 void UPlayerUISubsystem::RequestSwapInventorySlots(FName InventoryName, int32 FromIndex, int32 ToIndex)
 {
     const UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory));
@@ -1686,6 +1718,51 @@ void UPlayerUISubsystem::ShowPickupNotice(const FText& Message)
     PickupNoticeWidget->ShowNotice(Message, PickupNoticeDuration);
 }
 
+void UPlayerUISubsystem::ConfigureControlPanelAim(TSubclassOf<UControlPanelAimWidget> WidgetClass)
+{
+    ReleaseControlPanelAim();
+    ControlPanelAimWidgetClass = WidgetClass;
+}
+
+void UPlayerUISubsystem::ReleaseControlPanelAim()
+{
+    if (IsValid(ControlPanelAimWidget)) { ControlPanelAimWidget->RemoveFromParent(); }
+    ControlPanelAimWidget = nullptr;
+}
+
+void UPlayerUISubsystem::UpdateControlPanelAim(bool bVisible, bool bOnButton, const FVector2D& ViewOffset)
+{
+    if (!bVisible)
+    {
+        if (IsValid(ControlPanelAimWidget)) { ControlPanelAimWidget->HideAim(); }
+        return;
+    }
+    if (!IsValid(ControlPanelAimWidget))
+    {
+        APlayerController* PlayerController = GetCustomPlayerController();
+        if (!IsValid(PlayerController)) { return; }
+        const TSubclassOf<UControlPanelAimWidget> WidgetClass = ControlPanelAimWidgetClass
+            ? ControlPanelAimWidgetClass : TSubclassOf<UControlPanelAimWidget>(UControlPanelAimWidget::StaticClass());
+        ControlPanelAimWidget = CreateWidget<UControlPanelAimWidget>(PlayerController, WidgetClass);
+        if (!IsValid(ControlPanelAimWidget)) { return; }
+        ControlPanelAimWidget->AddToPlayerScreen(GetUIZOrder(EUIType::WeaponAim));
+    }
+    ControlPanelAimWidget->ShowAim(bOnButton);
+
+    FVector2D Position = FVector2D::ZeroVector;
+    const ULocalPlayer* LocalPlayer = GetLocalPlayer();
+    FSceneViewProjectionData Projection;
+    if (!ViewOffset.IsZero() && LocalPlayer && LocalPlayer->ViewportClient &&
+        LocalPlayer->GetProjectionData(LocalPlayer->ViewportClient->Viewport, Projection))
+    {
+        const FIntPoint ViewSize = Projection.GetConstrainedViewRect().Size();
+        const float DPIScale = FMath::Max(UWidgetLayoutLibrary::GetViewportScale(LocalPlayer->ViewportClient.Get()), UE_KINDA_SMALL_NUMBER);
+        Position = FVector2D(ViewOffset.X * Projection.ProjectionMatrix.M[0][0] * ViewSize.X,
+            -ViewOffset.Y * Projection.ProjectionMatrix.M[1][1] * ViewSize.Y) * 0.5 / DPIScale;
+    }
+    ControlPanelAimWidget->SetAimPosition(Position);
+}
+
 void UPlayerUISubsystem::UpdateInteractionUI(bool bFlag, FVector NewLocation)
 {
     UInteractionWidget* InteractionWidget = Cast<UInteractionWidget>(GetUIWidget(EUIType::Interaction));
@@ -1839,6 +1916,29 @@ bool UPlayerUISubsystem::IsPassiveHUDType(EUIType Type)
 {
     return Type == EUIType::Health || Type == EUIType::Stamina ||
         Type == EUIType::WeaponAim || Type == EUIType::AmmoCounter;
+}
+
+bool UPlayerUISubsystem::IsHUDType(EUIType Type)
+{
+    return Type == EUIType::Health || Type == EUIType::Stamina ||
+        Type == EUIType::AmmoCounter || Type == EUIType::QuickSlot;
+}
+
+void UPlayerUISubsystem::SetHUDOpacity(float Opacity)
+{
+    Opacity = FMath::Clamp(Opacity, 0.f, 1.f);
+    if (HUDOpacity == Opacity) { return; }
+    HUDOpacity = Opacity;
+
+    // Weapons own their ammo counters, so not every HUD widget is in UIWidgets.
+    // Widgets that are added later take the value in UBaseUIWidget::NativeConstruct.
+    for (TObjectIterator<UBaseUIWidget> It; It; ++It)
+    {
+        if (IsHUDType(It->GetUIType()) && It->GetOwningLocalPlayer() == GetLocalPlayer())
+        {
+            It->SetRenderOpacity(HUDOpacity);
+        }
+    }
 }
 
 void UPlayerUISubsystem::HandleModalVisibilityChanged(ESlateVisibility NewVisibility)

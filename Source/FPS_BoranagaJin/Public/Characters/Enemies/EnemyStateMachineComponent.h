@@ -4,18 +4,33 @@
 #include "Components/ActorComponent.h"
 #include "Characters/GameDamageType.h"
 #include "EnemyStateType.h"
+#include "Characters/Enemies/EnemyAITypes.h"
+#include "Characters/Enemies/Decision/EnemyStrategyTypes.h"
+#include "Characters/Enemies/Environment/EnemyEnvironmentTypes.h"
 #include "Engine/DataTable.h"
+#include "Navigation/PathFollowingComponent.h" // FAIRequestID, EPathFollowingResult
 #include "EnemyStateMachineComponent.generated.h"
 
 class AEnemyBase;
 class AEnemyBaseAIController;
 class AEnemyPatrolPoint;
+struct FNavigationPath;
 
 class UHealthComponent;
 class UStaminaComponent;
 class UEnemyAudioComponent;
+class UEnemyMemoryComponent;
+class UEnemyDecisionComponent;
+struct FEnemyStrategySettings;
+
+/** A plan submitted with SubmitIntent ended (EnemyAI_Design.md 2.5.6). */
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnEnemyPlanFinished, int32 /*PlanId*/, EEnemyPlanResult /*Result*/);
+struct FEnemyEvidence;
 class ABloodStainActor;
+class AEnemyTacticalPoint;
+class UEnemyTacticalSubsystem;
 class ADestructibleDoor;
+class ADoorControlPanel;
 struct FEnemyStateMachineSettings;
 
 enum class EEnemyIdleLookPhase : uint8
@@ -319,9 +334,23 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Enemy|Patrol")
 	float PatrolAcceptanceRadius = 100.f;
 
+	/** No patrol point can be reached (closed doors): walk to random points this far around instead. 0: stand still. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Patrol", meta = (ClampMin = "0.0", Units = "cm"))
+	float PatrolRoamRadius = 1500.f;
+
 	int32 CurrentPatrolIndex = 0;
 
 	bool bIsWaitingAtPatrolPoint = false;
+
+	/** NavMesh point of the current patrol move: a patrol point, or a roam point. */
+	FVector PatrolGoal = FVector::ZeroVector;
+	bool bHasPatrolGoal = false;
+	bool bPatrolRoaming = false;
+	bool bPatrolBlockedLogged = false;
+	float LastPatrolMoveTime = -BIG_NUMBER;
+	TMap<int32, float> PatrolPointBlockedUntil;
+	float PatrolProgressTime = 0.f;
+	FVector PatrolProgressLocation = FVector::ZeroVector;
 
 	FTimerHandle PatrolWaitTimerHandle;
 
@@ -344,11 +373,84 @@ public:
 	void OnTargetFound();
 	void OnTargetMissed();
 
-	void SetState(EEnemyStateType NewState);
+	/** The only way to change state (EnemyAI_Design.md 2.5.2). Returns true when the state changed. */
+	bool RequestStateTransition(EEnemyStateType NewState, EEnemyTransitionReason Reason,
+		EEnemyTransitionPriority Priority, int32 PlanId = INDEX_NONE);
+	/** Sight path from the AIController: Chase unless stamina is spent and no forced engage applies. */
+	bool RequestChaseFromSight();
+	/** Ordinary sound (footsteps, reload) copied into the memory as Hearing evidence. */
+	void RememberHeardClue(const FVector& Location, float Strength);
 	EEnemyStateType GetCurrentState() const;
 
+	/** Pure transition rule, kept static so it can be tested without a world. */
+	static bool IsTransitionAllowed(EEnemyStateType From, EEnemyStateType To,
+		EEnemyTransitionPriority Priority);
+	const FEnemyTransitionLog& GetTransitionLog() const { return TransitionLog; }
+	bool HasEnteredInitialState() const { return bInitialStateEntered; }
+	bool IsChaseExhausted() const { return bChaseExhausted; }
+	/** Arrival rule of Patrol: floor distance from the feet, same floor. */
+	static bool HasReachedPatrolGoal(const FVector& Feet, const FVector& Goal, float Radius);
+	/** Where path following may end a move: acceptance plus its share of the capsule, with a small tolerance. */
+	static float CalculateMoveStopDistance(float MoveAcceptanceRadius, float CapsuleRadius);
+	bool IsIdleTimerActive() const;
+
+	/** Strategy layer switch. Off = the legacy FSM, unchanged (EnemyAI_Design.md 2.5.6). */
+	UFUNCTION(BlueprintPure, Category = "Enemy|Strategic AI")
+	bool IsStrategicModeActive() const;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Strategic AI")
+	bool bEnableStrategicAI = false;
+
+	// ---- Strategy plans (Phase 3) ----
+	/** Start a Decision plan (P5). Rejects stale plan ids and anything outside strategic mode. */
+	bool SubmitIntent(const FEnemyActionIntent& Intent);
+	const FEnemyActionIntent& GetActiveIntent() const { return ActiveIntent; }
+	FOnEnemyPlanFinished OnPlanFinished;
+	/** States only the strategy layer enters and leaves (Observe / Stalk / Relocate / AmbushWait). */
+	static bool IsStrategyOwnedState(EEnemyStateType State);
+
+	/** Asked by the door's NavMesh link: paths of this Enemy may lead through the closed door now. */
+	bool CanPlanPathThroughDoor(const ADestructibleDoor* Door) const;
+	/** The Enemy is on its way to a door panel, presses it or waits for the door. The state is only paused. */
+	bool IsOpeningDoor() const { return DoorOpenStep != EEnemyDoorOpenStep::None; }
+	/** One line for the debug displays, empty when no door is being opened. */
+	FString DescribeDoorOpen() const;
+	bool IsSightDecisionPending() const { return bSightDecisionPending; }
+	/** A sound or other clue arrived while a strategy state runs: let Decision rethink. */
+	void RequestStrategyEvaluation(EEnemyTransitionReason Reason);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Movement Speed", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float ObserveMovementSpeed = 120.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Movement Speed", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float StalkMovementSpeed = 200.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Movement Speed", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float RelocateMovementSpeed = 360.f;
+
+	/** Deceive (Phase 4): Feint charge. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Movement Speed", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float FeintMovementSpeed = 520.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Movement Speed", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float FakeRetreatMovementSpeed = 420.f;
+
+	/** Deceive (Phase 4): slow walk into view for Reveal. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Movement Speed", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float RevealMovementSpeed = 160.f;
+
+	/** InteractEnvironment (Phase 5): walk to a light, door or prop. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Movement Speed", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float InteractEnvironmentMovementSpeed = 230.f;
+
+	/** True from the warning until the result is known: only P0~P2 may interrupt (5-2). */
+	bool IsEnvironmentActionCommitted() const { return bEnvironmentCommitted; }
+
+	/** Deceive phase for debug and animation (meaning depends on the sub-action). */
+	uint8 GetDeceivePhase() const { return DeceivePhase; }
+
 	bool IsInDefensiveState() const;
-	void NotifyThreatSeen(AActor* ThreatActor);
+	void NotifyThreatSeen(AActor* SeenThreat);
 
 	// Called by AIController after UAISense_Hearing detects the sound. Never assigns TargetActor.
 	void NotifyGunshotHeard(const FVector& SoundLocation, float Loudness, float MaxRange,
@@ -369,6 +471,211 @@ public:
 
 
 private:
+	void SetState(EEnemyStateType NewState);
+	void ForceEnterInitialState(EEnemyStateType InitialState);
+	void ReturnToPassiveBehavior(EEnemyTransitionReason Reason);
+
+	FEnemyTransitionLog TransitionLog;
+	bool bInitialStateEntered = false;
+
+	// <Memory (Phase 1): every sense also copies what it observed into the memory>
+	UPROPERTY()
+	TObjectPtr<UEnemyMemoryComponent> MemoryComponent;
+	int32 GunshotEpisode = 0;
+	int32 LightCueEpisode = 0;
+	void RememberEvidence(const FEnemyEvidence& Evidence);
+	void RememberGunshotEstimate(float Audibility);
+
+	// <Search: strategy-layer room search (Step 2-7), EnemyStateMachineComponent_Strategic.cpp>
+	UPROPERTY(EditAnywhere, Category = "Enemy|Search", meta = (ClampMin = "1.0", Units = "s"))
+	float SearchBudgetSeconds = 20.f;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Search", meta = (ClampMin = "1.0", Units = "s"))
+	float SearchPointTimeout = 8.f;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Search", meta = (ClampMin = "0.0", Units = "s"))
+	float SearchLookAroundSeconds = 1.5f;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Search", meta = (ClampMin = "0.0", Units = "s"))
+	float SearchFailedPointCooldown = 5.f;
+
+	/** Belief confidence needed to start or keep searching. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Search", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float SearchMinimumBeliefConfidence = 0.15f;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Search", meta = (ClampMin = "1", ClampMax = "8"))
+	int32 SearchMaxPoints = 4;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Search", meta = (ClampMin = "30.0", Units = "cm"))
+	float SearchAcceptanceRadius = 120.f;
+
+	/** Radius a finished look-around counts as cleared. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Search", meta = (ClampMin = "50.0", Units = "cm"))
+	float SearchClearRadius = 400.f;
+
+	/** After a search ends with nothing, wait this long before another one. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Search", meta = (ClampMin = "0.0", Units = "s"))
+	float SearchRepeatCooldown = 10.f;
+
+	struct FSearchPoint
+	{
+		FVector Location = FVector::ZeroVector;
+		FName NodeId = NAME_None;
+		TWeakObjectPtr<AEnemyTacticalPoint> TacticalPoint;
+		float Score = 0.f;
+	};
+	TArray<FSearchPoint> SearchPoints;
+	int32 SearchPointIndex = INDEX_NONE;
+	float SearchStartTime = 0.f;
+	float SearchPointStartTime = 0.f;
+	float SearchLookStartTime = 0.f;
+	float LastSearchMoveTime = -BIG_NUMBER;
+	float SearchCooldownUntil = -BIG_NUMBER;
+	float SearchLookYawSign = 1.f;
+	bool bSearchLooking = false;
+	bool bSearchMoveFailed = false;
+	bool bSearchEndPending = false;
+	FAIRequestID SearchMoveRequestID;
+	TMap<FName, float> SearchedNodeTimes;
+	TMap<FName, float> FailedSearchNodeUntil;
+	TWeakObjectPtr<AEnemyBaseAIController> MoveDelegateController;
+
+	UEnemyTacticalSubsystem* GetTacticalSubsystem() const;
+	bool CanStartSearch() const;
+	void EnterSearch();
+	void ExitSearch();
+	void UpdateSearch(float DeltaTime);
+	bool BuildSearchPoints();
+	void BeginSearchPoint(int32 Index);
+	void AdvanceSearchPoint(bool bReached);
+	void EndSearch();
+	void IssueSearchMove();
+	void EnsureMoveDelegateBound();
+	void HandleLocationMoveFinished(FAIRequestID RequestID, EPathFollowingResult::Type Result);
+
+	// <Strategy plans and states (Phase 3), EnemyStateMachineComponent_Strategic.cpp>
+	friend class UEnemyDecisionComponent;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UEnemyDecisionComponent> DecisionComponent;
+
+	FEnemyActionIntent ActiveIntent;
+	int32 HighestPlanId = INDEX_NONE;
+	bool bSightDecisionPending = false;
+	float SightDecisionPendingSince = 0.f;
+	FAIRequestID StrategicMoveRequestID;
+	bool bStrategicMoveFailed = false;
+	float LastStrategicMoveTime = -BIG_NUMBER;
+	FVector LastStrategicGoal = FVector::ZeroVector;
+	float LastStrategicAcceptance = 60.f;
+
+	float StrategyStateStartTime = 0.f;
+	float StrategyStateDuration = 0.f;
+	float LastStrategyEvaluationRequest = -BIG_NUMBER;
+	FVector StalkGoal = FVector::ZeroVector;
+	bool bHasStalkGoal = false;
+	float StalkLookedAtSeconds = 0.f;
+	float AmbushAlertStartTime = -1.f;
+	float StrategyLastSeenTime = 0.f;
+	bool CheckStrategyForcedEngage();
+
+	const FEnemyStrategySettings& GetStrategySettings() const;
+	void FinishActivePlan(EEnemyPlanResult Result);
+	bool HandleSightAcquired(EEnemyTransitionReason Reason);
+	/** Sight pending a decision: hold still, face the target, Chase after the timeout. Returns true while it holds. */
+	bool UpdateSightDecisionPending(float DeltaTime);
+	bool IsStrategyChaseAllowed() const;
+	bool IsPlayerLookingAtEnemy(float CosineThreshold) const;
+	bool IssueStrategicMove(const FVector& Goal, float AcceptanceRadius);
+	/** Arrived = inside AcceptanceRadius, or where the last move to this goal is allowed to stop. */
+	bool HasStrategicArrived(const FVector& Goal, float AcceptanceRadius) const;
+	/** Farthest from its goal that a finished move can leave the Enemy. */
+	float GetMoveStopDistance(float MoveAcceptanceRadius) const;
+
+	void EnterStrategyState(EEnemyStateType State);
+	void ExitStrategyState(EEnemyStateType State);
+	void UpdateObserve(float DeltaTime);
+	void UpdateStalk(float DeltaTime);
+	void UpdateRelocate(float DeltaTime);
+	void UpdateAmbushWait(float DeltaTime);
+	bool ChooseStalkGoal(FVector& OutGoal) const;
+
+	// <Deceive (Phase 4)>
+	uint8 DeceivePhase = 0;
+	float DeceivePhaseStartTime = 0.f;
+	float DeceivePhaseDuration = 0.f;
+	FVector DeceiveGoal = FVector::ZeroVector;
+	bool bHasDeceiveGoal = false;
+	float LastDeceiveMoveTime = -BIG_NUMBER;
+
+	// Observed reaction of the current deception (Step 4-5).
+	FEnemyEncounterEpisode DeceiveEpisode;
+	bool bDeceiveEpisodeOpen = false;
+	float DeceiveClosingSpeedSum = 0.f;
+	int32 DeceiveReactionSamples = 0;
+	float DeceiveLastVisibleTime = -BIG_NUMBER;
+	bool bDeceiveSawShot = false;
+
+	EEnemyDeceiveAction GetDeceiveAction() const;
+	void EnterDeceive();
+	void ExitDeceive();
+	void UpdateDeceive(float DeltaTime);
+	void UpdateFeint(float DeltaTime, float Now);
+	void UpdateFakeRetreat(float DeltaTime, float Now);
+	void UpdateReveal(float DeltaTime, float Now);
+	void SetDeceivePhase(uint8 Phase, float Duration);
+	void SampleDeceiveReaction(float DeltaTime);
+	void CloseDeceiveEpisode();
+	/** Navigable point about Distance away from From, preferring one hidden from it. */
+	bool FindDeceiveExitPoint(const FVector& From, float Distance, FVector& OutPoint) const;
+	bool FindFeintWithdrawPoint(FVector& OutPoint) const;
+	// <InteractEnvironment (Phase 5)>
+	uint8 EnvironmentPhase = 0;
+	float EnvironmentPhaseStartTime = 0.f;
+	FVector EnvironmentTargetStart = FVector::ZeroVector;
+	bool bEnvironmentCommitted = false;
+
+	EEnemyEnvironmentAction GetEnvironmentAction() const;
+	void EnterInteractEnvironment();
+	void ExitInteractEnvironment();
+	void UpdateInteractEnvironment(float DeltaTime);
+	/** Target gone, moved, blocked or no longer offering the action (E01). */
+	bool IsEnvironmentTargetStillValid() const;
+
+	/** Where the Enemy believes the player is: live while seen, else the last sighting. */
+	bool GetPlayerGuess(FVector& OutLocation) const;
+
+	// <Threat, kept apart from the visual target (B4)>
+	// ThreatActor is who hurt or scared this Enemy. Its live position is used only
+	// while it is the visible target; otherwise the last known snapshot is used.
+	TWeakObjectPtr<AActor> ThreatActor;
+	FVector LastKnownThreatViewLocation = FVector::ZeroVector;
+	float LastKnownThreatTime = -BIG_NUMBER;
+	bool bHasKnownThreatLocation = false;
+
+	void RecordThreat(AActor* NewThreat);
+	void RefreshThreatFromSight();
+	void ClearThreat();
+	bool IsThreatCurrentlyVisible() const;
+	/** Eye-height point to hide from, and the actor to ignore in the trace. */
+	bool GetThreatViewLocation(FVector& OutViewLocation, const AActor*& OutIgnoreActor) const;
+
+	// <Chase stamina gate (B3)>
+	UPROPERTY(EditAnywhere, Category = "Enemy|Stamina", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float ChaseResumeStaminaPercent = 0.35f;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Stamina", meta = (ClampMin = "0.0"))
+	float ForcedEngageAfterDamageWindow = 3.f;
+
+	bool bChaseExhausted = false;
+	float LastDamageTakenTime = -BIG_NUMBER;
+
+	/** Close visible target, target in attack range, or damage taken just now. */
+	bool IsForcedEngageCondition() const;
+	/** Remembered sight allows Chase unless stamina is spent (forced engage still wins). */
+	bool CanStartChaseFromMemory() const;
+	void UpdateChaseExhaustion();
+
 	void EnterState(EEnemyStateType NewState);
 	void ExitState(EEnemyStateType OldState);
 
@@ -395,16 +702,36 @@ private:
 	bool ShouldFlee() const;
 	bool IsDefensiveState() const;
 
-	bool FindHideLocation(AActor* ThreatActor, FVector& OutLocation) const;
-	bool FindHideLocation_Upgrade(AActor* ThreatActor, FVector& OutLocation) const;
+	bool FindHideLocation(AActor* InThreatActor, FVector& OutLocation) const;
+	bool FindHideLocation_Upgrade(const FVector& ThreatViewLocation, const AActor* IgnoreActor,
+		FVector& OutLocation) const;
+	bool FindHideLocationFromThreat(FVector& OutLocation) const;
 	bool IsLocationHiddenFromActor(const FVector& Location, AActor* Observer) const;
+	bool IsLocationHiddenFromPoint(const FVector& Location, const FVector& ViewLocation,
+		const AActor* IgnoreActor) const;
+	/** True when there is a threat to hide from and Location is visible to it. */
+	bool IsLocationExposedToThreat(const FVector& Location) const;
 
 	bool IsAtHideLocation() const;
 	bool IsRecoveryComplete() const;
 	bool HasMinimumHideTimeElapsed() const;
 	bool HasMaximumHideTimeElapsed() const;
 
-	void BeginFlee(AActor* ThreatActor);
+	void BeginFlee(AActor* NewThreat);
+	bool IsFleeOnCooldown() const;
+	/** Take a new hide location and move there. False: no reachable location is left. */
+	bool SelectNextHideLocation();
+	/** No cover, stuck or out of time: leave Flee instead of standing in it. */
+	void EndFleeWithoutCover(const TCHAR* Why);
+	/** bMayOpenDoors: closed doors that this Enemy can open with their panel do not count as closed. */
+	bool IsReachableByCompletePath(const FVector& Location, bool bMayOpenDoors = false) const;
+	bool IsClosedDoorOnPath(const FNavigationPath& Path, bool bMayOpenDoors) const;
+	/** Null when there is no path, or only a partial one. */
+	FNavPathSharedPtr FindCompletePath(const FVector& Location) const;
+
+	enum class EEnemyHideRoute : uint8 { None, ThroughDoor, Free };
+	/** How the Enemy could get to a hide location now. Doors that the threat is closer to are not used. */
+	EEnemyHideRoute FindHideRoute(const FVector& Location, const FVector& ThreatLocation) const;
 	void ReturnToPreviousBehavior();
 	void StopChase();
 
@@ -485,12 +812,65 @@ private:
 	void FinishDoorBreach(bool bFailed);
 	void ResetDoorBreachProgress();
 
+	// <Door open: use the control panel of a door in the way, EnemyStateMachineComponent_Door.cpp>
+private:
+	enum class EEnemyDoorOpenStep : uint8 { None, Approach, Press, Wait };
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Door Open")
+	bool bEnableDoorOpen = true;
+
+	/** How far ahead on its path the Enemy reacts to a closed door. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Door Open", meta = (ClampMin = "100.0", Units = "cm"))
+	float DoorOpenTriggerDistance = 350.f;
+
+	/** From the Enemy's center to the panel, horizontally. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Door Open", meta = (ClampMin = "80.0", Units = "cm"))
+	float DoorOpenReach = 150.f;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Door Open", meta = (ClampMin = "0.0", Units = "s"))
+	float DoorOpenPressDelay = 0.4f;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Door Open", meta = (ClampMin = "1.0", Units = "s"))
+	float DoorOpenMaximumDuration = 8.f;
+
+	/** A door that could not be opened is left to BreachDoor or another route for this long. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Door Open", meta = (ClampMin = "1.0", Units = "s"))
+	float DoorOpenFailureCooldown = 10.f;
+
+	EEnemyDoorOpenStep DoorOpenStep = EEnemyDoorOpenStep::None;
+	TWeakObjectPtr<ADestructibleDoor> DoorToOpen;
+	TWeakObjectPtr<ADoorControlPanel> DoorOpenPanel;
+	TMap<TWeakObjectPtr<const ADestructibleDoor>, float> DoorOpenBlockedUntil;
+	FVector DoorOpenStandLocation = FVector::ZeroVector;
+	float DoorOpenStartedAt = 0.f;
+	float DoorOpenPressAt = 0.f;
+	float LastDoorOpenMoveAt = -BIG_NUMBER;
+	float LastDoorAheadCheckAt = -BIG_NUMBER;
+
+	static bool CanOpenDoorsInState(EEnemyStateType State);
+	bool MayUseDoorPanel(const ADestructibleDoor* Door) const;
+	/** The Enemy could press an open button of this door from the side that From is on. */
+	bool CanOpenDoorFrom(const ADestructibleDoor* Door, const FVector& From) const;
+	ADestructibleDoor* FindClosedDoorOnSegment(const FVector& Start, const FVector& End, FVector* OutHit = nullptr) const;
+	/** The next closed door on the path being followed, within DoorOpenTriggerDistance. */
+	ADestructibleDoor* FindDoorAhead() const;
+	bool FindPanelStandLocation(const ADoorControlPanel& Panel, FVector& OutLocation) const;
+	bool TryBeginDoorOpen(ADestructibleDoor* Door);
+	/** True while the current state has to wait. */
+	bool UpdateDoorOpen(float DeltaTime);
+	void CancelDoorOpen();
+	/** Continue the move of the current state. */
+	void FinishDoorOpen(bool bOpened);
+
 	// <Patrol Point>
 private:
 	void MoveToCurrentPatrolPoint();
 	void SelectNextPatrolPoint();
 	void OnPatrolWaitFinished();
-	bool IsAtCurrentPatrolPoint() const;
+	/** Move to Goal when a complete path leads there. */
+	bool TryStartPatrolMove(const FVector& Goal);
+	bool StartPatrolRoam();
+	bool IsAtPatrolGoal() const;
 	FVector GetCurrPatrolPointLocation() const;
 
 	// <Investigate>
@@ -510,6 +890,8 @@ private:
 	float InvestigateStartTime = 0.f;
 	float LastInvestigateMoveTime = -BIG_NUMBER;
 	FVector LastRequestedInvestigateLocation = FVector::ZeroVector;
+	/** Where on the NavMesh that request really leads. Can be beside the sound, for example in a doorway. */
+	FVector InvestigateMoveGoal = FVector::ZeroVector;
 
 	bool bHasHeardLocation = false;
 	bool bIsWaitingAtInvestigateLocation = false;
@@ -518,6 +900,8 @@ private:
 
 public:
 	void SetLastHeardLocation(const FVector& NewLocation);
+	/** An ordinary sound was heard during Investigate: stop waiting at the old place if the new one is elsewhere. */
+	void ResumeInvestigation();
 
 private:
 	void MoveToLastHeardLocation();
@@ -761,8 +1145,31 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Enemy|Flee")
 	int32 HideLocationSampleCount = 12;
 
+	/** Total running time of one retreat. After this the Enemy stops fleeing. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Flee", meta = (ClampMin = "1.0", Units = "s"))
+	float MaximumFleeTime = 12.f;
+
+	/** No progress for this long: the hide location is given up. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Flee", meta = (ClampMin = "0.2", Units = "s"))
+	float FleeStuckTime = 1.f;
+
+	/** After a retreat without cover, fight or patrol this long before fleeing again. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Flee", meta = (ClampMin = "0.0", Units = "s"))
+	float FleeRetryCooldown = 6.f;
+
 	FVector HideLocation = FVector::ZeroVector;
 	bool bHasValidHideLocation = false;
+
+	/** Running time of the current retreat; Hide -> Flee continues it, Recover restarts it. */
+	float FleeElapsed = 0.f;
+	float FleeProgressTime = 0.f;
+	FVector FleeProgressLocation = FVector::ZeroVector;
+	/** Locations given up in a row without moving: the Enemy itself is wedged. */
+	int32 FleeBlockedCount = 0;
+	float LastHideMoveTime = -BIG_NUMBER;
+	float FleeCooldownUntil = -BIG_NUMBER;
+	/** Hide locations that failed during this retreat. */
+	TArray<FVector> RejectedHideLocations;
 
 	UPROPERTY(EditAnywhere, Category = "Enemy|Hide")
 	float MinimumHideTime = 3.f;

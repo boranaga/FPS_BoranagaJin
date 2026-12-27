@@ -35,6 +35,7 @@ class AWeaponPickUp;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnHeadgearInventoryChanged, AHeadgearItem*, Headgear);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnHeadgearSlotChanged, const FInventorySlot&);
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnItemDepletionChanged, const TArray<FInventorySlot>&);
 
 struct FInputActionValue;
 struct FInventorySlot;
@@ -65,6 +66,31 @@ private:
 	uint64 GameplayInputTransitionFrame = 0;
 	void UpdateGameplayItemInputRelease();
 	void NotifyEquippedItemInputBlockChanged(bool bBlocked);
+
+#pragma region LadderHands
+public:
+	/** Both hands are on a ladder: the held item is put away and comes back after the climb. */
+	bool AreHandsStowed() const { return bHandsStowed; }
+	/** The item that comes back into the hand after the climb. */
+	AItem* GetStowedItem() const { return StowedItem; }
+private:
+	void UpdateLadderHands(float DeltaTime);
+	void StowHeldItems();
+	void TakeOutStowedItem();
+	/** A light that was on keeps shining from the camera. */
+	void StartCarriedLights();
+	void StopCarriedLights();
+	UPROPERTY(Transient)
+	TObjectPtr<AItem> StowedItem = nullptr;
+	/** Unequip was called for this item and its callback is still to come. */
+	TWeakObjectPtr<AItem> ItemBeingStowed;
+	TWeakObjectPtr<AFlashlightItem> CarriedFlashlight;
+	TWeakObjectPtr<class AWeaponLightAttachmentItem> CarriedWeaponLight;
+	bool bHandsStowed = false;
+	/** Time left to bring the off-hand flashlight back, once the weapon is ready. */
+	float OffHandReturnTime = 0.f;
+	bool bStowedOffHandFlashlight = false;
+#pragma endregion
 
 public:
 
@@ -223,13 +249,22 @@ public:
 	UFUNCTION()
 	void DropItemInventorySlot(FName InventoryName, int32 SlotIndex);
 	void UseItemInventorySlot(FName InventoryName, int32 SlotIndex);
+	/** Uses up one battery from ItemInventory for the flashlight in the given slot. Only a low or depleted flashlight takes one. */
+	void ReplaceFlashlightBattery(FName InventoryName, int32 SlotIndex);
+	bool HasFlashlightBattery() const { return FindFlashlightBatterySlot() != INDEX_NONE; }
 	// Synchronous operation result, independent of presentation/audio.
 	DECLARE_MULTICAST_DELEGATE_OneParam(FOnInventoryOperationResolved, bool);
 	FOnInventoryOperationResolved OnInventoryOperationResolved;
+	// An item in ItemInventory became depleted, low or usable again. The slot contents themselves did not change.
+	FOnItemDepletionChanged OnItemDepletionChanged;
+	/** Called by an item whose IsDepleted() or IsRunningLow() changed. Ignored unless the item is in ItemInventory. */
+	void NotifyItemDepletionChanged(const AItem* Item);
 private:
 	bool TrySwapItemInventorySlots(FName InventoryName, int32 FromIndex, int32 ToIndex);
 	bool TryDropItemInventorySlot(FName InventoryName, int32 SlotIndex);
 	bool TryUseItemInventorySlot(FName InventoryName, int32 SlotIndex);
+	bool TryReplaceFlashlightBattery(FName InventoryName, int32 SlotIndex);
+	int32 FindFlashlightBatterySlot() const;
 public:
 #pragma endregion
 #pragma region HeadgearInventory
@@ -293,7 +328,22 @@ public:
 	 * Does NOT search the world, handle input, show UI, or deactivate the pickup actor.
 	 * UInteractionComponent finalizes a successful world pickup.
 	 */
-	EPickupResult TryStorePickup(AItemPickUp* Pickup);
+	/** @param AutoEquipDelay	with empty hands a weapon, throwable or first flashlight is equipped this many seconds later */
+	EPickupResult TryStorePickup(AItemPickUp* Pickup, float AutoEquipDelay = 0.f);
+
+	/** A picked up item is about to be equipped. It already is in the inventory and in a quick slot. */
+	bool IsPickupEquipPending() const { return PendingPickupEquip.IsValid(); }
+
+private:
+	void AutoEquipPickup(int32 QuickSlotIndex);
+	void EquipPendingPickup();
+	void ClearPendingPickupEquip();
+
+	TWeakObjectPtr<AItem> PendingPickupEquip;
+	FTimerHandle PendingPickupEquipTimer;
+	float PickupAutoEquipDelay = 0.f;
+
+public:
 
 	/** Commits ammunition to an owned weapon without deactivating the world pickup. */
 	EPickupResult TryStoreMagazineAmmo(AItemPickUp* MagazinePickup);
@@ -358,6 +408,8 @@ public:
 	AWeapon* GetCurrentWeapon() { return CurrWeapon; }
 	// 지금 손에 든 총. 총을 들고 있지 않으면 nullptr. 게임플레이 판단에는 이 함수를 쓴다.
 	AWeapon* GetHeldWeapon() const;
+	// Throwable in the hand, otherwise nullptr.
+	AThrowableWeapon* GetHeldThrowableWeapon() const;
 	// Item in the main hand. An off-hand flashlight is not included.
 	AItem* GetCurrentItem() const { return CurrItem; }
 	// True only when both hands are empty and nothing is about to be equipped. Owning a holstered weapon does not matter.

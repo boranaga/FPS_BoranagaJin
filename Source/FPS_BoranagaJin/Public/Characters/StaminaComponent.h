@@ -81,6 +81,10 @@ public:
     UFUNCTION(BlueprintPure, Category = "Stamina - Running")
     float GetRunStaminaCostPerSecond() const { return RunStaminaCostPerSecond; }
 
+    /** Running stops below this stamina. */
+    UFUNCTION(BlueprintPure, Category = "Stamina - Running")
+    float GetMinimumRunStamina() const { return MinimumRunStamina; }
+
     bool CanConsume(float Amount) const;
     bool ConsumeStamina(float Amount);
 

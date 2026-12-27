@@ -1,6 +1,6 @@
 #include "Characters/Player/BareHandSwingSettings.h"
 
-FBareHandArmPose FBareHandSwingSettings::EvaluateArm(float Side, float Phase, FVector Weights) const
+FBareHandArmPose FBareHandSwingSettings::EvaluateArm(float Side, float Phase, FVector Weights, float InwardScale) const
 {
 	// One stride = two footsteps = one full arm cycle, so the arms are simply in opposite phase.
 	// Phase 0 is taken as the right foot plant: the left arm is at the front there.
@@ -24,7 +24,7 @@ FBareHandArmPose FBareHandSwingSettings::EvaluateArm(float Side, float Phase, FV
 		if (Weight <= 0.f) { return; }
 		Angle += FMath::Lerp(Gait.BackAngle, Gait.FrontAngle, Front) * Weight;
 		Reach += FMath::Lerp(Gait.BackReach, Gait.FrontReach, Front) * Weight;
-		Lateral += FMath::Lerp(Gait.BackOutward, -Gait.FrontInward, Front) * Weight;
+		Lateral += FMath::Lerp(Gait.BackOutward, -Gait.FrontInward * InwardScale, Front) * Weight;
 		Wrist += Gait.WristSwing * ((2.f * Front - 1.f) * Weight);
 	};
 	AddGait(Walk, Weights.X);

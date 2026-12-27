@@ -28,6 +28,12 @@ void UItemActionWidget::NativeDestruct()
     Super::NativeDestruct();
 }
 
+void UItemActionWidget::SetActionText(const FText& NewText)
+{
+    ActionText = NewText;
+    if (TxtTextBlock) TxtTextBlock->SetText(ActionText);
+}
+
 void UItemActionWidget::OnButtonClicked()
 {
     // The inventory operation reports Confirm/Error/DropSuccess after processing.

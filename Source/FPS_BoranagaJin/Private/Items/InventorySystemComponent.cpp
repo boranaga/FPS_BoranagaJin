@@ -7,7 +7,9 @@
 #include "Items/ItemPickUp.h"
 #include "Items/Weapons/Weapon.h"
 #include "Items/Weapons/WeaponAttachmentItem.h"
+#include "Items/Weapons/WeaponLightAttachmentItem.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
+#include "Items/BatteryItem.h"
 #include "Items/FlashlightItem.h"
 #include "Animations/PlayerCharacterAnimInstance.h"
 #include "Items/HeadgearItem.h"
@@ -27,6 +29,7 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputActionValue.h"
+#include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/Engine.h"
@@ -59,6 +62,7 @@ void UInventorySystemComponent::BeginPlay()
 	PlayerOwner->OnInventorySwapRequestedDelegate.AddUObject(this, &UInventorySystemComponent::SwapItemInventorySlots);
 	PlayerOwner->OnInventorySlotDropRequestedDelegate.AddUObject(this, &UInventorySystemComponent::DropItemInventorySlot);
 	PlayerOwner->OnInventorySlotUseRequestedDelegate.AddUObject(this, &UInventorySystemComponent::UseItemInventorySlot);
+	PlayerOwner->OnInventoryBatteryReplaceRequestedDelegate.AddUObject(this, &UInventorySystemComponent::ReplaceFlashlightBattery);
 
 	PlayerOwner->OnThrowableWeaponEquipRequestedDelegate.AddUObject(this, &UInventorySystemComponent::EquipThrowableWeapon);
 	PlayerOwner->OnThrowableWeaponInventoryUpdateRequestedDelegate.AddUObject(this, &UInventorySystemComponent::UpdateThrowableWeaponInventorySlots);
@@ -68,6 +72,7 @@ void UInventorySystemComponent::BeginPlay()
 void UInventorySystemComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	UnbindPlayerInput();
+	ClearPendingPickupEquip();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -76,6 +81,7 @@ void UInventorySystemComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	RefreshMovementInputBlock();
 	UpdateGameplayItemInputRelease();
+	UpdateLadderHands(DeltaTime);
 	//CalculateScreenCenterWorldPositionAndDirection(ScreenCenterWorldLocation, ScreenCenterWorldDirection);
 	CalculateTargetRightHandPosition();
 	ValidateOffHandFlashlight();
@@ -409,6 +415,8 @@ void UInventorySystemComponent::ReleaseItemReferences(AItem* Item, bool bUnequip
 	}
 	const bool bWasCurrent = CurrItem == Item;
 	if (NextItem == Item) NextItem = nullptr;
+	if (StowedItem == Item) StowedItem = nullptr;
+	if (CarriedFlashlight.Get() == Item || CarriedWeaponLight.IsValid()) StopCarriedLights();
 	if (EquippedQuickSlotItem.Get() == Item) EquippedQuickSlotItem.Reset();
 	if (CurrWeapon == Item || CurrFlashLightItem.Get() == Item)
 		if (bOffHandFlashlightActive) DisableOffHandFlashlight();
@@ -477,6 +485,8 @@ void UInventorySystemComponent::WriteQuickSlotSaveData(TArray<FQuickSlotSaveData
 	}
 
 	const AItem* HeldItem = IsValid(NextItem) ? NextItem : CurrItem;
+	if (bHandsStowed && IsValid(StowedItem)) HeldItem = StowedItem;
+	if (!IsValid(HeldItem)) HeldItem = PendingPickupEquip.Get();
 	if (!IsItemInQuickSlots(HeldItem, OutSelectedIndex)) OutSelectedIndex = CurrentQuickSlotIndex;
 }
 
@@ -484,6 +494,7 @@ void UInventorySystemComponent::RestoreQuickSlots(const TArray<FQuickSlotSaveDat
 {
 	if (!bInventoryRestoreSucceeded || !IsValid(PlayerOwner)) return;
 
+	ClearPendingPickupEquip();
 	for (FQuickSlot& Slot : QuickSlotInventory) { Slot.Clear(); }
 	CurrentQuickSlotIndex = INDEX_NONE;
 
@@ -758,8 +769,8 @@ EPickupResult UInventorySystemComponent::AddItemFromPickUp(AItemPickUp* Pickup, 
 		{
 			CurrFlashLightItem = Light;
 			const int32 QuickIndex = FindEmptyQuickSlot(EQuickSlotType::Flashlight);
-			if (QuickIndex != INDEX_NONE && RegisterQuickSlot(QuickIndex, EInventoryName::Item, FreeIndex) && !IsValid(CurrItem))
-				SelectQuickSlot(QuickIndex);
+			if (QuickIndex != INDEX_NONE && RegisterQuickSlot(QuickIndex, EInventoryName::Item, FreeIndex))
+				AutoEquipPickup(QuickIndex);
 		}
 	}
 	return EPickupResult::Stored;
@@ -824,10 +835,7 @@ EPickupResult UInventorySystemComponent::AddWeaponFromPickUp(AItemPickUp* NewIte
 	const int32 QuickIndex = FindEmptyQuickSlot(WeaponType);
 	if (QuickIndex != INDEX_NONE && RegisterQuickSlot(QuickIndex, SourceName, FreeIndex))
 	{
-		if (!IsValid(CurrItem))
-		{
-			SelectQuickSlot(QuickIndex);
-		}
+		AutoEquipPickup(QuickIndex);
 	}
 
 	// The pickup inventory transaction publishes the updated inventory snapshots.
@@ -863,8 +871,8 @@ EPickupResult UInventorySystemComponent::AddThrowableWeaponFromPickUp(AItemPickU
 		return EPickupResult::Failed;
 	}
 	const int32 QuickIndex = FindEmptyQuickSlot(EQuickSlotType::ThrowableWeapon);
-	if (QuickIndex != INDEX_NONE && RegisterQuickSlot(QuickIndex, EInventoryName::ThrowableWeapon, FreeIndex) && !IsValid(CurrItem))
-		SelectQuickSlot(QuickIndex);
+	if (QuickIndex != INDEX_NONE && RegisterQuickSlot(QuickIndex, EInventoryName::ThrowableWeapon, FreeIndex))
+		AutoEquipPickup(QuickIndex);
 	return EPickupResult::Stored;
 }
 
@@ -1247,6 +1255,48 @@ void UInventorySystemComponent::RegisterRemainingItem(EInventoryName InventoryNa
 	if (QuickIndex != INDEX_NONE && SourceIndex != INDEX_NONE) RegisterQuickSlot(QuickIndex, InventoryName, SourceIndex);
 }
 
+void UInventorySystemComponent::NotifyItemDepletionChanged(const AItem* Item)
+{
+	if (!IsValid(Item)) return;
+	if (ItemInventory.ContainsByPredicate([Item](const FInventorySlot& Slot) { return Slot.Item.Get() == Item; }))
+	{
+		OnItemDepletionChanged.Broadcast(ItemInventory);
+	}
+}
+
+int32 UInventorySystemComponent::FindFlashlightBatterySlot() const
+{
+	return ItemInventory.IndexOfByPredicate([](const FInventorySlot& Slot)
+	{
+		const ABatteryItem* Battery = Slot.IsEmpty() ? nullptr : Cast<ABatteryItem>(Slot.GetItem());
+		return IsValid(Battery) && Battery->HasCharge();
+	});
+}
+
+void UInventorySystemComponent::ReplaceFlashlightBattery(FName InventoryName, int32 SlotIndex)
+{
+	const bool bSucceeded = TryReplaceFlashlightBattery(InventoryName, SlotIndex);
+	OnInventoryOperationResolved.Broadcast(bSucceeded);
+}
+
+bool UInventorySystemComponent::TryReplaceFlashlightBattery(FName InventoryName, int32 SlotIndex)
+{
+	if (bEquipmentTransactionInProgress || !IsValid(PlayerOwner)) return false;
+	if (InventoryName != FName(TEXT("ItemInventory")) || !ItemInventory.IsValidIndex(SlotIndex)) return false;
+	AFlashlightItem* Light = Cast<AFlashlightItem>(ItemInventory[SlotIndex].GetItem());
+	if (!IsValid(Light) || !Light->NeedsBatteryReplacement()) return false;
+
+	const int32 BatterySlot = FindFlashlightBatterySlot();
+	if (BatterySlot == INDEX_NONE) return false;
+	// 마지막 한 개를 소모하면 배터리 액터가 풀로 돌아가므로 충전량을 먼저 읽는다.
+	const float Charge = CastChecked<ABatteryItem>(ItemInventory[BatterySlot].GetItem())->GetBatteryCharge();
+	if (!RemoveItemAtSlot(ItemInventory, BatterySlot, 1, false)) return false;
+
+	const bool bReplaced = Light->ReplaceBatteryByCharge(Charge);
+	NotifyItemInventoryChanged();
+	return bReplaced;
+}
+
 void UInventorySystemComponent::UseItemInventorySlot(FName InventoryName, int32 SlotIndex)
 {
 	const bool bSucceeded = TryUseItemInventorySlot(InventoryName, SlotIndex);
@@ -1321,8 +1371,42 @@ bool UInventorySystemComponent::TryUseItemInventorySlot(FName InventoryName, int
 	return true;
 }
 
-EPickupResult UInventorySystemComponent::TryStorePickup(AItemPickUp* Pickup)
+void UInventorySystemComponent::AutoEquipPickup(int32 QuickSlotIndex)
 {
+	// 먼저 주운 아이템의 장착이 예약되어 있으면 그대로 둔다.
+	if (IsValid(CurrItem) || IsPickupEquipPending()) return;
+	if (PickupAutoEquipDelay <= 0.f || !GetWorld())
+	{
+		SelectQuickSlot(QuickSlotIndex);
+		return;
+	}
+	PendingPickupEquip = QuickSlotInventory[QuickSlotIndex].GetItem();
+	GetWorld()->GetTimerManager().SetTimer(PendingPickupEquipTimer, this, &UInventorySystemComponent::EquipPendingPickup, PickupAutoEquipDelay, false);
+}
+
+void UInventorySystemComponent::EquipPendingPickup()
+{
+	if ((IsMovementInputBlockedNow() || bHandsStowed) && GetWorld())
+	{
+		// 다운이나 강제 이동이 끝날 때까지 기다린다.
+		GetWorld()->GetTimerManager().SetTimer(PendingPickupEquipTimer, this, &UInventorySystemComponent::EquipPendingPickup, 0.1f, false);
+		return;
+	}
+	const AItem* Item = PendingPickupEquip.Get();
+	ClearPendingPickupEquip();
+	int32 QuickSlotIndex = INDEX_NONE;
+	if (!IsValid(CurrItem) && IsValid(Item) && IsItemInQuickSlots(Item, QuickSlotIndex)) SelectQuickSlot(QuickSlotIndex);
+}
+
+void UInventorySystemComponent::ClearPendingPickupEquip()
+{
+	PendingPickupEquip.Reset();
+	if (GetWorld()) GetWorld()->GetTimerManager().ClearTimer(PendingPickupEquipTimer);
+}
+
+EPickupResult UInventorySystemComponent::TryStorePickup(AItemPickUp* Pickup, float AutoEquipDelay)
+{
+	TGuardValue<float> DelayGuard(PickupAutoEquipDelay, AutoEquipDelay);
 	if (bEquipmentTransactionInProgress) return EPickupResult::Failed;
 	// Only inventory mutations belong here. Detection/input/world actor lifetime
 	// are handled by UInteractionComponent.
@@ -1427,6 +1511,11 @@ AWeapon* UInventorySystemComponent::GetHeldWeapon() const
 	return IsValid(CurrWeapon) && CurrItem == CurrWeapon ? CurrWeapon : nullptr;
 }
 
+AThrowableWeapon* UInventorySystemComponent::GetHeldThrowableWeapon() const
+{
+	return IsValid(CurrThrowableWeapon) && CurrItem == CurrThrowableWeapon ? CurrThrowableWeapon : nullptr;
+}
+
 #pragma region Aiming
 
 void UInventorySystemComponent::SetRightHandToAimSocketOffset(FVector offset)
@@ -1505,6 +1594,14 @@ void UInventorySystemComponent::HandleItemUnequipped(AItem* Item)
 {
 	// 왼손 손전등처럼 손에 든 아이템이 아니면 전환하지 않는다. 손에 든 아이템의 콜백이 전환한다.
 	if (IsValid(CurrItem) && CurrItem != Item) return;
+	if (ItemBeingStowed.Get() == Item) ItemBeingStowed.Reset();
+	if (bHandsStowed)
+	{
+		// 사다리에 있는 동안에는 두 손을 비워 둔다. 내려오면 TakeOutStowedItem이 다시 꺼낸다.
+		CurrItem = nullptr;
+		NextItem = nullptr;
+		return;
+	}
 	// 교체하는 동안 다음 아이템을 버렸다면 원래 들던 아이템을 다시 든다.
 	if (!IsValid(NextItem) && CurrItem == Item && OwnsInventoryItem(Item))
 	{
@@ -2027,6 +2124,14 @@ bool UInventorySystemComponent::IsOffHandToggleSlot(int32 QuickSlotIndex) const
 bool UInventorySystemComponent::RequestQuickSlotEquip(AItem* Item)
 {
 	if (!IsValid(Item) || !IsValid(PlayerOwner)) { return false; }
+	// 플레이어가 고른 아이템이 주운 아이템의 자동 장착보다 우선한다.
+	ClearPendingPickupEquip();
+	if (bHandsStowed)
+	{
+		// 사다리에 있는 동안 고른 아이템은 내려온 다음에 꺼낸다.
+		StowedItem = Item;
+		return true;
+	}
 
 	// 들고 있던 아이템을 내리는 중이면 마지막 요청으로 다음 아이템만 바꾼다.
 	// 해제가 끝나면 SwitchToNextItem이 이 아이템을 장착한다. 원래 들던 아이템도 다시 선택할 수 있다.
@@ -2525,8 +2630,105 @@ bool UInventorySystemComponent::TryDropEquippedHeadgear()
 bool UInventorySystemComponent::IsGameplayItemInputBlocked() const
 {
 	return bGameplayItemInputBlockedByUI || bGameplayItemInputBlockedByMovement ||
-		IsMovementInputBlockedNow() || bWaitingForGameplayInputRelease;
+		IsMovementInputBlockedNow() || bWaitingForGameplayInputRelease || bHandsStowed;
 }
+
+#pragma region LadderHands
+void UInventorySystemComponent::UpdateLadderHands(float DeltaTime)
+{
+	const UPlayerMovementComponent* Movement = IsValid(PlayerOwner) ? PlayerOwner->GetPlayerMovementComponent() : nullptr;
+	if (!IsValid(Movement)) return;
+	if (Movement->IsOnLadder())
+	{
+		StowHeldItems();
+		return;
+	}
+	// 떨어지면서 다운된 경우에는 일어난 다음에 꺼낸다.
+	if (bHandsStowed && !IsMovementInputBlockedNow()) TakeOutStowedItem();
+
+	// 손에 다시 들 때까지 카메라에서 비추다가 끝낸다.
+	if (AFlashlightItem* Flashlight = CarriedFlashlight.Get(); Flashlight && !Flashlight->IsLightCarried()) CarriedFlashlight.Reset();
+	const bool bReturning = bHandsStowed || OffHandReturnTime > 0.f || (IsValid(CurrItem) && !CurrItem->IsEquipFinished());
+	if ((CarriedFlashlight.IsValid() || CarriedWeaponLight.IsValid()) && !bReturning) StopCarriedLights();
+
+	if (OffHandReturnTime <= 0.f || bHandsStowed) return;
+	OffHandReturnTime -= DeltaTime;
+	if (bOffHandFlashlightActive || TryEnableOffHandFlashlight()) OffHandReturnTime = 0.f;
+}
+
+void UInventorySystemComponent::StowHeldItems()
+{
+	if (!bHandsStowed)
+	{
+		bHandsStowed = true;
+		// Back on the ladder before the off-hand light has returned: it is still due.
+		bStowedOffHandFlashlight = OffHandReturnTime > 0.f || bOffHandFlashlightActive;
+		OffHandReturnTime = 0.f;
+		StowedItem = IsValid(NextItem) ? NextItem : CurrItem;
+		// With a next item the current one is already being put away.
+		if (IsValid(NextItem) && IsValid(CurrItem)) ItemBeingStowed = CurrItem;
+		NextItem = nullptr;
+		NotifyEquippedItemInputBlockChanged(true);
+		StartCarriedLights();
+	}
+	if (bOffHandFlashlightActive)
+	{
+		DisableOffHandFlashlight();
+		if (AFlashlightItem* Flashlight = CarriedFlashlight.Get()) Flashlight->StartCarriedLight(PlayerOwner);
+	}
+	if (!IsValid(CurrItem) || ItemBeingStowed.Get() == CurrItem || !CurrItem->CanBeUnequipped()) return;
+
+	AItem* Item = CurrItem;
+	ItemBeingStowed = Item;
+	Item->Unequip(PlayerOwner);
+	// Unequip turned the lights off. In the same frame, so nothing blinks.
+	if (AFlashlightItem* Flashlight = CarriedFlashlight.Get()) Flashlight->StartCarriedLight(PlayerOwner);
+}
+
+void UInventorySystemComponent::TakeOutStowedItem()
+{
+	bHandsStowed = false;
+	AItem* Item = OwnsInventoryItem(StowedItem) ? StowedItem.Get() : nullptr;
+	StowedItem = nullptr;
+	OffHandReturnTime = bStowedOffHandFlashlight ? 5.f : 0.f;
+	bStowedOffHandFlashlight = false;
+	if (!Item) return;
+	if (IsValid(CurrItem))
+	{
+		// Still on its way down: HandleItemUnequipped goes on with the next item.
+		if (ItemBeingStowed.Get() == CurrItem) NextItem = Item;
+		return;
+	}
+	NextItem = Item;
+	SwitchToNextItem();
+}
+
+void UInventorySystemComponent::StartCarriedLights()
+{
+	if (!IsValid(PlayerOwner)) return;
+	if (IsValid(CurrFlashLightItem) && CurrFlashLightItem->IsFlashlightOn() && (CurrItem == CurrFlashLightItem || bOffHandFlashlightActive))
+	{
+		CarriedFlashlight = CurrFlashLightItem.Get();
+	}
+	if (const AWeapon* Weapon = GetHeldWeapon())
+	{
+		AWeaponLightAttachmentItem* Light = Cast<AWeaponLightAttachmentItem>(Weapon->GetMountedAttachment(EWeaponAttachmentSlot::Light));
+		if (IsValid(Light) && Light->IsLightOn())
+		{
+			CarriedWeaponLight = Light;
+			Light->SetCarrier(PlayerOwner->GetCameraComponent());
+		}
+	}
+}
+
+void UInventorySystemComponent::StopCarriedLights()
+{
+	if (AFlashlightItem* Flashlight = CarriedFlashlight.Get()) Flashlight->StopCarriedLight();
+	if (AWeaponLightAttachmentItem* Light = CarriedWeaponLight.Get()) Light->SetCarrier(nullptr);
+	CarriedFlashlight.Reset();
+	CarriedWeaponLight.Reset();
+}
+#pragma endregion
 
 
 void UInventorySystemComponent::SetGameplayItemInputBlockedByUI(bool bBlocked)

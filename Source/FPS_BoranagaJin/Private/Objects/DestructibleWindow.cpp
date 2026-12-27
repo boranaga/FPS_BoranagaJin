@@ -6,6 +6,10 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "GeometryCollection/GeometryCollectionComponent.h"
+#include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
+#include "TimerManager.h"
+#include "UObject/ConstructorHelpers.h"
 
 ADestructibleWindow::ADestructibleWindow()
 {
@@ -28,6 +32,10 @@ ADestructibleWindow::ADestructibleWindow()
     IntactMesh->SetCollisionResponseToChannel(ECC_GameTraceChannel3, ECR_Block);
     IntactMesh->SetCollisionResponseToChannel(ECC_GameTraceChannel2, ECR_Block);
     IntactMesh->SetCollisionResponseToChannel(ECC_GameTraceChannel6, ECR_Block);
+
+    static ConstructorHelpers::FObjectFinder<UNiagaraSystem> LeakEffectFinder(
+        TEXT("/Game/BORANAGA/Effect/Window/NS_WindowAirLeak.NS_WindowAirLeak"));
+    if (LeakEffectFinder.Succeeded()) HoleLeakEffect = LeakEffectFinder.Object;
 }
 
 void ADestructibleWindow::PostActorCreated()
@@ -75,6 +83,7 @@ void ADestructibleWindow::BeginPlay()
 
 void ADestructibleWindow::EndPlay(const EEndPlayReason::Type Reason)
 {
+    ClearLeakEffects();
     UnregisterFromVolume();
     Super::EndPlay(Reason);
 }
@@ -241,7 +250,114 @@ void ADestructibleWindow::RefreshHoleVisuals()
             }
         }
     }
+    RefreshLeakEffects();
     BP_OnWindowDamageStateChanged();
+}
+
+void ADestructibleWindow::RefreshLeakEffects()
+{
+    UWorld* World = GetWorld();
+    const bool bWanted = World && World->IsGameWorld() && GetNetMode() != NM_DedicatedServer &&
+        !bDestroyed && HoleLeakEffect && IsValid(IntactMesh) && IsValid(BreachPoint);
+    const int32 Wanted = bWanted ? FMath::Min(Holes.Num(), 16) : 0;
+
+    // Holes only append or reset, so existing effects keep their index and keep emitting without a restart.
+    while (HoleLeakEffects.Num() > Wanted)
+    {
+        if (UNiagaraComponent* Old = HoleLeakEffects.Pop().Get()) Old->DestroyComponent();
+    }
+    if (Wanted == 0)
+    {
+        ClearLeakEffects();
+        return;
+    }
+
+    const FTransform& MeshTransform = IntactMesh->GetComponentTransform();
+    const FVector Out = BreachPoint->GetForwardVector();
+    for (int32 I = 0; I < Wanted; ++I)
+    {
+        UNiagaraComponent* Effect = HoleLeakEffects.IsValidIndex(I) ? HoleLeakEffects[I].Get() : nullptr;
+        if (!IsValid(Effect))
+        {
+            Effect = NewObject<UNiagaraComponent>(this);
+            Effect->SetupAttachment(IntactMesh);
+            Effect->SetAutoActivate(false);
+            Effect->SetAsset(HoleLeakEffect);
+            // Intake reaches ~-150 cm (room) and the plume ~+225 cm (space) in effect space.
+            Effect->SetSystemFixedBounds(FBox(FVector(-170.0, -250.0, -250.0), FVector(400.0, 250.0, 250.0)));
+            Effect->RegisterComponent();
+            if (HoleLeakEffects.IsValidIndex(I)) HoleLeakEffects[I] = Effect;
+            else HoleLeakEffects.Add(Effect);
+        }
+        const FVector HoleWorld = MeshTransform.TransformPosition(Holes[I].LocalPosition);
+        Effect->SetWorldLocationAndRotation(ResolveLeakEffectLocation(HoleWorld, Out), Out.Rotation());
+        Effect->SetVariableFloat(TEXT("User.HoleRadius"), Holes[I].LocalRadius * MeshTransform.GetMaximumAxisScale());
+        Effect->SetVariableFloat(TEXT("User.JetHalfAngle"), LeakJetHalfAngle);
+    }
+
+    UpdateLeakEffectIntensity();
+    if (!World->GetTimerManager().IsTimerActive(LeakEffectTimer))
+    {
+        World->GetTimerManager().SetTimer(LeakEffectTimer, this, &ADestructibleWindow::UpdateLeakEffectIntensity, 0.25f, true);
+    }
+}
+
+void ADestructibleWindow::ClearLeakEffects()
+{
+    if (UWorld* World = GetWorld()) World->GetTimerManager().ClearTimer(LeakEffectTimer);
+    for (const TObjectPtr<UNiagaraComponent>& Effect : HoleLeakEffects)
+    {
+        if (IsValid(Effect)) Effect->DestroyComponent();
+    }
+    HoleLeakEffects.Reset();
+}
+
+void ADestructibleWindow::UpdateLeakEffectIntensity()
+{
+    // Without a volume nothing is simulated; still show the leak so a misconfigured window is visible.
+    const AOxygenVolume* Volume = TargetVolume.Get();
+    const float Pressure = IsValid(Volume) ? FMath::Clamp(Volume->GetPressureRatio(), 0.f, 1.f) : 1.f;
+    const bool bVenting = Pressure > LeakEffectMinPressure;
+    const float Speed = LeakJetSpeed * FMath::Sqrt(FMath::Max(Pressure, 0.f));
+    const float Length = FMath::Clamp(LeakJetLength * (0.4f + 0.6f * Pressure), 1.f, 150.f);
+    for (const TObjectPtr<UNiagaraComponent>& Effect : HoleLeakEffects)
+    {
+        if (!IsValid(Effect)) continue;
+        if (!bVenting)
+        {
+            if (Effect->IsActive()) Effect->Deactivate(); // let the last streaks finish
+            continue;
+        }
+        Effect->SetVariableFloat(TEXT("User.JetSpeed"), FMath::Max(1.f, Speed));
+        Effect->SetVariableFloat(TEXT("User.JetLength"), Length);
+        if (!Effect->IsActive()) Effect->Activate(true);
+    }
+}
+
+FVector ADestructibleWindow::ResolveLeakEffectLocation(const FVector& HoleWorld, const FVector& OutDirection) const
+{
+    // Projectile sweeps hit the simple collision, which can sit well off the rendered glass
+    // (SM_Win_Frame_A: 15 cm). Trace the render triangles along the breach axis and take the
+    // closest surface so the streaks pass through the visible hole.
+    if (!bSnapLeakEffectToPane || LeakEffectSnapDistance <= 0.f || !IsValid(IntactMesh)) return HoleWorld;
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(WindowLeakEffect), true);
+    FVector Best = HoleWorld;
+    double BestDistSq = TNumericLimits<double>::Max();
+    const FVector Ends[2] = { HoleWorld - OutDirection * LeakEffectSnapDistance, HoleWorld + OutDirection * LeakEffectSnapDistance };
+    for (int32 Pass = 0; Pass < 2; ++Pass)
+    {
+        FHitResult Hit;
+        if (IntactMesh->LineTraceComponent(Hit, Ends[Pass], Ends[1 - Pass], Query))
+        {
+            const double DistSq = FVector::DistSquared(Hit.ImpactPoint, HoleWorld);
+            if (DistSq < BestDistSq)
+            {
+                BestDistSq = DistSq;
+                Best = Hit.ImpactPoint;
+            }
+        }
+    }
+    return Best;
 }
 
 float ADestructibleWindow::GetLeakConductance() const

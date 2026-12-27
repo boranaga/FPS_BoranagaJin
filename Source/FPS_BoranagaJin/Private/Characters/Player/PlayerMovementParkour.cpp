@@ -232,7 +232,7 @@ bool UPlayerMovementComponent::TryStartMantle()
 	UCapsuleComponent* Capsule = Cast<UCapsuleComponent>(UpdatedComponent);
 	if (!IsValid(Capsule) || !GetWorld() || Input.MovementInput2D.Y <= 0.f ||
 		Input.bCrouchHeld || bIsCrouching || HasPendingLaunch() || !ExternalRuntime.GroundImpulseVelocity.IsNearlyZero(1.0) ||
-		MantleMaxHeight <= 0.f) return false;
+		MantleMaxHeight <= 0.f || GetMovementTime() < LadderReentryTime) return false;
 	const FVector Start = Capsule->GetComponentLocation();
 	const FQuat Rotation = Capsule->GetComponentQuat();
 	const FVector Forward = CharacterPlayer->GetActorForwardVector().GetSafeNormal2D();

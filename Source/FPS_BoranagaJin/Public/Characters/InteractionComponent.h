@@ -8,7 +8,14 @@ class ACharacterPlayer;
 class APlayerController;
 class UPlayerUISubsystem;
 class AItemPickUp;
+class AMonitor;
 class UInteractionPointComponent;
+class UControlPanelComponent;
+class UControlPanelButtonComponent;
+class UEnhancedInputComponent;
+class UEnhancedInputLocalPlayerSubsystem;
+class UInputAction;
+class UInputMappingContext;
 enum class EPickupResult : uint8;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
@@ -59,11 +66,34 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Interaction|Widget")
     void RefreshInteractionPrompt();
 
+    /** Called by CharacterPlayer. Binds the mouse click used on control panels. */
+    void SetupControlPanelInput(UEnhancedInputComponent* InputComponent);
+
+    /** The control panel the player is looking at. While it is set there is no interaction target. */
+    UFUNCTION(BlueprintPure, Category = "Interaction|Control Panel")
+    UControlPanelComponent* GetCurrentControlPanel() const;
+
+    /** The pressable button under the aim dot. */
+    UFUNCTION(BlueprintPure, Category = "Interaction|Control Panel")
+    UControlPanelButtonComponent* GetAimedPanelButton() const;
+
+    /** Called by AMonitor. While set, the interact key ends the screen focus, and only that monitor's panels can be used. */
+    void SetFocusedMonitor(AMonitor* Monitor);
+
+    /** The monitor that holds the player's view, including the way there and back. */
+    UFUNCTION(BlueprintPure, Category = "Interaction|Monitor")
+    AMonitor* GetFocusedMonitor() const;
+
+    /** Mouse movement in look input units. True when a monitor took it, so the view must not turn. */
+    bool HandleMonitorLookInput(const FVector2D& LookInput);
+
 protected:
     bool PerformInteractionTrace(FHitResult& OutHitResult) const;
 
     /** Finds the closest active pickup within the old inventory search sphere/viewport. */
     AItemPickUp* SearchItems() const;
+    /** The nearest ladder that can be grabbed from here. */
+    AActor* SearchLadders() const;
     bool IsPickupAvailable(AItemPickUp* Pickup) const;
     bool TryPickUpItem(AItemPickUp* Pickup);
     void ShowPickupNotice(EPickupResult Result) const;
@@ -77,6 +107,15 @@ protected:
     bool CanInteractWithActor(AActor* TargetActor) const;
     FVector GetTraceStart() const;
     FVector GetTraceDirection() const;
+    float GetTraceLength() const;
+
+    void SetControlPanel(UControlPanelComponent* NewPanel);
+    void HandleControlPanelClick();
+    void ReleaseHeldPanelButton();
+    /** The focused monitor, when its aim is in use. */
+    AMonitor* GetAimingMonitor() const;
+    /** While a panel is used by mouse click, the left button must not reach the weapon. */
+    void UpdateControlPanelClickCapture();
 
     /** Player UI lookup stays inside the interaction/input boundary. */
     UPlayerUISubsystem* ResolvePlayerUISubsystem() const;
@@ -143,4 +182,16 @@ private:
     FTimerHandle InteractionTraceTimerHandle;
 
     TWeakObjectPtr<UInteractionPointComponent> SelectedInteractionPoint;
+
+    TWeakObjectPtr<UControlPanelComponent> CurrentControlPanel;
+    TWeakObjectPtr<UControlPanelButtonComponent> AimedPanelButton;
+    TWeakObjectPtr<UControlPanelButtonComponent> HeldPanelButton;
+    TWeakObjectPtr<AMonitor> FocusedMonitor;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UInputAction> PanelClickAction;
+    UPROPERTY(Transient)
+    TObjectPtr<UInputMappingContext> PanelClickContext;
+    /** Where PanelClickContext is active now. */
+    TWeakObjectPtr<UEnhancedInputLocalPlayerSubsystem> PanelClickSubsystem;
 };

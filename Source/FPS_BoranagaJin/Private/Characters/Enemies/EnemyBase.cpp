@@ -5,6 +5,9 @@
 #include "Characters/StaminaComponent.h"
 #include "Characters/BloodTrailComponent.h"
 #include "Characters/Enemies/EnemyStateMachineComponent.h"
+#include "Characters/Enemies/Cognition/EnemyMemoryComponent.h"
+#include "Characters/Enemies/Decision/EnemyDecisionComponent.h"
+#include "Characters/Enemies/Tactics/EnemyTacticalSubsystem.h"
 #include "Characters/GameDamageType.h"
 
 #include "SoundSystem/EnemyAudioComponent.h"
@@ -29,7 +32,11 @@ AEnemyBase::AEnemyBase()
 	BloodTrailComponent = CreateDefaultSubobject<UBloodTrailComponent>(TEXT("BloodTrailComponent"));
 	EnemyAudioComponent = CreateDefaultSubobject<UEnemyAudioComponent>(TEXT("AudioComponent"));
 	FootstepComponent = CreateDefaultSubobject<UFootstepComponent>(TEXT("FootstepComponent"));
+	FootstepComponent->SetFootstepProfile(TEXT("Enemy"));
+	FootstepComponent->SetFallbackSoundID(ESoundID::Enemy_Footstep);
 	StateMachineComponent = CreateDefaultSubobject<UEnemyStateMachineComponent>(TEXT("StateMachineComponent"));
+	MemoryComponent = CreateDefaultSubobject<UEnemyMemoryComponent>(TEXT("MemoryComponent"));
+	DecisionComponent = CreateDefaultSubobject<UEnemyDecisionComponent>(TEXT("DecisionComponent"));
 
 	Tags.AddUnique(TEXT("Enemy"));
 }
@@ -39,17 +46,9 @@ void AEnemyBase::BeginPlay()
 	Super::BeginPlay();
 
 
-	UE_LOG(LogTemp, Warning, TEXT("Enemy BeginPlay: %s"), *GetName());
-
-	AAIController* AIController = Cast<AAIController>(GetController());
-
-	if (IsValid(AIController))
+	if (!IsValid(Cast<AAIController>(GetController())))
 	{
-		UE_LOG(LogTemp, Warning, TEXT("AIController Valid: %s"), *AIController->GetName());
-	}
-	else
-	{
-		UE_LOG(LogTemp, Error, TEXT("AIController INVALID: %s"), *GetName());
+		UE_LOG(LogEnemyAI, Warning, TEXT("Enemy %s has no AIController at BeginPlay"), *GetName());
 	}
 
 	if (IsValid(FootstepComponent))
@@ -152,22 +151,11 @@ bool AEnemyBase::IsDead() const
 
 void AEnemyBase::OnDeath()
 {
-	if (StateMachineComponent)
-	{
-		StateMachineComponent->SetState(EEnemyStateType::Dead);
-	}
+	// Single death path (B2): HealthComponent::OnDeath -> OnDeath -> Die.
+	Die();
 
 	// ���⼭ ���� Die ó�� ����
 	// StopMovement, DisableCollision, DeathMontage, Ragdoll, SetLifeSpan ��
-}
-
-void AEnemyBase::OnDamagedBy(AActor* DamageInstigatorActor)
-{
-	if (!DamageInstigatorActor) return;
-	if (!StateMachineComponent) return;
-
-	StateMachineComponent->SetTarget(DamageInstigatorActor);
-	StateMachineComponent->SetState(EEnemyStateType::Chase);
 }
 
 //void AEnemyBase::TakeEnemyDamage(float DamageAmount)
@@ -225,10 +213,28 @@ void AEnemyBase::ApplyAttackDamage(AActor* Target)
 
 void AEnemyBase::Die()
 {
+	if (bDeathHandled) { return; }
+	bDeathHandled = true;
+
 	UEnemyStateMachineComponent* StateMachine = GetStateMachineComponent();
 	if (StateMachine)
 	{
-		StateMachine->SetState(EEnemyStateType::Dead);
+		StateMachine->RequestStateTransition(EEnemyStateType::Dead,
+			EEnemyTransitionReason::Death, EEnemyTransitionPriority::Death);
+	}
+
+	// Shutdown order: state machine (above) -> decision -> memory (2.5.7).
+	if (DecisionComponent)
+	{
+		DecisionComponent->ShutdownAI();
+	}
+	if (MemoryComponent)
+	{
+		MemoryComponent->ShutdownAI();
+	}
+	if (UEnemyTacticalSubsystem* Tactics = GetWorld() ? GetWorld()->GetSubsystem<UEnemyTacticalSubsystem>() : nullptr)
+	{
+		Tactics->ReleaseAll(this);
 	}
 
 	AEnemyBaseAIController* EnemyAIController = Cast<AEnemyBaseAIController>(GetController());

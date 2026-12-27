@@ -214,7 +214,7 @@ PIE에서 왼손이 어색할 때만 하면 된다. 걷기, 앉기, 사격, Zoom
 1. **소켓 조정.** `SK_Pistol`의 `LeftHand` 소켓을 옮기거나 돌린다. Zoom 상태에서 먼저 맞추는 것이 좋다.
 2. **손가락 자세.** 소켓만으로 부족하면 권총용 왼손 포즈 한 프레임을 만들어, `Firing` 캐시 바로 뒤에서 왼손 손가락 본에만 섞는다.
 
-왼손에 손전등을 든 상태는 [Harries Technique](HarriesTechnique_Design.md)에서 다룬다.
+왼손에 손전등을 든 상태는 [Harries Technique](HarriesTechnique_Design.md)에서, 오른손에 손전등만 든 상태는 [손전등만 들었을 때의 왼손 동작](Flashlight_LeftHand.md)에서 다룬다.
 
 ## 6. C++ 구현
 

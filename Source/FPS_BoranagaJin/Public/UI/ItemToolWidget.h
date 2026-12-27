@@ -11,6 +11,7 @@ DECLARE_MULTICAST_DELEGATE(FOnToolWidgetLeave);
 
 DECLARE_MULTICAST_DELEGATE(FOnUseItemRequested);
 DECLARE_MULTICAST_DELEGATE(FOnDropItemRequested);
+DECLARE_MULTICAST_DELEGATE(FOnToolReplaceBatteryRequested);
 
 class UItemActionWidget;
 
@@ -26,7 +27,9 @@ public:
 
 	FOnUseItemRequested OnUseItemRequested;
 	FOnDropItemRequested OnDropItemRequested;
+	FOnToolReplaceBatteryRequested OnReplaceBatteryRequested;
 
+	virtual bool Initialize() override;
 	virtual void NativePreConstruct() override;
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
@@ -38,6 +41,7 @@ public:
 protected:
 	void OnUseClicked();
 	void OnDropClicked();
+	void OnReplaceBatteryClicked();
 public:
 	UPROPERTY(meta = (BindWidget))
 	UBorder* Border_ItemTool;
@@ -45,6 +49,12 @@ public:
 	UItemActionWidget* ItemAction_Use;
 	UPROPERTY(meta = (BindWidget))
 	UItemActionWidget* ItemAction_Drop;
+	/** Only shown for a flashlight whose battery is low or empty. Created below ItemAction_Use if the Blueprint has none. */
+	UPROPERTY(meta = (BindWidgetOptional))
+	UItemActionWidget* ItemAction_ReplaceBattery = nullptr;
+
+	/** bHasBattery false: the button is shown, but cannot be clicked. */
+	void SetReplaceBatteryAction(bool bShow, bool bHasBattery);
 protected:
 	bool bMouseHovered = false;
 public:

@@ -184,6 +184,12 @@ void UPlayerMovementComponent::ConsumePendingImpulse()
 	const FVector Delta = ExternalRuntime.PendingMovementImpulse;
 	ExternalRuntime.PendingMovementImpulse = FVector::ZeroVector;
 	if (Delta.IsNearlyZero() || ActionState == EPlayerActionState::Dead) return;
+	// A climber holds on against a weak push.
+	if (CurrentMovementState == EMovementState::EMS_Ladder)
+	{
+		if (Delta.SizeSquared() >= FMath::Square(static_cast<double>(LadderSettings.FallImpulse))) LeaveLadder(Delta);
+		return;
+	}
 	SetIsDashing(false);
 	const bool bGroundedMotion = (CurrentMovementState == EMovementState::EMS_Move || CurrentMovementState == EMovementState::EMS_Slide) && IsGrounded();
 	// A horizontal kick on ground must not be discarded by next frame's wish-speed cap.
@@ -241,7 +247,8 @@ FVector UPlayerMovementComponent::AdvanceGroundImpulse(float DeltaTime)
 			JumpRuntime.AirborneCarrySpeed = FMath::Max(JumpRuntime.AirborneCarrySpeed, static_cast<float>(Velocity.Size2D()));
 		return FVector::ZeroVector;
 	}
-	if (ActionState == EPlayerActionState::Dead || CurrentMovementState == EMovementState::EMS_Mantle || CurrentMovementState == EMovementState::EMS_WallRun)
+	if (ActionState == EPlayerActionState::Dead || CurrentMovementState == EMovementState::EMS_Mantle || CurrentMovementState == EMovementState::EMS_WallRun ||
+		CurrentMovementState == EMovementState::EMS_Ladder)
 	{
 		ExternalRuntime.GroundImpulseVelocity = FVector::ZeroVector;
 		return FVector::ZeroVector;

@@ -100,6 +100,15 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chase - Stamina")
     float ChaseStaminaCostPerSecond = 5.f;
 
+    // After running out of stamina, Chase resumes only at this stamina ratio
+    // (close-range engage and fresh damage still force Chase).
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chase - Stamina", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+    float ChaseResumeStaminaPercent = 0.35f;
+
+    // Damage taken within this many seconds forces Chase from remembered sight.
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chase - Stamina", meta = (ClampMin = "0.0"))
+    float ForcedEngageAfterDamageWindow = 3.f;
+
     // Idle
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Idle", meta = (ClampMin = "0.0"))
     float IdleToPatrolTime = 4.f;
@@ -131,6 +140,10 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Patrol")
     float PatrolAcceptanceRadius = 100.f;
+
+    /** No patrol point can be reached (closed doors): walk to random points this far around instead. 0: stand still. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Patrol", meta = (ClampMin = "0.0", Units = "cm"))
+    float PatrolRoamRadius = 1500.f;
 
     // BreachDoor
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BreachDoor")
@@ -177,6 +190,28 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BreachDoor")
     bool bDrawDoorBreachDebug = false;
+
+    // Door open: use the control panel of a door in the way. BreachDoor is only for doors without a usable panel.
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DoorOpen")
+    bool bEnableDoorOpen = true;
+
+    /** How far ahead on its path the Enemy reacts to a closed door. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DoorOpen", meta = (ClampMin = "100.0", Units = "cm"))
+    float DoorOpenTriggerDistance = 350.f;
+
+    /** From the Enemy's center to the panel, horizontally. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DoorOpen", meta = (ClampMin = "80.0", Units = "cm"))
+    float DoorOpenReach = 150.f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DoorOpen", meta = (ClampMin = "0.0", Units = "s"))
+    float DoorOpenPressDelay = 0.4f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DoorOpen", meta = (ClampMin = "1.0", Units = "s"))
+    float DoorOpenMaximumDuration = 8.f;
+
+    /** A door that could not be opened is left to BreachDoor or another route for this long. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "DoorOpen", meta = (ClampMin = "1.0", Units = "s"))
+    float DoorOpenFailureCooldown = 10.f;
 
     // Investigate
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Investigate")
@@ -415,6 +450,18 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flee")
     int32 HideLocationSampleCount = 12;
+
+    /** Total running time of one retreat. After this the Enemy stops fleeing. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flee", meta = (ClampMin = "1.0", Units = "s"))
+    float MaximumFleeTime = 12.f;
+
+    /** No progress for this long: the hide location is given up. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flee", meta = (ClampMin = "0.2", Units = "s"))
+    float FleeStuckTime = 1.f;
+
+    /** After a retreat without cover, fight or patrol this long before fleeing again. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flee", meta = (ClampMin = "0.0", Units = "s"))
+    float FleeRetryCooldown = 6.f;
 
     // Hide
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hide")

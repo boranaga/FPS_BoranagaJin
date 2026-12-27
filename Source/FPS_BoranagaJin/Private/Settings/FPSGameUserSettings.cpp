@@ -56,8 +56,10 @@ void UFPSGameUserSettings::ResetFPSValues()
 	MouseYScale = 1.f;
 	AdsSensitivityMultiplier = 1.f;
 	bAdsFovCompensation = true;
+	MonitorSensitivityMultiplier = DefaultMonitorSensitivity;
 	bInvertY = false;
 	AimMode = CrouchMode = SprintMode = LeanMode = EHoldToggleMode::Hold;
+	ControlPanelInput = EControlPanelInputMode::MouseClick;
 
 	MasterVolume = SFXVolume = EnemyVolume = AmbienceVolume = UIVolume = 1.f;
 	MusicVolume = 0.8f;
@@ -97,6 +99,7 @@ void UFPSGameUserSettings::SanitizeFPSValues()
 	MouseSensitivity = FPSSettingRanges::Sensitivity.Clamp(MouseSensitivity, 1.f);
 	MouseYScale = FPSSettingRanges::YScale.Clamp(MouseYScale, 1.f);
 	AdsSensitivityMultiplier = FPSSettingRanges::AdsSensitivity.Clamp(AdsSensitivityMultiplier, 1.f);
+	MonitorSensitivityMultiplier = FPSSettingRanges::MonitorSensitivity.Clamp(MonitorSensitivityMultiplier, DefaultMonitorSensitivity);
 	MusicVolume = FPSSettingRanges::Unit.Clamp(MusicVolume, 0.8f);
 	for (float* Value : { &MasterVolume, &SFXVolume, &EnemyVolume, &AmbienceVolume, &UIVolume,
 		&CameraShakeScale, &HeadBobScale, &ColorVisionSeverity })
@@ -111,6 +114,7 @@ void UFPSGameUserSettings::SanitizeFPSValues()
 	{
 		if (*Mode != EHoldToggleMode::Toggle) { *Mode = EHoldToggleMode::Hold; }
 	}
+	if (ControlPanelInput != EControlPanelInputMode::InteractKey) { ControlPanelInput = EControlPanelInputMode::MouseClick; }
 	// 항목의 의미가 바뀌면 여기서 버전별로 이전한다. 전체 초기화는 하지 않는다.
 	FPSSettingsVersion = CurrentVersion;
 }

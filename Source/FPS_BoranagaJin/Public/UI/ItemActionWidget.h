@@ -20,6 +20,7 @@ public:
 	virtual EUIType GetUIType() const override { return EUIType::Inventory; }
 public:
 	FOnItemActionClicked OnItemActionClicked;
+	void SetActionText(const FText& NewText);
 protected:
 	UPROPERTY(EditAnyWhere, BlueprintReadWrite, meta = (BindWidget))
 	UButton* ButtonItemAction;

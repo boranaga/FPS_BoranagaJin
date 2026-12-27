@@ -12,10 +12,12 @@ class UPlayerDisplayWidget; //Inventory Widget
 class UThrowableWeaponInventoryWidget;
 class UQuickSlotWidget;
 class UInteractionWidget;
+class UControlPanelAimWidget;
 class ACharacterPlayer;
 
 class UInputAction;
 class UInputMappingContext;
+struct FInputActionValue;
 
 UCLASS(abstract, config = "Game")
 class FPS_BORANAGAJIN_API AFPSPlayerController : public APlayerController
@@ -40,6 +42,8 @@ public:
 
 private:
 	void HandlePauseInput();
+	void HandleEnemyInfoPanelKey(FKey Key, FInputActionValue Value);
+	void HandleEnemyOverheadKey(FKey Key, FInputActionValue Value);
 	void OpenInventory();
 	void CloseInventory();
 	void OnTabToggled();
@@ -78,6 +82,10 @@ private:
 	TSubclassOf<UPickupNoticeWidget> PickupNoticeWidgetClass;
 	UPROPERTY(EditDefaultsOnly, Category = "UI|Pickup Notice", meta = (ClampMin = "0.1", Units = "s"))
 	float PickupNoticeDuration = 2.f;
+
+	// 조작 패널을 볼 때 화면 중앙에 표시할 점. 비워 두면 C++ 기본 위젯을 사용한다.
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UControlPanelAimWidget> ControlPanelAimWidgetClass;
 
 	UPROPERTY(EditDefaultsOnly, Category = "UI") //MEMO: Inventory
 		TSubclassOf<UPlayerDisplayWidget> PlayerDisplayWidgetClass;

@@ -174,6 +174,13 @@ void UInventoryUIWidget::RequestUseInventorySlot(int32 SlotIndex)
     OnUseInventorySlotRequestedDelegate.Broadcast(InventoryName, SlotIndex);
 }
 
+void UInventoryUIWidget::RequestReplaceBattery(int32 SlotIndex)
+{
+    if (!IsInteractionEnabled() || InventoryName.IsNone() || !InventorySlotWidgets.IsValidIndex(SlotIndex) ||
+        !IsCurrentSlot(SlotIndex, InventorySlotWidgets[SlotIndex]) || !InventorySlotWidgets[SlotIndex]->HasItem()) return;
+    OnReplaceBatteryRequestedDelegate.Broadcast(InventoryName, SlotIndex);
+}
+
 bool UInventoryUIWidget::IsScreenPositionInsideInventory(const FVector2D& ScreenPosition) const
 {
     if (!IsVisible()) return false;

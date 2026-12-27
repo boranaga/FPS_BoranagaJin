@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1144" height="640" viewBox="0 0 1144 640" font-family="Malgun Gothic,Apple SD Gothic Neo,sans-serif" font-weight="bold"><title>수직 이동 단면도</title>
+<rect x="0" y="0" width="1144" height="640" fill="#091521" stroke="none" stroke-width="2" rx="9"/>
+<text x="42" y="54" fill="#60e2ce" font-size="22" text-anchor="start">BORANAGA   /   5 × 3</text>
+<text x="572" y="56" fill="#eff6ff" font-size="31" text-anchor="middle">수직 이동 단면도</text>
+<text x="1102" y="54" fill="#aec4da" font-size="19" text-anchor="end">D4 기준  /  층간 16 m</text>
+<rect x="42" y="80" width="1060" height="2" fill="#335067" stroke="none" stroke-width="2" rx="9"/>
+<text x="135" y="117" fill="#aec4da" font-size="18" text-anchor="middle">갑판</text>
+<text x="304" y="117" fill="#aec4da" font-size="18" text-anchor="middle">높이 (m)</text>
+<text x="460" y="117" fill="#aec4da" font-size="18" text-anchor="middle">서계단</text>
+<text x="610" y="117" fill="#aec4da" font-size="18" text-anchor="middle">승강기</text>
+<text x="760" y="117" fill="#aec4da" font-size="18" text-anchor="middle">동계단</text>
+<text x="968" y="117" fill="#aec4da" font-size="18" text-anchor="middle">주요 지점</text>
+<rect x="456" y="150" width="8" height="400" fill="#8ebfff" stroke="none" stroke-width="2" rx="9"/>
+<rect x="606" y="150" width="8" height="400" fill="#60e2ce" stroke="none" stroke-width="2" rx="9"/>
+<rect x="756" y="150" width="8" height="400" fill="#8ebfff" stroke="none" stroke-width="2" rx="9"/>
+<rect x="42" y="133" width="1060" height="48" fill="#172b40" stroke="none" stroke-width="2" rx="9"/>
+<text x="60" y="165" fill="#eff6ff" font-size="21" text-anchor="start">D7   도킹</text>
+<text x="304" y="165" fill="#aec4da" font-size="21" text-anchor="middle">48</text>
+<text x="460" y="165" fill="#8ebfff" font-size="21" text-anchor="middle">706</text>
+<text x="610" y="165" fill="#60e2ce" font-size="21" text-anchor="middle">708</text>
+<text x="760" y="165" fill="#8ebfff" font-size="21" text-anchor="middle">710</text>
+<text x="968" y="165" fill="#ffcf75" font-size="19" text-anchor="middle">705 탈출정</text>
+<rect x="42" y="195" width="1060" height="48" fill="#172b40" stroke="none" stroke-width="2" rx="9"/>
+<text x="60" y="227" fill="#eff6ff" font-size="21" text-anchor="start">D6   물류</text>
+<text x="304" y="227" fill="#aec4da" font-size="21" text-anchor="middle">32</text>
+<text x="460" y="227" fill="#8ebfff" font-size="21" text-anchor="middle">606</text>
+<text x="610" y="227" fill="#60e2ce" font-size="21" text-anchor="middle">608</text>
+<text x="760" y="227" fill="#8ebfff" font-size="21" text-anchor="middle">610</text>
+<text x="968" y="227" fill="#ffcf75" font-size="19" text-anchor="middle">612 배터리</text>
+<rect x="42" y="257" width="1060" height="48" fill="#172b40" stroke="none" stroke-width="2" rx="9"/>
+<text x="60" y="289" fill="#eff6ff" font-size="21" text-anchor="start">D5   의료·연구</text>
+<text x="304" y="289" fill="#aec4da" font-size="21" text-anchor="middle">16</text>
+<text x="460" y="289" fill="#8ebfff" font-size="21" text-anchor="middle">506</text>
+<text x="610" y="289" fill="#60e2ce" font-size="21" text-anchor="middle">508</text>
+<text x="760" y="289" fill="#8ebfff" font-size="21" text-anchor="middle">510</text>
+<text x="968" y="289" fill="#aec4da" font-size="19" text-anchor="middle">501 격리실</text>
+<rect x="42" y="319" width="1060" height="48" fill="#172b40" stroke="none" stroke-width="2" rx="9"/>
+<text x="60" y="351" fill="#eff6ff" font-size="21" text-anchor="start">D4   생활</text>
+<text x="304" y="351" fill="#aec4da" font-size="21" text-anchor="middle">0</text>
+<text x="460" y="351" fill="#8ebfff" font-size="21" text-anchor="middle">406</text>
+<text x="610" y="351" fill="#60e2ce" font-size="21" text-anchor="middle">408</text>
+<text x="760" y="351" fill="#8ebfff" font-size="21" text-anchor="middle">410</text>
+<text x="968" y="351" fill="#ffcf75" font-size="19" text-anchor="middle">413 시작 · 403 키카드</text>
+<rect x="42" y="381" width="1060" height="48" fill="#172b40" stroke="none" stroke-width="2" rx="9"/>
+<text x="60" y="413" fill="#eff6ff" font-size="21" text-anchor="start">D3   환경제어</text>
+<text x="304" y="413" fill="#aec4da" font-size="21" text-anchor="middle">-16</text>
+<text x="460" y="413" fill="#8ebfff" font-size="21" text-anchor="middle">306</text>
+<text x="610" y="413" fill="#60e2ce" font-size="21" text-anchor="middle">308</text>
+<text x="760" y="413" fill="#8ebfff" font-size="21" text-anchor="middle">310</text>
+<text x="968" y="413" fill="#aec4da" font-size="19" text-anchor="middle">305 산소탱크</text>
+<rect x="42" y="443" width="1060" height="48" fill="#172b40" stroke="none" stroke-width="2" rx="9"/>
+<text x="60" y="475" fill="#eff6ff" font-size="21" text-anchor="start">D2   정비</text>
+<text x="304" y="475" fill="#aec4da" font-size="21" text-anchor="middle">-32</text>
+<text x="460" y="475" fill="#8ebfff" font-size="21" text-anchor="middle">206</text>
+<text x="610" y="475" fill="#60e2ce" font-size="21" text-anchor="middle">208</text>
+<text x="760" y="475" fill="#8ebfff" font-size="21" text-anchor="middle">210</text>
+<text x="968" y="475" fill="#aec4da" font-size="19" text-anchor="middle">205 용접실</text>
+<rect x="42" y="505" width="1060" height="48" fill="#172b40" stroke="none" stroke-width="2" rx="9"/>
+<text x="60" y="537" fill="#eff6ff" font-size="21" text-anchor="start">D1   기관</text>
+<text x="304" y="537" fill="#aec4da" font-size="21" text-anchor="middle">-48</text>
+<text x="460" y="537" fill="#8ebfff" font-size="21" text-anchor="middle">106</text>
+<text x="610" y="537" fill="#60e2ce" font-size="21" text-anchor="middle">108</text>
+<text x="760" y="537" fill="#8ebfff" font-size="21" text-anchor="middle">110</text>
+<text x="968" y="537" fill="#ffcf75" font-size="19" text-anchor="middle">103 퓨즈</text>
+<text x="572" y="606" fill="#8ebfff" font-size="21" text-anchor="middle">정전 시 양쪽 계단으로 전 층 이동 가능</text>
+</svg>

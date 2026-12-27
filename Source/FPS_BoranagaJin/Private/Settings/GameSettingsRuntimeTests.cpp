@@ -34,7 +34,7 @@
 
 namespace GameSettingsRuntimeTests
 {
-	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter;
+	constexpr EAutomationTestFlags RuntimeTestFlags = EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter;
 
 	class FTestBase : public FAutomationTestBase
 	{
@@ -104,7 +104,7 @@ namespace GameSettingsRuntimeTests
 }
 using namespace GameSettingsRuntimeTests;
 
-IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FGameSettingsInGameTest, FTestBase, "FPS.SettingsRuntime.InGame", Flags)
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FGameSettingsInGameTest, FTestBase, "FPS.SettingsRuntime.InGame", RuntimeTestFlags)
 bool FGameSettingsInGameTest::RunTest(const FString& Parameters)
 {
 	ADD_LATENT_AUTOMATION_COMMAND(FUntilCommand([] { return Player() != nullptr && Player()->HasActorBegunPlay(); },
@@ -298,7 +298,7 @@ bool FGameSettingsInGameTest::RunTest(const FString& Parameters)
 }
 
 // Save와 Load를 따로 실행해 게임을 다시 켜도 값과 키가 유지되는지 확인한다.
-IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FGameSettingsSaveTest, FTestBase, "FPS.SettingsRestart.Save", Flags)
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FGameSettingsSaveTest, FTestBase, "FPS.SettingsRestart.Save", RuntimeTestFlags)
 bool FGameSettingsSaveTest::RunTest(const FString& Parameters)
 {
 	ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(5.f));
@@ -313,7 +313,7 @@ bool FGameSettingsSaveTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FGameSettingsLoadTest, FTestBase, "FPS.SettingsRestart.Load", Flags)
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FGameSettingsLoadTest, FTestBase, "FPS.SettingsRestart.Load", RuntimeTestFlags)
 bool FGameSettingsLoadTest::RunTest(const FString& Parameters)
 {
 	ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(5.f));
@@ -326,7 +326,7 @@ bool FGameSettingsLoadTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FGameSettingsMainMenuTest, FTestBase, "FPS.SettingsRuntime.MainMenu", Flags)
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FGameSettingsMainMenuTest, FTestBase, "FPS.SettingsRuntime.MainMenu", RuntimeTestFlags)
 bool FGameSettingsMainMenuTest::RunTest(const FString& Parameters)
 {
 	ADD_LATENT_AUTOMATION_COMMAND(FUntilCommand([] { return LocalPlayer() && PlayerUI()->GetUIWidget(EUIType::MainMenu) != nullptr; },

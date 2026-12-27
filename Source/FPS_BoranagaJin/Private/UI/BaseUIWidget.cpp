@@ -40,6 +40,17 @@ void UBaseUIWidget::HandleUIHoverSound()
     if (IsVisible() && GetIsEnabled()) PlayUISound(ESoundID::UI_Hover);
 }
 
+void UBaseUIWidget::NativeConstruct()
+{
+    Super::NativeConstruct();
+    if (IsDesignTime() || !UPlayerUISubsystem::IsHUDType(GetUIType())) return;
+    const ULocalPlayer* LocalPlayer = GetOwningLocalPlayer();
+    if (const UPlayerUISubsystem* UI = LocalPlayer ? LocalPlayer->GetSubsystem<UPlayerUISubsystem>() : nullptr)
+    {
+        SetRenderOpacity(UI->GetHUDOpacity());
+    }
+}
+
 void UBaseUIWidget::NativeDestruct()
 {
     for (const TWeakObjectPtr<UButton>& Button : SoundHoverButtons)

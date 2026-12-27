@@ -6,8 +6,15 @@
 #include "DestructibleDoor.generated.h"
 
 class USceneComponent;
+class ADoorControlPanel;
+class UDoorNavLinkComponent;
 class UBoxComponent;
+class UChildActorComponent;
 class UInteractionPointComponent;
+class UAudioComponent;
+class USoundAttenuation;
+class USoundBase;
+class USoundConcurrency;
 
 UENUM(BlueprintType)
 enum class EDoorOpenType : uint8
@@ -22,6 +29,25 @@ enum class EDoorRotationAxis : uint8
 	X	UMETA(DisplayName = "X Axis"),
 	Y	UMETA(DisplayName = "Y Axis"),
 	Z	UMETA(DisplayName = "Z Axis")
+};
+
+/** How the player operates a door. */
+UENUM(BlueprintType)
+enum class EDoorInteractionType : uint8
+{
+	/** Look at the door and press the interact key. */
+	Prompt	UMETA(DisplayName = "Interaction Prompt"),
+	/** Aim at the open and close buttons on the wall. The door itself does not react. */
+	ControlPanel	UMETA(DisplayName = "Control Panel")
+};
+
+/** What a moving door can be heard doing (Docs/DestructibleDoor_Sound_Design.md). */
+enum class EDoorSoundEvent : uint8
+{
+	OpenStart,
+	CloseStart,
+	OpenStop,
+	CloseStop
 };
 
 /** Runtime movement is owned by DestructibleDoor, not ExitDoor.
@@ -65,10 +91,41 @@ public:
 	void ToggleDoor();
 	UFUNCTION(BlueprintCallable, Category = "Door")
 	virtual void SetDoorOpen(bool bOpen); // Virtual for access-controlled child classes.
+	/** SetDoorOpen, and Enemies that hear the door know who moved it. Without this nobody is told about the noise. */
+	UFUNCTION(BlueprintCallable, Category = "Door")
+	void SetDoorOpenBy(bool bOpen, AActor* InInstigator);
 	UFUNCTION(BlueprintPure, Category = "Door")
 	bool IsDoorOpen() const;
 	UFUNCTION(BlueprintPure, Category = "Door")
 	bool IsDoorMoving() const;
+
+	/** False for doors that something other than the player's hand controls. They always keep their own interaction. */
+	virtual bool SupportsControlPanel() const { return true; }
+
+	UFUNCTION(BlueprintPure, Category = "Door|Control Panel")
+	bool UsesControlPanel() const { return InteractionType == EDoorInteractionType::ControlPanel && SupportsControlPanel(); }
+
+	/** Whether the open (or close) button of a control panel does anything now. */
+	UFUNCTION(BlueprintPure, Category = "Door|Control Panel")
+	bool CanUseControlPanel(bool bOpen) const;
+
+	/** The panels this door created, in ControlPanel mode. Either can be null. */
+	UFUNCTION(BlueprintPure, Category = "Door|Control Panel")
+	ADoorControlPanel* GetFrontControlPanel() const;
+	UFUNCTION(BlueprintPure, Category = "Door|Control Panel")
+	ADoorControlPanel* GetBackControlPanel() const;
+
+	/** Every panel of this door reports here, also one placed by hand. */
+	void RegisterControlPanel(ADoorControlPanel* Panel);
+	void UnregisterControlPanel(ADoorControlPanel* Panel);
+	/** The nearest panel that faces From and whose open button Presser can press now, or null. */
+	ADoorControlPanel* FindOpenPanel(const FVector& From, const AActor* Presser) const;
+
+	/** The door started or stopped moving, broke, was restored, loaded or locked. */
+	FSimpleMulticastDelegate OnDoorStateChanged;
+
+	/** The door can be heard, whether or not it has a sound asset. */
+	TMulticastDelegate<void(EDoorSoundEvent)> OnDoorSoundEvent;
 
 	UFUNCTION(BlueprintPure, Category = "Door|Emergency")
 	bool IsEmergencyLocked() const { return bEmergencyLocked; }
@@ -98,6 +155,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Enemy AI")
 	bool bAllowEnemyBreach = true;
 
+	/** From the surface of the door to the NavMesh points on both sides that Enemies walk between when they open it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Enemy AI", meta = (ClampMin = "40.0", Units = "cm"))
+	float EnemyPassageDistance = 90.f;
+
 	// Absolute remaining durability threshold (health points). Negative disables.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Enemy AI", meta = (ClampMin = "-1.0"))
 	float EnemyBreachMaximumDurability = -1.f;
@@ -109,6 +170,19 @@ protected:
 	// Debris no longer obstructs Pawns or dynamic navigation once door breaks.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Enemy AI")
 	bool bClearBrokenDoorPath = true;
+
+	/** Enemies hear this door when a character moves it. Works without any sound asset. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Enemy AI")
+	bool bReportDoorNoise = true;
+
+	/** Multiplies DoorNoiseRange. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Enemy AI", meta = (EditCondition = "bReportDoorNoise", ClampMin = "0.0"))
+	float OpenNoiseLoudness = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Enemy AI", meta = (EditCondition = "bReportDoorNoise", ClampMin = "0.0"))
+	float CloseNoiseLoudness = 1.2f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Enemy AI", meta = (EditCondition = "bReportDoorNoise", ClampMin = "0.0", Units = "cm"))
+	float DoorNoiseRange = 1200.f;
 
 	// Preserve Blueprint navigation settings when a destroyed door is restored.
 	bool bInitialIntactNavigationRelevant = true;
@@ -125,8 +199,35 @@ protected:
 	/** Finish interpolation and release the interaction lock. */
 	void FinishDoorMovement();
 
+	/** Everything the door can be heard doing goes through here. */
+	void HandleDoorSoundEvent(EDoorSoundEvent Event);
+	void PlayDoorSound(EDoorSoundEvent Event);
+	/** Tells Enemies, if someone moved the door. Independent of what the player hears. */
+	void ReportDoorNoise(EDoorSoundEvent Event);
+	/** Cuts off the sound of a movement that did not end normally. */
+	void StopDoorSound();
+	/** 0 at the start of a full movement, 1 at its end. */
+	double GetDoorProgress() const;
+
+	/** Movements that start while this is set make no sound and no noise. */
+	bool bMuteDoorSound = false;
+
+	/** Create or remove the panel actors to match the settings. */
+	void UpdateControlPanels();
+	/** Expects the door in its closed pose. */
+	void PlaceControlPanels();
+	/** In the space of SceneRoot. Frame includes the visible meshes added in Blueprint. */
+	bool GetPanelBoxes(FBox& OutDoor, FBox& OutFrame) const;
+	/** Lets paths of Enemies lead through the closed door from every side that has a panel. */
+	void UpdateNavLink();
+	/** How far static level geometry sticks out in front of a surface point of the door, up to PanelWallSearchDistance. */
+	double FindWallInFront(const FVector& Surface, const FVector& Outward) const;
+
 	/** Re-evaluate local interaction targets after movement/destruction changes. */
 	void RefreshDoorInteraction(bool bOnlyCurrentTarget);
+
+	/** Speed of the current movement. Children can start it gently. */
+	virtual float GetDoorInterpSpeed() const { return bIsOpen ? OpenInterpSpeed : CloseInterpSpeed; }
 
 	void UpdateSlidingDoor(float DeltaTime);
 	void UpdateRotatingDoor(float DeltaTime);
@@ -168,6 +269,66 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Interaction",
 		meta = (EditCondition = "bEnableInteractionVolume"))
 	bool bInteractionVolumeActiveWhenOpen = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|Control Panel")
+	EDoorInteractionType InteractionType = EDoorInteractionType::Prompt;
+
+	/** The buttons. Use a Blueprint child for other meshes. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|Control Panel",
+		meta = (EditCondition = "InteractionType == EDoorInteractionType::ControlPanel"))
+	TSubclassOf<ADoorControlPanel> ControlPanelClass;
+
+	/** Create the panel on the front: the +X or +Y side, whichever is the thin side of the door. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|Control Panel",
+		meta = (EditCondition = "InteractionType == EDoorInteractionType::ControlPanel"))
+	bool bCreateFrontPanel = true;
+
+	/** Create the panel on the back (-X or -Y). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|Control Panel",
+		meta = (EditCondition = "InteractionType == EDoorInteractionType::ControlPanel"))
+	bool bCreateBackPanel = true;
+
+	/**
+	 * Put the panels beside the door, from the size of its meshes: next to the handle of a rotating door, away from the
+	 * slide direction of a sliding one. Off: place the FrontPanel and BackPanel components by hand.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|Control Panel",
+		meta = (EditCondition = "InteractionType == EDoorInteractionType::ControlPanel"))
+	bool bAutoPlacePanels = true;
+
+	/** Use the other side of the doorway. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|Control Panel",
+		meta = (EditCondition = "InteractionType == EDoorInteractionType::ControlPanel && bAutoPlacePanels"))
+	bool bFlipPanelSide = false;
+
+	/** From the edge of the door to the center of the panel. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|Control Panel",
+		meta = (EditCondition = "InteractionType == EDoorInteractionType::ControlPanel && bAutoPlacePanels", Units = "cm"))
+	float PanelSideDistance = 30.f;
+
+	/** From the bottom of the door to the center of the panel. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|Control Panel",
+		meta = (EditCondition = "InteractionType == EDoorInteractionType::ControlPanel && bAutoPlacePanels", Units = "cm"))
+	float PanelHeight = 110.f;
+
+	/** Moves both panels out of the wall (positive) or toward it (negative). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|Control Panel",
+		meta = (EditCondition = "InteractionType == EDoorInteractionType::ControlPanel && bAutoPlacePanels", Units = "cm"))
+	float PanelWallOffset = 0.f;
+
+	/**
+	 * A wall or frame of the level may cover the door's own surface. The panels move out to the static mesh in front of it,
+	 * up to this far. 0: stay on the surface of the door and its Blueprint frame.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Door|Control Panel",
+		meta = (EditCondition = "InteractionType == EDoorInteractionType::ControlPanel && bAutoPlacePanels", ClampMin = "0.0", Units = "cm"))
+	float PanelWallSearchDistance = 100.f;
+
+	/** Local +X is the side that is pressed. The panels do not move with the door and keep their size if the door is scaled. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Door|Control Panel")
+	TObjectPtr<UChildActorComponent> FrontPanel;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Door|Control Panel")
+	TObjectPtr<UChildActorComponent> BackPanel;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door")
 	EDoorOpenType DoorOpenType = EDoorOpenType::Rotate;
@@ -252,6 +413,35 @@ protected:
 	)
 	bool bIsMoving = false;
 
+	/** When the door starts to open. All of these can stay empty. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Sound")
+	TObjectPtr<USoundBase> OpenSound;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Sound")
+	TObjectPtr<USoundBase> CloseSound;
+	/** When the open door comes to rest. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Sound")
+	TObjectPtr<USoundBase> OpenStopSound;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Sound")
+	TObjectPtr<USoundBase> CloseStopSound;
+
+	/** The door slows down toward the end, so it looks still before it has arrived. Part of the way at which the stop sound plays. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Sound", meta = (ClampMin = "0.5", ClampMax = "1.0"))
+	float StopSoundProgress = 0.98f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Sound", meta = (ClampMin = "0.0"))
+	float DoorSoundVolume = 1.f;
+	/** Lower is heavier. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Sound", meta = (ClampMin = "0.1"))
+	float DoorSoundPitch = 1.f;
+	/** Random part of the pitch, up and down, so repeated use does not sound the same. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Sound", meta = (ClampMin = "0.0", ClampMax = "0.5"))
+	float DoorSoundPitchVariation = 0.04f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Sound")
+	TObjectPtr<USoundAttenuation> DoorSoundAttenuation;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Sound")
+	TObjectPtr<USoundConcurrency> DoorSoundConcurrency;
+
 	UPROPERTY(SaveGame)
 	bool bEmergencyLocked = false;
 
@@ -260,6 +450,22 @@ protected:
 	FDestructibleDoorRuntimeSaveState SavedDoorRuntimeState;
 
 private:
+	TArray<TWeakObjectPtr<ADoorControlPanel>> ControlPanels;
+	UPROPERTY(Transient)
+	TObjectPtr<UDoorNavLinkComponent> NavLink;
+	/** In front of and behind the closed door, on the floor. Relative to the actor, set in BeginPlay. */
+	FVector NavLinkFront = FVector::ZeroVector;
+	FVector NavLinkBack = FVector::ZeroVector;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> MoveSound;
+	/** Center of the closed door, and the floor below it. Relative to SceneRoot, set in BeginPlay. */
+	FVector DoorwayCenter = FVector::ZeroVector;
+	FVector DoorwayFloor = FVector::ZeroVector;
+	bool bStopSoundPending = false;
+	/** Only set during SetDoorOpenBy. */
+	AActor* DoorInstigator = nullptr;
+
 	FVector ClosedRelativeLocation = FVector::ZeroVector;
 	FRotator ClosedRelativeRotation = FRotator::ZeroRotator;
 

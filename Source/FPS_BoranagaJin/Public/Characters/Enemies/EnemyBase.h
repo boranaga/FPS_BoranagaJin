@@ -13,6 +13,8 @@ class UBloodTrailComponent;
 class UEnemyAudioComponent;
 class UFootstepComponent;
 class UEnemyStateMachineComponent;
+class UEnemyMemoryComponent;
+class UEnemyDecisionComponent;
 
 UCLASS()
 class FPS_BORANAGAJIN_API AEnemyBase : public ACharacter, public IDamageableInterface, public ICharacterComponentSettingsSource
@@ -45,6 +47,10 @@ protected:
 	TObjectPtr<UFootstepComponent> FootstepComponent;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Enemy|AI")
 	UEnemyStateMachineComponent* StateMachineComponent;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Enemy|AI")
+	TObjectPtr<UEnemyMemoryComponent> MemoryComponent;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Enemy|AI")
+	TObjectPtr<UEnemyDecisionComponent> DecisionComponent;
 
 public:
 	UHealthComponent* GetHealthComponent() const { return HealthComponent; }
@@ -52,6 +58,8 @@ public:
 	UEnemyAudioComponent* GetAudioComponent() const { return EnemyAudioComponent; }
 	UFootstepComponent* GetFootstepComponent() const { return FootstepComponent; }
 	UEnemyStateMachineComponent* GetStateMachineComponent() const { return StateMachineComponent; };
+	UEnemyMemoryComponent* GetMemoryComponent() const { return MemoryComponent; }
+	UEnemyDecisionComponent* GetDecisionComponent() const { return DecisionComponent; }
 	float GetCurrentHealth() const;
 	float GetMaxHealth() const;
 public:
@@ -84,7 +92,7 @@ public:
 #pragma endregion
 protected:
 	void OnDeath();
-	void OnDamagedBy(AActor* DamageInstigatorActor);
+	bool bDeathHandled = false;
 
 #pragma region Death
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Enemy|Death")

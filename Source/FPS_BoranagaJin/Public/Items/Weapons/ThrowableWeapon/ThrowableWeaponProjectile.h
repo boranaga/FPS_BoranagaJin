@@ -167,6 +167,7 @@ public:
 
 	/** Blueprint/CDO-safe read: no projectile is spawned or activated for prediction. */
 	bool GetTrajectoryPhysics(FThrowableProjectileTrajectoryPhysics& OutPhysics) const;
+	const UStaticMeshComponent* GetProjectileMesh() const { return ProjectileMesh; }
 	void LaunchProjectile(FVector StartPos, FRotator Direction);
 	bool LaunchProjectile(const FVector& StartPosition, const FVector& Direction, float LaunchSpeed);
 

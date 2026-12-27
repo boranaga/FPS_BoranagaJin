@@ -31,6 +31,9 @@ class UBloodTrailComponent;
 class UPlayerCameraComponent;
 class UInventorySystemComponent;
 class UInteractionComponent;
+class UPickupMotionComponent;
+class UPlayerBreathingComponent;
+class UPlayerHeartbeatComponent;
 class UPlayerSound_DataAsset;
 class UCustomGameInstance;
 struct FPlayerSoundData;
@@ -54,6 +57,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnInventoryUpdated, const TArray<FInventory
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnInventorySwapRequested, FName InventoryName, int32 FromIndex, int32 ToIndex);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnInventorySlotDropRequested, FName InventoryName, int32 SlotIndex);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnInventorySlotUseRequested, FName InventoryName, int32 SlotIndex);
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnInventoryBatteryReplaceRequested, FName InventoryName, int32 SlotIndex);
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnWeaponInventoryCreated, int32 SlotNum);
 //DECLARE_MULTICAST_DELEGATE_OneParam(FOnWeaponInventoryUpdated, const TArray<FInventorySlot>& InventorySlots);
@@ -139,6 +143,8 @@ public:
 
 
 	UFootstepComponent* GetFootstepComponent() const { return FootstepComponent; }
+	UPlayerBreathingComponent* GetBreathingComponent() const { return BreathingComponent; }
+	UPlayerHeartbeatComponent* GetHeartbeatComponent() const { return HeartbeatComponent; }
 
 	// for damage system comp and interactions with enemies
 	//UACDamageSystem* GetDamageSystemComponent() const { return DamageSystemComponent; }
@@ -171,6 +177,7 @@ public:
 	FOnInventorySwapRequested OnInventorySwapRequestedDelegate;
 	FOnInventorySlotDropRequested OnInventorySlotDropRequestedDelegate;
 	FOnInventorySlotUseRequested OnInventorySlotUseRequestedDelegate;
+	FOnInventoryBatteryReplaceRequested OnInventoryBatteryReplaceRequestedDelegate;
 
 	FOnWeaponInventoryCreated OnPrimaryWeaponInventoryCreatedDelegate;
 	FOnWeaponInventoryCreated OnSecondaryWeaponInventoryCreatedDelegate;
@@ -238,6 +245,14 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Audio", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UFootstepComponent> FootstepComponent;
 
+	/** Breathing sounds and the rhythm of the breath sway (Docs/PlayerBreathing_Design.md). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Audio", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UPlayerBreathingComponent> BreathingComponent;
+
+	/** Heartbeat: how much danger the player is in (Docs/PlayerHeartbeat_Design.md). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Audio", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UPlayerHeartbeatComponent> HeartbeatComponent;
+
 
 	// This actor component is for handling camera shakes and state-based movement
 	// IT IS NOT THE CAMERA!!
@@ -266,6 +281,9 @@ protected:
 	TObjectPtr<UInputAction> ShiftAction;
 	UPROPERTY(EditAnywhere, Category = "Editor Assign")
 	TObjectPtr<UInputAction> CrouchAction;
+	// Digital Enhanced Input action: Z lies down or gets up (toggle). See Docs/Prone_System.md.
+	UPROPERTY(EditAnywhere, Category = "Editor Assign")
+	TObjectPtr<UInputAction> ProneAction;
 
 	// Digital Enhanced Input actions: hold Q/E to peek left/right.
 	UPROPERTY(EditAnywhere, Category = "Editor Assign|Lean")
@@ -307,6 +325,8 @@ protected:
 	void HandleMoveInput(const FInputActionValue& Value);
 	void ClearMoveInput();
 	void HandleLookInput(const FInputActionValue& Value);
+	/** Cuts the yaw input to the view range on a ladder. */
+	float LimitLadderLook(float YawInput) const;
 	/** 플레이어 감도·반전·조준 배율. 시점 회전과 반동 회복이 같은 값을 쓴다. */
 	FVector2D GetLookInputScale();
 	void StartJumpInput();
@@ -315,6 +335,7 @@ protected:
 	void StopShiftInput();
 	void StartCrouchInput();
 	void StopCrouchInput();
+	void StartProneInput();
 	void StartLeanLeftInput();
 	void StopLeanLeftInput();
 	void StartLeanRightInput();
@@ -384,6 +405,9 @@ protected:
 	)
 	TObjectPtr<UInteractionComponent> InteractionComponent;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Component")
+	TObjectPtr<UPickupMotionComponent> PickupMotionComponent;
+
 	UPROPERTY(
 		EditDefaultsOnly,
 		BlueprintReadOnly,
@@ -409,5 +433,7 @@ public:
 	{
 		return InteractionComponent;
 	}
+
+	UPickupMotionComponent* GetPickupMotionComponent() const { return PickupMotionComponent; }
 #pragma endregion
 };

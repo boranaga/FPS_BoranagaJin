@@ -11,6 +11,14 @@ enum class EHoldToggleMode : uint8
 	Toggle
 };
 
+/** 조작 패널(UControlPanelComponent)에서 조준한 버튼을 누르는 방법 */
+UENUM(BlueprintType)
+enum class EControlPanelInputMode : uint8
+{
+	MouseClick,
+	InteractKey
+};
+
 struct FFPSSettingRange
 {
 	float Min;
@@ -25,6 +33,7 @@ namespace FPSSettingRanges
 	inline constexpr FFPSSettingRange FieldOfView{ 75.f, 110.f };
 	inline constexpr FFPSSettingRange Sensitivity{ 0.1f, 5.f };
 	inline constexpr FFPSSettingRange AdsSensitivity{ 0.1f, 2.f };
+	inline constexpr FFPSSettingRange MonitorSensitivity{ 0.05f, 2.f };
 	inline constexpr FFPSSettingRange YScale{ 0.5f, 2.f };
 	inline constexpr FFPSSettingRange Unit{ 0.f, 1.f };
 }
@@ -79,6 +88,8 @@ public:
 
 	/** 감도 1.0의 실제 배율. 설정 시스템 도입 전 기본값과 같다. */
 	static constexpr float BaseLookRate = 0.7f;
+	/** 포커싱 중에는 시야각이 좁아 같은 각도도 화면에서 더 크게 움직이므로 1보다 낮다. */
+	static constexpr float DefaultMonitorSensitivity = 0.5f;
 	static constexpr float MenuFrameRateLimit = 60.f;
 
 	// ---- 상태 ----
@@ -103,11 +114,14 @@ public:
 	UPROPERTY(Config) float MouseYScale;
 	UPROPERTY(Config) float AdsSensitivityMultiplier;
 	UPROPERTY(Config) bool bAdsFovCompensation;
+	/** 모니터(AMonitor)에 포커싱한 동안 마우스 감도에 곱하는 값 */
+	UPROPERTY(Config) float MonitorSensitivityMultiplier;
 	UPROPERTY(Config) bool bInvertY;
 	UPROPERTY(Config) EHoldToggleMode AimMode;
 	UPROPERTY(Config) EHoldToggleMode CrouchMode;
 	UPROPERTY(Config) EHoldToggleMode SprintMode;
 	UPROPERTY(Config) EHoldToggleMode LeanMode;
+	UPROPERTY(Config) EControlPanelInputMode ControlPanelInput;
 
 	// ---- 오디오 ----
 	UPROPERTY(Config) float MasterVolume;

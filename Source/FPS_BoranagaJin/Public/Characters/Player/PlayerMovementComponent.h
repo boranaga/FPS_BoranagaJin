@@ -5,7 +5,9 @@
 #include "CoreMinimal.h"
 #include "Characters/DamageParams.h"
 #include "GameFramework/PawnMovementComponent.h"
+#include "Characters/Player/LadderClimbState.h"
 #include "Characters/Player/MovementTriggerEnums.h"
+#include "Characters/Player/PlayerMovementData.h"
 #include "PlayerMovementComponent.generated.h"
 
 class UCurveVector;
@@ -14,6 +16,7 @@ class UCurveFloat;
 class APlayerController;
 class ACharacterPlayer;
 class UStaminaComponent;
+class ADestructibleLadder;
 
 USTRUCT(BlueprintType)
 struct FCachedInput
@@ -69,12 +72,13 @@ enum class EMovementState : uint8
 	EMS_Mantle,
 	EMS_Downed,
 	EMS_Dead,
+	EMS_Ladder,
 };
 
 UENUM(BlueprintType)
 enum class EPlayerLocomotionMode : uint8
 {
-	Grounded, Airborne, Slide, WallRun, Mantle
+	Grounded, Airborne, Slide, WallRun, Mantle, Ladder
 };
 
 UENUM(BlueprintType)
@@ -155,6 +159,25 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnWallJumpSignature);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDashSignature, FVector2D, InputVector);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnDashEndSignature);
 
+/** Location: where it happens, world space. */
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnLadderEventSignature, ELadderEvent, const FVector&);
+
+/** Where the climber is, for the hands, the camera and the breath. They only read it: the movement owns the progress. */
+struct FPlayerLadderPose
+{
+	ELadderPhase Phase = ELadderPhase::None;
+	/** Progress of a path phase (Mount, TopEntry, TopExit), 0..1. */
+	float PhaseAlpha = 0.f;
+	FLadderClimbState Climb;
+	FLadderGeometry Geometry;
+	/** Ladder space to world space. */
+	FTransform Ladder = FTransform::Identity;
+	/** World space, from the body now to the body at the asked time. */
+	FVector BodyShift = FVector::ZeroVector;
+
+	bool IsActive() const { return Phase != ELadderPhase::None; }
+};
+
 UCLASS()
 class FPS_BORANAGAJIN_API UPlayerMovementComponent : public UPawnMovementComponent
 {
@@ -185,6 +208,52 @@ public:
 	float GetLeanInputDirection() const;
 	UFUNCTION(BlueprintPure, Category = "Movement|Lean")
 	bool CanLean() const;
+	/** From the DataTable row (FPlayerMovementRow::Lean), validated. Used by the camera. */
+	const FPlayerLeanSettings& GetLeanSettings() const { return LeanSettings; }
+
+	// ----------------------------------------------------------------
+	// Prone (see Docs/Prone_System.md). A posture below the crouch inside EMS_Move, not a movement state.
+	// ----------------------------------------------------------------
+	/** Asks to lie down (true) or to get up (false). Lying down is refused when CanEnterProne() is false. Returns the new wish. */
+	bool SetProneWanted(bool bWanted);
+	/** The wish of the toggle input, also while the capsule is still on its way. */
+	bool IsProneWanted() const { return bProneWanted; }
+	/** Ground, EMS_Move, no dash, no gameplay block. */
+	bool CanEnterProne() const;
+	/** True while the capsule is lower than the crouch capsule or lying down was asked for. Crawl speed, no jump, sprint, dash or lean. */
+	UFUNCTION(BlueprintPure, Category = "Movement|Prone")
+	bool IsProne() const { return bIsProne; }
+	/** 0 = crouch capsule (or higher), 1 = prone capsule. Follows the capsule while it changes. */
+	UFUNCTION(BlueprintPure, Category = "Movement|Prone")
+	float GetProneAlpha() const;
+	/** True while the capsule is still going down to or up from the prone capsule. */
+	bool IsProneTransitioning() const { return bProneTransition; }
+	UFUNCTION(BlueprintCallable)
+	float GetProneSpeed() const { return ProneSettings.ProneSpeed; }
+	const FPlayerProneSettings& GetProneSettings() const { return ProneSettings; }
+
+	// ----------------------------------------------------------------
+	// Ladder (see Docs/Ladder_Design.md)
+	// ----------------------------------------------------------------
+	/** Standing on the ground within reach, looking at the ladder, hands not busy, and the way to the ladder is free. */
+	bool CanGrabLadder(const ADestructibleLadder* Ladder) const;
+	bool TryGrabLadder(ADestructibleLadder* Ladder);
+	/** Lets go and drops. Only while hanging or climbing, not while getting on or off. */
+	bool LetGoOfLadder();
+	UFUNCTION(BlueprintPure, Category = "Movement|Ladder")
+	bool IsOnLadder() const { return CurrentMovementState == EMovementState::EMS_Ladder; }
+	ADestructibleLadder* GetLadder() const;
+	/** The rung to come back to after a load. */
+	int32 GetLadderRung() const { return LadderRuntime.Climb.Rung; }
+	ELadderPhase GetLadderPhase() const { return LadderRuntime.Phase; }
+	/** The climber DeltaTime from now. Animation runs before the movement of the frame, so it asks for the coming state. */
+	FPlayerLadderPose GetLadderPose(float DeltaTime = 0.f) const;
+	/** Cuts a yaw input (deg) to the view range on the ladder. Unchanged when not on a ladder. */
+	float LimitLadderYawInput(float YawDegrees) const;
+	/** After a load: hang on this rung again as soon as the pending movement reset is done. */
+	void RequestLadderRestore(const FGuid& LadderID, int32 Rung);
+	const FPlayerLadderSettings& GetLadderSettings() const { return LadderSettings; }
+	FOnLadderEventSignature OnLadderEvent;
 
 	// Unscaled dimensions, matching UCapsuleComponent::SetCapsuleSize.
 	void SetDefaultCapsuleValues(float Radius, float HalfHeight)
@@ -219,6 +288,8 @@ public:
 	UFUNCTION(BlueprintCallable)
 	bool IsRunning() const { return bIsRunning; }
 	virtual bool IsCrouching() const override { return bIsCrouching; }
+	/** 0 = standing capsule, 1 = crouched capsule. Follows the capsule while it shrinks or grows. */
+	float GetCrouchAlpha() const;
 	UFUNCTION(BlueprintCallable)
 	bool IsDashing() const { return bIsDashing; }
 
@@ -403,6 +474,51 @@ private:
 	};
 	FPlayerMantleRuntime MantleRuntime;
 
+	struct FPlayerLadderRuntime
+	{
+		TWeakObjectPtr<ADestructibleLadder> Ladder;
+		ELadderPhase Phase = ELadderPhase::None;
+		FLadderClimbState Climb;
+		/** Path of the feet in ladder space, for the phases other than Climb. */
+		TArray<FVector, TInlineAllocator<4>> Path;
+		float PhaseTime = 0.f;
+		float PhaseDuration = 0.f;
+		/** View yaw from the front of the ladder at the start of the phase. */
+		float StartYaw = 0.f;
+		/** To turn the view with a turning ladder. */
+		float LadderYaw = 0.f;
+		/** The back key has to be released before it lets go at the bottom. */
+		bool bNeedNewBackPress = false;
+	};
+	FPlayerLadderRuntime LadderRuntime;
+	/** The capsule passes through this ladder until it is clear of it again. */
+	TWeakObjectPtr<ADestructibleLadder> IgnoredLadder;
+	double LadderReentryTime = 0.0;
+	FGuid PendingLadderID;
+	int32 PendingLadderRung = 0;
+	int32 LadderRestoreAttempts = 0;
+
+	enum class ELadderRequest : uint8 { None, TopExit, LetGo };
+	/** Moves the runtime on in time. Without CanStep every rung is taken as free. Does not touch the world. */
+	ELadderRequest AdvanceLadder(FPlayerLadderRuntime& Runtime, const FLadderGeometry& Geometry, float DeltaTime,
+		TFunctionRef<bool(int32)> CanStep, TArray<ELadderEvent, TInlineAllocator<4>>* OutEvents) const;
+	/** Feet in ladder space. */
+	FVector GetLadderFeet(const FPlayerLadderRuntime& Runtime, const FLadderGeometry& Geometry) const;
+	FVector GetFeetLocation() const;
+	/** The standing capsule can follow these feet positions (ladder space), the ladder itself left out. */
+	bool IsLadderPathClear(const ADestructibleLadder& Ladder, TConstArrayView<FVector> Feet) const;
+	bool MakeLadderEntry(const ADestructibleLadder& Ladder, FPlayerLadderRuntime& OutRuntime) const;
+	bool TryStartLadderExit();
+	void StartLadder(ADestructibleLadder* Ladder, const FPlayerLadderRuntime& Runtime);
+	void TickLadder(float DeltaTime);
+	void MoveLadder(float DeltaTime);
+	void LeaveLadder(const FVector& NewVelocity);
+	void ResetLadder();
+	void UpdateIgnoredLadder();
+	void ConsumeLadderRestore();
+	void SetLadderView(float YawFromFront);
+	void BroadcastLadderEvent(ELadderEvent Event);
+
 	struct FPlayerDamageRuntime
 	{
 
@@ -497,8 +613,17 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Movement|Firing", meta = (ClampMin = "0.0", Units = "s"))
 	float FiringRecoveryBlendTime = 0.20f;
 
-	UPROPERTY(EditAnywhere, Category = "Movement|Crouch")
-	float CrouchHeightScale = 0.5f;
+	/** Camera-only lean. Overwritten by the DataTable row when MovementDataTable is set. */
+	UPROPERTY(EditAnywhere, Category = "Movement|Lean")
+	FPlayerLeanSettings LeanSettings;
+
+	/** Prone and crawl. Overwritten by the DataTable row when MovementDataTable is set. */
+	UPROPERTY(EditAnywhere, Category = "Movement|Prone")
+	FPlayerProneSettings ProneSettings;
+
+	/** Ladder climbing. Overwritten by the DataTable row when MovementDataTable is set. */
+	UPROPERTY(EditAnywhere, Category = "Movement|Ladder")
+	FPlayerLadderSettings LadderSettings;
 
 	UPROPERTY(EditAnywhere, Category = "Movement|Jump")
 	float PrimaryJumpHeight = 200.f;
@@ -581,6 +706,14 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Movement")
 	bool bIsCrouching = false;
 
+	UPROPERTY(VisibleAnywhere, Category = "Movement|Prone")
+	bool bProneWanted = false;
+	UPROPERTY(VisibleAnywhere, Category = "Movement|Prone")
+	bool bIsProne = false;
+	/** The prone code drives the capsule until it reaches the prone, crouch or standing height. */
+	UPROPERTY(VisibleAnywhere, Category = "Movement|Prone")
+	bool bProneTransition = false;
+
 	// The legacy hit is kept synchronized for existing state logic.
 	FHitResult GroundHit;
 
@@ -604,7 +737,8 @@ protected:
 	bool TryStepUp(const FHitResult& BarrierHit, const FVector& RemainingDelta);
 	void FinishMovement(const FVector& PreMoveVelocity, const FVector& PreMoveTotalVelocity);
 	void FinishLanding(const FVector& PreMoveVelocity, const FVector& PreMoveTotalVelocity);
-	bool ResizeCapsuleSafely(float NewUnscaledHalfHeight);
+	/** NewUnscaledRadius < 0 keeps the radius. The lower pole stays where it is. */
+	bool ResizeCapsuleSafely(float NewUnscaledHalfHeight, float NewUnscaledRadius = -1.f);
 	virtual bool ResolvePenetrationImpl(const FVector& Adjustment, const FHitResult& Hit,
 		const FQuat& NewRotation) override;
 
@@ -892,6 +1026,14 @@ protected:
 	void CrouchCapsule(float DeltaTime);
 
 	void UnCrouchCapsule(float DeltaTime);
+
+	/** Moves the capsule towards prone (wished) or back to the crouch / standing height. Updates bIsProne and bIsCrouching. */
+	void TickProneCapsule(float DeltaTime);
+	/** Prone half height and radius, kept inside the crouch / standing capsule. */
+	float GetProneHalfHeight() const;
+	float GetProneRadius() const;
+	/** Radius belonging to a half height: the standing radius from the crouch height up, the prone radius at the bottom. */
+	float GetRadiusForHalfHeight(float HalfHeight) const;
 
 private:
 	struct FMovementSpeedBlend

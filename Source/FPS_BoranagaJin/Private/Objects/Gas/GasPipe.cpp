@@ -1,6 +1,7 @@
 #include "Objects/Gas/GasPipe.h"
 #include "Objects/Room.h"
 #include "Objects/Gas/GasSystemSubsystem.h"
+#include "Objects/FireAreaComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/DecalComponent.h"
 #include "Components/AudioComponent.h"
@@ -21,6 +22,8 @@ AGasPipe::AGasPipe()
     bCanIgniteFromDamage = false;
     // The fixed pipe outlet remains alive even when the inherited mesh breaks.
     bDestroyActorAfterBreak = false;
+
+    FireAreaComponent->SetVisibility(false);
 }
 void AGasPipe::BeginPlay()
 {

@@ -4,6 +4,7 @@
 #include "Items/Weapons/ThrowableWeapon/ThrowableTrajectoryIndicator.h"
 #include "Items/InventorySystemComponent.h"
 #include "Items/ItemPickUp.h"
+#include "Animations/PlayerCharacterAnimInstance.h"
 #include "TimerManager.h"
 #include "Engine/LocalPlayer.h"
 #include "Animation/AnimInstance.h"
@@ -42,6 +43,12 @@ AThrowableWeapon::AThrowableWeapon()
 	MuzzlePoint->SetCollisionObjectType(ECC_GameTraceChannel5); //Weapon
 	MuzzlePoint->SetCollisionResponseToAllChannels(ECR_Ignore);
 
+	HandMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("HandMesh"));
+	HandMesh->SetupAttachment(MuzzlePoint);
+	HandMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	HandMesh->SetCastShadow(false);
+	HandMesh->SetVisibility(false);
+
 	//---------------------------------------------------------------------------------
 
 	bIsWeapon = true;
@@ -74,6 +81,7 @@ void AThrowableWeapon::Tick(float DeltaSeconds)
 		OnGameplayItemInputBlockChanged(true);
 	}
 	UpdateState(DeltaSeconds);
+	UpdateHandMesh();
 }
 
 void AThrowableWeapon::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -466,6 +474,7 @@ void AThrowableWeapon::OnDeactivateToPool()
 	DestroyChargeEffect();
 	DetachItemFromPlayer();
 	CurrentState = EThrowableWeaponStateType::Unequiped;
+	UpdateHandMesh();
 	BurstShotFired = 0;
 	ElapsedChargeTime = 0.f;
 	CharacterAnimInstance = nullptr;
@@ -534,6 +543,7 @@ void AThrowableWeapon::Equip(ACharacterPlayer* TargetCharacter)
 	SetState(EThrowableWeaponStateType::Switching);
 
 	AttachItemToPlayer(TargetCharacter);
+	InitHandMesh();
 
 	//---------------------------------------------
 	// Set Up Widget UI Class
@@ -636,6 +646,7 @@ void AThrowableWeapon::SetState(EThrowableWeaponStateType NewState)
 	ExitState(CurrentState);
 	CurrentState = NewState;
 	EnterState(CurrentState);
+	UpdateHandMesh();
 }
 
 void AThrowableWeapon::StartAim()
@@ -796,9 +807,23 @@ void AThrowableWeapon::ExecuteThrow()
 	}
 
 	const float ThrowSpeed = GetThrowStrength(PendingFireMode);
+
+	// The throw goes where the player looks now and starts where the hand opens, as the trajectory preview shows it.
+	const UCameraComponent* Camera = IsValid(Character) ? Character->GetCameraComponent() : nullptr;
+	const AThrowableWeaponProjectile* ProjectileCDO = FireData.ProjectileClass ? FireData.ProjectileClass.GetDefaultObject() : nullptr;
+	if (GetThrowMotion() && IsValid(Camera) && IsValid(ProjectileCDO))
+	{
+		FThrowableProjectileTrajectoryPhysics Physics;
+		ProjectileCDO->GetTrajectoryPhysics(Physics);
+		PendingThrowDirection = CalculateThrowDirection(Camera->GetForwardVector(), PendingFireMode);
+		PendingThrowStartLocation = GetLaunchLocation(Physics);
+		bPendingThrowStartLocationValid = true;
+	}
+
 	PendingFireMode = EThrowableWeaponFireMode::None; // Commit this release only once.
 
 	FireSingleProjectile(&FireData, PendingThrowDirection, ThrowSpeed);
+	UpdateHandMesh();
 
 	UE_LOG(LogTemp, Error, TEXT("void AThrowableWeapon::ExecuteThrow()"));
 }
@@ -831,6 +856,8 @@ void AThrowableWeapon::FinishThrowSequence()
 
 void AThrowableWeapon::PlayThrowAnimation()
 {
+	if (GetThrowMotion()) return; // UPlayerCharacterAnimInstance::UpdateThrowPose moves the arms.
+
 	if (!IsValid(CharacterAnimInstance))
 	{
 		return;
@@ -967,6 +994,95 @@ float AThrowableWeapon::GetThrowStrength(EThrowableWeaponFireMode FireMode) cons
 }
 
 
+#pragma region ThrowMotion
+const FThrowMotionSettings* AThrowableWeapon::GetThrowMotion() const
+{
+	const UPlayerCharacterAnimInstance* Arms = Cast<UPlayerCharacterAnimInstance>(CharacterAnimInstance);
+	return IsValid(Arms) && Arms->GetAnimSettings().ThrowSettings.bEnable ? &Arms->GetAnimSettings().ThrowSettings : nullptr;
+}
+
+float AThrowableWeapon::GetThrowKeyTime() const
+{
+	const UWorld* World = GetWorld();
+	if (!IsFiring() || !IsValid(World)) return 0.f;
+	const float Elapsed = World->GetTimerManager().GetTimerElapsed(ThrowSequenceTimerHandle);
+	if (Elapsed < 0.f) return 0.f;
+	if (const FThrowMotionSettings* Motion = GetThrowMotion())
+	{
+		return Motion->GetKeyTime(IsOverhand(), Elapsed, ThrowReleaseDelay, ThrowAnimationDuration);
+	}
+	return ThrowAnimationDuration > KINDA_SMALL_NUMBER ? FMath::Min(1.f, Elapsed / ThrowAnimationDuration) : 1.f;
+}
+
+FVector AThrowableWeapon::GetThrowDirectionInCamera() const
+{
+	return FRotator(IsOverhand() ? UpwardPitchOffset : DownwardPitchOffset, 0.f, 0.f).Vector();
+}
+
+bool AThrowableWeapon::IsHandOpen() const
+{
+	// PendingFireMode is cleared at the launch.
+	if (!IsFiring() || PendingFireMode != EThrowableWeaponFireMode::None) return false;
+	const FThrowMotionSettings* Motion = GetThrowMotion();
+	const float KeyTime = GetThrowKeyTime();
+	// Key time 0: the click, before Throw() started the timers.
+	return KeyTime > 0.f && KeyTime < (Motion ? Motion->GetRightTrack(IsOverhand()).Lower.Time : 1.f);
+}
+
+bool AThrowableWeapon::IsHandMeshShown() const
+{
+	return CurrentState != EThrowableWeaponStateType::None && CurrentState != EThrowableWeaponStateType::Unequiped
+		&& TotalAmmo > 0 && !IsHandOpen();
+}
+
+bool AThrowableWeapon::IsHandEmpty() const
+{
+	return TotalAmmo <= 0 && !IsHandOpen();
+}
+
+FVector AThrowableWeapon::GetLaunchLocation(const FThrowableProjectileTrajectoryPhysics& Physics) const
+{
+	const UWorld* World = GetWorld();
+	const FThrowMotionSettings* Motion = GetThrowMotion();
+	const UCameraComponent* Camera = IsValid(Character) ? Character->GetCameraComponent() : nullptr;
+	if (!Motion || !IsValid(Camera) || !IsValid(World)) return GetMuzzlePointTransform().GetLocation();
+
+	const FVector Eye = Camera->GetComponentLocation();
+	const FVector Point = Camera->GetComponentTransform().TransformPosition(Motion->GetReleasePoint(IsOverhand()));
+
+	// The hand reaches about 50 cm ahead and can be inside a wall the player stands at.
+	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(ThrowableLaunchPoint), false);
+	QueryParams.AddIgnoredActor(this);
+	QueryParams.AddIgnoredActor(Character);
+	FHitResult Hit;
+	if (!World->SweepSingleByChannel(Hit, Eye, Point, FQuat::Identity, Physics.ObjectChannel,
+		FCollisionShape::MakeSphere(Physics.Radius), QueryParams, FCollisionResponseParams(Physics.CollisionResponses))) return Point;
+	return Hit.bStartPenetrating ? Eye : Hit.Location;
+}
+
+void AThrowableWeapon::InitHandMesh()
+{
+	if (!HandMesh || HandMesh->GetStaticMesh() || !FireData.ProjectileClass) return;
+	const UStaticMeshComponent* Source = FireData.ProjectileClass.GetDefaultObject()->GetProjectileMesh();
+	const FThrowMotionSettings* Motion = GetThrowMotion();
+	if (!Source || !Motion) return;
+
+	HandMesh->SetStaticMesh(Source->GetStaticMesh());
+	for (int32 Index = 0; Index < Source->GetNumMaterials(); ++Index)
+	{
+		HandMesh->SetMaterial(Index, Source->GetMaterial(Index));
+	}
+	FTransform InHand = Motion->GrenadeInHand;
+	InHand.SetScale3D(InHand.GetScale3D() * Source->GetRelativeScale3D());
+	HandMesh->SetRelativeTransform(InHand);
+}
+
+void AThrowableWeapon::UpdateHandMesh()
+{
+	if (HandMesh) HandMesh->SetVisibility(IsHandMeshShown());
+}
+#pragma endregion
+
 #pragma region TrajectoryPreview
 
 void AThrowableWeapon::StartTrajectoryPreview()
@@ -1046,7 +1162,7 @@ void AThrowableWeapon::UpdateTrajectoryPreview()
 	// -> TODO: DT를 Tick으로 계속 접근하는 것은 좋지 않은듯함. 최초 발생시 값 복사해놓고 사용하는 것이 좋을 것 같음
 
 
-	const FVector StartLocation = MuzzlePoint->GetComponentLocation();
+	const FVector StartLocation = GetLaunchLocation(Physics);
 	const FVector AimDirection = Camera->GetForwardVector();
 	const FVector ThrowDirection = CalculateThrowDirection(AimDirection, CurrentFireMode);
 	const float LaunchSpeed = GetThrowStrength(CurrentFireMode);

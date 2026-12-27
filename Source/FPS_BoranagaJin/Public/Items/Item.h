@@ -84,10 +84,14 @@ public:
 	UTexture2D* ItemImage;
 
 	virtual bool IsDepleted() const { return false; }
+	/** Nearly used up, but not depleted yet. */
+	virtual bool IsRunningLow() const { return false; }
 	UTexture2D* GetInventoryImage() const;
 protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> DepletedItemImage;
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> LowItemImage;
 public:
 	EItemName GetItemName() const { return ItemName; }
 	FName GetItemID() const { return ItemID; }

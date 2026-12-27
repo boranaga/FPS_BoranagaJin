@@ -88,6 +88,7 @@ DT_Weapon ────── AWeapon::LoadWeaponAnimationData() ─► 무기의
 | 파라미터 | 현재 값 | 설명 |
 |---|---|---|
 | `AdsLookRateSmoothing` * | 20 | 시점 회전 속도를 매끄럽게 하는 속도. 클수록 sway가 민감하다 |
+| `BreathSway` | 켜짐, 0.1°/0.5°, 0.4 | 호흡에 맞춰 총이 위아래로 움직이는 크기(평상시/숨이 찰 때)와 지향사격 배율. [숨소리 문서](PlayerBreathing_Design.md) 6.3절 |
 | `AdsHandBoneName` * | hand_r | 오른팔 IK의 끝 본. ABP의 IK 설정과 같아야 한다 |
 | `AimPointForwardOffset` ** | 20 | `AimPointLocation`을 카메라 앞 몇 cm에 둘지 |
 | `HandTargetForwardOffset` ** | 10 | `HandTargetRelativeLocation`용 거리. 옛 조준 방식의 값이고 현재 오른팔 IK는 쓰지 않는다 |
@@ -109,7 +110,9 @@ DT_Weapon ────── AWeapon::LoadWeaponAnimationData() ─► 무기의
 | `FlashlightSprintSettings` * | 5.1의 기본값 | 달리기 자세와 흔들림 |
 | `FlashlightWalkMotion` * | 5.2의 기본값 | 걷기 흔들림 |
 | `FlashlightCrouchMotion` * | 5.2의 기본값 | 앉아 걷기 흔들림 |
+| `FlashlightLeftHandInwardScale` | -0.5 | 빈 왼손이 앞으로 나올 때 안쪽으로 모이는 폭의 배율. 1이면 맨손과 같고, 작을수록 손전등에서 멀어진다. [설명](Flashlight_LeftHand.md) |
 | `HarriesSettings` | [설정 표](HarriesTechnique_Design.md#71-설정-fharriessettings) | 한손 무기와 함께 왼손에 들 때의 자세와 꺼내고 넣는 시간 |
+| `ThrowSettings` | [설정 표](ProceduralThrow_Design.md#8-c-변경) | 모든 투척 무기의 들기, 조준, 투척 자세와 전환 시간 |
 
 ### 3.6 BareHand: 맨손
 

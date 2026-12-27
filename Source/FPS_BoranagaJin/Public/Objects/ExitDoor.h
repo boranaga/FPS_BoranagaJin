@@ -24,7 +24,7 @@ struct FPS_BORANAGAJIN_API FExitRequirementSlot
 {
 	GENERATED_BODY()
 
-	/** Must match the ItemID defined in the item Blueprint. (KeyCard / Battery / Fuse / Chip) */
+	/** Must match the ItemID defined in the item Blueprint. (ExitDoor_KeyCard / ExitDoor_Battery / ExitDoor_Fuse / ExitDoor_Chip) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Exit")
 	FName ItemID = NAME_None;
 
@@ -44,6 +44,7 @@ struct FPS_BORANAGAJIN_API FExitRequirementSlot
  *     Exit 2: Battery / Fuse / Chip      (no KeyCard)
  *     Exit 3: Fuse / Chip / KeyCard      (no Battery)
  *     Exit 4: Chip / KeyCard / Battery   (no Fuse)
+ *     Battery is ExitDoor_Battery, not the flashlight battery (ItemID "Battery").
  * - The interaction prompt appears only while the player is close AND targeting the door.
  * - Pressing Interact opens the shared ExitDoorWidget; clicking owned item slots inserts them.
  * - Leaving the proximity volume or pressing Escape closes the panel.
@@ -56,13 +57,16 @@ struct FPS_BORANAGAJIN_API FExitRequirementSlot
  * - While locked, DoorVolume intercepts interaction traces and the overridden
  *   SetDoorOpen prevents opening through the parent door API.
  */
-UCLASS()
+UCLASS(HideCategories = ("Door|Control Panel"))
 class FPS_BORANAGAJIN_API AExitDoor : public ADestructibleDoor
 {
 	GENERATED_BODY()
 	friend class UPlayerUISubsystem;
 public:
 	AExitDoor();
+
+	/** This door has its own way of opening. */
+	virtual bool SupportsControlPanel() const override { return false; }
 
 protected:
 	virtual void BeginPlay() override;

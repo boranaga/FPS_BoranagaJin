@@ -237,12 +237,18 @@ TArray<FSettingRow> USettingsMenuWidget::BuildRows(ESettingsTab Tab)
 		Rows.Add(Slider(LOCTEXT("YScale", "세로 감도 배율"), &FSettings::MouseYScale, FPSSettingRanges::YScale, 0.01f, false, LOCTEXT("YScaleDesc", "세로 방향 감도만 따로 조절합니다.")));
 		Rows.Add(Slider(LOCTEXT("AdsSensitivity", "조준 감도 배율"), &FSettings::AdsSensitivityMultiplier, FPSSettingRanges::AdsSensitivity, 0.01f, false, LOCTEXT("AdsSensitivityDesc", "무기를 조준할 때 감도에 곱하는 값입니다.")));
 		Rows.Add(Toggle(LOCTEXT("AdsComp", "조준 감도 시야각 보정"), &FSettings::bAdsFovCompensation, LOCTEXT("AdsCompDesc", "확대한 만큼 감도를 낮춰 화면에서 같은 속도로 느껴지게 합니다.")));
+		Rows.Add(Slider(LOCTEXT("MonitorSensitivity", "모니터 조작 감도 배율"), &FSettings::MonitorSensitivityMultiplier, FPSSettingRanges::MonitorSensitivity, 0.01f, false, LOCTEXT("MonitorSensitivityDesc", "CCTV 같은 모니터 화면을 보며 조작할 때 마우스 감도에 곱하는 값입니다.")));
 		Rows.Add(Toggle(LOCTEXT("InvertY", "Y축 반전"), &FSettings::bInvertY, LOCTEXT("InvertYDesc", "마우스를 위로 움직이면 아래를 봅니다.")));
 		Rows.Add(Header(LOCTEXT("HoldHeader", "누르고 있기 / 토글")));
 		Rows.Add(HoldToggle(LOCTEXT("AimMode", "조준 방식"), &FSettings::AimMode, LOCTEXT("AimModeDesc", "토글은 한 번 누르면 조준하고 다시 누르면 풉니다.")));
 		Rows.Add(HoldToggle(LOCTEXT("CrouchMode", "앉기 방식"), &FSettings::CrouchMode, LOCTEXT("CrouchModeDesc", "토글로 앉은 상태에서 점프나 달리기를 누르면 일어섭니다.")));
 		Rows.Add(HoldToggle(LOCTEXT("SprintMode", "달리기 방식"), &FSettings::SprintMode, LOCTEXT("SprintModeDesc", "토글은 이동을 멈추면 풀립니다.")));
 		Rows.Add(HoldToggle(LOCTEXT("LeanMode", "기울이기 방식"), &FSettings::LeanMode, LOCTEXT("LeanModeDesc", "토글은 같은 방향을 다시 누르면 풀립니다.")));
+		Rows.Add(Header(LOCTEXT("PanelHeader", "조작 패널")));
+		Rows.Add(Choice(LOCTEXT("PanelInput", "버튼 누르기"), { LOCTEXT("PanelClick", "마우스 클릭"), LOCTEXT("PanelInteract", "상호작용 키") },
+			LOCTEXT("PanelInputDesc", "엘리베이터 같은 조작 패널에서 조준한 버튼을 누르는 방법입니다. 마우스 클릭을 고르면 패널을 보는 동안 왼쪽 버튼으로 사격하지 않습니다."),
+			[](const FSettings& Settings) { return static_cast<int32>(Settings.ControlPanelInput); },
+			[](FSettings& Settings, int32 Index) { Settings.ControlPanelInput = static_cast<EControlPanelInputMode>(Index); }));
 		break;
 
 	case ESettingsTab::Keys:

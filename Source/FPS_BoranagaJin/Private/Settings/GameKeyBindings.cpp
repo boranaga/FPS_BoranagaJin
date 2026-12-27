@@ -20,6 +20,7 @@ const TArray<FGameKeyBindingRow>& GameKeyBindings::GetRows()
 			{ "Jump", Move, LOCTEXT("Jump", "점프"), { "Jump" } },
 			{ "Sprint", Move, LOCTEXT("Sprint", "달리기 / 대시"), { "Sprint" } },
 			{ "Crouch", Move, LOCTEXT("Crouch", "앉기 / 슬라이드"), { "Crouch" } },
+			{ "Prone", Move, LOCTEXT("Prone", "엎드리기 / 일어서기"), { "Prone" } },
 			{ "LeanLeft", Move, LOCTEXT("LeanLeft", "왼쪽으로 기울이기"), { "LeanLeft" } },
 			{ "LeanRight", Move, LOCTEXT("LeanRight", "오른쪽으로 기울이기"), { "LeanRight" } },
 

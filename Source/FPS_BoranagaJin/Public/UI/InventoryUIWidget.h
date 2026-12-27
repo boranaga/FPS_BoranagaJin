@@ -8,6 +8,7 @@
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnSwapInventorySlotsRequested, FName TargetInventoryName, int32 FromIndex, int32 ToIndex);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnDropInventorySlotRequested, FName TargetInventoryName, int32 SlotIndex);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnUseInventorySlotRequested, FName TargetInventoryName, int32 SlotIndex);
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnReplaceBatteryRequested, FName TargetInventoryName, int32 SlotIndex);
 
 class UInventorySlotWidget;
 class UPlayerDisplayWidget;
@@ -26,6 +27,7 @@ public:
 	FOnSwapInventorySlotsRequested OnSwapInventorySlotsRequestedDelegate;
 	FOnDropInventorySlotRequested OnDropInventorySlotRequestedDelegate;
 	FOnUseInventorySlotRequested OnUseInventorySlotRequestedDelegate;
+	FOnReplaceBatteryRequested OnReplaceBatteryRequestedDelegate;
 public:
 	UPROPERTY(meta = (BindWidget))
 	UWrapBox* WrapBoxInventory;
@@ -52,6 +54,7 @@ public:
 	void RequestSwapInventorySlots(int32 FromIndex, int32 ToIndex);
 	void RequestDropInventorySlot(int32 SlotIndex);
 	void RequestUseInventorySlot(int32 SlotIndex);
+	void RequestReplaceBattery(int32 SlotIndex);
 	bool IsScreenPositionInsideInventory(const FVector2D& ScreenPosition) const;
 	void SetOwnerDisplay(UPlayerDisplayWidget* Display);
 	UPlayerDisplayWidget* GetOwnerDisplay() const;

@@ -7,8 +7,12 @@
 #include "Characters/StaminaComponent.h"
 #include "Characters/BloodTrailComponent.h"
 #include "SaveSystem/SaveDataTypes.h"
+#include "Characters/Player/PickupMotionComponent.h"
 #include "Characters/Player/PlayerCameraComponent.h"
+#include "Characters/Player/PlayerBreathingComponent.h"
+#include "Characters/Player/PlayerHeartbeatComponent.h"
 #include "Characters/InteractionComponent.h"
+#include "Objects/Monitor.h"
 #include "Characters/Enemies/EnemyBase.h"
 #include "SoundSystem/FootstepComponent.h"
 #include "Items/InventorySystemComponent.h"
@@ -17,7 +21,9 @@
 #include "Data/PlayerSoundData.h"
 #include "Settings/FPSGameUserSettings.h"
 
+#include "Objects/DestructibleLadder.h"
 #include "Objects/DestructibleObject.h"
+#include "GameFramework/InputSettings.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -66,6 +72,8 @@ ACharacterPlayer::ACharacterPlayer()
 	HandsMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Hands Mesh"));
 	HandsMesh->SetupAttachment(ArmMesh);
 	HandsMesh->SetLeaderPoseComponent(ArmMesh);
+	// Its own bounds do not follow the arms: a hand reaching forward would be culled.
+	HandsMesh->bUseAttachParentBound = true;
 
 	// Rendering meshes must not contribute navigation geometry either.
 	ArmMesh->SetCanEverAffectNavigation(false);
@@ -101,9 +109,15 @@ ACharacterPlayer::ACharacterPlayer()
 
 	// <FootstepComponent>
 	FootstepComponent = CreateDefaultSubobject<UFootstepComponent>(TEXT("FootstepComponent"));
+	// The player profile has no surface set yet: play the generic player footstep.
+	FootstepComponent->SetFallbackSoundID(ESoundID::Player_Footstep);
+
+	BreathingComponent = CreateDefaultSubobject<UPlayerBreathingComponent>(TEXT("BreathingComponent"));
+	HeartbeatComponent = CreateDefaultSubobject<UPlayerHeartbeatComponent>(TEXT("HeartbeatComponent"));
 
 	// <InteractionComponent>
 	InteractionComponent = CreateDefaultSubobject<UInteractionComponent>(TEXT("InteractionComponent"));
+	PickupMotionComponent = CreateDefaultSubobject<UPickupMotionComponent>(TEXT("PickupMotionComponent"));
 	// for damage interactions with enemies
 	//AttackTokensComponent = CreateDefaultSubobject<UACPlayerAttackTokens>(TEXT("Attack Tokens Component"));
 	//DamageSystemComponent = CreateDefaultSubobject<UACDamageSystem>(TEXT("Damage System Component"));
@@ -350,6 +364,8 @@ float ACharacterPlayer::ReceiveDamage(const FDamageParams& DamageInfo)
 	FDamageParams AppliedInfo = DamageInfo;
 	AppliedInfo.DamageAmount = AppliedDamage;
 	if (IsValid(MovementComponent)) MovementComponent->NotifyDamageData(AppliedInfo);
+	if (IsValid(BreathingComponent)) BreathingComponent->NotifyDamage(AppliedInfo);
+	if (IsValid(HeartbeatComponent)) HeartbeatComponent->NotifyDamage(AppliedInfo);
 	if (IsValid(InventorySystem)) InventorySystem->RefreshMovementInputBlock();
 	if (IsValid(CameraMovementComponent) && DamageInfo.DamageType != EGameDamageType::Charge &&
 		!UPlayerMovementComponent::IsEnvironmentalDamage(DamageInfo.DamageType))
@@ -387,6 +403,13 @@ void ACharacterPlayer::WritePlayerSaveData(FPlayerSaveData& OutSaveData) const
 	// Never retain a previous equipment snapshot when writing into reused save data.
 	OutSaveData.HeadgearInventorySlots.Reset();
 	OutSaveData.PlayerTransform = GetActorTransform();
+	OutSaveData.LadderID.Invalidate();
+	OutSaveData.LadderRung = 0;
+	if (IsValid(MovementComponent) && MovementComponent->IsOnLadder() && IsValid(MovementComponent->GetLadder()))
+	{
+		OutSaveData.LadderID = MovementComponent->GetLadder()->GetInstanceID();
+		OutSaveData.LadderRung = MovementComponent->GetLadderRung();
+	}
 
 	if (HealthComponent)
 	{
@@ -433,6 +456,8 @@ void ACharacterPlayer::LoadPlayerSaveData(const FPlayerSaveData& SaveData)
 
 	SetActorTransform(SaveData.PlayerTransform, false, nullptr, ETeleportType::TeleportPhysics);
 	ResetPlayerMovementAfterTeleport();
+	// An invalid id also cancels a restore that is still waiting.
+	if (IsValid(MovementComponent)) MovementComponent->RequestLadderRestore(SaveData.LadderID, SaveData.LadderRung);
 	if (InventorySystem)
 	{
 		UE_LOG(LogTemp, Error, TEXT("void ACharacterPlayer::LoadPlayerSaveData(const FPlayerSaveData& SaveData 2)"));
@@ -497,6 +522,11 @@ void ACharacterPlayer::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		EnhancedInputComponent->BindAction(CrouchAction, ETriggerEvent::Started, this, &ACharacterPlayer::StartCrouchInput);
 		EnhancedInputComponent->BindAction(CrouchAction, ETriggerEvent::Completed, this, &ACharacterPlayer::StopCrouchInput);
 		EnhancedInputComponent->BindAction(CrouchAction, ETriggerEvent::Canceled, this, &ACharacterPlayer::StopCrouchInput);
+		if (IsValid(ProneAction))
+		{
+			// Toggle on every press, there is no hold mode.
+			EnhancedInputComponent->BindAction(ProneAction, ETriggerEvent::Started, this, &ACharacterPlayer::StartProneInput);
+		}
 
 
 		if (IsValid(LeanLeftAction))
@@ -548,6 +578,7 @@ void ACharacterPlayer::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 				&ACharacterPlayer::InputInteract
 			);
 		}
+		if (InteractionComponent) { InteractionComponent->SetupControlPanelInput(EnhancedInputComponent); }
 
 		if (EscapeInputAction)
 		{
@@ -567,6 +598,11 @@ void ACharacterPlayer::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 	// rotation before UCameraComponent produces the final camera view.
 	if (IsValid(CameraMovementComponent)) CameraMovementComponent->RefreshLeanViewRotation();
 	Super::CalcCamera(DeltaTime, OutResult);
+	// A monitor in use takes over only the final view. The camera component and the control rotation keep their state.
+	if (const AMonitor* Monitor = IsValid(InteractionComponent) ? InteractionComponent->GetFocusedMonitor() : nullptr)
+	{
+		Monitor->ApplyFocusView(OutResult);
+	}
 }
 
 void ACharacterPlayer::PossessedBy(AController* NewController)
@@ -701,6 +737,9 @@ void ACharacterPlayer::OnWallRunEnd()
 
 void ACharacterPlayer::OnLand(float ZSpeed)
 {
+	// The camera's footstep system plays the landing sound in step with the stride (Docs/PlayerFootstep_System.md).
+	if (IsValid(CameraMovementComponent) && CameraMovementComponent->HandlesLandingSound()) return;
+
 	const FPlayerSoundData& Data = PlayerSound_DataAsset->LandSound;
 	float VolumeMultiplier, PitchMultiplier;
 	float Speed = FMath::Abs(ZSpeed);
@@ -793,6 +832,21 @@ void ACharacterPlayer::ClearMoveInput()
 	if (IsToggleMode(&UFPSGameUserSettings::SprintMode)) { MovementComponent->SetShiftPressed(false); }
 }
 
+float ACharacterPlayer::LimitLadderLook(float YawInput) const
+{
+	if (!MovementComponent->IsOnLadder()) { return YawInput; }
+	// The limit is in degrees, the input still gets the scale of APlayerController::AddYawInput.
+	float Scale = 1.f;
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	if (GetDefault<UInputSettings>()->bEnableLegacyInputScales && IsValid(PC))
+	{
+		PRAGMA_DISABLE_DEPRECATION_WARNINGS
+		Scale = PC->GetDeprecatedInputYawScale();
+		PRAGMA_ENABLE_DEPRECATION_WARNINGS
+	}
+	return FMath::IsNearlyZero(Scale) ? YawInput : MovementComponent->LimitLadderYawInput(YawInput * Scale) / Scale;
+}
+
 void ACharacterPlayer::HandleLookInput(const FInputActionValue& Value)
 {
 	//UE_LOG(LogTemp, Error, TEXT("Player Mouse Input!"));
@@ -804,7 +858,16 @@ void ACharacterPlayer::HandleLookInput(const FInputActionValue& Value)
 	}
 
 	const FVector2D InputVector = Value.Get<FVector2D>() * GetLookInputScale() * UFPSGameUserSettings::BaseLookRate;
-	AddControllerYawInput(InputVector.X);
+	if (IsValid(InteractionComponent) && InteractionComponent->GetFocusedMonitor())
+	{
+		// On a monitor the mouse moves a cursor, so an inverted view axis does not apply.
+		const UFPSGameUserSettings* Settings = UFPSGameUserSettings::Get();
+		const double Sensitivity = Settings ? Settings->MonitorSensitivityMultiplier : UFPSGameUserSettings::DefaultMonitorSensitivity;
+		InteractionComponent->HandleMonitorLookInput(
+			FVector2D(InputVector.X, Settings && Settings->bInvertY ? -InputVector.Y : InputVector.Y) * Sensitivity);
+		return;
+	}
+	AddControllerYawInput(LimitLadderLook(InputVector.X));
 	AddControllerPitchInput(InputVector.Y);
 }
 
@@ -837,6 +900,12 @@ void ACharacterPlayer::StartJumpInput()
 	}
 	// 점프하거나 달리면 앉기 토글을 푼다.
 	if (IsToggleMode(&UFPSGameUserSettings::CrouchMode)) { MovementComponent->SetCrouchPressed(false); }
+	// 엎드린 상태의 점프는 일어서기만 한다.
+	if (MovementComponent->IsProneWanted())
+	{
+		MovementComponent->SetProneWanted(false);
+		return;
+	}
 	MovementComponent->SetJumpPressed(true);
 }
 
@@ -858,6 +927,8 @@ void ACharacterPlayer::StartShiftInput()
 		return;
 	}
 	if (IsToggleMode(&UFPSGameUserSettings::CrouchMode)) { MovementComponent->SetCrouchPressed(false); }
+	// 엎드린 상태에서 달리기를 누르면 일어선다. 대시는 일어선 뒤부터 된다.
+	MovementComponent->SetProneWanted(false);
 	MovementComponent->SetShiftPressed(!IsToggleMode(&UFPSGameUserSettings::SprintMode) || !MovementComponent->IsShiftPressed());
 }
 
@@ -879,7 +950,24 @@ void ACharacterPlayer::StartCrouchInput()
 		//UE_LOG(LogTemp, Error, TEXT("Player movement component is not valid!"));
 		return;
 	}
+	// 엎드린 상태의 앉기 키는 앉은 자세까지만 일어선다.
+	if (MovementComponent->IsProneWanted())
+	{
+		MovementComponent->SetProneWanted(false);
+		MovementComponent->SetCrouchPressed(true);
+		return;
+	}
 	MovementComponent->SetCrouchPressed(!IsToggleMode(&UFPSGameUserSettings::CrouchMode) || !MovementComponent->IsCrouchPressed());
+}
+
+void ACharacterPlayer::StartProneInput()
+{
+	if (!IsValid(MovementComponent) || MovementComponent->IsOnLadder()) { return; }
+	// 엎드리면 앉기 토글을 풀어, 다시 Z로 일어설 때 선 자세까지 일어선다.
+	if (MovementComponent->SetProneWanted(!MovementComponent->IsProneWanted()) && IsToggleMode(&UFPSGameUserSettings::CrouchMode))
+	{
+		MovementComponent->SetCrouchPressed(false);
+	}
 }
 
 void ACharacterPlayer::StopCrouchInput()

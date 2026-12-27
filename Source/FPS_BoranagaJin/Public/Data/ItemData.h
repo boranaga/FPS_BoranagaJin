@@ -17,6 +17,9 @@ struct FPS_BORANAGAJIN_API FItemData : public FTableRowBase
 	UTexture2D* ItemImage;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ItemImage")
 	TObjectPtr<UTexture2D> DepletedItemImage = nullptr;
+	/** Shown while the item is nearly used up. Empty = ItemImage. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ItemImage")
+	TObjectPtr<UTexture2D> LowItemImage = nullptr;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SlotQuantity")
 	int32 SlotQuantity;
 };
