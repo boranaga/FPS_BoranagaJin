@@ -1,0 +1,2178 @@
+[
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Computer",
+  "loc": [
+   11138.9,
+   3305.0,
+   -58112.3
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   11104.288242340088,
+   11160.5341796875,
+   3267.832368850708,
+   3342.167631149292
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_UpgradeBench",
+  "loc": [
+   10415.7,
+   3355.0,
+   -58112.4
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   10379.7275390625,
+   10452.32755279541,
+   3280.0,
+   3430.0
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_MaintDrone",
+  "loc": [
+   10439.3,
+   3205.0,
+   -58133.3
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   10379.859375,
+   10498.641120910645,
+   3145.6091270446777,
+   3264.3908729553223
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_ValveWheel",
+  "loc": [
+   10760.0,
+   3071.4,
+   -57985.0
+  ],
+  "yaw": 0.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   10735.400001525879,
+   10784.599998474121,
+   3038.352292060852,
+   3080.352297782898
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_IVStand",
+  "loc": [
+   14324.1,
+   7750.0,
+   -58118.0
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "medical",
+  "box": [
+   14299.099609375,
+   14349.12601852417,
+   7724.986797332764,
+   7775.013202667236
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_CryoPod",
+  "loc": [
+   15885.0,
+   8352.8,
+   -58117.4
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "medical",
+  "box": [
+   15813.209999084473,
+   15956.790000915527,
+   8308.837886810303,
+   8395.337890625
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_SpecimenTank",
+  "loc": [
+   16077.8,
+   7738.6,
+   -58117.4
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "medical",
+  "box": [
+   16023.304496765137,
+   16131.8994140625,
+   7686.295944213867,
+   7813.704055786133
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_Gurney",
+  "loc": [
+   15885.0,
+   7658.7,
+   -58117.4
+  ],
+  "yaw": 0.0,
+  "collide": true,
+  "theme": "medical",
+  "box": [
+   15787.5,
+   15982.5,
+   7614.85888671875,
+   7702.5308837890625
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_VentGrate",
+  "loc": [
+   16085.0,
+   7602.0,
+   -57995.0
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "medical",
+  "box": [
+   16034.5,
+   16135.5,
+   7598.299988985062,
+   7611.700011014938
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Cable_3",
+  "loc": [
+   15435.0,
+   7900.0,
+   -58116.1
+  ],
+  "yaw": 0.1,
+  "collide": false,
+  "theme": "medical",
+  "box": [
+   15422.003049851202,
+   15575.606685473433,
+   7617.608417615501,
+   8187.751273011714
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_PowerCellDock",
+  "loc": [
+   11319.1,
+   6320.0,
+   -58110.0
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   11289.1005859375,
+   11350.70061302185,
+   6242.0,
+   6398.0
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Cable_3",
+  "loc": [
+   11605.0,
+   6120.0,
+   -58116.1
+  ],
+  "yaw": 181.8,
+  "collide": false,
+  "theme": "tech",
+  "box": [
+   11456.615429857375,
+   11617.302915508939,
+   5830.420955305689,
+   6398.281303994661
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_ServerRack",
+  "loc": [
+   11055.0,
+   6396.3,
+   -58117.4
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   11014.0,
+   11096.0,
+   6358.74987411499,
+   6450.89990234375
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_MaintDrone",
+  "loc": [
+   11141.5,
+   6270.0,
+   -58138.3
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   11082.118644714355,
+   11200.900390625,
+   6210.609127044678,
+   6329.390872955322
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_OpsConsole",
+  "loc": [
+   11144.7,
+   4755.0,
+   -58117.9
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   11100.980327606201,
+   11184.2001953125,
+   4652.5,
+   4857.5
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_PowerCellDock",
+  "loc": [
+   10338.0,
+   5205.0,
+   -58117.4
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   10306.39020729065,
+   10367.990234375,
+   5127.0,
+   5283.0
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_ServerRack",
+  "loc": [
+   11256.2,
+   4455.0,
+   -58117.4
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   11201.6005859375,
+   11293.75061416626,
+   4414.0,
+   4496.0
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_BreakerLever",
+  "loc": [
+   10381.8,
+   4355.0,
+   -58010.8
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   10337.96241569519,
+   10401.13328742981,
+   4334.0,
+   4376.0
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Cable_3",
+  "loc": [
+   10605.0,
+   4855.0,
+   -58116.1
+  ],
+  "yaw": 299.5,
+  "collide": false,
+  "theme": "tech",
+  "box": [
+   10426.219357019954,
+   10889.126938036981,
+   4594.969753867696,
+   4956.112247703105
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_UpgradeBench",
+  "loc": [
+   11136.0,
+   6655.0,
+   -58114.5
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   11099.40779876709,
+   11172.0078125,
+   6580.0,
+   6730.0
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_LoungeSofa",
+  "loc": [
+   10430.8,
+   8195.0,
+   -58117.9
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "crew",
+  "box": [
+   10378.599609375,
+   10473.799987792969,
+   8087.9999923706055,
+   8302.000007629395
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_Stool",
+  "loc": [
+   10384.1,
+   8345.0,
+   -58114.5
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "crew",
+  "box": [
+   10360.4013671875,
+   10407.863357543945,
+   8321.269004821777,
+   8368.730995178223
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_Footlocker",
+  "loc": [
+   10386.4,
+   7945.0,
+   -58114.5
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "crew",
+  "box": [
+   10360.400390625,
+   10413.450387954712,
+   7889.9580001831055,
+   8000.0419998168945
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Cable_3",
+  "loc": [
+   10805.0,
+   7945.0,
+   -58116.1
+  ],
+  "yaw": 259.5,
+  "collide": false,
+  "theme": "crew",
+  "box": [
+   10501.695540434854,
+   11075.246388946176,
+   7818.763272640738,
+   7969.142245692992
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Computer",
+  "loc": [
+   10229.3,
+   6250.0,
+   -58119.7
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   10194.655429840088,
+   10250.9013671875,
+   6212.832368850708,
+   6287.167631149292
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_OpsConsole",
+  "loc": [
+   9475.0,
+   6370.6,
+   -58117.4
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   9372.5,
+   9577.5,
+   6326.855815887451,
+   6410.07568359375
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_ServerRack",
+  "loc": [
+   9675.0,
+   6356.0,
+   -58117.4
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   9634.0,
+   9716.0,
+   6318.38463973999,
+   6410.53466796875
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_WallTerminal",
+  "loc": [
+   9362.5,
+   5900.0,
+   -57999.6
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   9337.501944065094,
+   9366.501962184906,
+   5867.0,
+   5933.0
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_MessTable",
+  "loc": [
+   12030.0,
+   9418.1,
+   -58122.4
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "crew",
+  "box": [
+   11920.0,
+   12140.0,
+   9331.1083984375,
+   9505.1083984375
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_CrewDesk",
+  "loc": [
+   11930.0,
+   8762.3,
+   -58122.8
+  ],
+  "yaw": 0.0,
+  "collide": true,
+  "theme": "crew",
+  "box": [
+   11850.0,
+   12010.0,
+   8724.826171875,
+   8799.826171875
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_HoloTable",
+  "loc": [
+   12100.7,
+   8900.0,
+   -58122.4
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "crew",
+  "box": [
+   12019.469589233398,
+   12181.900390625,
+   8818.7845993042,
+   8981.2154006958
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_FireStation",
+  "loc": [
+   12130.2,
+   8696.5,
+   -58073.0
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "crew",
+  "box": [
+   12074.75,
+   12185.25,
+   8678.599979400635,
+   8751.400020599365
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Cable_1",
+  "loc": [
+   11580.0,
+   9200.0,
+   -58120.1
+  ],
+  "yaw": 58.7,
+  "collide": false,
+  "theme": "crew",
+  "box": [
+   11481.716025226095,
+   11637.308438495438,
+   9151.203773243162,
+   9246.63265194948
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Cable_1",
+  "loc": [
+   11700.0,
+   960.0,
+   -58118.6
+  ],
+  "yaw": 76.5,
+  "collide": false,
+  "theme": "storage",
+  "box": [
+   11593.578244306897,
+   11755.962682697182,
+   914.717655346701,
+   1009.0937458697642
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_CrewChair",
+  "loc": [
+   11134.5,
+   10009.9,
+   -58117.4
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "crew",
+  "box": [
+   11104.95588684082,
+   11170.2392578125,
+   9973.667320251465,
+   10046.332679748535
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_LoungeSofa",
+  "loc": [
+   10510.0,
+   10463.7,
+   -58117.9
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "crew",
+  "box": [
+   10402.999992370605,
+   10617.000007629395,
+   10420.701965332031,
+   10515.90234375
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_Footlocker",
+  "loc": [
+   10351.8,
+   10010.0,
+   -58117.4
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "crew",
+  "box": [
+   10324.710744857788,
+   10377.7607421875,
+   9954.958000183105,
+   10065.041999816895
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_EmergencyCabinet",
+  "loc": [
+   10810.0,
+   10534.4,
+   -58073.9
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "crew",
+  "box": [
+   10769.5,
+   10850.5,
+   10521.60038948059,
+   10572.20039176941
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Cable_3",
+  "loc": [
+   10810.0,
+   10060.0,
+   -58115.6
+  ],
+  "yaw": 274.5,
+  "collide": false,
+  "theme": "crew",
+  "box": [
+   10538.980202943807,
+   11102.070209074916,
+   9899.079498646317,
+   10074.043135735632
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_Stool",
+  "loc": [
+   9715.0,
+   8704.1,
+   -58117.9
+  ],
+  "yaw": 0.0,
+  "collide": true,
+  "theme": "crew",
+  "box": [
+   9691.269004821777,
+   9738.730995178223,
+   8680.400390625,
+   8727.862380981445
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_Footlocker",
+  "loc": [
+   9565.0,
+   8706.4,
+   -58117.9
+  ],
+  "yaw": 0.0,
+  "collide": true,
+  "theme": "crew",
+  "box": [
+   9509.958000183105,
+   9620.041999816895,
+   8680.400390625,
+   8733.450387954712
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Cable_3",
+  "loc": [
+   9915.0,
+   9065.0,
+   -58117.4
+  ],
+  "yaw": 358.5,
+  "collide": false,
+  "theme": "crew",
+  "box": [
+   9900.321517797829,
+   10047.924990539947,
+   8778.82982581802,
+   9350.745553261482
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_EVAChargeStation",
+  "loc": [
+   8560.0,
+   9493.4,
+   -58119.6
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   8497.5,
+   8622.5,
+   9454.400390625,
+   9530.900390625
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Barrel_Large",
+  "loc": [
+   8510.0,
+   8695.7,
+   -58118.7
+  ],
+  "yaw": 0.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   8484.607791900635,
+   8535.392208099365,
+   8669.099609375,
+   8722.298519134521
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_EmergencyCabinet",
+  "loc": [
+   8410.0,
+   9524.4,
+   -58073.4
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   8369.5,
+   8450.5,
+   9511.60038948059,
+   9562.20039176941
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Cable_3",
+  "loc": [
+   8660.0,
+   8815.0,
+   -58116.1
+  ],
+  "yaw": 54.0,
+  "collide": false,
+  "theme": "life",
+  "box": [
+   8464.410039138136,
+   8970.33792688094,
+   8740.8886283441,
+   9040.38463293872
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_ValveWheel",
+  "loc": [
+   14318.0,
+   7020.0,
+   -57994.4
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "medical",
+  "box": [
+   14308.999997138977,
+   14351.000002861023,
+   6995.400001525879,
+   7044.599998474121
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Computer",
+  "loc": [
+   15179.4,
+   6010.0,
+   -58119.2
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   15144.754062652588,
+   15201.0,
+   5972.832368850708,
+   6047.167631149292
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_MaintDrone",
+  "loc": [
+   14318.4,
+   6060.0,
+   -58140.2
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   14259.0,
+   14377.781745910645,
+   6000.609127044678,
+   6119.390872955322
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_BreakerLever",
+  "loc": [
+   14281.7,
+   5810.0,
+   -58012.8
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   14237.81495475769,
+   14300.98582649231,
+   5789.0,
+   5831.0
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Cable_1",
+  "loc": [
+   15085.0,
+   6010.0,
+   -58117.0
+  ],
+  "yaw": 1.8,
+  "collide": false,
+  "theme": "tech",
+  "box": [
+   15039.904685220463,
+   15138.017438670144,
+   5953.100920197616,
+   6116.512423523837
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_PowerCellDock",
+  "loc": [
+   14296.0,
+   4155.0,
+   -58122.5
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   14266.0,
+   14327.60002708435,
+   4077.0,
+   4233.0
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Computer",
+  "loc": [
+   15172.4,
+   4155.0,
+   -58122.4
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   15137.754062652588,
+   15194.0,
+   4117.832368850708,
+   4192.167631149292
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_WallTerminal",
+  "loc": [
+   14875.0,
+   4654.5,
+   -57997.5
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   14842.0,
+   14908.0,
+   4650.499990940094,
+   4679.500009059906
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_OpsConsole",
+  "loc": [
+   15104.5,
+   3250.0,
+   -58124.1
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   15060.780132293701,
+   15144.0,
+   3147.5,
+   3352.5
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_ServerRack",
+  "loc": [
+   15040.0,
+   2811.3,
+   -58123.5
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   14999.0,
+   15081.0,
+   2773.7442588806152,
+   2865.894287109375
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_PowerCellDock",
+  "loc": [
+   15104.0,
+   3050.0,
+   -58122.6
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   15072.39997291565,
+   15134.0,
+   2972.0,
+   3128.0
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_VentGrate",
+  "loc": [
+   14314.0,
+   3300.0,
+   -58009.1
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   14304.299988985062,
+   14317.700011014938,
+   3249.5,
+   3350.5
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Crate4",
+  "loc": [
+   15097.9,
+   1925.0,
+   -58067.5
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "storage",
+  "box": [
+   15041.867164611816,
+   15153.9541015625,
+   1868.9565315246582,
+   1981.0434684753418
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Crate3",
+  "loc": [
+   15105.6,
+   2275.0,
+   -58073.1
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "storage",
+  "box": [
+   15055.593734741211,
+   15155.59375,
+   2225.0,
+   2325.0
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Chest",
+  "loc": [
+   15119.1,
+   2125.0,
+   -58123.4
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "storage",
+  "box": [
+   15080.290447235107,
+   15155.59375,
+   2049.859062194824,
+   2200.140937805176
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_FireStation",
+  "loc": [
+   14874.8,
+   1520.4,
+   -58082.3
+  ],
+  "yaw": 0.0,
+  "collide": true,
+  "theme": "storage",
+  "box": [
+   14819.75,
+   14930.25,
+   1465.4768104553223,
+   1538.2768516540527
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Barrel_Large",
+  "loc": [
+   14095.0,
+   1854.1,
+   -58110.1
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "storage",
+  "box": [
+   14069.607791900635,
+   14120.392208099365,
+   1827.5010414123535,
+   1880.699951171875
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_WallTerminal",
+  "loc": [
+   13895.0,
+   1510.5,
+   -57998.9
+  ],
+  "yaw": 0.0,
+  "collide": true,
+  "theme": "storage",
+  "box": [
+   13862.0,
+   13928.0,
+   1485.499990940094,
+   1514.500009059906
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_ValveWheel",
+  "loc": [
+   9450.0,
+   1908.0,
+   -57989.3
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "storage",
+  "box": [
+   9425.400001525879,
+   9474.599998474121,
+   1898.999997138977,
+   1941.000002861023
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_OpsConsole",
+  "loc": [
+   12434.3,
+   3855.0,
+   -58112.4
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   12394.7607421875,
+   12477.980609893799,
+   3752.5,
+   3957.5
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Computer",
+  "loc": [
+   12980.0,
+   4449.3,
+   -58112.8
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   12942.832368850708,
+   13017.167631149292,
+   4414.651523590088,
+   4470.8974609375
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_ServerRack",
+  "loc": [
+   13130.0,
+   4416.3,
+   -58112.9
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   13089.0,
+   13171.0,
+   4378.74645614624,
+   4470.896484375
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_BreakerLever",
+  "loc": [
+   12397.3,
+   3655.0,
+   -57998.4
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   12353.41456413269,
+   12416.58543586731,
+   3634.0,
+   3676.0
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Crate4",
+  "loc": [
+   9146.8,
+   2100.0,
+   -58057.1
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "storage",
+  "box": [
+   9090.769508361816,
+   9202.8564453125,
+   2043.9565315246582,
+   2156.043468475342
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Crate3",
+  "loc": [
+   8465.8,
+   2050.0,
+   -58063.1
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "storage",
+  "box": [
+   8415.7744140625,
+   8515.774429321289,
+   2000.0,
+   2100.0
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Chest",
+  "loc": [
+   9166.4,
+   1950.0,
+   -58114.1
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "storage",
+  "box": [
+   9127.553142547607,
+   9202.8564453125,
+   1874.8590621948242,
+   2025.1409378051758
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_FireStation",
+  "loc": [
+   8939.8,
+   1485.4,
+   -58072.3
+  ],
+  "yaw": 0.0,
+  "collide": true,
+  "theme": "storage",
+  "box": [
+   8884.75,
+   8995.25,
+   1430.4768104553223,
+   1503.2768516540527
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_OxygenRack",
+  "loc": [
+   9213.4,
+   3350.0,
+   -58115.3
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   9186.800388336182,
+   9238.400390625,
+   3284.5,
+   3415.5
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_ReactorCore",
+  "loc": [
+   8412.3,
+   4100.0,
+   -58110.0
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   8340.2998046875,
+   8484.299812316895,
+   4028.0,
+   4172.0
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_HydroponicsRack",
+  "loc": [
+   8413.2,
+   3303.6,
+   -58114.6
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   8385.9990234375,
+   8440.343040466309,
+   3229.378002166748,
+   3370.621997833252
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Cable_1",
+  "loc": [
+   8640.0,
+   4200.0,
+   -58107.7
+  ],
+  "yaw": 44.8,
+  "collide": false,
+  "theme": "life",
+  "box": [
+   8554.517149220828,
+   8698.613709071316,
+   4147.990817664175,
+   4268.379208574347
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Barrel_Large",
+  "loc": [
+   9237.4,
+   4105.0,
+   -58110.8
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   9210.801090240479,
+   9264.0,
+   4079.6077919006348,
+   4130.392208099365
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_EmergencyCabinet",
+  "loc": [
+   8890.0,
+   4627.5,
+   -58064.5
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   8849.5,
+   8930.5,
+   4614.699998855591,
+   4665.300001144409
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_VentGrate",
+  "loc": [
+   8950.0,
+   5023.0,
+   -57994.3
+  ],
+  "yaw": 0.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   8899.5,
+   9000.5,
+   5013.299988985062,
+   5026.700011014938
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_HydroponicsRack",
+  "loc": [
+   9243.8,
+   6076.4,
+   -58109.3
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   9216.655982971191,
+   9271.0,
+   6009.378002166748,
+   6150.621997833252
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_EVAChargeStation",
+  "loc": [
+   8366.5,
+   6080.0,
+   -58109.3
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   8329.0,
+   8405.5,
+   6017.5,
+   6142.5
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Barrel_Large",
+  "loc": [
+   9244.4,
+   6230.0,
+   -58110.1
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   9217.801090240479,
+   9271.0,
+   6204.607791900635,
+   6255.392208099365
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Cable_3",
+  "loc": [
+   8705.0,
+   5980.0,
+   -58107.5
+  ],
+  "yaw": 101.7,
+  "collide": false,
+  "theme": "life",
+  "box": [
+   8409.470385879378,
+   8953.790255329252,
+   5951.6317379798165,
+   6173.173261227339
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_OxygenRack",
+  "loc": [
+   8411.0,
+   7205.0,
+   -58112.5
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   8385.9990234375,
+   8437.599025726318,
+   7139.5,
+   7270.5
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_EVAChargeStation",
+  "loc": [
+   8423.5,
+   7605.0,
+   -58114.1
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   8386.0,
+   8462.5,
+   7542.5,
+   7667.5
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_HydroponicsRack",
+  "loc": [
+   8413.2,
+   7008.6,
+   -58110.0
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   8386.0,
+   8440.344017028809,
+   6934.378002166748,
+   7075.621997833252
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_WallTerminal",
+  "loc": [
+   9155.0,
+   7926.7,
+   -58004.9
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   9122.0,
+   9188.0,
+   7922.684561252594,
+   7951.684579372406
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Cable_1",
+  "loc": [
+   8805.0,
+   7155.0,
+   -58113.5
+  ],
+  "yaw": 250.8,
+  "collide": false,
+  "theme": "life",
+  "box": [
+   8750.41457752268,
+   8909.794405197601,
+   7107.198059521585,
+   7201.604959107768
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Barrel_Large",
+  "loc": [
+   9105.0,
+   8257.4,
+   -58118.7
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   9079.607791900635,
+   9130.392208099365,
+   8230.801090240479,
+   8284.0
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_ValveWheel",
+  "loc": [
+   8455.0,
+   8574.9,
+   -57990.0
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   8430.400001525879,
+   8479.599998474121,
+   8565.900387763977,
+   8607.900393486023
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_OxygenRack",
+  "loc": [
+   8520.0,
+   9644.1,
+   -58117.9
+  ],
+  "yaw": 0.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   8454.5,
+   8585.5,
+   9619.099609375,
+   9670.699611663818
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Cable_1",
+  "loc": [
+   8670.0,
+   9890.0,
+   -58115.6
+  ],
+  "yaw": 219.7,
+  "collide": false,
+  "theme": "life",
+  "box": [
+   8611.769829745794,
+   8749.457159486752,
+   9814.508786009448,
+   9942.750525222385
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_OxygenRack",
+  "loc": [
+   8417.1,
+   11435.0,
+   -58113.1
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   8392.1435546875,
+   8443.743556976318,
+   11369.5,
+   11500.5
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_HydroponicsRack",
+  "loc": [
+   9150.5,
+   11531.4,
+   -58113.5
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   9123.373756408691,
+   9177.7177734375,
+   11464.378002166748,
+   11605.621997833252
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_EVAChargeStation",
+  "loc": [
+   8429.6,
+   11285.0,
+   -58113.1
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   8392.1435546875,
+   8468.6435546875,
+   11222.5,
+   11347.5
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_FireStation",
+  "loc": [
+   8670.2,
+   11944.2,
+   -58072.3
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   8614.75,
+   8725.25,
+   11926.264041900635,
+   11999.064083099365
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_CrewChair",
+  "loc": [
+   9394.9,
+   11630.0,
+   -58109.3
+  ],
+  "yaw": 0.0,
+  "collide": true,
+  "theme": "crew",
+  "box": [
+   9358.667320251465,
+   9431.332679748535,
+   11594.2998046875,
+   11659.58317565918
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_BreakerLever",
+  "loc": [
+   9795.0,
+   11962.7,
+   -58002.7
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "crew",
+  "box": [
+   9774.0,
+   9816.0,
+   11943.41456413269,
+   12006.58543586731
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_ServerRack",
+  "loc": [
+   12980.0,
+   4613.6,
+   -58117.4
+  ],
+  "yaw": 0.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   12939.0,
+   13021.0,
+   4559.09765625,
+   4651.24768447876
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_EmergencyCabinet",
+  "loc": [
+   12337.5,
+   5030.0,
+   -58070.4
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   12324.69999885559,
+   12375.30000114441,
+   4989.5,
+   5070.5
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Cable_3",
+  "loc": [
+   12830.0,
+   5180.0,
+   -58116.1
+  ],
+  "yaw": 110.8,
+  "collide": false,
+  "theme": "tech",
+  "box": [
+   12536.799198917253,
+   13045.354128907631,
+   5114.874824896483,
+   5410.322988429378
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_VentGrate",
+  "loc": [
+   13605.0,
+   11558.0,
+   -57994.3
+  ],
+  "yaw": 0.0,
+  "collide": true,
+  "theme": "medical",
+  "box": [
+   13554.5,
+   13655.5,
+   11548.299988985062,
+   11561.700011014938
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_MedScanBed",
+  "loc": [
+   14426.6,
+   11389.2,
+   -58113.1
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "medical",
+  "box": [
+   14352.1435546875,
+   14501.1435546875,
+   11273.249996185303,
+   11496.750003814697
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_DeconShower",
+  "loc": [
+   15056.4,
+   11485.0,
+   -58108.7
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "medical",
+  "box": [
+   14974.985832214355,
+   15137.7177734375,
+   11403.634048461914,
+   11566.365951538086
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_SpecimenTank",
+  "loc": [
+   15085.1,
+   11123.6,
+   -58113.1
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "medical",
+  "box": [
+   15030.630668640137,
+   15139.2255859375,
+   11071.295944213867,
+   11198.704055786133
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_EmergencyCabinet",
+  "loc": [
+   14364.0,
+   11185.0,
+   -58069.1
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "medical",
+  "box": [
+   14326.20390510559,
+   14376.80390739441,
+   11144.5,
+   11225.5
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_Gurney",
+  "loc": [
+   15076.5,
+   9825.0,
+   -58117.4
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "medical",
+  "box": [
+   15032.632690429688,
+   15120.3046875,
+   9727.5,
+   9922.5
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_CryoPod",
+  "loc": [
+   14285.5,
+   9675.0,
+   -58117.4
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "medical",
+  "box": [
+   14241.457027435303,
+   14327.95703125,
+   9603.209999084473,
+   9746.790000915527
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_IVStand",
+  "loc": [
+   15095.4,
+   9675.0,
+   -58117.6
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "medical",
+  "box": [
+   15070.40913772583,
+   15120.435546875,
+   9649.986797332764,
+   9700.013202667236
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_ValveWheel",
+  "loc": [
+   14342.0,
+   9025.0,
+   -58016.9
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "medical",
+  "box": [
+   14308.999997138977,
+   14351.000002861023,
+   9000.400001525879,
+   9049.599998474121
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Cable_1",
+  "loc": [
+   11450.0,
+   11765.0,
+   -58118.6
+  ],
+  "yaw": 50.7,
+  "collide": false,
+  "theme": "crew",
+  "box": [
+   11358.405532585506,
+   11508.475980862675,
+   11714.36212524785,
+   11824.48894485289
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Barrel_Large",
+  "loc": [
+   8414.9,
+   6882.6,
+   -58116.1
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "life",
+  "box": [
+   8388.3310546875,
+   8441.529964447021,
+   6857.235233306885,
+   6908.019649505615
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_OpsConsole",
+  "loc": [
+   12375.3,
+   7260.0,
+   -58117.9
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   12335.7998046875,
+   12419.019672393799,
+   7157.5,
+   7362.5
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Computer",
+  "loc": [
+   12480.0,
+   7464.3,
+   -58117.3
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "tech",
+  "box": [
+   12442.832368850708,
+   12517.167631149292,
+   7429.653964996338,
+   7485.89990234375
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Cable_1",
+  "loc": [
+   12480.0,
+   7260.0,
+   -58115.6
+  ],
+  "yaw": 311.0,
+  "collide": false,
+  "theme": "tech",
+  "box": [
+   12427.397382980746,
+   12553.748169412127,
+   7201.628934059286,
+   7341.041919885548
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_CrewDesk",
+  "loc": [
+   12480.0,
+   7611.6,
+   -58117.9
+  ],
+  "yaw": 0.0,
+  "collide": true,
+  "theme": "crew",
+  "box": [
+   12400.0,
+   12560.0,
+   7574.10009765625,
+   7649.10009765625
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_HoloTable",
+  "loc": [
+   12430.0,
+   8354.7,
+   -58117.4
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "crew",
+  "box": [
+   12348.7845993042,
+   12511.2154006958,
+   8273.472518920898,
+   8435.9033203125
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_Stool",
+  "loc": [
+   12344.1,
+   8135.0,
+   -58117.4
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "crew",
+  "box": [
+   12320.400390625,
+   12367.862380981445,
+   8111.269004821777,
+   8158.730995178223
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Cable_1",
+  "loc": [
+   12630.0,
+   7735.0,
+   -58115.1
+  ],
+  "yaw": 259.0,
+  "collide": false,
+  "theme": "crew",
+  "box": [
+   12573.601448208903,
+   12736.966555923398,
+   7685.40419327396,
+   7779.547366736169
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_MessTable",
+  "loc": [
+   13063.5,
+   9225.0,
+   -58122.4
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "crew",
+  "box": [
+   12976.5341796875,
+   13150.5341796875,
+   9115.0,
+   9335.0
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_CrewDesk",
+  "loc": [
+   12407.2,
+   9025.0,
+   -58122.4
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "crew",
+  "box": [
+   12369.662109375,
+   12444.662109375,
+   8945.0,
+   9105.0
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_LoungeSofa",
+  "loc": [
+   12421.9,
+   9275.0,
+   -58122.4
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "crew",
+  "box": [
+   12369.7275390625,
+   12464.927917480469,
+   9167.999992370605,
+   9382.000007629395
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_WallTerminal",
+  "loc": [
+   12880.0,
+   9407.5,
+   -58004.6
+  ],
+  "yaw": -180.0,
+  "collide": true,
+  "theme": "crew",
+  "box": [
+   12847.0,
+   12913.0,
+   9403.499990940094,
+   9432.500009059906
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_MedScanBed",
+  "loc": [
+   14136.4,
+   7715.8,
+   -58117.4
+  ],
+  "yaw": 90.0,
+  "collide": true,
+  "theme": "medical",
+  "box": [
+   14061.8994140625,
+   14210.8994140625,
+   7608.249996185303,
+   7831.750003814697
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_IVStand",
+  "loc": [
+   13294.1,
+   7770.0,
+   -58110.2
+  ],
+  "yaw": -90.0,
+  "collide": true,
+  "theme": "medical",
+  "box": [
+   13269.099609375,
+   13319.12601852417,
+   7744.986797332764,
+   7795.013202667236
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/SpaceProps/SM_SP_BreakerLever",
+  "loc": [
+   13750.0,
+   8417.3,
+   -58007.8
+  ],
+  "yaw": 0.0,
+  "collide": true,
+  "theme": "medical",
+  "box": [
+   13729.0,
+   13771.0,
+   8373.41456413269,
+   8436.58543586731
+  ]
+ },
+ {
+  "mesh": "/Game/Fab/QuaterniusSciFi/Meshes/Props/SM_QS_Prop_Cable_3",
+  "loc": [
+   13950.0,
+   7970.0,
+   -58116.1
+  ],
+  "yaw": 181.6,
+  "collide": false,
+  "theme": "medical",
+  "box": [
+   13802.561534786944,
+   13962.382754966193,
+   7680.632064397755,
+   8248.79699488805
+  ]
+ }
+]

@@ -1,0 +1,14 @@
+00:26.047  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\top.png'
+00:26.562  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\storage.png'
+00:27.031  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\tech.png'
+00:27.484  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\medical.png'
+00:27.922  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\life.png'
+00:28.343  render           | Saved: 'C:\Users\MS\Desktop\BoranProject\FPS_BoranagaJin\Tools\MapRedesign\preview\crew.png'
+PLAN items=128 rooms=44 empty_rooms=4
+PLAN themes {'tech': 39, 'medical': 20, 'crew': 28, 'storage': 12, 'life': 29}
+PLAN used {'SM_QS_Prop_Computer': 6, 'SM_SP_UpgradeBench': 2, 'SM_SP_MaintDrone': 3, 'SM_SP_ValveWheel': 5, 'SM_SP_IVStand': 3, 'SM_SP_CryoPod': 2, 'SM_SP_SpecimenTank': 2, 'SM_SP_Gurney': 2, 'SM_SP_VentGrate': 4, 'SM_QS_Prop_Cable_3': 10, 'SM_SP_PowerCellDock': 4, 'SM_SP_ServerRack': 6, 'SM_SP_OpsConsole': 5, 'SM_SP_BreakerLever': 5, 'SM_SP_LoungeSofa': 3, 'SM_SP_Stool': 3, 'SM_SP_Footlocker': 3, 'SM_SP_WallTerminal': 5, 'SM_SP_MessTable': 2, 'SM_SP_CrewDesk': 3, 'SM_SP_HoloTable': 2, 'SM_SP_FireStation': 4, 'SM_QS_Prop_Cable_1': 9, 'SM_SP_CrewChair': 2, 'SM_SP_EmergencyCabinet': 5, 'SM_SP_EVAChargeStation': 4, 'SM_QS_Prop_Barrel_Large': 6, 'SM_QS_Prop_Crate4': 2, 'SM_QS_Prop_Crate3': 2, 'SM_QS_Prop_Chest': 2, 'SM_SP_OxygenRack': 4, 'SM_SP_ReactorCore': 1, 'SM_SP_HydroponicsRack': 4, 'SM_SP_MedScanBed': 2, 'SM_SP_DeconShower': 1}
+PLAN rejects {'keep': 12901, 'floor': 37626, 'wall': 118233, 'footprint': 3966, 'back': 184, 'passage': 46}
+PLAN previews done
+Blender 5.1.2 (hash ec6e62d40fa9 built 2026-05-19 01:37:34)
+
+Blender quit

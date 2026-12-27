@@ -1,0 +1,23 @@
+LINK A top-left spur -> start hall | no floor [350, 900] | hits [(241, 'SM_Hall_Sec_Corner'), (908, 'SM_Wall_A')]
+LINK B top-right spur -> start hall | no floor [350, 1400] | hits [(236, 'SM_Hall_Sec_Corner'), (1398, 'SM_Wall_Corner_B'), (1442, 'SM_Wall_Corner_B')]
+LINK C bottom-left spur -> far hall | no floor [350, 750] | hits [(247, 'SM_Door_L'), (253, 'SM_Door_L'), (773, 'SM_Wall_Corner_B'), (788, 'SM_Wall_Corner_B')]
+LINK D bottom-right spur -> far hall | no floor [350, 1850] | hits [(231, 'SM_Hall_Sec_Corner'), (1885, 'SM_Wall_A'), (1888, 'SM_Wall_A')]
+LINK E west room -> west corridor | no floor [150, 150] | hits [(261, 'SM_Hall_Sec_Corner'), (320, 'SM_Wall_A'), (329, 'SM_Wall_A')]
+LINK F room19 -> spur D | no floor [250, 250] | hits [(262, 'SM_Hall_Sec_Corner'), (382, 'SM_Hall_Wall_A'), (410, 'SM_Hall_Sec_Corner')]
+VIEW   75 m  along y at x=10800 from 3058 to 10546
+VIEW   69 m  along y at x=8800 from 5019 to 11962
+VIEW   57 m  along y at x=13300 from 1919 to 7604
+VIEW   42 m  along y at x=12300 from 6974 to 11127
+VIEW   40 m  along y at x=14800 from 6430 to 10452
+VIEW   40 m  along x at y=10600 from 10372 to 14352
+VIEW   38 m  along x at y=8900 from 8362 to 12205
+VIEW   38 m  along x at y=8000 from 12319 to 16160
+VIEW   38 m  along x at y=6200 from 9352 to 13187
+VIEW   38 m  along x at y=9400 from 8389 to 12197
+VIEW   37 m  along y at x=10300 from 2032 to 5686
+VIEW   35 m  along y at x=11100 from 4049 to 7576
+VIEW   34 m  along y at x=12800 from 3563 to 6936
+VIEW   34 m  along y at x=12300 from 2347 to 5698
+Blender 5.1.2 (hash ec6e62d40fa9 built 2026-05-19 01:37:34)
+
+Blender quit
