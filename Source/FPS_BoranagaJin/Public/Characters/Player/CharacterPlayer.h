@@ -12,6 +12,7 @@
 #include "Items/Weapons/WeaponStateType.h"
 #include "CharacterPlayer.generated.h"
 
+struct FFlashAfterimageSettings;
 class ADestructibleObject;
 class UCameraComponent;
 class UCapsuleComponent;
@@ -158,8 +159,11 @@ public:
 
 	void NotifyThrowableWeaponRelease();
 
-	/** Flashbang: the screen turns white, holds and clears within Duration. Dark instead of white with bReduceFlashes. */
-	void ApplyFlashBlind(float Intensity, float Duration, bool bFadeAudio);
+	/** Flashbang: the screen turns white, holds and clears within Duration. Dark instead of white with bReduceFlashes.
+	 *  Returns the real duration (headgear changes it), 0 if the flash had no effect. */
+	float ApplyFlashBlind(float Intensity, float Duration, bool bFadeAudio);
+	/** The frame of the flash stays on the screen for Duration, only if the player looked towards FlashLocation. */
+	void ApplyFlashAfterimage(const FFlashAfterimageSettings& Settings, const FVector& FlashLocation, float Intensity, float Duration);
 
 #pragma region SaveablePlayerInterface
 public:

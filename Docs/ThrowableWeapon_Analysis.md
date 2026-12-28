@@ -1,8 +1,8 @@
 # ThrowableWeapon 구현 문서
 
-- 분석: 2026-12-28 (커밋 `b36c7d18` 기준), 구현 반영: 2026-12-28 (커밋 전)
+- 분석: 2026-12-28 (커밋 `b36c7d18` 기준), 구현 반영: 2026-12-28, 섬광 잔상 추가: 2026-12-28 (커밋 전)
 - 대상: `AThrowableWeapon`, `AThrowableWeaponProjectile`, `AThrowableTrajectoryIndicator`와 이를 쓰는 인벤토리, 애니메이션, UI, AI 코드
-- 확인 방법: 실제 BP와 데이터 테이블을 쓰는 자동 테스트 `FPS.Throwable` 6개가 통과했고, 섬광과 연막은 명령줄로 렌더링한 정지 화면을 봤다. **PIE에서 직접 던져 보거나 소리를 들어 본 것은 아니다.** 확인할 항목은 [11장](#11-pie에서-확인할-것)에 있다.
+- 확인 방법: 실제 BP와 데이터 테이블을 쓰는 자동 테스트 `FPS.Throwable` 7개가 통과했고, 섬광과 연막은 명령줄로 렌더링한 정지 화면을 봤다. **PIE에서 직접 던져 보거나 소리를 들어 본 것은 아니다.** 확인할 항목은 [11장](#11-pie에서-확인할-것)에 있다.
 
 함께 볼 문서: [투척 모션 설계](ProceduralThrow_Design.md), [화재와 폭발 분석](FireAndExplosion_Analysis.md), [인벤토리 분석](InventorySystem_Analysis.md), [Enemy AI 설계](EnemyAI_Design.md)
 
@@ -14,7 +14,7 @@
 |---|---|
 | 수류탄 | 3초 뒤 폭발. 반경 4m의 플레이어, Enemy, 문, 조명, 창문에 피해를 준다 |
 | 연막탄 | 2초 뒤 15초 동안 반경 5m의 연막. Enemy의 시야만 막고 상호작용은 막지 않는다 |
-| 섬광탄 | 1.8초 뒤 섬광. 플레이어는 화면이 하얘지고, Enemy는 1~5초 동안 앞을 못 보고 멈춘다 |
+| 섬광탄 | 1.8초 뒤 섬광. 플레이어는 화면이 하얘지고 섬광을 보고 있었다면 잔상이 남는다. Enemy는 1~5초 동안 앞을 못 보고 멈춘다 |
 
 던진 사람의 피해, 섬광에 맞은 Enemy의 반응, 창문 파괴는 아래 표의 현재 값으로 정했으며, [데이터 테이블에서 바꿀 수 있다](#선택할-수-있는-규칙).
 
@@ -49,6 +49,7 @@ AThrowableTrajectoryIndicator → BP_ThrowableTrajectoryIndicator   조준 중 �
 | [ThrowableWeaponInventoryWidget.cpp](../Source/FPS_BoranagaJin/Private/UI/ThrowableWeaponInventoryWidget.cpp) | V 키로 여는 선택 패널 |
 | [EnemyStateMachineComponent_Flash.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Flash.cpp) | 섬광에 맞은 Enemy |
 | [GasSystemSubsystem.cpp](../Source/FPS_BoranagaJin/Private/Objects/Gas/GasSystemSubsystem.cpp) | 연막이 시야를 가리는 정도 (`AddSmoke`) |
+| [FlashAfterimageCameraModifier.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/ThrowableWeapon/FlashAfterimageCameraModifier.cpp) | 섬광탄 잔상 |
 | [ThrowableWeaponTests.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/ThrowableWeapon/ThrowableWeaponTests.cpp) | 자동 테스트 |
 | [Tools/Throwable](../Tools/Throwable) | 메시, 재질, 이펙트, 아이콘, 사운드를 만든 스크립트 |
 
@@ -144,7 +145,48 @@ SpawnFromPool → InitProjectile (데이터 적용, 충돌 설정)
 **섬광탄.** 강도는 `거리 감쇠 × 방향`이다. 섬광을 똑바로 보면 1, 등지면 `FlashBehindScale`(0.25)을 곱한다. 벽 뒤에서는 영향이 없다.
 
 - 플레이어(`ACharacterPlayer::ApplyFlashBlind`): 화면이 하얘졌다가 최대 4초 안에 돌아온다. 약한 섬광이 강한 섬광을 끊지 않는다. 설정의 `섬광 완화`를 켜면 흰색 대신 어두운 색을 쓰고 조명도 약해진다.
+- 플레이어의 잔상: 섬광을 보고 있었을 때만 생긴다. 바로 아래에서 설명한다.
 - Enemy(`UEnemyStateMachineComponent::ApplyFlashBlind`): 1~5초 동안 아무것도 보지 못하고 멈춰서 공격하지 못한다. 상태를 바꾸는 것이 아니라 하던 행동을 멈췄다가 이어서 한다. 플레이어를 보고 있었다면 마지막으로 본 위치를 기억한다. 자세한 규칙은 [Enemy AI 설계](EnemyAI_Design.md) §12.18에 있다.
+
+#### 섬광탄 잔상
+
+`Reference/FlashBangReference.mp4`를 보고 만들었다. 섬광이 터진 순간의 화면이 흐릿하고 밝은 사진처럼 눈에 남아, 고개를 돌려도 화면에 그대로 붙어 있다.
+
+| 지속 시간 중 | 화면 |
+|---|---|
+| 0~약 40% | 흰 화면 뒤로 잔상의 윤곽만 보인다 (섬광이 약하면 흰 화면이 더 빨리 걷히기 시작한다) |
+| ~70% | 흰색이 걷히면서 잔상이 또렷해진다. 실제 화면은 아직 보이지 않는다 |
+| 70~100% | 잔상이 옅어지고 실제 화면이 비쳐 보인다. 밝은 곳, 특히 폭발 지점이 가장 늦게 사라진다 |
+
+**조건.** 터진 순간 화면 중앙과 폭발 지점의 각도가 `MaxViewAngle`(45도) 이내여야 한다. 벽에 가리면 흰 화면도 잔상도 없다. 옆이나 뒤에서 터지면 흰 화면만 나온다.
+
+**지속 시간.** 흰 화면과 같은 값을 쓰므로 가까울수록 길고, 동시에 끝난다. `ApplyFlashBlind`가 실제로 적용한 시간을 돌려주고 `ApplyFlashAfterimage`가 그 값을 받는다. 켜진 야간투시경의 1.5배도 똑같이 적용된다. 더 강한 섬광이 진행 중이라 새 섬광이 무시되면 잔상도 새로 만들지 않는다.
+
+**세기.** 불투명도는 `섬광 강도 × OpacityScale`이고 최대 1이다. 먼 섬광의 잔상은 짧고 반투명하다.
+
+**구현.**
+
+1. `UFlashAfterimageCameraModifier`가 플레이어 카메라에 붙는다. CCTV 화면에는 나오지 않는다.
+2. 섬광 직후 그려지는 한 프레임을 톤매퍼 앞에서 960×540 렌더 타깃에 복사한다. 이 단계에는 흰 화면이 아직 없고 밝은 곳이 순백으로 잘리지 않아, 섬광 바로 옆 물체의 형태도 남는다. 화면을 한 번 더 그리지 않는다.
+3. `M_FlashAfterimage`가 톤매퍼 뒤에서 잔상, 폭발 지점의 빛, 흰 화면을 합친다. 야간투시경 재질보다 먼저 그려져 투시경을 쓰면 잔상도 녹색이 된다.
+4. 끝나면 렌더 타깃을 놓아준다.
+
+`섬광 완화`를 켜면 폭발 지점의 빛을 그리지 않고, 흰색 대신 어두운 색 뒤에서 잔상이 나타난다.
+
+**설정.** `DT_ThrowableWeaponProjectile`의 Flashbang 행 `FlashAfterimage`에 있다.
+
+| 항목 | 값 | 뜻 |
+|---|---|---|
+| `Material` | `M_FlashAfterimage` | 비우면 잔상을 끈다 |
+| `MaxViewAngle` | 45도 | 보고 있었다고 판단하는 각도 |
+| `OpacityScale` | 1.5 | 섬광 강도에 곱하는 불투명도 |
+| `FadeStart` | 0.7 | 실제 화면이 비치기 시작하는 시점. 줄이면 더 빨리 앞이 보인다 |
+| `BlurRadius` | 0.008 | 흐림 (화면 높이 기준) |
+| `SpotRadius` | 0.1 | 폭발 지점의 빛 크기 (화면 높이 기준) |
+
+재질은 [create_flash_afterimage.py](../Tools/Throwable/create_flash_afterimage.py)와 [flash_afterimage.hlsl](../Tools/Throwable/flash_afterimage.hlsl)로 만든다.
+
+**확인한 것.** `FPS.Throwable.FlashAfterimage`가 방향별 발생 여부(0, 40, 60, 180도), 거리에 따른 길이, 흰 화면과 함께 끝나는지를 검사한다. LV_Boranaga_5를 게임으로 실행해 고개를 돌리는 동안의 화면과 야간투시경을 켠 화면도 봤다.
 
 **연막탄.** 연막은 충돌체가 아니라 가스와 같은 "시야를 흐리는 부피"다. 시선이 연막을 지나는 길이에 `SmokeExtinctionPerMeter`(1.5)를 곱한 값이 Enemy의 기준(기본 1.6)을 넘으면 보이지 않는다. 약 1.1m를 지나면 가려지므로 연막 안에서도 아주 가까우면 서로 보인다. 벽 너머의 시선은 가리지 않는다. 1.5초 동안 퍼지고, 15초 뒤부터 3초 동안 옅어진다.
 
@@ -241,7 +283,7 @@ Downward가 Upward보다 빠르다. 이름과 달리 "약하게 아래로"가 �
 
 1. 수류탄: 피해가 적당한지, 자기 피해와 창문 파괴가 의도에 맞는지
 2. 연막탄: 보이는 연막의 크기와 Enemy가 놓치는 범위가 맞는지, 연막 안에서의 프레임
-3. 섬광탄: 흰 화면의 길이, Enemy가 멈췄다가 다시 움직이는 모습
+3. 섬광탄: 흰 화면과 잔상의 길이, 잔상 때문에 앞이 보이지 않는 시간이 너무 길지 않은지, Enemy가 멈췄다가 다시 움직이는 모습
 4. 손에 든 모양과 바닥에 놓인 픽업의 위치
 5. 모든 소리의 크기와 느낌. 튕김, 연막, 섬광 소리는 코드로 합성한 임시 소리다
 

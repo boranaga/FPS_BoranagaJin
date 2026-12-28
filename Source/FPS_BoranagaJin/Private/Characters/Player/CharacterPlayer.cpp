@@ -16,6 +16,7 @@
 #include "Characters/Enemies/EnemyBase.h"
 #include "SoundSystem/FootstepComponent.h"
 #include "Items/HeadgearItem.h"
+#include "Items/Weapons/ThrowableWeapon/FlashAfterimageCameraModifier.h"
 #include "Items/InventorySystemComponent.h"
 #include "GameModes/DefaultGameMode.h"
 #include "Instance/DefaultGameInstance.h"
@@ -394,16 +395,16 @@ float ACharacterPlayer::GetMaxHealth() const
 	return HealthComponent ? HealthComponent->GetMaxHealth() : 0.f;
 }
 
-void ACharacterPlayer::ApplyFlashBlind(float Intensity, float Duration, bool bFadeAudio)
+float ACharacterPlayer::ApplyFlashBlind(float Intensity, float Duration, bool bFadeAudio)
 {
 	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
 	APlayerCameraManager* CameraManager = PlayerController && PlayerController->IsLocalController() ? PlayerController->PlayerCameraManager.Get() : nullptr;
-	if (!CameraManager || IsDead() || !(Duration > 0.f)) return;
+	if (!CameraManager || IsDead() || !(Duration > 0.f)) return 0.f;
 	Intensity = FMath::Clamp(Intensity, 0.f, 1.f);
 	const UInventorySystemComponent* Inventory = GetInventorySystemComponent();
 	if (IsValid(Inventory) && Inventory->IsHeadgearActuallyEquipped()) Duration *= Inventory->GetEquippedHeadgear()->GetFlashBlindDurationScale();
 	// A weak flash must not cut a strong one short.
-	if (CameraManager->bEnableFading && CameraManager->FadeAmount > Intensity) return;
+	if (CameraManager->bEnableFading && CameraManager->FadeAmount > Intensity) return 0.f;
 
 	const UFPSGameUserSettings* UserSettings = UFPSGameUserSettings::Get();
 	const FLinearColor Color = UserSettings && UserSettings->bReduceFlashes ? FLinearColor(0.02f, 0.02f, 0.02f) : FLinearColor::White;
@@ -415,6 +416,23 @@ void ACharacterPlayer::ApplyFlashBlind(float Intensity, float Duration, bool bFa
 			// The death fade has taken over the screen by then.
 			if (WeakCamera.IsValid() && !IsDead()) WeakCamera->StartCameraFade(Intensity, 0.f, ClearTime, Color, bFadeAudio, false);
 		}), HoldTime, false);
+	return Duration;
+}
+
+void ACharacterPlayer::ApplyFlashAfterimage(const FFlashAfterimageSettings& Settings, const FVector& FlashLocation, float Intensity, float Duration)
+{
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	APlayerCameraManager* CameraManager = PlayerController && PlayerController->IsLocalController() ? PlayerController->PlayerCameraManager.Get() : nullptr;
+	if (!CameraManager || IsDead() || !Settings.Material || !(Duration > 0.f)) return;
+	FVector Eyes;
+	FRotator View;
+	GetActorEyesViewPoint(Eyes, View);
+	const double Facing = FVector::DotProduct(View.Vector(), (FlashLocation - Eyes).GetSafeNormal());
+	if (Facing < FMath::Cos(FMath::DegreesToRadians(Settings.MaxViewAngle))) return;
+
+	UCameraModifier* Modifier = CameraManager->FindCameraModifierByClass(UFlashAfterimageCameraModifier::StaticClass());
+	if (!Modifier) Modifier = CameraManager->AddNewCameraModifier(UFlashAfterimageCameraModifier::StaticClass());
+	if (UFlashAfterimageCameraModifier* Afterimage = Cast<UFlashAfterimageCameraModifier>(Modifier)) Afterimage->Start(Settings, FlashLocation, Intensity, Duration);
 }
 
 void ACharacterPlayer::NotifyThrowableWeaponRelease()

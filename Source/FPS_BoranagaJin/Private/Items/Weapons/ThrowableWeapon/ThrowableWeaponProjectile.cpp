@@ -1248,6 +1248,7 @@ void AThrowableWeaponProjectile::ApplyProjectileData()
 	OwnerDamageScale = ProjectileData->OwnerDamageScale;
 	bExplosionDamagesWindows = ProjectileData->bExplosionDamagesWindows;
 	FlashBehindScale = ProjectileData->FlashBehindScale;
+	FlashAfterimage = ProjectileData->FlashAfterimage;
 	EnemyFlashReaction = ProjectileData->EnemyFlashReaction;
 	EnemyFlashMinDuration = ProjectileData->EnemyFlashMinDuration;
 	EnemyFlashMaxDuration = ProjectileData->EnemyFlashMaxDuration;
@@ -1573,7 +1574,9 @@ void AThrowableWeaponProjectile::ApplyFlashEffect(const FVector& CenterLocation)
 
 		if (ACharacterPlayer* Player = Cast<ACharacterPlayer>(AffectedActor))
 		{
-			Player->ApplyFlashBlind(Intensity, Duration, bFlashFadeAudio);
+			// The afterimage lasts exactly as long as the white screen.
+			const float BlindDuration = Player->ApplyFlashBlind(Intensity, Duration, bFlashFadeAudio);
+			Player->ApplyFlashAfterimage(FlashAfterimage, CenterLocation, Intensity, BlindDuration);
 		}
 		else if (const AEnemyBase* Enemy = Cast<AEnemyBase>(AffectedActor))
 		{

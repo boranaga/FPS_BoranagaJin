@@ -34,6 +34,9 @@ public class FPS_BoranagaJin : ModuleRules
         });
 
 		PrivateDependencyModuleNames.AddRange(new string[] {
+			"RenderCore",  //Added for the flashbang afterimage (copies one frame of the view)
+			"Renderer",
+			"RHI",
 			"AssetRegistry",  //Added for ItemSpawnConfig editor refresh
 			"EngineSettings"  //Added for ItemSpawnPoint map check
 		});

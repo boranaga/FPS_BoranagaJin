@@ -12,6 +12,7 @@
 #include "Data/ThrowableWeaponProjectileData.h"
 #include "Engine/DataTable.h"
 #include "Engine/Engine.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
@@ -20,6 +21,7 @@
 #include "GameFramework/WorldSettings.h"
 #include "Items/InventorySystemComponent.h"
 #include "Items/ItemPickUp.h"
+#include "Items/Weapons/ThrowableWeapon/FlashAfterimageCameraModifier.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeaponProjectile.h"
 #include "ObjectPoolSubsystem.h"
@@ -290,6 +292,51 @@ bool FThrowableFlashPlayerTest::RunTest(const FString& Parameters)
 	AddInfo(FString::Printf(TEXT("facing %.2f, away %.2f"), Amount[0], Amount[1]));
 	TestTrue(TEXT("Facing the flash"), Amount[0] > 0.6f);
 	TestTrue(TEXT("Looking away is weaker"), Amount[1] > 0.05f && Amount[1] < 0.5f * Amount[0]);
+	return true;
+}
+
+THROWABLE_TEST(FThrowableFlashAfterimageTest, "FlashAfterimage")
+bool FThrowableFlashAfterimageTest::RunTest(const FString& Parameters)
+{
+	using FModifier = UFlashAfterimageCameraModifier;
+	TestEqual(TEXT("Whole picture until FadeStart"), FModifier::GetFade(2.7f, 4.f, 0.7f), 1.f);
+	TestEqual(TEXT("Half way"), FModifier::GetFade(3.4f, 4.f, 0.7f), 0.5f, 0.001f);
+	TestEqual(TEXT("Gone at the end"), FModifier::GetFade(4.f, 4.f, 0.7f), 0.f, 0.001f);
+
+	// The flash is 60 degrees to the side, behind or ahead of the player, near or far.
+	struct FCase { float Yaw; float Distance; bool bShows; };
+	const FCase Cases[] = { { 0.f, 400.f, true }, { 0.f, 1200.f, true }, { 40.f, 400.f, true }, { 60.f, 400.f, false }, { 180.f, 400.f, false } };
+	float Durations[2] = {};
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Cases); ++Index)
+	{
+		const FCase& Case = Cases[Index];
+		const FScope Scope;
+		APlayerController* Controller = Scope.Spawn<APlayerController>(APlayerController::StaticClass(), FTransform::Identity);
+		Controller->SetAsLocalPlayerController();
+		Controller->Player = NewObject<ULocalPlayer>(GEngine); // The camera manager is only updated for a real player.
+		if (!Controller->PlayerCameraManager) { Controller->SpawnPlayerCameraManager(); }
+		Controller->Possess(Scope.Player);
+		Controller->SetControlRotation(FRotator(0.f, Case.Yaw, 0.f));
+		APlayerCameraManager* Camera = Controller->PlayerCameraManager;
+		if (!TestNotNull(TEXT("Camera"), Camera)) { return false; }
+		Scope.Detonate(TEXT("Flashbang"), FVector(Case.Distance, 0.f, 0.f));
+		TestTrue(TEXT("White screen in every direction"), Camera->bEnableFading);
+		const FModifier* Modifier = Cast<FModifier>(Camera->FindCameraModifierByClass(FModifier::StaticClass()));
+		const bool bShows = Modifier && Modifier->IsShowing();
+		TestEqual(FString::Printf(TEXT("Afterimage at yaw %.0f, %.0f cm"), Case.Yaw, Case.Distance), bShows, Case.bShows);
+		if (!bShows) { continue; }
+		const float Duration = Modifier->GetDuration();
+		if (Index < 2) { Durations[Index] = Duration; }
+		// It ends together with the white screen, not before.
+		Scope.Tick(Duration - 0.2f);
+		TestTrue(TEXT("Still showing"), Modifier->IsShowing());
+		TestTrue(TEXT("Still white"), Camera->bEnableFading && Camera->FadeAmount > 0.f);
+		Scope.Tick(0.4f);
+		TestFalse(TEXT("Gone"), Modifier->IsShowing());
+		TestFalse(TEXT("White screen gone"), Camera->bEnableFading && Camera->FadeAmount > 0.01f);
+	}
+	AddInfo(FString::Printf(TEXT("4 m %.2f s, 12 m %.2f s"), Durations[0], Durations[1]));
+	TestTrue(TEXT("Longer when closer"), Durations[0] > Durations[1] + 0.5f);
 	return true;
 }
 

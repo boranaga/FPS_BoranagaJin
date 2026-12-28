@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
+#include "Items/Weapons/ThrowableWeapon/FlashAfterimageSettings.h"
 #include "ThrowableWeaponProjectileData.generated.h"
 
 class UNiagaraSystem;
@@ -111,6 +112,7 @@ struct FPS_BORANAGAJIN_API FThrowableWeaponProjectileData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Flashbang") bool bFlashFadeAudio = true;
 	/** Share of the intensity left for someone looking away from the flash. 1: the direction does not matter. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Flashbang", meta = (ClampMin = "0.0", ClampMax = "1.0")) float FlashBehindScale = 0.25f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Flashbang") FFlashAfterimageSettings FlashAfterimage;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Flashbang") EEnemyFlashReaction EnemyFlashReaction = EEnemyFlashReaction::StunAndBlind;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Flashbang", meta = (ClampMin = "0.0", Units = "s")) float EnemyFlashMinDuration = 1.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Flashbang", meta = (ClampMin = "0.0", Units = "s")) float EnemyFlashMaxDuration = 5.f;

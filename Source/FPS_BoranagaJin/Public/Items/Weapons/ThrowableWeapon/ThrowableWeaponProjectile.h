@@ -136,6 +136,7 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float OwnerDamageScale = 1.f;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") bool bExplosionDamagesWindows = true;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float FlashBehindScale = 0.25f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") FFlashAfterimageSettings FlashAfterimage;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") EEnemyFlashReaction EnemyFlashReaction = EEnemyFlashReaction::StunAndBlind;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float EnemyFlashMinDuration = 1.f;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float EnemyFlashMaxDuration = 5.f;
