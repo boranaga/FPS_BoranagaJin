@@ -4,8 +4,8 @@
 | --- | --- |
 | 프로젝트 | Unreal Engine FPS (`FPS_BORANAGAJIN`) |
 | 목표 엔진 | Unreal Engine 5.7 / C++ 중심 |
-| 문서 버전 | 1.11 (문소리 반응) |
-| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황), 2026-12-22 (v1.3 Phase 4), 2026-12-22 (v1.4 Phase 5), 2026-12-26 (v1.5 Flee 수정), 2026-12-26 (v1.6 Patrol 수정), 2026-12-26 (v1.7 문 열기), 2026-12-26 (v1.8 Hearing 설명), 2026-12-26 (v1.9 도착 판정 수정), 2026-12-26 (v1.10 Flee 중 문 열기), 2026-12-27 (v1.11 문소리 반응) |
+| 문서 버전 | 1.12 (섬광탄과 연막탄) |
+| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황), 2026-12-22 (v1.3 Phase 4), 2026-12-22 (v1.4 Phase 5), 2026-12-26 (v1.5 Flee 수정), 2026-12-26 (v1.6 Patrol 수정), 2026-12-26 (v1.7 문 열기), 2026-12-26 (v1.8 Hearing 설명), 2026-12-26 (v1.9 도착 판정 수정), 2026-12-26 (v1.10 Flee 중 문 열기), 2026-12-27 (v1.11 문소리 반응), 2026-12-28 (v1.12 섬광탄과 연막탄) |
 | 코드 기준 | Git `c5a5159` (Enemy 관련 소스는 `8af2420` 이후 변경 없음) |
 | 대상 | 우주선 내부의 고지능 괴물 크리쳐 Enemy AI |
 | 권장 경로 | `Docs/EnemyAI_Design.md` |
@@ -35,7 +35,7 @@ v1.0은 저장소 없이 2026-11-22 스냅샷으로 작성했다. **v1.1에서�
 
 | 기존 기능 | 실제 API / 위치 | 설계 방향 |
 | --- | --- | --- |
-| Sight + 가스 필터 | `AEnemyBaseAIController::ApplyGasFilteredSight` → `SM::OnTargetFound/OnTargetMissed` | Evidence `SightConfirmed/SightLost`로 이중 기록. 전략 모드에서는 Sight 직후 Chase 강제를 결정 계층으로 위임 (§2.5.3) |
+| Sight + 가스 필터 (v1.12부터 연막과 섬광 실명도 여기서 걸러짐, §12.18) | `AEnemyBaseAIController::ApplyGasFilteredSight` → `SM::OnTargetFound/OnTargetMissed` | Evidence `SightConfirmed/SightLost`로 이중 기록. 전략 모드에서는 Sight 직후 Chase 강제를 결정 계층으로 위임 (§2.5.3) |
 | 일반 Hearing | `HandleHearingStimulus` → `SM::SetLastHeardLocation` + `SetState(Investigate)` | Evidence `Hearing`. 전환은 `RequestStateTransition` 경유 |
 | 전투 소음 | `UEnemyCombatNoiseSubsystem` 태그 → `NotifyGunshotHeard`, `NotifyProjectileImpactHeard` | 가청도·오차 반경이 이미 계산되므로 Evidence의 `Confidence`, `ErrorRadiusCm`에 그대로 사용 |
 | 플레이어 조명 | `UEnemyLightSourceSubsystem` → Controller 빔 샘플링 → `NotifyPlayerLightObserved` | Evidence `LightCue`. 직접 발광원(0.5)/간접 패치(0.25) 보간 계수를 신뢰도 차등에 사용 |
@@ -615,6 +615,8 @@ $$A = \left(1 - \frac{d}{R}\right) \times \begin{cases}1 & \text{가려지지 �
 3. 보고 있는 대상이 있고 10m 이내면 Chase를 유지하거나 Chase로 바꾸고 지그재그로 접근한다. 공격 범위 안의 Attack은 착탄이 5m 이내일 때만 바꾼다.
 4. 10m(`ImpactReactionRadius`)보다 멀면, 총성 기억이 있는 Idle·Patrol·TrackBlood에서만 Investigate로 전환한다.
 5. 10m 이내면 EvadeImpact로 전환해 착탄 지점에서 멀어진다. 회피 후 최근 총성 추정이 착탄 지점에서 5.6m 이상 떨어져 있으면 그곳을 조사한다.
+
+섬광에 맞아 멈춘 동안에도 소리는 듣고 상태도 바뀔 수 있지만, 움직이는 것은 멈춤이 끝난 뒤다(v1.12, §12.18).
 
 #### 3.4.5. 조사(Investigate)와 기억
 
@@ -1649,6 +1651,47 @@ flowchart LR
 - 테스트: `FPS.EnemyAI.Hearing.DoorNoise`(주체별 반응, 거리, 끄기, Hide 중 무시), `FPS.EnemyAI.Hearing.DoorDuringWait`(대기 중 들은 소리).
 - 에디터에서 직접 플레이한 확인은 아직 하지 않았다. 거리 값은 시작값이며 플레이하며 조정해야 한다.
 
+### 12.18. 섬광탄과 연막탄 (2026-12-28, v1.12)
+
+**요구:** 섬광탄에 맞은 Enemy는 앞을 보지 못하고 멈춘다(사용자 선택). 연막은 Enemy의 시야만 막는다. 투척 무기 전체 설명은 [ThrowableWeapon_Analysis.md](ThrowableWeapon_Analysis.md)에 있다.
+
+**섬광탄 규칙:**
+
+| 항목 | 내용 |
+| --- | --- |
+| 맞는 조건 | 섬광 지점에서 18m 이내이고, 몸 중심이나 눈높이 중 한 곳이 벽에 가리지 않음 |
+| 지속 시간 | 1~5초. 가까울수록, 섬광 쪽을 보고 있을수록 길다. 등지면 강도가 1/4이다 |
+| 실명 | Sight와 플레이어 손전등 감지를 모두 막는다. 소리는 듣는다 |
+| 멈춤 | 이동 속도 0, 공격 불가. 재생 중인 공격 몽타주와 열던 문은 취소한다 |
+| 기억 | 플레이어를 보고 있었다면 마지막으로 본 위치를 기억한다. 멈춘 동안에는 이 기억이 만료되지 않는다 |
+| 피해 | 없음 |
+| 다시 맞음 | 남은 시간과 새 시간 중 긴 쪽을 쓴다 |
+
+- 새 State를 만들지 않았다. 문 열기(§12.14)처럼 현재 State를 잠시 멈추는 단계이며, `TickComponent`에서 State 갱신보다 먼저 검사한다.
+- 멈춘 동안 피격이나 소리로 State가 바뀔 수 있다. 바뀐 State는 멈춤이 끝난 뒤에 움직이기 시작한다.
+- 10m 이내에서는 섬광탄이 터지는 소리 때문에 EvadeImpact로 바뀐다(§3.4.4). 회피 시간(`ImpactEvadeMaximumTime`, 기본 6초)은 멈춘 동안에도 흐르므로, 멈춤이 끝나면 남은 시간만 섬광 지점에서 멀어진 뒤 이전 행동으로 돌아간다.
+- 끝나면 `ResumeStateAfterPause`가 State의 제한 시간을 멈춘 만큼 늦추고 이동을 다시 요청한다. 문 열기를 마칠 때 쓰던 코드를 분리해 함께 쓴다.
+
+**연막 규칙:** 연막은 `UGasSystemSubsystem`에 등록되는 구 모양의 부피다. 시선이 연막을 지나는 1m마다 광학 깊이 1.5를 더하고, `GasSightOpticalDepthThreshold`(기본 1.6)를 넘으면 가스와 똑같이 시야가 막힌다. 약 1.1m를 지나면 가려진다. 가스 필터를 쓰던 Sight, 손전등 감지, 시야 확인이 모두 그대로 적용되므로 Enemy 쪽에 연막 전용 코드는 없다. 벽 너머의 시선에는 더하지 않는다.
+
+**수류탄:** 피해를 주도록 고쳤다. Enemy는 기존 피격 반응을 그대로 쓴다.
+
+**구현:**
+
+| 파일 | 변경 |
+| --- | --- |
+| `EnemyStateMachineComponent_Flash.cpp` (신규) | `ApplyFlashBlind(Duration, bStun)`, `IsFlashBlind`, `UpdateFlashStun` |
+| `EnemyStateMachineComponent.cpp` | 멈춘 동안 State 갱신을 건너뛰고 목표 속도를 0으로 함 |
+| `EnemyStateMachineComponent_Door.cpp` | `FinishDoorOpen`에서 `ResumeStateAfterPause` 분리. 문 열기 동작은 같다 |
+| `EnemyBaseAIController.cpp` | `IsBlindedByFlash`를 `IsSightBlockedByGas`와 `CanObserveLightPoint`에서 확인 |
+| `GasSystemSubsystem.cpp` | `AddSmoke`, `GetSmokeOpticalDepth` |
+
+**설정:** `DT_ThrowableWeaponProjectile`의 Flashbang 행에 있는 `EnemyFlashReaction`(`Stun and Blind`, `Blind Only`, `None`), `EnemyFlashMinDuration`, `EnemyFlashMaxDuration`, `FlashBehindScale`과 SmokeGrenade 행의 `SmokeExtinctionPerMeter`, `bSmokeBlocksEnemySight`.
+
+**검증:** `FPS.Throwable.FlashStunsEnemy`(반응 3종, 벽 뒤, 방향에 따른 시간, 회복), `FPS.Throwable.SmokeBlocksEnemySight`(연막 통과, 옆, 벽 너머, 사라진 뒤), `FPS.Throwable.GrenadeDamage`. 기존 `FPS.EnemyAI` 테스트도 통과했다. NavMesh가 있는 레벨에서 추적 중에 맞고 다시 추적하는 모습은 아직 PIE로 확인하지 않았다.
+
+**남은 점:** 섬광에 맞았을 때의 전용 애니메이션과 소리가 없어, 지금은 그 자리에 서 있기만 한다.
+
 ## 13. 검증 계획 및 수용 기준
 
 ### 13.1. 자동화 테스트 (수학/전환/수명주기)
@@ -1805,3 +1848,4 @@ v1.1 문서 작업에서 정적 분석으로 끝낸 항목은 체크했다. 나�
 | 1.9 | 2026-12-26 | 전략 이동 도착 판정 수정: §12.15 추가(이동이 멈추는 거리보다 작은 도착 반경을 쓰지 않음) |
 | 1.10 | 2026-12-26 | Flee 중 문 열기: §12.16 추가(문 너머 은신점 선택, 위협에 더 가까운 문 제외, 실패 시 다른 은신점), §12.12와 §12.14 갱신 |
 | 1.11 | 2026-12-27 | 문소리 반응: §12.17 추가(주체별 규칙, 소음 위치와 거리), 조사 도착 판정과 대기 중 소리를 놓치는 문제 수정, §3.4 갱신 |
+| 1.12 | 2026-12-28 | 섬광탄과 연막탄: §12.18 추가(섬광 실명과 멈춤, 멈춘 뒤 State 재개, 연막의 시야 차단), §0.2와 §3.4.4 갱신 |

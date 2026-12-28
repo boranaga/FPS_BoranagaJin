@@ -169,6 +169,8 @@ struct FPlayerLadderPose
 	/** Progress of a path phase (Mount, TopEntry, TopExit), 0..1. */
 	float PhaseAlpha = 0.f;
 	FLadderClimbState Climb;
+	/** Speed of the steps, above 1 while sprinting. */
+	float StepRate = 1.f;
 	FLadderGeometry Geometry;
 	/** Ladder space to world space. */
 	FTransform Ladder = FTransform::Identity;
@@ -246,6 +248,9 @@ public:
 	/** The rung to come back to after a load. */
 	int32 GetLadderRung() const { return LadderRuntime.Climb.Rung; }
 	ELadderPhase GetLadderPhase() const { return LadderRuntime.Phase; }
+	/** Climbs up or down with the sprint key held and stamina left. */
+	UFUNCTION(BlueprintPure, Category = "Movement|Ladder")
+	bool IsLadderSprinting() const { return IsOnLadder() && LadderRuntime.bSprinting; }
 	/** The climber DeltaTime from now. Animation runs before the movement of the frame, so it asks for the coming state. */
 	FPlayerLadderPose GetLadderPose(float DeltaTime = 0.f) const;
 	/** Cuts a yaw input (deg) to the view range on the ladder. Unchanged when not on a ladder. */
@@ -487,8 +492,12 @@ private:
 		float StartYaw = 0.f;
 		/** To turn the view with a turning ladder. */
 		float LadderYaw = 0.f;
-		/** The back key has to be released before it lets go at the bottom. */
+		/** A back key that was already down while getting on must not let go at once. Any step or release of the key clears it. */
 		bool bNeedNewBackPress = false;
+		/** Speed of the steps: 1 = normal, SprintRate = sprint, in between while it blends. */
+		float StepRate = 1.f;
+		/** Moves with the sprint key held: costs stamina like running. */
+		bool bSprinting = false;
 	};
 	FPlayerLadderRuntime LadderRuntime;
 	/** The capsule passes through this ladder until it is clear of it again. */

@@ -393,6 +393,27 @@ float ACharacterPlayer::GetMaxHealth() const
 	return HealthComponent ? HealthComponent->GetMaxHealth() : 0.f;
 }
 
+void ACharacterPlayer::ApplyFlashBlind(float Intensity, float Duration, bool bFadeAudio)
+{
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	APlayerCameraManager* CameraManager = PlayerController && PlayerController->IsLocalController() ? PlayerController->PlayerCameraManager.Get() : nullptr;
+	if (!CameraManager || IsDead() || !(Duration > 0.f)) return;
+	Intensity = FMath::Clamp(Intensity, 0.f, 1.f);
+	// A weak flash must not cut a strong one short.
+	if (CameraManager->bEnableFading && CameraManager->FadeAmount > Intensity) return;
+
+	const UFPSGameUserSettings* UserSettings = UFPSGameUserSettings::Get();
+	const FLinearColor Color = UserSettings && UserSettings->bReduceFlashes ? FLinearColor(0.02f, 0.02f, 0.02f) : FLinearColor::White;
+	const float HoldTime = FMath::Max(0.01f, Duration * 0.4f * Intensity);
+	CameraManager->StartCameraFade(Intensity, Intensity, HoldTime, Color, bFadeAudio, true);
+	GetWorldTimerManager().SetTimer(FlashBlindTimer, FTimerDelegate::CreateWeakLambda(this,
+		[this, WeakCamera = TWeakObjectPtr<APlayerCameraManager>(CameraManager), Intensity, Color, bFadeAudio, ClearTime = Duration - HoldTime]()
+		{
+			// The death fade has taken over the screen by then.
+			if (WeakCamera.IsValid() && !IsDead()) WeakCamera->StartCameraFade(Intensity, 0.f, ClearTime, Color, bFadeAudio, false);
+		}), HoldTime, false);
+}
+
 void ACharacterPlayer::NotifyThrowableWeaponRelease()
 {
 	OnThrowableWeaponReleaseNotify.Broadcast();

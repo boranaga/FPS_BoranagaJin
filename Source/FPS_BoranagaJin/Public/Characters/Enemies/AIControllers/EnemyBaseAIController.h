@@ -60,6 +60,7 @@ private:
     void PollGasFilteredSight();
     /** Raw Sight remains owned by AIPerception; this cache tracks only gas occlusion. */
     TSet<TWeakObjectPtr<AActor>> GasBlockedSightActors;
+    bool IsBlindedByFlash() const;
     bool IsSightBlockedByGas(AActor* Actor) const;
     bool bObservationEnabled = false;
     UPROPERTY(EditAnywhere, Category = "Perception - Gas", meta = (ClampMin = "0.01"))

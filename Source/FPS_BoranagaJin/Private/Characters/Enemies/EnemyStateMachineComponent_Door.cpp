@@ -312,7 +312,12 @@ void UEnemyStateMachineComponent::FinishDoorOpen(bool bOpened)
 	}
 	CancelDoorOpen();
 	Task_StopMovement();
+	ResumeStateAfterPause(Elapsed, bOpened);
+}
 
+void UEnemyStateMachineComponent::ResumeStateAfterPause(float Elapsed, bool bKeepHideLocation)
+{
+	const float Now = GetWorld()->GetTimeSeconds();
 	// The stop does not count against the time limits of the state, and its move starts again.
 	switch (CurrentState)
 	{
@@ -330,7 +335,7 @@ void UEnemyStateMachineComponent::FinishDoorOpen(bool bOpened)
 	case EEnemyStateType::Flee:
 		FleeProgressTime = Now;
 		FleeProgressLocation = Enemy->GetActorLocation();
-		if (bOpened) { Task_MoveToHideLocation(); }
+		if (bKeepHideLocation) { Task_MoveToHideLocation(); }
 		else { bHasValidHideLocation = false; } // UpdateFlee takes another location at once.
 		break;
 	case EEnemyStateType::Search:

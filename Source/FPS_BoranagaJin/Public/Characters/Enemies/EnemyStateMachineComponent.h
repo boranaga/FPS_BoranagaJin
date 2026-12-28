@@ -452,6 +452,11 @@ public:
 	bool IsInDefensiveState() const;
 	void NotifyThreatSeen(AActor* SeenThreat);
 
+	/** A flashbang went off in view (EnemyStateMachineComponent_Flash.cpp). bStun: it also stands still and cannot attack. */
+	void ApplyFlashBlind(float Duration, bool bStun);
+	bool IsFlashBlind() const;
+	bool IsFlashStunned() const { return bFlashStunned; }
+
 	// Called by AIController after UAISense_Hearing detects the sound. Never assigns TargetActor.
 	void NotifyGunshotHeard(const FVector& SoundLocation, float Loudness, float MaxRange,
 		const AActor* NoiseInstigator = nullptr);
@@ -861,6 +866,15 @@ private:
 	void CancelDoorOpen();
 	/** Continue the move of the current state. */
 	void FinishDoorOpen(bool bOpened);
+	/** The current state goes on after a pause: its time limits are moved and its move is requested again. */
+	void ResumeStateAfterPause(float Elapsed, bool bKeepHideLocation);
+
+	/** true while stunned: the state does not run. */
+	bool UpdateFlashStun(float DeltaTime);
+	bool bFlashStunned = false;
+	float FlashBlindUntil = -BIG_NUMBER;
+	float FlashStunUntil = -BIG_NUMBER;
+	float FlashStunStartedAt = 0.f;
 
 	// <Patrol Point>
 private:

@@ -5,6 +5,7 @@
 #include "Items/Item.h"
 #include "Items/PickUpComponent.h"
 #include "Components/InteractionPointComponent.h"
+#include "Objects/FireAreaComponent.h"
 #include "ObjectPoolSubsystem.h"
 #include "Characters/Player/CharacterPlayer.h"
 #include "Items/InventorySystemComponent.h"
@@ -27,6 +28,8 @@ AItemPickUp::AItemPickUp()
     {
         IntactMesh->SetCollisionProfileName(FName("ItemPickUp"));
     }
+
+    FireAreaComponent->SetVisibility(false);
 
 
     PickUpComponent = CreateDefaultSubobject<UPickUpComponent>(TEXT("PickUpComponent"));

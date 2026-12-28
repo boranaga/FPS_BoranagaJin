@@ -437,6 +437,14 @@ struct FPlayerLadderSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ladder|Step", meta = (ClampMin = "0.15", ClampMax = "3.0", Units = "s"))
 	float StepDownTime = 0.6f;
 
+	/** With the sprint key both step times run this much faster. The default is run speed / walk speed (600 / 400). 1 = no sprint, no stamina cost. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ladder|Sprint", meta = (ClampMin = "1.0", ClampMax = "3.0"))
+	float SprintRate = 1.5f;
+
+	/** Time from the normal to the sprint speed and back. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ladder|Sprint", meta = (ClampMin = "0.0", ClampMax = "1.0", Units = "s"))
+	float SprintBlendTime = 0.15f;
+
 	/** Up: the body arrives at this share of the step. The rest is the standstill. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ladder|Step", meta = (ClampMin = "0.3", ClampMax = "1.0"))
 	float UpBodyEnd = 0.8f;
@@ -514,6 +522,8 @@ struct FPlayerLadderSettings
 		};
 		Fix(StepUpTime, 0.74f, 0.15f, 3.f);
 		Fix(StepDownTime, 0.6f, 0.15f, 3.f);
+		Fix(SprintRate, 1.5f, 1.f, 3.f);
+		Fix(SprintBlendTime, 0.15f, 0.f, 1.f);
 		Fix(UpBodyEnd, 0.8f, 0.3f, 1.f);
 		Fix(UpHandStart, 0.08f, 0.f, 0.9f);
 		Fix(UpHandEnd, 0.68f, 0.1f, 1.f);

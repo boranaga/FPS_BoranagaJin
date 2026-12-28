@@ -26,6 +26,8 @@ public:
     void UnregisterPipe(AGasPipe* Pipe);
     ARoom* FindRoomAt(const FVector& Point) const;
     float GetOpticalDepth(const FVector& Start, const FVector& End) const;
+    /** Smoke of a grenade: it only blocks sight. It expires by itself after Duration + FadeTime. */
+    void AddSmoke(const FVector& Center, float Radius, float ExtinctionPerMeter, float GrowTime, float Duration, float FadeTime);
     static bool BlocksSight(const UWorld* World, const FVector& Start, const FVector& End, float Threshold=1.6f);
     static bool BlocksActorSight(const APawn* Observer, const AActor* Target, float Threshold=1.6f);
     /** Harm time is the tail of the exposure interval after any grace period. */
@@ -38,6 +40,18 @@ private:
         TWeakObjectPtr<ARoom> Second;
         TArray<TWeakObjectPtr<ADestructibleDoor>> SharedDoors;
     };
+    struct FSmokeVolume
+    {
+        FVector Center;
+        float Radius;
+        float Extinction;
+        float GrowTime;
+        float Duration;
+        float FadeTime;
+        double StartTime;
+    };
+    float GetSmokeOpticalDepth(const FVector& Start, const FVector& End) const;
+    TArray<FSmokeVolume> SmokeVolumes;
     void RebuildRoomLinks();
     void PropagateBetweenRooms(float DeltaSeconds);
     TArray<FRoomLink> RoomLinks;

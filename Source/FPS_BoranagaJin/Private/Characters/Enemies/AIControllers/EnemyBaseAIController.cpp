@@ -200,11 +200,19 @@ void AEnemyBaseAIController::OnTargetPerceptionUpdated(AActor* Actor, FAIStimulu
     }
 }
 
+bool AEnemyBaseAIController::IsBlindedByFlash() const
+{
+    const AEnemyBase* Enemy = GetEnemyCharacter();
+    const UEnemyStateMachineComponent* SM = IsValid(Enemy) ? Enemy->GetStateMachineComponent() : nullptr;
+    return SM && SM->IsFlashBlind();
+}
+
 // AIPerception owns the raw sight result (range, FOV, affiliation and geometry).
 // Gas only filters successful raw sight; it never manufactures a new sight stimulus.
 bool AEnemyBaseAIController::IsSightBlockedByGas(AActor* Actor) const
 {
     if (!IsValid(Actor) || !IsValid(GetPawn())) return false;
+    if (IsBlindedByFlash()) return true;
     const bool bWasBlocked = GasBlockedSightActors.Contains(TWeakObjectPtr<AActor>(Actor));
     const float Threshold = FMath::Max(0.01f, GasSightOpticalDepthThreshold);
     const float EffectiveThreshold = bWasBlocked
@@ -793,7 +801,7 @@ bool AEnemyBaseAIController::CanObserveLightPoint(
     const FVector& LitSurfaceNormal) const
 {
     const AEnemyBase* Enemy = GetEnemyCharacter();
-    if (!IsValid(Enemy) || !GetWorld()) return false;
+    if (!IsValid(Enemy) || !GetWorld() || IsBlindedByFlash()) return false;
 
     if (UGasSystemSubsystem::BlocksSight(GetWorld(), EyeLocation, Point, GasSightOpticalDepthThreshold)) return false;
 

@@ -183,6 +183,7 @@ float UPlayerBreathingComponent::GetActivity() const
 	{
 		const FPlayerLadderPose Ladder = Movement->GetLadderPose();
 		if (Ladder.Phase != ELadderPhase::Climb) { return Activity.LadderUp; }
+		if (Movement->IsLadderSprinting()) { return Activity.Run; }
 		return Ladder.Climb.Direction > 0 ? Activity.LadderUp : (Ladder.Climb.Direction < 0 ? Activity.LadderDown : Activity.LadderHang);
 	}
 	case EMovementState::EMS_Downed: return Activity.Downed;
@@ -229,7 +230,7 @@ float UPlayerBreathingComponent::GetLadderBreathRate() const
 	if (Ladder.Phase != ELadderPhase::Climb || Ladder.Climb.Direction <= 0) { return 1.f; }
 	// The pull is strongest at this share of a step.
 	constexpr float Pull = 0.25f;
-	const float Period = Movement->GetLadderSettings().StepUpTime;
+	const float Period = Movement->GetLadderSettings().StepUpTime / FMath::Max(Ladder.StepRate, 1.f);
 	const float NextPull = FMath::Fmod(Pull - Ladder.Climb.Progress + 1.f, 1.f) * Period;
 	const float TimeToExhale = State.InhaleRatio * 60.f / FMath::Max(State.GetBreathsPerMinute(Settings), 1.f);
 	return FPlayerBreathState::GetAlignRate(TimeToExhale, NextPull, Period, Settings.Activity.LadderAlign);

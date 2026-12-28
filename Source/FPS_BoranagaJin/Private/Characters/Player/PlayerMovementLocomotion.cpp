@@ -525,11 +525,13 @@ void UPlayerMovementComponent::SyncStaminaActivity(bool bDashFrame)
 	const bool bActive = ActionState == EPlayerActionState::Normal && !CharacterPlayer->IsDead();
 	if (!bIsDashing && bIsRunning && !StaminaComponent->CanRun()) bIsRunning = false;
 	const bool bDashActive = bDashFrame || bIsDashing;
-	const bool bDrain = bActive && CurrentMovementState == EMovementState::EMS_Move &&
+	const bool bRunDrain = CurrentMovementState == EMovementState::EMS_Move &&
 		bIsRunning && !bDashActive && Input.MovementInput2D.Y > 0.f &&
 		FVector::DotProduct(ActualVelocity, Input.WorldInputDir) > 1.0 && Velocity.Size2D() > 1.0;
+	// A sprint on a ladder costs the same per second as running.
+	const bool bDrain = bActive && (bRunDrain || IsLadderSprinting());
 	// Recovery and running drain are mutually exclusive. No recovery during dash, downed or dead.
-	// Climbing costs nothing, but only a climber who hangs still recovers.
+	// Climbing at normal speed costs nothing, but only a climber who hangs still recovers.
 	const bool bClimbing = CurrentMovementState == EMovementState::EMS_Ladder &&
 		(LadderRuntime.Phase != ELadderPhase::Climb || LadderRuntime.Climb.Direction != 0);
 	StaminaComponent->SetMovementActivity(bDrain, bActive && !bDashActive && !bDrain && !bClimbing);

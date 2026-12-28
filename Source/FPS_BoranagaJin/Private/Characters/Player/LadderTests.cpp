@@ -137,8 +137,11 @@ bool FLadderSettingsTest::RunTest(const FString& Parameters)
 	S.StepUpTime = NAN;
 	S.StepDownTime = -1.f;
 	S.MountTime = 0.f;
+	S.SprintRate = 0.f;
+	S.SprintBlendTime = NAN;
 	S.Validate();
 	TestTrue(TEXT("times usable"), FMath::IsFinite(S.StepUpTime) && S.StepUpTime > 0.f && S.StepDownTime > 0.f && S.MountTime > 0.f);
+	TestTrue(TEXT("sprint never slower"), S.SprintRate >= 1.f && FMath::IsFinite(S.SprintBlendTime));
 	return true;
 }
 

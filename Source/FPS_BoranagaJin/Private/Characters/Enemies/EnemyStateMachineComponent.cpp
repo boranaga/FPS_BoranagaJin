@@ -303,6 +303,11 @@ void UEnemyStateMachineComponent::TickComponent(
 	{
 		AIController = Cast<AEnemyBaseAIController>(Enemy->GetController());
 	}
+	if (UpdateFlashStun(DeltaTime))
+	{
+		ApplyStateMovementSpeed(DeltaTime, true);
+		return;
+	}
 	UpdateChaseExhaustion();
 	RefreshThreatFromSight();
 	UpdateState(DeltaTime);
@@ -389,6 +394,7 @@ bool UEnemyStateMachineComponent::IsStationaryMovementState(EEnemyStateType Stat
 
 float UEnemyStateMachineComponent::GetDesiredStateMovementSpeed() const
 {
+	if (bFlashStunned) { return 0.f; }
 	// Preserve the old behavior if per-state movement is disabled, but still
 	// allow a short hit reaction when ordinary Chase is active.
 	const float BaseSpeed = bEnableStateMovementSpeed

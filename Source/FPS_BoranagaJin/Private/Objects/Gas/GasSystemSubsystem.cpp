@@ -15,7 +15,7 @@ TStatId UGasSystemSubsystem::GetStatId() const
 }
 void UGasSystemSubsystem::Deinitialize()
 {
-    Rooms.Reset(); Pipes.Reset(); Accumulator = 0.f;
+    Rooms.Reset(); Pipes.Reset(); SmokeVolumes.Reset(); Accumulator = 0.f;
     ProtectedSecondsThisStep.Reset();
     RoomLinks.Reset();
     InvalidateRoomLinks();
@@ -71,6 +71,52 @@ float UGasSystemSubsystem::GetOpticalDepth(const FVector& Start, const FVector& 
 {
     float Depth = 0.f;
     for (const auto& Entry : Rooms) if (const ARoom* Room = Entry.Get()) Depth += Room->GetOpticalDepth(Start, End);
+    return Depth + GetSmokeOpticalDepth(Start, End);
+}
+void UGasSystemSubsystem::AddSmoke(const FVector& Center, float Radius, float ExtinctionPerMeter, float GrowTime, float Duration, float FadeTime)
+{
+    if (!GetWorld() || Center.ContainsNaN() || !(Radius > 0.f) || !(ExtinctionPerMeter > 0.f) || !(Duration > 0.f)) return;
+    const double Now = GetWorld()->GetTimeSeconds();
+    SmokeVolumes.RemoveAllSwap([Now](const FSmokeVolume& Smoke) { return Now - Smoke.StartTime >= Smoke.Duration + Smoke.FadeTime; });
+    // The grenade lies on the floor. From a little higher, low furniture does not count as a wall.
+    FHitResult Hit;
+    FVector Middle = Center + FVector(0.f, 0.f, FMath::Min(120.f, 0.5f * Radius));
+    if (GetWorld()->LineTraceSingleByObjectType(Hit, Center, Middle, FCollisionObjectQueryParams(ECC_WorldStatic))) Middle = (Center + Hit.Location) * 0.5f;
+    SmokeVolumes.Add({ Middle, Radius, ExtinctionPerMeter, FMath::Max(0.f, GrowTime), Duration, FMath::Max(0.f, FadeTime), Now });
+}
+float UGasSystemSubsystem::GetSmokeOpticalDepth(const FVector& Start, const FVector& End) const
+{
+    const FVector Line = End - Start;
+    const double Length = Line.Size();
+    if (SmokeVolumes.IsEmpty() || Length <= KINDA_SMALL_NUMBER) return 0.f;
+    const FVector Direction = Line / Length;
+    const double Now = GetWorld()->GetTimeSeconds();
+    float Depth = 0.f;
+    for (const FSmokeVolume& Smoke : SmokeVolumes)
+    {
+        const double Age = Now - Smoke.StartTime;
+        if (Age >= Smoke.Duration + Smoke.FadeTime) continue;
+        const double Grown = Smoke.GrowTime > 0.f ? FMath::Min(1.0, Age / Smoke.GrowTime) : 1.0;
+        const double Density = Age <= Smoke.Duration ? 1.0 : 1.0 - (Age - Smoke.Duration) / Smoke.FadeTime;
+        const double Radius = Smoke.Radius * FMath::Lerp(0.2, 1.0, Grown);
+
+        // Part of the line inside the sphere.
+        const double Middle = FVector::DotProduct(Smoke.Center - Start, Direction);
+        const double HalfSquared = Radius * Radius - FVector::DistSquared(Start + Direction * Middle, Smoke.Center);
+        if (HalfSquared <= 0.0) continue;
+        const double Half = FMath::Sqrt(HalfSquared);
+        const double Enter = FMath::Max(0.0, Middle - Half);
+        const double Exit = FMath::Min(Length, Middle + Half);
+        if (Exit <= Enter) continue;
+
+        // Smoke does not pass a wall: skip a line that runs through the sphere on the other side of one.
+        FHitResult Hit;
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(SmokeWall), false);
+        const FVector Inside = Start + Direction * (0.5 * (Enter + Exit));
+        if (GetWorld()->LineTraceSingleByObjectType(Hit, Smoke.Center, Inside, FCollisionObjectQueryParams(ECC_WorldStatic), Params)) continue;
+
+        Depth += static_cast<float>((Exit - Enter) / 100.0 * Smoke.Extinction * Density);
+    }
     return Depth;
 }
 bool UGasSystemSubsystem::BlocksSight(const UWorld* World, const FVector& Start, const FVector& End, float Threshold)

@@ -45,7 +45,6 @@ public:
 	void InitUI();
 	void ReleaseUI();
 	void LoadData();
-	void LoadDataPost();
 	virtual void OnItemStateRestored() override;
 	virtual void OnActivateFromPool() override;
 	virtual void OnDeactivateToPool() override;
@@ -117,23 +116,6 @@ protected:
 	void EnterState(EThrowableWeaponStateType NewState);
 	void ExitState(EThrowableWeaponStateType OldState);
 	void UpdateState(float DeltaTime);
-	void UpdateIdle(float DeltaTime);
-	void UpdateAiming(float DeltaTime);
-	void UpdateThrown(float DeltaTime);
-	void UpdateSwitching(float DeltaTime);
-	virtual void OnEnterIdle();
-	virtual void OnEnterAiming();
-	virtual void OnEnterThrown();
-
-	// Throwable lifecycle
-	virtual void StartFuse();
-
-	UFUNCTION()
-	virtual void OnFuseExpired();
-
-	virtual void ActivateThrowable();
-	virtual void ResetThrowable();
-
 	// Throw
 public:
 	void Throw(const FVector& BaseThrowDirection);
@@ -224,12 +206,7 @@ protected:
 protected:
 	// Throwable settings
 	// UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable") TObjectPtr<UStaticMeshComponent> ItemMesh;
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Throwable|Throw") float ThrowStrength = 1500.f;
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Throwable|Throw") float ThrowUpwardBias = 0.15f;
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Throwable|Fuse") float FuseTime = 3.f;
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Throwable|Socket") FName HandSocketName = TEXT("ThrowableSocket");
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|State") EThrowableWeaponStateType CurrentState = EThrowableWeaponStateType::Idle;
-	FTimerHandle FuseTimerHandle;
 
 	// Weapon data
 	UPROPERTY(EditAnywhere, Category = "Weapon") TSoftObjectPtr<UDataTable> WeaponDataTable;
@@ -371,7 +348,7 @@ protected:
 	float TrajectorySimulationFrequency = 60.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Throwable|Trajectory", meta = (ClampMin = "0.016", UIMin = "0.033", UIMax = "0.1"))
-	float TrajectoryRefreshInterval = 0.01f;
+	float TrajectoryRefreshInterval = 0.033f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Throwable|Trajectory", meta = (ClampMin = "1", UIMin = "1", UIMax = "4"))
 	int32 TrajectoryRenderPointStride = 2;

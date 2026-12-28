@@ -16,6 +16,16 @@ enum class EThrowableProjectileType : uint8
 	SmokeGrenade UMETA(DisplayName = "Smoke Grenade")
 };
 
+UENUM(BlueprintType)
+enum class EEnemyFlashReaction : uint8
+{
+	/** Blind, stands still and cannot attack. */
+	StunAndBlind	UMETA(DisplayName = "Stun and Blind"),
+	/** Loses sight only; keeps acting on what it remembers and hears. */
+	BlindOnly		UMETA(DisplayName = "Blind Only"),
+	None			UMETA(DisplayName = "None")
+};
+
 USTRUCT(BlueprintType)
 struct FPS_BORANAGAJIN_API FThrowableWeaponProjectileData : public FTableRowBase
 {
@@ -85,6 +95,10 @@ struct FPS_BORANAGAJIN_API FThrowableWeaponProjectileData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Grenade", meta = (ClampMin = "0.0")) float MaxExplosionRadius = 450.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Grenade", meta = (ClampMin = "0.01")) float ExplosionDamageFalloffExponent = 1.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Grenade") bool bExplosionRequiresLineOfSight = true;
+	/** Share of the explosion damage the thrower takes. 0: none. Needs bCanAffectOwner. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Grenade", meta = (ClampMin = "0.0", ClampMax = "1.0")) float OwnerDamageScale = 1.f;
+	/** The explosion damages destructible windows, so a broken one lets the air out. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Grenade") bool bExplosionDamagesWindows = true;
 
 	// ---------------------------------------------------------------------
 	// Flashbang
@@ -95,13 +109,24 @@ struct FPS_BORANAGAJIN_API FThrowableWeaponProjectileData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Flashbang", meta = (ClampMin = "0.01")) float FlashDistanceFalloffExponent = 1.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Flashbang") bool bFlashRequiresLineOfSight = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Flashbang") bool bFlashFadeAudio = true;
+	/** Share of the intensity left for someone looking away from the flash. 1: the direction does not matter. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Flashbang", meta = (ClampMin = "0.0", ClampMax = "1.0")) float FlashBehindScale = 0.25f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Flashbang") EEnemyFlashReaction EnemyFlashReaction = EEnemyFlashReaction::StunAndBlind;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Flashbang", meta = (ClampMin = "0.0", Units = "s")) float EnemyFlashMinDuration = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Flashbang", meta = (ClampMin = "0.0", Units = "s")) float EnemyFlashMaxDuration = 5.f;
 
 	// ---------------------------------------------------------------------
 	// Smoke Grenade
 	// ---------------------------------------------------------------------
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Smoke", meta = (ClampMin = "0.0")) float SmokeDuration = 15.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Smoke", meta = (ClampMin = "0.0")) float SmokeRadius = 500.f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Smoke") bool bSmokeBlocksVisibilityTrace = true;
+	/** Hides what is behind the smoke from Enemies. No collision is used, so interaction and other traces pass. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Smoke") bool bSmokeBlocksEnemySight = true;
+	/** Optical depth per meter of smoke. An Enemy loses sight at its GasSightOpticalDepthThreshold (1.6 by default). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Smoke", meta = (ClampMin = "0.0")) float SmokeExtinctionPerMeter = 1.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Smoke", meta = (ClampMin = "0.0", Units = "s")) float SmokeGrowTime = 1.5f;
+	/** The smoke thins out for this long after SmokeDuration. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Smoke", meta = (ClampMin = "0.0", Units = "s")) float SmokeFadeTime = 3.f;
 
 	// ---------------------------------------------------------------------
 	// Legacy / optional features preserved from the existing projectile

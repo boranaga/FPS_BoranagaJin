@@ -158,6 +158,9 @@ public:
 
 	void NotifyThrowableWeaponRelease();
 
+	/** Flashbang: the screen turns white, holds and clears within Duration. Dark instead of white with bReduceFlashes. */
+	void ApplyFlashBlind(float Intensity, float Duration, bool bFadeAudio);
+
 #pragma region SaveablePlayerInterface
 public:
 	virtual void WritePlayerSaveData(FPlayerSaveData& OutSaveData) const override;
@@ -244,6 +247,8 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Audio", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UFootstepComponent> FootstepComponent;
+
+	FTimerHandle FlashBlindTimer;
 
 	/** Breathing sounds and the rhythm of the breath sway (Docs/PlayerBreathing_Design.md). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Audio", meta = (AllowPrivateAccess = "true"))

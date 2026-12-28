@@ -1,0 +1,50 @@
+"""Synthesize the sounds the project has no recording for. usage: python make_throwable_sounds.py <output folder>"""
+import os
+import sys
+import numpy as np
+from scipy import signal
+from scipy.io import wavfile
+
+OUT, RATE = sys.argv[1], 48000
+rng = np.random.default_rng(7)
+
+
+def band(x, low, high):
+    return signal.sosfilt(signal.butter(2, [low, high], "bandpass", fs=RATE, output="sos"), x)
+
+
+def save(name, x, peak_db):
+    x = x / np.abs(x).max() * 10 ** (peak_db / 20)
+    wavfile.write(os.path.join(OUT, name + ".wav"), RATE, (x * 32767).astype(np.int16))
+
+
+def time(seconds):
+    return np.arange(int(seconds * RATE)) / RATE
+
+
+os.makedirs(OUT, exist_ok=True)
+# A small metal can on a hard floor: a click, a few inharmonic partials and a dull body.
+for index, pitch in enumerate((1.0, 1.09, 0.93), 1):
+    t = time(0.32)
+    x = 0.8 * band(rng.standard_normal(len(t)), 1500, 9000) * np.exp(-t / 0.004) / 2
+    for f, a, decay in ((1130, 0.55, 0.045), (1870, 0.4, 0.035), (2960, 0.3, 0.028), (4630, 0.18, 0.018), (260, 0.7, 0.03)):
+        x += a * np.sin(2 * np.pi * f * pitch * (1 + rng.uniform(-0.02, 0.02)) * t + rng.uniform(0, 6)) * np.exp(-t / decay)
+    x[-960:] *= np.linspace(1, 0, 960)
+    save("SW_Throwable_Bounce_%02d" % index, x, -3)
+
+# Pop, then gas that rushes out and slowly runs dry. As long as the default SmokeDuration.
+t = time(15.0)
+noise = rng.standard_normal(len(t))
+wobble = 1 + 0.12 * signal.sosfilt(signal.butter(1, 6, fs=RATE, output="sos"), rng.standard_normal(len(t))) * 60
+hiss = (band(noise, 2500, 9000) + 0.6 * band(noise, 500, 1800)) * np.clip(wobble, 0.6, 1.4)
+hiss *= np.interp(t, [0, 0.05, 1.0, 4.0, 11.0, 15.0], [0, 1, 0.8, 0.45, 0.25, 0])
+pop = (np.sin(2 * np.pi * 95 * t) * np.exp(-t / 0.05) + band(rng.standard_normal(len(t)), 300, 4000) * np.exp(-t / 0.02)) * 1.6
+save("SW_Smoke_Hiss", hiss + pop, -4)
+
+# A hard crack with a short room tail: brighter and shorter than the grenade.
+t = time(1.6)
+n = rng.standard_normal(len(t))
+x = 2.2 * n * np.exp(-t / 0.006) + 0.9 * band(n, 700, 7000) * np.exp(-t / 0.05) + 0.35 * band(n, 200, 2500) * np.exp(-t / 0.28)
+x += 1.4 * np.sin(2 * np.pi * 70 * t) * np.exp(-t / 0.06)
+x[-4800:] *= np.linspace(1, 0, 4800)
+save("SW_Flashbang_Bang", np.tanh(x * 1.2), -0.5)

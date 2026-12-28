@@ -129,7 +129,16 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") bool bFlashFadeAudio = true;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float SmokeDuration = 15.f;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float SmokeRadius = 500.f;
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") bool bSmokeBlocksVisibilityTrace = true;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") bool bSmokeBlocksEnemySight = true;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float SmokeExtinctionPerMeter = 1.5f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float SmokeGrowTime = 1.5f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float SmokeFadeTime = 3.f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float OwnerDamageScale = 1.f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") bool bExplosionDamagesWindows = true;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float FlashBehindScale = 0.25f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") EEnemyFlashReaction EnemyFlashReaction = EEnemyFlashReaction::StunAndBlind;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float EnemyFlashMinDuration = 1.f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float EnemyFlashMaxDuration = 5.f;
 	UPROPERTY() USoundBase* DetonationSound = nullptr;
 	UPROPERTY() USoundBase* FlashSound = nullptr;
 	UPROPERTY() USoundBase* SmokeStartSound = nullptr;
@@ -194,6 +203,8 @@ protected:
 	void ApplyFlashEffect(const FVector& CenterLocation);
 	float CalculateFlashIntensity(const FVector& CenterLocation, const AActor* TargetActor) const;
 	bool HasEffectLineOfSight(const FVector& CenterLocation, const AActor* TargetActor) const;
+	/** Where an effect reaches the target: the middle of an object, not its pivot on the floor. */
+	static FVector GetEffectTargetPoint(const AActor* TargetActor);
 	bool FindActorsInRadius(const FVector& CenterLocation, float SearchRadius, TArray<AActor*>& OutActors, bool bIncludeOwner) const;
 
 private:
@@ -211,7 +222,6 @@ public:
 
 	void ApplyExplosiveDamage(bool bCanExplosiveDamage, FVector CenterLocation);
 	void ApplyDamage(AActor* OtherActor, float DamageAmount, EGameDamageType DamageType, bool bCanForceDamage, const FName BoneName, TEnumAsByte<EPhysicalSurface> SurfaceType = SurfaceType1, const FVector ImpulseDirection = FVector::ZeroVector, const FVector ImpactPoint = FVector::ZeroVector);
-	bool SearchOverlappedActor(FVector CenterLocation, float SearchRadius, TArray<AActor*>& OverlappedActors);
 
 	UFUNCTION()
 	void HandleProjectileBounce(const FHitResult& ImpactResult, const FVector& ImpactVelocity);
@@ -249,7 +259,7 @@ protected:
 	USoundBase* HitSound_Enemy = nullptr;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sound")
 	USoundBase* HitSound_Energy = nullptr;
-	void PlaySoundAtLocationByMaterial(EPhysicalSurface SurfaceType, FVector Location); //TODO: SoundSystem�� ����
+	void PlaySoundAtLocationByMaterial(EPhysicalSurface SurfaceType, FVector Location, float VolumeMultiplier = 1.f); //TODO: SoundSystem�� ����
 #pragma endregion
 
 #pragma region HitScan
@@ -362,6 +372,7 @@ protected:
 	void ReportImpactNoiseToAI(const FVector& ImpactLocation, const FVector& IncomingTravelDirection);
 
 	/** Reset when a pooled projectile is reused. */
+	float LastBounceSoundTime = -BIG_NUMBER;
 	float LastReportedImpactNoiseTime = -BIG_NUMBER;
 	FVector LastReportedImpactNoiseLocation = FVector::ZeroVector;
 #pragma endregion
