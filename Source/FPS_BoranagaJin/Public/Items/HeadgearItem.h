@@ -28,6 +28,9 @@ public:
     /** Consume protection for this exposure and return the time protected in seconds. */
     virtual float ConsumeGasProtection(float ExposureSeconds) { return 0.f; }
 
+    /** Multiplies how long a flashbang blinds the wearer. */
+    virtual float GetFlashBlindDurationScale() const { return 1.f; }
+
     UFUNCTION(BlueprintPure, Category = "Headgear|Mesh")
     UStaticMeshComponent* GetHeadgearMesh() const { return HeadgearMesh.Get(); }
 

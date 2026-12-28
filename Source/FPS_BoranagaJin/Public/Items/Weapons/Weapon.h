@@ -29,6 +29,7 @@ class ACharacterPlayer;
 class AProjectileShell;
 class AProjectile;
 class AWeaponAttachmentItem;
+class AWeaponSuppressorAttachmentItem;
 class UWeaponInventorySlotWidget;
 
 class UAmmoCounterWidget;
@@ -102,6 +103,9 @@ public:
 	AWeaponAttachmentItem* GetMountedAttachment(EWeaponAttachmentSlot SlotType) const;
 
 	TSubclassOf<UWeaponInventorySlotWidget> GetInventorySlotWidgetOverride() const;
+
+	/** nullptr without a suppressor in the Muzzle slot. */
+	const AWeaponSuppressorAttachmentItem* GetMountedSuppressor() const;
 
 	virtual bool WriteItemSaveData(FItemInstanceSaveData& OutSaveData) override;
 	virtual bool LoadItemSaveData(const FItemInstanceSaveData& SaveData) override;
@@ -495,6 +499,8 @@ protected:
 
 	void ReportReloadingSoundToAI();
 	void ReportFiringSoundToAI();
+	/** Quieter and muffled with a suppressor. */
+	void PlayFireSound(USoundBase* FireSound);
 #pragma endregion
 
 #pragma region Niagara

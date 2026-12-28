@@ -98,5 +98,10 @@ enum class ESoundID : uint8
     // Climbing a ladder: a hand on a rung, a foot on a rung, letting go (append only).
     Ladder_Grab,
     Ladder_Step,
-    Ladder_Release
+    Ladder_Release,
+
+    // Night vision goggles, heard by the player only (append only).
+    NightVision_On,
+    NightVision_Off,
+    NightVision_Empty
 };

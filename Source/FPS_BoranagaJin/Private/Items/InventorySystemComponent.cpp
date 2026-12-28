@@ -13,6 +13,7 @@
 #include "Items/FlashlightItem.h"
 #include "Animations/PlayerCharacterAnimInstance.h"
 #include "Items/HeadgearItem.h"
+#include "Items/NightVisionItem.h"
 #include "SaveSystem/QuickSlotSaveData.h"
 #include "Misc/EnumRange.h"
 #include "Templates/UnrealTemplate.h"
@@ -106,6 +107,11 @@ void UInventorySystemComponent::BindPlayerInput(APlayerController* NewController
 
 	InputBindingHandles.Add(Input->BindActionValueLambda(FlashLightAction, ETriggerEvent::Started,
 		[this](const FInputActionValue&) { HandleFlashLightAction(); }).GetHandle());
+	if (NightVisionAction)
+	{
+		InputBindingHandles.Add(Input->BindActionValueLambda(NightVisionAction, ETriggerEvent::Started,
+			[this](const FInputActionValue&) { HandleNightVisionAction(); }).GetHandle());
+	}
 	const UInputAction* SlotActions[] = { QuickSlot1Action, QuickSlot2Action, QuickSlot3Action, QuickSlot4Action, QuickSlot5Action };
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(SlotActions); ++Index)
 	{
@@ -1262,6 +1268,10 @@ void UInventorySystemComponent::NotifyItemDepletionChanged(const AItem* Item)
 	{
 		OnItemDepletionChanged.Broadcast(ItemInventory);
 	}
+	else if (Item == GetEquippedHeadgear())
+	{
+		OnHeadgearSlotChanged.Broadcast(GetHeadgearSlot());
+	}
 }
 
 int32 UInventorySystemComponent::FindFlashlightBatterySlot() const
@@ -1282,9 +1292,11 @@ void UInventorySystemComponent::ReplaceFlashlightBattery(FName InventoryName, in
 bool UInventorySystemComponent::TryReplaceFlashlightBattery(FName InventoryName, int32 SlotIndex)
 {
 	if (bEquipmentTransactionInProgress || !IsValid(PlayerOwner)) return false;
-	if (InventoryName != FName(TEXT("ItemInventory")) || !ItemInventory.IsValidIndex(SlotIndex)) return false;
-	AFlashlightItem* Light = Cast<AFlashlightItem>(ItemInventory[SlotIndex].GetItem());
-	if (!IsValid(Light) || !Light->NeedsBatteryReplacement()) return false;
+	EInventoryName Type = EInventoryName::Item;
+	if (!ResolveInventoryName(InventoryName, Type) || (Type != EInventoryName::Item && Type != EInventoryName::Headgear)) return false;
+	const TArray<FInventorySlot>& Slots = *GetInventoryConst(Type);
+	AItem* Item = Slots.IsValidIndex(SlotIndex) ? Slots[SlotIndex].GetItem() : nullptr;
+	if (!IsValid(Item) || !Item->NeedsBatteryReplacement()) return false;
 
 	const int32 BatterySlot = FindFlashlightBatterySlot();
 	if (BatterySlot == INDEX_NONE) return false;
@@ -1292,7 +1304,7 @@ bool UInventorySystemComponent::TryReplaceFlashlightBattery(FName InventoryName,
 	const float Charge = CastChecked<ABatteryItem>(ItemInventory[BatterySlot].GetItem())->GetBatteryCharge();
 	if (!RemoveItemAtSlot(ItemInventory, BatterySlot, 1, false)) return false;
 
-	const bool bReplaced = Light->ReplaceBatteryByCharge(Charge);
+	const bool bReplaced = Item->ReplaceBatteryByCharge(Charge);
 	NotifyItemInventoryChanged();
 	return bReplaced;
 }
@@ -2487,6 +2499,12 @@ bool UInventorySystemComponent::TryTransferWeaponAttachment(FName WeaponInventor
 	NotifyItemInventoryChanged();
 	NotifyWeaponInventoriesChanged();
 	return true;
+}
+
+void UInventorySystemComponent::HandleNightVisionAction()
+{
+	if (IsGameplayItemInputBlocked() || !IsHeadgearActuallyEquipped()) return;
+	if (ANightVisionItem* NightVision = Cast<ANightVisionItem>(GetEquippedHeadgear())) NightVision->TogglePower();
 }
 
 bool UInventorySystemComponent::TryAttachHeadgear(AHeadgearItem* Item)

@@ -86,6 +86,12 @@ public:
 	virtual bool IsDepleted() const { return false; }
 	/** Nearly used up, but not depleted yet. */
 	virtual bool IsRunningLow() const { return false; }
+	/** Battery powered and low or depleted: the inventory offers the battery replacement. */
+	virtual bool NeedsBatteryReplacement() const { return false; }
+	/** Puts in a new battery with this charge. The old charge is lost. The inventory uses up the battery item itself. */
+	virtual bool ReplaceBatteryByCharge(float NewBatteryCharge) { return false; }
+	/** True if the owning inventory holds a battery to swap in. */
+	bool HasSpareBattery() const;
 	UTexture2D* GetInventoryImage() const;
 protected:
 	UPROPERTY(Transient)

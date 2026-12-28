@@ -34,6 +34,7 @@ const TArray<FGameKeyBindingRow>& GameKeyBindings::GetRows()
 
 			{ "Interact", Item, LOCTEXT("Interact", "상호작용"), { "Interact" } },
 			{ "SecondaryUse", Item, LOCTEXT("SecondaryUse", "손전등 / 보조 동작"), { "SecondaryUse" } },
+			{ "NightVision", Item, LOCTEXT("NightVision", "야간 투시경 켜기 / 끄기"), { "NightVision" } },
 			{ "Slot1", Item, LOCTEXT("Slot1", "슬롯 1"), { "Slot1" } },
 			{ "Slot2", Item, LOCTEXT("Slot2", "슬롯 2"), { "Slot2" } },
 			{ "Slot3", Item, LOCTEXT("Slot3", "슬롯 3"), { "Slot3" } },

@@ -120,6 +120,12 @@ UTexture2D* AItem::GetInventoryImage() const
 	return IsRunningLow() && LowItemImage ? LowItemImage.Get() : ItemImage;
 }
 
+bool AItem::HasSpareBattery() const
+{
+	const UInventorySystemComponent* Inventory = IsValid(Character) ? Character->GetInventorySystemComponent() : nullptr;
+	return IsValid(Inventory) && Inventory->HasFlashlightBattery();
+}
+
 bool AItem::AttachItemToPlayer(ACharacterPlayer* TargetCharacter)
 {
 	return false;

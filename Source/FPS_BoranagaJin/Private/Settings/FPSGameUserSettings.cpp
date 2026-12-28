@@ -67,6 +67,7 @@ void UFPSGameUserSettings::ResetFPSValues()
 
 	bShowCrosshair = true;
 	CrosshairColor = 0;
+	NightVisionViewShape = ENightVisionViewShape::ItemDefault;
 
 	CameraShakeScale = 1.f;
 	HeadBobScale = 1.f;
@@ -109,6 +110,7 @@ void UFPSGameUserSettings::SanitizeFPSValues()
 	if (!FMath::IsFinite(FrameRateLimit) || FrameRateLimit < 0.f) { FrameRateLimit = 120.f; }
 
 	CrosshairColor = FMath::Clamp(CrosshairColor, 0, GetCrosshairColors().Num());
+	if (NightVisionViewShape >= ENightVisionViewShape::Custom) { NightVisionViewShape = ENightVisionViewShape::ItemDefault; }
 	ColorVisionMode = FMath::Clamp(ColorVisionMode, 0, 3);
 	for (EHoldToggleMode* Mode : { &AimMode, &CrouchMode, &SprintMode, &LeanMode })
 	{

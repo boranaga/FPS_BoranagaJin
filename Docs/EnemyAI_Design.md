@@ -4,8 +4,8 @@
 | --- | --- |
 | 프로젝트 | Unreal Engine FPS (`FPS_BORANAGAJIN`) |
 | 목표 엔진 | Unreal Engine 5.7 / C++ 중심 |
-| 문서 버전 | 1.12 (섬광탄과 연막탄) |
-| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황), 2026-12-22 (v1.3 Phase 4), 2026-12-22 (v1.4 Phase 5), 2026-12-26 (v1.5 Flee 수정), 2026-12-26 (v1.6 Patrol 수정), 2026-12-26 (v1.7 문 열기), 2026-12-26 (v1.8 Hearing 설명), 2026-12-26 (v1.9 도착 판정 수정), 2026-12-26 (v1.10 Flee 중 문 열기), 2026-12-27 (v1.11 문소리 반응), 2026-12-28 (v1.12 섬광탄과 연막탄) |
+| 문서 버전 | 1.13 (소음기 총성) |
+| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황), 2026-12-22 (v1.3 Phase 4), 2026-12-22 (v1.4 Phase 5), 2026-12-26 (v1.5 Flee 수정), 2026-12-26 (v1.6 Patrol 수정), 2026-12-26 (v1.7 문 열기), 2026-12-26 (v1.8 Hearing 설명), 2026-12-26 (v1.9 도착 판정 수정), 2026-12-26 (v1.10 Flee 중 문 열기), 2026-12-27 (v1.11 문소리 반응), 2026-12-28 (v1.12 섬광탄과 연막탄), 2026-12-28 (v1.13 소음기 총성) |
 | 코드 기준 | Git `c5a5159` (Enemy 관련 소스는 `8af2420` 이후 변경 없음) |
 | 대상 | 우주선 내부의 고지능 괴물 크리쳐 Enemy AI |
 | 권장 경로 | `Docs/EnemyAI_Design.md` |
@@ -551,6 +551,7 @@ $$d \le \min(\text{HearingRange},\ \text{MaxRange}) \times \text{Loudness}$$
 | 문 닫기 | `Door` | 1.2 | 1200 | 14.4m |
 | 캐비닛 문 열기 / 닫기 | `Door` | 1.0 / 1.2 | 400 | 4m / 4.8m |
 | 총성 | `CN_` (Gunshot) | 2.0 | 3000 | 60m, 이후 3.4.3의 2차 판정 |
+| 총성 (소음기) | `CN_` (Gunshot) | 0.5 | 3000 | 15m, 이후 3.4.3의 2차 판정으로 약 14.1m |
 | 탄환 착탄 | `CN_` (ProjectileImpact) | 2.0 | 3000 | 위와 같음 |
 | 투척물 충돌 | `CN_` (ProjectileImpact, 방향 추정 안 함) | 2.0 | 3000 | 위와 같음 |
 | 수류탄, 섬광탄, 연막탄 작동 | `CN_` (PayloadActivation) | 2.0 | 3000 | 위와 같음 |
@@ -571,7 +572,7 @@ $$R = \min(\text{CombatHearingRange},\ \text{MaxRange} \times \text{Loudness}) =
 
 $$A = \left(1 - \frac{d}{R}\right) \times \begin{cases}1 & \text{가려지지 않음}\\ 0.55 & \text{사이에 벽이 있음}\end{cases}$$
 
-`A`가 `MinimumAudibility`(0.06) 이상이면 들은 것으로 본다. 벽은 `ECC_Visibility` 트레이스로 확인하고, 소리 위치 35cm 이내의 충돌은 벽으로 치지 않는다. 결과적으로 최대 거리는 트인 곳에서 약 47m, 벽 너머에서 약 44.5m다.
+`A`가 `MinimumAudibility`(0.06) 이상이면 들은 것으로 본다. 벽은 `ECC_Visibility` 트레이스로 확인하고, 소리 위치 35cm 이내의 충돌은 벽으로 치지 않는다. 결과적으로 최대 거리는 트인 곳에서 약 47m, 벽 너머에서 약 44.5m다. 소음기를 붙인 총성은 `R`이 1500cm가 되어 각각 약 14.1m, 13.4m다. 착탄 소리는 소음기의 영향을 받지 않는다.
 
 총성 위치는 `EstimateGunshotLocation`이 방향과 거리에 오차를 넣어 추정한다. 오차 반경은 `Lerp(800, 120, A)`cm다.
 
@@ -644,7 +645,7 @@ $$A = \left(1 - \frac{d}{R}\right) \times \begin{cases}1 & \text{가려지지 �
 | 착탄 회피 거리 | `DT_EnemyStateMachine` > `ImpactReactionRadius`, `ImpactSafeDistance` |
 | 플레이어 발소리 거리 | `BP_PlayerCharacter` > FootstepComponent의 `NoiseMaxRange`, 카메라 컴포넌트의 게이트별 `NoiseLoudness` |
 | 문소리 | 문 블루프린트 > `Door\|Enemy AI`의 `bReportDoorNoise`, `OpenNoiseLoudness`, `CloseNoiseLoudness`, `DoorNoiseRange` |
-| 총성 | 무기 블루프린트 > `FiringSoundLoudness`, `FiringSoundRange` |
+| 총성 | 무기 블루프린트 > `FiringSoundLoudness`, `FiringSoundRange`. 소음기는 `BP_WeaponSuppressorAttachmentItem` > `NoiseLoudnessMultiplier` ([무기 부착물](WeaponAttachment_System.md) 6장) |
 | 착탄과 투척물 | 발사체 블루프린트 > `ProjectileHitNoiseLoudness`, `ProjectileHitNoiseRange` |
 
 - 총성의 실제 상한은 `CombatHearingRange`(5000)다. `FiringSoundRange x FiringSoundLoudness`를 5000 아래로 낮춰야 무기별 차이가 생긴다. 지금은 확인한 무기 5종의 값이 모두 같아 권총과 로켓 런처가 같은 거리에서 들린다.
@@ -1849,3 +1850,4 @@ v1.1 문서 작업에서 정적 분석으로 끝낸 항목은 체크했다. 나�
 | 1.10 | 2026-12-26 | Flee 중 문 열기: §12.16 추가(문 너머 은신점 선택, 위협에 더 가까운 문 제외, 실패 시 다른 은신점), §12.12와 §12.14 갱신 |
 | 1.11 | 2026-12-27 | 문소리 반응: §12.17 추가(주체별 규칙, 소음 위치와 거리), 조사 도착 판정과 대기 중 소리를 놓치는 문제 수정, §3.4 갱신 |
 | 1.12 | 2026-12-28 | 섬광탄과 연막탄: §12.18 추가(섬광 실명과 멈춤, 멈춘 뒤 State 재개, 연막의 시야 차단), §0.2와 §3.4.4 갱신 |
+| 1.13 | 2026-12-28 | 소음기 총성: §3.4.2, §3.4.3, §3.4.6에 듣는 거리 추가. Enemy 코드 변경 없음 |

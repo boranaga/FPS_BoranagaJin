@@ -177,6 +177,8 @@ private:
 	class UInputAction* RightMouseButtonAction;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Input, meta = (AllowPrivateAccess = "true"))
 	class UInputAction* FlashLightAction;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Input, meta = (AllowPrivateAccess = "true"))
+	class UInputAction* NightVisionAction;
 #pragma endregion
 #pragma region ItemInventory
 protected:
@@ -249,15 +251,17 @@ public:
 	UFUNCTION()
 	void DropItemInventorySlot(FName InventoryName, int32 SlotIndex);
 	void UseItemInventorySlot(FName InventoryName, int32 SlotIndex);
-	/** Uses up one battery from ItemInventory for the flashlight in the given slot. Only a low or depleted flashlight takes one. */
+	/** Uses up one battery from ItemInventory for the flashlight or night vision in the given slot (ItemInventory or HeadgearInventory).
+	 * Only a low or depleted item takes one. */
 	void ReplaceFlashlightBattery(FName InventoryName, int32 SlotIndex);
 	bool HasFlashlightBattery() const { return FindFlashlightBatterySlot() != INDEX_NONE; }
 	// Synchronous operation result, independent of presentation/audio.
 	DECLARE_MULTICAST_DELEGATE_OneParam(FOnInventoryOperationResolved, bool);
 	FOnInventoryOperationResolved OnInventoryOperationResolved;
 	// An item in ItemInventory became depleted, low or usable again. The slot contents themselves did not change.
+	// Worn headgear uses OnHeadgearSlotChanged instead.
 	FOnItemDepletionChanged OnItemDepletionChanged;
-	/** Called by an item whose IsDepleted() or IsRunningLow() changed. Ignored unless the item is in ItemInventory. */
+	/** Called by an item whose IsDepleted() or IsRunningLow() changed. Ignored unless it is in ItemInventory or worn on the head. */
 	void NotifyItemDepletionChanged(const AItem* Item);
 private:
 	bool TrySwapItemInventorySlots(FName InventoryName, int32 FromIndex, int32 ToIndex);
@@ -318,6 +322,7 @@ private:
 	EPickupResult AddHeadgearFromPickUp(AItemPickUp* Pickup, int32 AddCount);
 	bool TryAttachHeadgear(AHeadgearItem* Item);
 	void NotifyHeadgearInventoryChanged();
+	void HandleNightVisionAction();
 	void RestorePreviousHeadgear(AHeadgearItem* Previous);
 #pragma endregion
 

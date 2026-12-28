@@ -5,7 +5,6 @@
 #include "UI/ItemToolWidget.h"
 #include "UI/InventoryDragDropOperation.h"
 #include "Items/InventorySlot.h"
-#include "Items/FlashlightItem.h"
 #include "Data/ItemData.h"
 #include "Components/Button.h"
 #include "Components/TextBlock.h"
@@ -322,9 +321,9 @@ void UInventorySlotWidget::DisplayItemTool()
 
 void UInventorySlotWidget::RefreshToolActions()
 {
-    const AFlashlightItem* Light = Cast<AFlashlightItem>(CurrentItem.Get());
-    const bool bNeedsBattery = IsValid(Light) && Light->NeedsBatteryReplacement();
-    ItemToolWidget->SetReplaceBatteryAction(bNeedsBattery, bNeedsBattery && Light->HasSpareBattery());
+    const AItem* Item = CurrentItem.Get();
+    const bool bNeedsBattery = IsValid(Item) && Item->NeedsBatteryReplacement();
+    ItemToolWidget->SetReplaceBatteryAction(bNeedsBattery, bNeedsBattery && Item->HasSpareBattery());
 }
 
 void UInventorySlotWidget::SetItemToolPosition(const FGeometry& Geometry)

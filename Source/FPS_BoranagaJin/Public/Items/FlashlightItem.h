@@ -128,7 +128,7 @@ public:
 	 * 인벤토리의 배터리를 소모하는 것은 UInventorySystemComponent::ReplaceFlashlightBattery()가 처리한다.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Flashlight|Battery")
-	bool ReplaceBatteryByCharge(float NewBatteryCharge);
+	virtual bool ReplaceBatteryByCharge(float NewBatteryCharge) override;
 	UFUNCTION(BlueprintPure, Category = "Flashlight|Battery")
 	float GetCurrentBatteryCharge() const { return CurrentBatteryCharge; }
 	UFUNCTION(BlueprintPure, Category = "Flashlight|Battery")
@@ -141,10 +141,7 @@ public:
 	EFlashlightBatteryState GetBatteryState() const;
 	virtual bool IsDepleted() const override { return !HasBatteryCharge(); }
 	virtual bool IsRunningLow() const override { return GetBatteryState() == EFlashlightBatteryState::Low; }
-	/** Low or depleted: the inventory offers the battery replacement. */
-	bool NeedsBatteryReplacement() const { return GetBatteryState() != EFlashlightBatteryState::Normal; }
-	/** True if the owning inventory holds a battery to swap in. */
-	bool HasSpareBattery() const;
+	virtual bool NeedsBatteryReplacement() const override { return GetBatteryState() != EFlashlightBatteryState::Normal; }
 protected:
 	void StartBatteryDrain();
 	void StopBatteryDrain();

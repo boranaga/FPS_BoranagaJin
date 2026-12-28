@@ -16,6 +16,7 @@
 #include "ObjectPoolSubsystem.h"
 #include "Items/Weapons/WeaponCamShakeBase.h"
 #include "Items/Weapons/WeaponInterface.h"
+#include "Items/Weapons/WeaponSuppressorAttachmentItem.h"
 #include "UI/AmmoCounterWidget.h"
 #include "UI/WeaponAimUIWidget.h"
 #include "PlayerUISubsystem.h"
@@ -1142,7 +1143,7 @@ void AWeapon::FireSingleProjectile(FWeaponFireParams* FireData, int32 NumPenetra
 	ReportFiringSoundToAI();
 	if (FireData->FireSound)
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, FireData->FireSound, Character->GetActorLocation());
+		PlayFireSound(FireData->FireSound);
 	}
 
 	StartFireAnimation(AM_Fire_Character, AM_Fire_Weapon);
@@ -1257,7 +1258,7 @@ void AWeapon::FireMultiProjectile(FWeaponFireParams* FireData, int32 NumPenetrab
 	{
 		if (FireData != nullptr && FireData->FireSound != nullptr)
 		{
-			UGameplayStatics::PlaySoundAtLocation(this, FireData->FireSound, Character->GetActorLocation());
+			PlayFireSound(FireData->FireSound);
 		}
 	}
 
@@ -1564,7 +1565,7 @@ void AWeapon::FireSingleHitScan(FWeaponFireParams* FireData, int32 NumPenetrable
 	ReportFiringSoundToAI();
 	if (FireData != nullptr && FireData->FireSound != nullptr)
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, FireData->FireSound, Character->GetActorLocation());
+		PlayFireSound(FireData->FireSound);
 	}
 
 	if (AM_Fire_Character && AM_Fire_Weapon)
@@ -1673,7 +1674,7 @@ void AWeapon::FireSingleAutoAim(FWeaponFireParams* FireData, int32 NumPenetrable
 	{
 		if (FireData->FireSound != nullptr)
 		{
-			UGameplayStatics::PlaySoundAtLocation(this, FireData->FireSound, Character->GetActorLocation());
+			PlayFireSound(FireData->FireSound);
 		}
 	}
 
@@ -1977,9 +1978,31 @@ void AWeapon::ReportFiringSoundToAI()
 	}
 
 	AActor* Shooter = IsValid(Character) ? static_cast<AActor*>(Character) : this;
+	const AWeaponSuppressorAttachmentItem* Suppressor = GetMountedSuppressor();
+	const float Loudness = FiringSoundLoudness * (Suppressor ? Suppressor->NoiseLoudnessMultiplier : 1.f);
 	UEnemyCombatNoiseLibrary::ReportGunshot(
-		this, SourceLocation, Shooter, FiringSoundLoudness, FiringSoundRange);
+		this, SourceLocation, Shooter, Loudness, FiringSoundRange);
 
+}
+
+void AWeapon::PlayFireSound(USoundBase* FireSound)
+{
+	if (!FireSound || !IsValid(Character)) return;
+
+	const AWeaponSuppressorAttachmentItem* Suppressor = GetMountedSuppressor();
+	if (!Suppressor)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, FireSound, Character->GetActorLocation());
+		return;
+	}
+
+	UAudioComponent* Audio = UGameplayStatics::SpawnSoundAtLocation(
+		this, FireSound, Character->GetActorLocation(), FRotator::ZeroRotator, Suppressor->FireSoundVolumeMultiplier);
+	if (Audio && Suppressor->FireSoundLowPassFrequency > 0.f)
+	{
+		Audio->SetLowPassFilterEnabled(true);
+		Audio->SetLowPassFilterFrequency(Suppressor->FireSoundLowPassFrequency);
+	}
 }
 
 #pragma endregion
@@ -1987,14 +2010,21 @@ void AWeapon::ReportFiringSoundToAI()
 #pragma region Niagara
 void AWeapon::SpawnMuzzleFireEffect(UNiagaraSystem* FireEffect, FVector SpawnLocation, FRotator SpawnRotation)
 {
-	if (FireEffect)
+	float Scale = 1.f;
+	if (const AWeaponSuppressorAttachmentItem* Suppressor = GetMountedSuppressor())
+	{
+		Scale = Suppressor->MuzzleFlashScale;
+		SpawnLocation = Suppressor->GetMuzzleTipLocation();
+	}
+
+	if (FireEffect && Scale > 0.f)
 	{
 		UNiagaraFunctionLibrary::SpawnSystemAtLocation(
 			GetWorld(),
 			FireEffect,
 			SpawnLocation,
 			SpawnRotation,
-			FVector(1.0f),
+			FVector(Scale),
 			true, true, ENCPoolMethod::AutoRelease);
 	}
 }

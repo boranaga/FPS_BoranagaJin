@@ -1,6 +1,7 @@
 #include "Items/Weapons/Weapon.h"
 #include "Items/Weapons/WeaponAttachmentItem.h"
 #include "Items/Weapons/WeaponLightAttachmentItem.h"
+#include "Items/Weapons/WeaponSuppressorAttachmentItem.h"
 #include "Characters/Player/CharacterPlayer.h"
 #include "Items/InventorySystemComponent.h"
 #include "UI/WeaponInventorySlotWidget.h"
@@ -33,6 +34,11 @@ AWeaponAttachmentItem* AWeapon::GetMountedAttachment(EWeaponAttachmentSlot SlotT
 {
     const TObjectPtr<AWeaponAttachmentItem>* Item = MountedAttachments.Find(SlotType);
     return Item && IsValid(Item->Get()) ? Item->Get() : nullptr;
+}
+
+const AWeaponSuppressorAttachmentItem* AWeapon::GetMountedSuppressor() const
+{
+    return Cast<AWeaponSuppressorAttachmentItem>(GetMountedAttachment(EWeaponAttachmentSlot::Muzzle));
 }
 
 TSubclassOf<UWeaponInventorySlotWidget> AWeapon::GetInventorySlotWidgetOverride() const

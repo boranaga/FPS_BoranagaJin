@@ -604,12 +604,6 @@ EFlashlightBatteryState AFlashlightItem::GetBatteryState() const
 	return GetBatteryPercent() <= LowBatteryPercent ? EFlashlightBatteryState::Low : EFlashlightBatteryState::Normal;
 }
 
-bool AFlashlightItem::HasSpareBattery() const
-{
-	const UInventorySystemComponent* Inventory = IsValid(Character) ? Character->GetInventorySystemComponent() : nullptr;
-	return IsValid(Inventory) && Inventory->HasFlashlightBattery();
-}
-
 void AFlashlightItem::NotifyBatteryStateChanged() const
 {
 	if (!IsValid(Character)) { return; }

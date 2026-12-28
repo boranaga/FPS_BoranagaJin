@@ -15,6 +15,7 @@
 #include "Objects/Monitor.h"
 #include "Characters/Enemies/EnemyBase.h"
 #include "SoundSystem/FootstepComponent.h"
+#include "Items/HeadgearItem.h"
 #include "Items/InventorySystemComponent.h"
 #include "GameModes/DefaultGameMode.h"
 #include "Instance/DefaultGameInstance.h"
@@ -399,6 +400,8 @@ void ACharacterPlayer::ApplyFlashBlind(float Intensity, float Duration, bool bFa
 	APlayerCameraManager* CameraManager = PlayerController && PlayerController->IsLocalController() ? PlayerController->PlayerCameraManager.Get() : nullptr;
 	if (!CameraManager || IsDead() || !(Duration > 0.f)) return;
 	Intensity = FMath::Clamp(Intensity, 0.f, 1.f);
+	const UInventorySystemComponent* Inventory = GetInventorySystemComponent();
+	if (IsValid(Inventory) && Inventory->IsHeadgearActuallyEquipped()) Duration *= Inventory->GetEquippedHeadgear()->GetFlashBlindDurationScale();
 	// A weak flash must not cut a strong one short.
 	if (CameraManager->bEnableFading && CameraManager->FadeAmount > Intensity) return;
 

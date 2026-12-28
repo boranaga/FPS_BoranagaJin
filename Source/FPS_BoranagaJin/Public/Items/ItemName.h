@@ -28,9 +28,10 @@ enum class EItemName : uint8
 	ItemName_WeaponAttachment UMETA(DisplayName = "Weapon Attachment"),
 	// Needed to unlock an exit. ItemName_Battery is the flashlight battery.
 	ItemName_ExitDoor_Battery UMETA(DisplayName = "Exit Battery"),
-	ItemName_Flashbang UMETA(DisplayName = "Flashbang")
+	ItemName_Flashbang UMETA(DisplayName = "Flashbang"),
+	ItemName_NightVision UMETA(DisplayName = "Night Vision")
 };
-ENUM_RANGE_BY_FIRST_AND_LAST(EItemName, EItemName::ItemName_Base, EItemName::ItemName_Flashbang);
+ENUM_RANGE_BY_FIRST_AND_LAST(EItemName, EItemName::ItemName_Base, EItemName::ItemName_NightVision);
 
 UCLASS()
 class FPS_BORANAGAJIN_API AItemName : public AActor

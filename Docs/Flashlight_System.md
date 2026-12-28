@@ -237,12 +237,13 @@ Swap Battery 클릭
  → UPlayerUISubsystem::RequestReplaceBattery()
  → ACharacterPlayer::OnInventoryBatteryReplaceRequestedDelegate
  → UInventorySystemComponent::ReplaceFlashlightBattery()
-     ├ 손전등이 아니거나 아직 충분하면 실패 (배터리를 쓰지 않는다)
+     ├ 배터리를 쓰는 아이템이 아니거나 아직 충분하면 실패 (배터리를 쓰지 않는다)
      ├ 배터리 수량을 하나 줄인다
-     ├ AFlashlightItem::ReplaceBatteryByCharge()
+     ├ AItem::ReplaceBatteryByCharge() (손전등과 야간 투시경이 재정의)
      └ 인벤토리 UI 갱신
 ```
 
+- 같은 버튼과 배터리를 [야간 투시경](NightVision_Design.md)도 쓴다. 투시경은 가방과 헤드기어 슬롯에서 모두 교체할 수 있다.
 - 메뉴가 열려 있는 동안 배터리가 부족해지면 버튼이 바로 나타난다.
 - `ReplaceBatteryByCharge()`는 기존 잔량에 **더하지 않고 덮어쓴다.** 최대 충전량을 넘으면 잘리고, 0 이하면 실패한다.
 - 켜져 있었거나 왼손에 들고 있으면 켜진 상태가 된다. 왼손에는 켜는 입력이 따로 없기 때문이다.

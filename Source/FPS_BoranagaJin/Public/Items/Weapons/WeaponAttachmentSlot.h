@@ -10,7 +10,8 @@ enum class EWeaponAttachmentSlot : uint8
     None UMETA(Hidden),
     Light,
     Optic,
-    Underbarrel
+    Underbarrel,
+    Muzzle // Saved by value: add new slots at the end.
 };
 
 USTRUCT()

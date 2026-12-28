@@ -288,6 +288,13 @@ TArray<FSettingRow> USettingsMenuWidget::BuildRows(ESettingsTab Tab)
 			LOCTEXT("CrosshairColorDesc", "배경과 구분되는 색을 고르세요."),
 			[](const FSettings& Settings) { return Settings.CrosshairColor; },
 			[](FSettings& Settings, int32 Index) { Settings.CrosshairColor = Index; }));
+		// 순서는 ENightVisionViewShape와 같다.
+		Rows.Add(Choice(LOCTEXT("NightVisionShape", "야간 투시경 화면 모양"),
+			{ LOCTEXT("NVItemDefault", "아이템 기본"), LOCTEXT("NVFullScreen", "전체 화면"), LOCTEXT("NVMonocular", "단안"), LOCTEXT("NVBinocular", "쌍안"),
+				LOCTEXT("NVPanoramic", "파노라마 3안"), LOCTEXT("NVQuad", "파노라마 4안"), LOCTEXT("NVGoggles", "고글") },
+			LOCTEXT("NightVisionShapeDesc", "야간 투시경을 켰을 때 렌즈로 보이는 범위입니다. 켜 둔 상태에서 바꾸면 바로 적용됩니다."),
+			[](const FSettings& Settings) { return static_cast<int32>(Settings.NightVisionViewShape); },
+			[](FSettings& Settings, int32 Index) { Settings.NightVisionViewShape = static_cast<ENightVisionViewShape>(Index); }));
 		break;
 
 	case ESettingsTab::Accessibility:

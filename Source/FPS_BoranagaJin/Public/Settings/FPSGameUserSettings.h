@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameUserSettings.h"
+#include "Items/NightVisionViewSettings.h"
 #include "FPSGameUserSettings.generated.h"
 
 UENUM(BlueprintType)
@@ -136,6 +137,8 @@ public:
 	UPROPERTY(Config) bool bShowCrosshair;
 	/** 0 = 위젯 원래 색. 나머지는 GetCrosshairColors 순서 + 1. */
 	UPROPERTY(Config) int32 CrosshairColor;
+	/** 야간 투시경의 렌즈 모양. Custom은 아이템 Blueprint에서만 고를 수 있다. */
+	UPROPERTY(Config) ENightVisionViewShape NightVisionViewShape;
 
 	// ---- 접근성 ----
 	UPROPERTY(Config) float CameraShakeScale;
