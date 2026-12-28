@@ -66,6 +66,8 @@ AExitDoor::AExitDoor()
 {
 	// Parent ADestructibleDoor owns the root, pivot, and destructive mesh components.
 	// Keep ticking available for the inherited open/close interpolation.
+	// The way out must not burn down.
+	bCanBurn = false;
 
 	DoorVolume = CreateDefaultSubobject<UBoxComponent>(TEXT("DoorVolume"));
 	DoorVolume->SetupAttachment(SceneRoot);

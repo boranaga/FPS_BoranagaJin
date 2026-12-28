@@ -10,6 +10,7 @@
 #include "Characters/Player/PickupMotionComponent.h"
 #include "Characters/Player/PlayerCameraComponent.h"
 #include "Characters/Player/PlayerBreathingComponent.h"
+#include "Characters/BurnStatusComponent.h"
 #include "Characters/Player/PlayerHeartbeatComponent.h"
 #include "Characters/InteractionComponent.h"
 #include "Objects/Monitor.h"
@@ -116,6 +117,7 @@ ACharacterPlayer::ACharacterPlayer()
 
 	BreathingComponent = CreateDefaultSubobject<UPlayerBreathingComponent>(TEXT("BreathingComponent"));
 	HeartbeatComponent = CreateDefaultSubobject<UPlayerHeartbeatComponent>(TEXT("HeartbeatComponent"));
+	BurnStatusComponent = CreateDefaultSubobject<UBurnStatusComponent>(TEXT("BurnStatusComponent"));
 
 	// <InteractionComponent>
 	InteractionComponent = CreateDefaultSubobject<UInteractionComponent>(TEXT("InteractionComponent"));

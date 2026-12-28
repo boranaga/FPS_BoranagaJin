@@ -140,6 +140,14 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") EEnemyFlashReaction EnemyFlashReaction = EEnemyFlashReaction::StunAndBlind;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float EnemyFlashMinDuration = 1.f;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float EnemyFlashMaxDuration = 5.f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float FireRadius = 300.f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float FireDuration = 10.f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float FireSpreadTime = 1.f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float FireDamagePerSecond = 10.f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float AfterburnDuration = 3.f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float AfterburnDamagePerSecond = 5.f;
+	UPROPERTY() USoundBase* BreakSound = nullptr;
+	UPROPERTY() USoundBase* FireLoopSound = nullptr;
 	UPROPERTY() USoundBase* DetonationSound = nullptr;
 	UPROPERTY() USoundBase* FlashSound = nullptr;
 	UPROPERTY() USoundBase* SmokeStartSound = nullptr;
@@ -199,6 +207,8 @@ protected:
 	void ActivateGrenadePayload();
 	void ActivateFlashbangPayload();
 	void ActivateSmokePayload();
+	/** The bottle breaks: fire on the floor below, and on the Enemy it hit. */
+	void ActivateMolotovPayload();
 	void FinishSmokeEffect();
 
 	void ApplyFlashEffect(const FVector& CenterLocation);
@@ -217,6 +227,8 @@ private:
 	float LifeSpan = 0.f;
 	bool bUseThrowableBehavior = true;
 	bool bPayloadActivated = false;
+	/** The contact that set off the payload. Not a blocking hit when the fuse did. */
+	FHitResult DetonationHit;
 public:
 	void StartLifeTimer(float Seconds);
 	void StopLifeTimer();

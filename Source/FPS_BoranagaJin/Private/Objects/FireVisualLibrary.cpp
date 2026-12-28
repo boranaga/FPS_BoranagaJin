@@ -27,7 +27,7 @@ namespace FireVisuals
     };
     static_assert(UE_ARRAY_COUNT(Looks) == static_cast<int32>(EFireVisualPreset::TankBlast) + 1);
 
-    static int32 Apply(UNiagaraSystem* System, UNiagaraComponent* Component, EFireVisualPreset Preset)
+    static int32 Apply(UNiagaraSystem* System, UNiagaraComponent* Component, EFireVisualPreset Preset, float SizeScale = 1.f)
     {
         const FLook& Look = Looks[static_cast<uint8>(Preset)];
         auto& Defaults = System->GetExposedParameters();
@@ -59,7 +59,7 @@ namespace FireVisuals
             else if (Key == TEXT("Smoke_Intensity")) Factor = Look.Density;
             else if (Key == TEXT("Spark_Rate") || Key == TEXT("Spark_Spawn")) Factor = Look.Sparks;
             else if (Key == TEXT("Flame_Size") || Key == TEXT("Smoke_Size") ||
-                     Key == TEXT("EXP_Size") || Key == TEXT("Glow_Size")) Factor = Look.Size;
+                     Key == TEXT("EXP_Size") || Key == TEXT("Glow_Size")) Factor = Look.Size * SizeScale;
             else continue;
 
             if (Type == FNiagaraTypeDefinition::GetFloatDef()) Set(Defaults.GetParameterValue<float>(Var) * Factor);
@@ -115,7 +115,7 @@ int32 UFireVisualLibrary::BakeFirePreset(UNiagaraSystem* Destination, EFireVisua
     return 0;
 }
 
-UNiagaraComponent* UFireVisualLibrary::StartFire(USceneComponent* Parent, UNiagaraSystem* Assigned, EFireVisualPreset Preset)
+UNiagaraComponent* UFireVisualLibrary::StartFire(USceneComponent* Parent, UNiagaraSystem* Assigned, EFireVisualPreset Preset, float SizeScale)
 {
     if (!IsValid(Parent)) return nullptr;
     bool Tune = false;
@@ -125,7 +125,7 @@ UNiagaraComponent* UFireVisualLibrary::StartFire(USceneComponent* Parent, UNiaga
         FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, true, false);
     if (FX)
     {
-        if (Tune) FireVisuals::Apply(System, FX, Preset);
+        if (Tune) FireVisuals::Apply(System, FX, Preset, SizeScale);
         FX->Activate(true);
     }
     return FX;

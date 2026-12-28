@@ -2,6 +2,7 @@
 #include "Characters/Enemies/EnemyBase.h"
 #include "Characters/Enemies/AIControllers/EnemyBaseAIController.h"
 #include "Characters/HealthComponent.h"
+#include "Characters/BurnStatusComponent.h"
 #include "Characters/StaminaComponent.h"
 #include "Characters/BloodTrailComponent.h"
 #include "Characters/Enemies/EnemyStateMachineComponent.h"
@@ -37,6 +38,7 @@ AEnemyBase::AEnemyBase()
 	StateMachineComponent = CreateDefaultSubobject<UEnemyStateMachineComponent>(TEXT("StateMachineComponent"));
 	MemoryComponent = CreateDefaultSubobject<UEnemyMemoryComponent>(TEXT("MemoryComponent"));
 	DecisionComponent = CreateDefaultSubobject<UEnemyDecisionComponent>(TEXT("DecisionComponent"));
+	BurnStatusComponent = CreateDefaultSubobject<UBurnStatusComponent>(TEXT("BurnStatusComponent"));
 
 	Tags.AddUnique(TEXT("Enemy"));
 }
@@ -59,6 +61,10 @@ void AEnemyBase::BeginPlay()
 	if (HealthComponent)
 	{
 		HealthComponent->OnDeath.AddUObject(this, &AEnemyBase::OnDeath);
+	}
+	if (BurnStatusComponent && StateMachineComponent)
+	{
+		BurnStatusComponent->OnCaughtFire.AddUObject(StateMachineComponent, &UEnemyStateMachineComponent::NotifyCaughtFire);
 	}
 }
 

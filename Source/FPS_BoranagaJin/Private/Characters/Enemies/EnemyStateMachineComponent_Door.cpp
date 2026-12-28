@@ -93,7 +93,7 @@ UEnemyStateMachineComponent::EEnemyHideRoute UEnemyStateMachineComponent::FindHi
 	const FVector& Location, const FVector& ThreatLocation) const
 {
 	const FNavPathSharedPtr Path = FindCompletePath(Location);
-	if (!Path.IsValid()) { return EEnemyHideRoute::None; }
+	if (!Path.IsValid() || IsFireOnPath(*Path)) { return EEnemyHideRoute::None; }
 
 	EEnemyHideRoute Route = EEnemyHideRoute::Free;
 	const FVector Feet = Enemy->GetNavAgentLocation();

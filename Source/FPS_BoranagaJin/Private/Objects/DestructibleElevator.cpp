@@ -82,6 +82,8 @@ ADestructibleElevator::ADestructibleElevator()
 	// Before the player's movement (TG_DuringPhysics), which then finds the cab floor in its new place.
 	PrimaryActorTick.TickGroup = TG_PrePhysics;
 
+	// The way out must not burn down.
+	bCanBurn = false;
 	MaxHealth = 1000.f;
 	ButtonClass = AElevatorButton::StaticClass();
 

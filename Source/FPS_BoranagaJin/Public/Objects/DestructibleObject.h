@@ -165,6 +165,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Fire")
 	void Ignite(AActor* FireCauser = nullptr);
 
+	/** Objects that cannot burn are not hurt by fire either. */
+	bool CanCatchFire() const { return bCanBurn && !bDestroyed; }
+	bool IsBurning() const { return bBurning; }
+	/** Burns down faster in thin air and goes out without oxygen. Called by its fire area. */
+	void UpdateBurnAir(float DeltaSeconds);
+
 protected:
 	UFUNCTION()
 	virtual void BreakObject(const FVector& HitLocation, const FVector& HitDirection);

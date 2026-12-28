@@ -54,7 +54,8 @@ enum class EEnemyTransitionReason : uint8
 	PlanFinished,
 	PlanFailed,
 	Debug,
-	Death
+	Death,
+	FireHazard
 };
 
 USTRUCT()

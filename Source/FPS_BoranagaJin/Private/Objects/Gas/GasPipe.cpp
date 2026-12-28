@@ -283,6 +283,33 @@ void AGasPipe::Simulate(float Dt)
     }
 }
 
+bool AGasPipe::TakeBurningLeak(TFunctionRef<bool(const FVector&, float)> Burns, float CooldownSeconds, FVector& OutPoint)
+{
+    if (!HasAuthority() || Holes.IsEmpty() || !bGasSupplyEnabled || !IntactMesh) return false;
+    const float Now=GetWorld()->GetTimeSeconds();
+    if (Now<NextLeakBlastTime) return false;
+    const float Tan=FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(JetHalfAngle,1.f,85.f)));
+    for (const FGasPipeHole& Hole : Holes)
+    {
+        FVector P,N; GetWorldHole(Hole,P,N);
+        const FVector Start=P+N*10.f;
+        const ARoom* Room=AssignedRoom.Get();
+        if (!Room) Room=IsValid(TargetRoom)?TargetRoom.Get():GetWorld()->GetSubsystem<UGasSystemSubsystem>()->FindRoomAt(Start);
+        if (Room && !Room->IsGasExplosionAllowed()) continue;
+        float Length=FMath::Max(1.f,JetLength);
+        FHitResult Block; FCollisionQueryParams Params(SCENE_QUERY_STAT(GasLeakFire),false,this);
+        if (GetWorld()->LineTraceSingleByChannel(Block,Start,P+N*Length,JetOcclusionChannel,Params) && !Cast<APawn>(Block.GetActor())) Length=10.f+Block.Distance;
+        for (float Along=0.f; Along<=Length; Along+=25.f)
+        {
+            if (!Burns(P+N*Along,HoleRadius+Along*Tan)) continue;
+            NextLeakBlastTime=Now+FMath::Max(0.f,CooldownSeconds);
+            OutPoint=Start;
+            return true;
+        }
+    }
+    return false;
+}
+
 void AGasPipe::UpdateHoleMaterial()
 {
     if (!bUseMaskedHoleMaterial || !IntactMesh || GetNetMode()==NM_DedicatedServer) return;

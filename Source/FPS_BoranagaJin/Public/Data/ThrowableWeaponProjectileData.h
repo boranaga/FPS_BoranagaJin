@@ -14,7 +14,8 @@ enum class EThrowableProjectileType : uint8
 {
 	Grenade		UMETA(DisplayName = "Grenade"),
 	Flashbang	UMETA(DisplayName = "Flashbang"),
-	SmokeGrenade UMETA(DisplayName = "Smoke Grenade")
+	SmokeGrenade UMETA(DisplayName = "Smoke Grenade"),
+	Molotov		UMETA(DisplayName = "Molotov")
 };
 
 UENUM(BlueprintType)
@@ -129,6 +130,22 @@ struct FPS_BORANAGAJIN_API FThrowableWeaponProjectileData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Smoke", meta = (ClampMin = "0.0", Units = "s")) float SmokeGrowTime = 1.5f;
 	/** The smoke thins out for this long after SmokeDuration. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Smoke", meta = (ClampMin = "0.0", Units = "s")) float SmokeFadeTime = 3.f;
+
+	// ---------------------------------------------------------------------
+	// Molotov. Set bDetonateOnImpact, and FuseTime only as a time limit for a bottle that hits nothing (0 breaks it in the hand).
+	// OwnerDamageScale is also the share of the fire damage the thrower takes.
+	// Oxygen, gas and the spread to objects are the same for every fire: Project Settings > Game > Fire.
+	// ---------------------------------------------------------------------
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Molotov", meta = (ClampMin = "0.0", ClampMax = "600.0", Units = "cm")) float FireRadius = 300.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Molotov", meta = (ClampMin = "0.0", Units = "s")) float FireDuration = 10.f;
+	/** The flames reach the edge of the fire after this time. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Molotov", meta = (ClampMin = "0.0", Units = "s")) float FireSpreadTime = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Molotov", meta = (ClampMin = "0.0")) float FireDamagePerSecond = 10.f;
+	/** The body keeps burning after leaving the fire. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Molotov", meta = (ClampMin = "0.0", Units = "s")) float AfterburnDuration = 3.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Molotov", meta = (ClampMin = "0.0")) float AfterburnDamagePerSecond = 5.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Molotov") USoundBase* BreakSound = nullptr;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Molotov") USoundBase* FireLoopSound = nullptr;
 
 	// ---------------------------------------------------------------------
 	// Legacy / optional features preserved from the existing projectile

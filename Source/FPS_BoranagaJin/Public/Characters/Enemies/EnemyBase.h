@@ -15,6 +15,7 @@ class UFootstepComponent;
 class UEnemyStateMachineComponent;
 class UEnemyMemoryComponent;
 class UEnemyDecisionComponent;
+class UBurnStatusComponent;
 
 UCLASS()
 class FPS_BORANAGAJIN_API AEnemyBase : public ACharacter, public IDamageableInterface, public ICharacterComponentSettingsSource
@@ -51,6 +52,8 @@ protected:
 	TObjectPtr<UEnemyMemoryComponent> MemoryComponent;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Enemy|AI")
 	TObjectPtr<UEnemyDecisionComponent> DecisionComponent;
+	UPROPERTY(VisibleAnywhere, Category = "Enemy|Components")
+	TObjectPtr<UBurnStatusComponent> BurnStatusComponent;
 
 public:
 	UHealthComponent* GetHealthComponent() const { return HealthComponent; }
@@ -60,6 +63,7 @@ public:
 	UEnemyStateMachineComponent* GetStateMachineComponent() const { return StateMachineComponent; };
 	UEnemyMemoryComponent* GetMemoryComponent() const { return MemoryComponent; }
 	UEnemyDecisionComponent* GetDecisionComponent() const { return DecisionComponent; }
+	UBurnStatusComponent* GetBurnStatusComponent() const { return BurnStatusComponent; }
 	float GetCurrentHealth() const;
 	float GetMaxHealth() const;
 public:

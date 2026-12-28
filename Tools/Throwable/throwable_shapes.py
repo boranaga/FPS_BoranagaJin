@@ -1,4 +1,4 @@
-"""Shapes of the three throwables as plain triangles. Used for the static meshes and for the inventory icon.
+"""Shapes of the throwables as plain triangles. Used for the static meshes and for the inventory icon.
 
 Unit cm, origin in the middle, +Z up. A part is (points, triangles, material slot): 0 body, 1 metal, 2 marking.
 """
@@ -110,7 +110,23 @@ def flashbang():
     return parts + fuze(1.35, 3.4, 3.1)
 
 
-SHAPES = {"Grenade": grenade, "SmokeGrenade": smoke, "Flashbang": flashbang}
+def cloth(points, width, thick, slot):
+    """Folded strip along points in the XZ plane."""
+    return [bar(a, b, width, thick, slot) for a, b in zip(points, points[1:])]
+
+
+def molotov():
+    """Bottle 20 cm high with a rag in the neck. The wick flame burns at the socket TrailStart, 12 cm above the middle."""
+    glass = [(2.6, -10.0), (3.3, -9.8), (3.5, -9.3), (3.5, 1.2), (3.3, 2.6), (2.7, 4.0), (1.9, 5.3), (1.45, 6.6), (1.3, 8.0),
+             (1.3, 8.9), (1.6, 9.0), (1.6, 9.7), (1.35, 9.8)]
+    # Tied around the neck, one end hangs down, the other one sticks out and burns.
+    rag = [can(1.05, 9.0, 11.2, 1, 0.3, 14), can(1.62, 6.6, 7.7, 1, 0.25, 18)]
+    rag += cloth([(0.2, 11.0), (0.7, 12.0), (0.4, 12.6)], 1.4, 0.7, 1)
+    rag += cloth([(1.4, 7.2), (2.4, 6.6), (3.1, 5.0), (3.5, 3.4)], 1.5, 0.25, 1)
+    return [revolve(glass, 0), can(3.54, -7.0, -1.2, 2, 0.02)] + rag
+
+
+SHAPES = {"Grenade": grenade, "SmokeGrenade": smoke, "Flashbang": flashbang, "Molotov": molotov}
 
 
 def build(name):

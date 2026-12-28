@@ -1,20 +1,21 @@
 # ThrowableWeapon 구현 문서
 
-- 분석: 2026-12-28 (커밋 `b36c7d18` 기준), 구현 반영: 2026-12-28, 섬광 잔상 추가: 2026-12-28 (커밋 전)
+- 분석: 2026-12-28 (커밋 `b36c7d18` 기준), 구현 반영: 2026-12-28, 섬광 잔상 추가: 2026-12-28 (커밋 `0e9acb7c`), [화염병](#13-화염병) 설계와 구현: 2026-12-28
 - 대상: `AThrowableWeapon`, `AThrowableWeaponProjectile`, `AThrowableTrajectoryIndicator`와 이를 쓰는 인벤토리, 애니메이션, UI, AI 코드
-- 확인 방법: 실제 BP와 데이터 테이블을 쓰는 자동 테스트 `FPS.Throwable` 7개가 통과했고, 섬광과 연막은 명령줄로 렌더링한 정지 화면을 봤다. **PIE에서 직접 던져 보거나 소리를 들어 본 것은 아니다.** 확인할 항목은 [11장](#11-pie에서-확인할-것)에 있다.
+- 확인 방법: 실제 BP와 데이터 테이블을 쓰는 자동 테스트 `FPS.Throwable`이 모두 통과했고, 섬광, 연막, 화염병은 명령줄로 렌더링한 정지 화면을 봤다. **PIE에서 직접 던져 보거나 소리를 들어 본 것은 아니다.** 확인할 항목은 [11장](#11-pie에서-확인할-것)에 있다.
 
 함께 볼 문서: [투척 모션 설계](ProceduralThrow_Design.md), [화재와 폭발 분석](FireAndExplosion_Analysis.md), [인벤토리 분석](InventorySystem_Analysis.md), [Enemy AI 설계](EnemyAI_Design.md)
 
 ## 1. 요약
 
-우클릭으로 조준하고 좌클릭으로 던지는 구조다. 무기 액터는 던져지는 물체가 아니라 **발사대**이며, 던질 때마다 풀에서 투사체를 꺼내 날린다. 수류탄, 섬광탄, 연막탄의 차이는 클래스가 아니라 투사체 데이터의 `ProjectileType`으로 나눈다.
+우클릭으로 조준하고 좌클릭으로 던지는 구조다. 무기 액터는 던져지는 물체가 아니라 **발사대**이며, 던질 때마다 풀에서 투사체를 꺼내 날린다. 수류탄, 섬광탄, 연막탄, 화염병의 차이는 클래스가 아니라 투사체 데이터의 `ProjectileType`으로 나눈다.
 
 | 무기 | 던진 뒤의 효과 |
 |---|---|
 | 수류탄 | 3초 뒤 폭발. 반경 4m의 플레이어, Enemy, 문, 조명, 창문에 피해를 준다 |
 | 연막탄 | 2초 뒤 15초 동안 반경 5m의 연막. Enemy의 시야만 막고 상호작용은 막지 않는다 |
 | 섬광탄 | 1.8초 뒤 섬광. 플레이어는 화면이 하얘지고 섬광을 보고 있었다면 잔상이 남는다. Enemy는 1~5초 동안 앞을 못 보고 멈춘다 |
+| 화염병 | 처음 닿는 곳에서 깨져 10초 동안 반경 3m를 태운다. 플레이어, Enemy, 탈 수 있는 물체에 불이 붙는다 ([13장](#13-화염병)) |
 
 던진 사람의 피해, 섬광에 맞은 Enemy의 반응, 창문 파괴는 아래 표의 현재 값으로 정했으며, [데이터 테이블에서 바꿀 수 있다](#선택할-수-있는-규칙).
 
@@ -25,13 +26,15 @@ AItem
  └ AThrowableWeapon (+ IWeaponInterface)      입력, 상태, 조준, 투척, 수량, UI
     ├ AGrenade        → BP_Grenade
     ├ ASmokeGrenade   → BP_SmokeGrenade
-    └ AFlashbang      → BP_Flashbang
+    ├ AFlashbang      → BP_Flashbang
+    └ AMolotov        → BP_Molotov
          │ 풀에서 꺼내 발사
          ▼
 AThrowableWeaponProjectile (+ IPoolableActorInterface)   비행, 튕김, 신관, 폭발/섬광/연막
     ├ BP_GrenadeProjectile
     ├ BP_SmokeGrenadeProjectile
-    └ BP_FlashbangProjectile
+    ├ BP_FlashbangProjectile
+    └ BP_MolotovProjectile → 깨지면 AFireZone (바닥 불길)
 
 AThrowableTrajectoryIndicator → BP_ThrowableTrajectoryIndicator   조준 중 궤적 표시
 ```
@@ -41,10 +44,10 @@ AThrowableTrajectoryIndicator → BP_ThrowableTrajectoryIndicator   조준 중 �
 | [ThrowableWeapon.h](../Source/FPS_BoranagaJin/Public/Items/Weapons/ThrowableWeapon/ThrowableWeapon.h) / [.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/ThrowableWeapon/ThrowableWeapon.cpp) | 무기 본체 |
 | [ThrowableWeaponProjectile.h](../Source/FPS_BoranagaJin/Public/Items/Weapons/ThrowableWeapon/ThrowableWeaponProjectile.h) / [.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/ThrowableWeapon/ThrowableWeaponProjectile.cpp) | 투사체와 효과 |
 | [ThrowableTrajectoryIndicator.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/ThrowableWeapon/ThrowableTrajectoryIndicator.cpp) | 궤적을 스플라인 메시와 구로 그린다 |
-| [Grenade.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/ThrowableWeapon/Grenade.cpp), [SmokeGrenade.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/ThrowableWeapon/SmokeGrenade.cpp) | 종류별 `ItemName`. 효과는 투사체가 처리한다 ([Flashbang.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/ThrowableWeapon/Flashbang.cpp)도 같다) |
+| [Grenade.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/ThrowableWeapon/Grenade.cpp), [SmokeGrenade.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/ThrowableWeapon/SmokeGrenade.cpp) | 종류별 `ItemName`. 효과는 투사체가 처리한다 ([Flashbang.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/ThrowableWeapon/Flashbang.cpp), [Molotov.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/ThrowableWeapon/Molotov.cpp)도 같다) |
 | [ThrowMotionSettings.h](../Source/FPS_BoranagaJin/Public/Characters/Player/ThrowMotionSettings.h) / [.cpp](../Source/FPS_BoranagaJin/Private/Characters/Player/ThrowMotionSettings.cpp) | 팔 모션의 키 포즈와 곡선 |
 | [ThrowableWeaponData.h](../Source/FPS_BoranagaJin/Public/Data/ThrowableWeaponData.h) | `DT_ThrowableWeapon`의 행 |
-| [ThrowableWeaponPrimaryDataAsset.h](../Source/FPS_BoranagaJin/Public/Data/ThrowableWeaponPrimaryDataAsset.h) | `PDA_Grenade`, `PDA_SmokeGrenade`, `PDA_Flashbang` |
+| [ThrowableWeaponPrimaryDataAsset.h](../Source/FPS_BoranagaJin/Public/Data/ThrowableWeaponPrimaryDataAsset.h) | `PDA_Grenade`, `PDA_SmokeGrenade`, `PDA_Flashbang`, `PDA_Molotov` |
 | [ThrowableWeaponProjectileData.h](../Source/FPS_BoranagaJin/Public/Data/ThrowableWeaponProjectileData.h) | `DT_ThrowableWeaponProjectile`의 행 |
 | [ThrowableWeaponInventoryWidget.cpp](../Source/FPS_BoranagaJin/Private/UI/ThrowableWeaponInventoryWidget.cpp) | V 키로 여는 선택 패널 |
 | [EnemyStateMachineComponent_Flash.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Flash.cpp) | 섬광에 맞은 Enemy |
@@ -118,12 +121,12 @@ SpawnFromPool → InitProjectile (데이터 적용, 충돌 설정)
  → LaunchProjectile (속도, StartFuse, StartLifeTimer)
  → 튕김마다 OnHit / HandleProjectileBounce (충돌음, AI 소음)
  → ActivatePayload (한 번만)
- → 수류탄, 섬광탄: 즉시 풀로 반환 / 연막탄: SmokeDuration 뒤 반환
+ → 수류탄, 섬광탄, 화염병: 즉시 풀로 반환 / 연막탄: SmokeDuration 뒤 반환
 ```
 
 - 무기를 처음 초기화할 때 투사체 5개를 풀에 만들어 둔다.
 - 이동은 `UProjectileMovementComponent`가 맡는다. 투척일 때는 데이터의 `bCanSimpleBounce`가 꺼져 있어도 항상 튕긴다.
-- `bDetonateOnImpact`를 켜면 첫 충돌에서 바로 터진다. 지금은 꺼져 있다.
+- `bDetonateOnImpact`를 켜면 첫 충돌에서 바로 터진다. 화염병만 켜져 있다.
 - `InitialLifeSpan`이 `FuseTime`보다 짧으면 터지지 않고 사라진다. 지금 값(25초, 20초)은 문제없다.
 
 ### 6.2 효과
@@ -133,6 +136,7 @@ SpawnFromPool → InitProjectile (데이터 적용, 충돌 설정)
 | 수류탄 | 폭발 이펙트 → `DetonationSound` → 범위 피해 → AI 소음 |
 | 섬광탄 | 연기 이펙트와 0.12초의 밝은 조명 → `FlashSound` → 플레이어와 Enemy에게 섬광 적용 → AI 소음 |
 | 연막탄 | 메시 숨김, 충돌 끔 → `SmokeEffect` → 가스 시스템에 연막 등록 → `BP_OnSmokeStarted` → AI 소음 |
+| 화염병 | `BreakSound` → 접촉점 아래 바닥에 `AFireZone` 생성 → AI 소음. [13장](#13-화염병)에서 설명한다 |
 
 **수류탄.** `d`는 폭심과 대상 중심의 거리, `R`은 `MaxExplosionRadius`, `p`는 `ExplosionDamageFalloffExponent`다. 던진 사람에게는 `OwnerDamageScale`을 곱한다.
 
@@ -222,7 +226,7 @@ BP_Grenade (WeaponRowName)
 
 수치를 조정할 때는 C++ 기본값이 아니라 데이터 테이블을 고쳐야 한다. `LoadData()`가 C++와 BP의 값을 덮어쓴다.
 
-**`DT_ThrowableWeapon`** (세 행의 투척 값이 같다)
+**`DT_ThrowableWeapon`** (네 행의 투척 값이 같다)
 
 | 항목 | 현재 값 | C++ 기본값 |
 |---|---|---|
@@ -244,7 +248,7 @@ Downward가 Upward보다 빠르다. 이름과 달리 "약하게 아래로"가 �
 | 이펙트 | `RocketLauncher_Impact` | `NS_SmokeGrenade` | `NS_Flashbang` |
 | 소리 | `SCue_Grenade_Explosion` | `SW_Smoke_Hiss` | `SCue_Flashbang_Bang` |
 
-공통: `MaxSpeed` 100000, `InitialRadius` 5.5, `Bounciness` 0.35, `Friction` 0.6, 충돌음 `SCue_Throwable_Bounce`. 던지는 소리는 PDA의 `FireSound`에 있다. `SW_Smoke_Hiss`의 길이가 15초이므로 `SmokeDuration`을 크게 바꾸면 소리도 맞춰야 한다.
+공통: `MaxSpeed` 100000, `InitialRadius` 5.5, `Bounciness` 0.35, `Friction` 0.6, 충돌음 `SCue_Throwable_Bounce`. 던지는 소리는 PDA의 `FireSound`에 있다. `SW_Smoke_Hiss`의 길이가 15초이므로 `SmokeDuration`을 크게 바꾸면 소리도 맞춰야 한다. 화염병 행의 값은 [13.11](#1311-데이터)에 있다.
 
 ### 선택할 수 있는 규칙
 
@@ -284,13 +288,242 @@ Downward가 Upward보다 빠르다. 이름과 달리 "약하게 아래로"가 �
 1. 수류탄: 피해가 적당한지, 자기 피해와 창문 파괴가 의도에 맞는지
 2. 연막탄: 보이는 연막의 크기와 Enemy가 놓치는 범위가 맞는지, 연막 안에서의 프레임
 3. 섬광탄: 흰 화면과 잔상의 길이, 잔상 때문에 앞이 보이지 않는 시간이 너무 길지 않은지, Enemy가 멈췄다가 다시 움직이는 모습
-4. 손에 든 모양과 바닥에 놓인 픽업의 위치
-5. 모든 소리의 크기와 느낌. 튕김, 연막, 섬광 소리는 코드로 합성한 임시 소리다
+4. 화염병: [13.12](#1312-확인한-것과-남은-것)의 목록
+5. 손에 든 모양과 바닥에 놓인 픽업의 위치
+6. 모든 소리의 크기와 느낌. 튕김, 연막, 섬광, 화염병 소리는 코드로 합성한 임시 소리다
 
-섬광탄은 `BP_PickUp_Flashbang`을 레벨에 놓으면 바로 주울 수 있다. 기존 저장 파일은 그대로 쓸 수 있도록 `EItemName`의 끝에 추가했다.
+섬광탄과 화염병은 `BP_PickUp_Flashbang`, `BP_PickUp_Molotov`를 레벨에 놓으면 바로 주울 수 있다. 기존 저장 파일은 그대로 쓸 수 있도록 `EItemName`의 끝에 추가했다.
 
 자동 테스트: `Automation RunTests FPS.Throwable`
 
 ## 12. 새 투척 무기를 추가하려면
 
 `BP_`무기, `BP_`투사체, PDA, 픽업 BP를 만들고 `DT_ThrowableWeapon`, `DT_ThrowableWeaponProjectile`, `DT_Item`에 행을 추가한다. PDA는 `DefaultGame.ini`의 `ThrowableWeapon` 항목 `SpecificAssets`에도 등록해야 하고, `EItemName`과 `EThrowableWeaponName`에 이름이 있어야 한다. 무작위로 스폰하려면 `DA_ItemSpawnConfig_Default`의 `ItemPool`에도 넣는다.
+
+## 13. 화염병
+
+> 2026-12-28에 설계하고 구현했다. 자동 테스트와 렌더링으로 확인했으며, **수치는 플레이로 검증한 값이 아니다.** 설계와 다르게 만든 부분은 [13.13](#1313-설계와-달라진-점)에 있다.
+
+### 13.1 결정한 규칙
+
+| # | 항목 | 결정 |
+|---|---|---|
+| 1 | 터지는 방식 | 바닥, 벽, Enemy, 문 등에 처음 닿는 순간 깨진다. 벽이나 Enemy에 맞으면 그 아래 바닥에 불이 번진다 |
+| 2 | 불길을 벗어난 뒤 | 몸에 붙은 불이 3초 동안 더 탄다. 플레이어와 Enemy에게 똑같이 적용한다 |
+| 3 | Enemy의 반응 | 불길을 피해 돌아가고, 돌아갈 길이 없으면 앞에서 기다린다. 불이 붙으면 달아난다 |
+| 4 | 물체로 번지는 범위 | 탈출문과 엘리베이터를 뺀, 탈 수 있는 물체에 번진다. 폭발물은 타다가 터질 수 있다 |
+| 5 | 산소와 가스 | 산소가 부족하면 빨리 꺼진다. 누출된 가스에 불이 닿으면 폭발하며, **가스 폭발은 옵션으로 켜고 끈다** |
+| 6 | 기존 불 | 공용 화재 코드를 고쳐, 불타는 물체도 플레이어에게 피해를 준다 |
+
+플레이어가 겪는 흐름은 다음과 같다. 우클릭으로 조준하고 좌클릭으로 던진다. 심지는 던질 때 저절로 붙는다. 병이 깨지면 1초에 걸쳐 바닥으로 불이 번지고, 반경 3m의 불길이 10초 동안 길을 막은 뒤 꺼진다.
+
+### 13.2 기존 화재 코드에서 고친 것
+
+화염병은 기존 화재 코드 위에 만들었다. 그 코드에 아래 문제가 있어 먼저 고쳤다.
+
+| 이전 상태 | 위치 | 고친 내용 |
+|---|---|---|
+| 불의 판정 영역이 `Pawn`과 `WorldDynamic`만 찾는다. 플레이어 캡슐은 `Player` 채널이라 빠진다 | `UFireAreaComponent` 생성자 | `Player` 채널을 추가했다 |
+| 불 피해에 종류가 지정되지 않는다. `EGameDamageType::Fire;`라는 문장만 있고 대입이 없다 | `UFireAreaComponent::ApplyFireAreaDamage`, `ADestructibleObject::ApplyBurnDamage` | `DamageType`에 `Fire`를 넣었다 |
+| 벽 너머에도 피해를 주고 불을 붙인다 | `ApplyFireAreaDamage` | 사이에 벽이나 닫힌 문이 있으면 대상에서 뺐다 |
+| 겹친 물체에 첫 판정에서 바로 불이 붙는다 (코드에 TODO로 남아 있다) | 같은 함수 | 1.5초 동안 계속 닿아야 붙게 했다 |
+| 타지 않는 물체(`bCanBurn=false`)도 불 피해로 부서진다 | 같은 함수 | 타지 않는 물체는 불 피해도 받지 않게 했다 |
+| 탈출문과 엘리베이터가 탈 수 있게 되어 있다 | `AExitDoor`, `ADestructibleElevator`, `AElevatorLandingDoor` | `bCanBurn=false`로 바꿨다. 네이티브 클래스가 일반 문인 `BP_DestructibleDoor_Rotate_Exit`는 BP에서 껐다. 바닥의 픽업 아이템(`AItemPickUp`)도 타지 않게 했다 |
+
+이 수정은 기존 불에도 적용되므로 **지금까지와 달라지는 점**이 있다. 불타는 물체 옆에 서면 플레이어가 다치고, 벽 너머와 유리창, 가스관은 불의 피해를 받지 않는다. 이전에 저장한 파일을 불러오면 탈출문의 `bCanBurn`이 저장된 값(켜짐)으로 돌아올 수 있다. 이 값이 저장 대상이기 때문이다.
+
+### 13.3 구성
+
+```text
+AThrowableWeapon
+ └ AMolotov → BP_Molotov
+      │ 던지기
+      ▼
+AThrowableWeaponProjectile (ProjectileType = Molotov)
+      │ 첫 접촉 → ActivateMolotovPayload()
+      ▼
+AFireZone                        바닥 불길. 번짐, 수명, 이펙트, 소리, 빛
+ └ UFireAreaComponent (개선)      피해, 물체 점화, NavMesh의 불길 영역. 불타는 물체와 같은 코드
+
+UBurnStatusComponent             플레이어와 Enemy의 "몸에 붙은 불"
+UFireSubsystem                   현재 불길 목록, 산소와 가스 확인, Enemy의 경로 질의
+UFireSettings                    모든 불에 적용되는 값. 프로젝트 설정 > Game > Fire
+UBlastLibrary                    수류탄과 가스 폭발이 함께 쓰는 범위 피해
+```
+
+- **투사체와 불길을 나누는 이유:** 투사체는 풀로 돌아가 다시 쓰인다. 불길을 별도 액터로 두면 투사체는 깨지는 즉시 돌려보낼 수 있고, 나중에 다른 원인의 바닥 불에도 `AFireZone`을 쓸 수 있다.
+- **재사용:** 이펙트는 `UFireVisualLibrary`, 물체 점화는 `ADestructibleObject::Ignite`, 소음은 `ReportNoiseToAI`를 그대로 쓴다.
+- **저장:** 불길과 몸에 붙은 불은 저장하지 않는다. 연막과 같으며, 불러오면 사라진다. 물체의 연소 상태는 지금처럼 저장된다.
+
+### 13.4 투척과 깨짐
+
+- `EThrowableProjectileType`, `EThrowableWeaponName`, `EItemName`의 끝에 `Molotov`를 추가했다. 기존 값의 번호가 바뀌지 않으므로 저장 파일이 유지된다.
+- 데이터 행의 `bDetonateOnImpact`를 켰다. `OnHit`에 이미 있는 기능이며, 던진 사람은 접촉 대상에서 빠진다.
+- `FuseTime`은 10초다. 아무것도 맞지 않았을 때의 안전장치다. **0으로 두면 던지는 순간 터진다.**
+- 튕기는 소리는 내지 않고, 유리 깨지는 소리와 불붙는 소리(`SCue_Molotov_Break`)를 낸다.
+- 심지 불꽃은 날아가는 동안에만 보인다. 손에 들고 있을 때는 붙어 있지 않다.
+- 접촉점과 표면 방향을 저장해 두었다가, 접촉점에서 표면 바깥쪽으로 20cm 떨어진 곳에서 아래로 최대 6m까지 바닥을 찾는다. 바닥이 없으면 병만 깨지고 불길은 생기지 않는다.
+- Enemy에 직접 맞으면 그 Enemy에게는 바로 불이 붙는다.
+
+### 13.5 불길
+
+반경 3m의 원을 1.5m 간격의 **불씨** 최대 19개로 채운다. 중심에서 시작해 이웃한 불씨로만 번지므로 벽을 넘지 않고, 좁은 복도에서는 복도 모양이 된다.
+
+이웃으로 번지는 조건은 세 가지다.
+
+1. 두 불씨 사이에 벽이나 닫힌 문이 없다.
+2. 아래에 바닥이 있고, 높이 차이가 45cm 이하다.
+3. 중심에서의 거리가 설정한 반경 안이다.
+
+- **피해 범위:** 불씨마다 반지름 90cm, 높이 120cm의 원기둥이다. 0.25초마다 한 번 검사하며, 여러 불씨에 겹쳐 있어도 피해는 한 번만 받는다.
+- **이펙트:** `SmallBurn`과 `CargoBurn` 프리셋을 번갈아 쓰고, 불씨 사이가 비어 보이지 않도록 1.8배로 키웠다. 빛은 그림자 없는 포인트 라이트 하나이며, `bReduceFlashes` 설정이 켜져 있으면 깜빡이지 않는다.
+- **끝날 때:** 피해와 점화를 먼저 멈추고 불꽃이 1.5초 동안 바깥쪽부터 하나씩 꺼진다. 그을음은 `M_RadialBurnDecalBlack` 데칼이며 35초 뒤부터 10초에 걸쳐 사라진다.
+- 불길끼리 겹쳐도 같은 대상이 받는 피해는 합치지 않고 가장 큰 값 하나만 적용한다.
+
+### 13.6 몸에 붙은 불
+
+`UBurnStatusComponent`가 플레이어와 Enemy의 불 피해를 **한곳에서** 처리한다. 불길은 직접 피해를 주지 않고 "지금 불에 닿았다"고 알리기만 한다. 그래서 불길이 여러 개여도 피해가 겹치지 않는다.
+
+| 상태 | 초당 피해 | 끝나는 조건 |
+|---|---|---|
+| 불길 안 | 10 | 불길을 벗어남 |
+| 벗어난 뒤 | 5 | 3초 경과. 다시 불에 닿으면 처음부터 다시 센다 |
+
+플레이어와 Enemy의 최대 체력은 모두 100이다. 불길을 1초 만에 벗어나면 약 25, 10초 내내 서 있으면 100을 잃어 죽는다.
+
+- `Fire`는 이미 환경 피해로 분류되어 피격 무적 시간을 무시하고 피격 카메라 흔들림도 일으키지 않는다. 그대로 두었다.
+- 대신 플레이어에게는 화면 가장자리의 주황색 효과(`M_BurnScreen`)와 타는 소리로 알린다. Enemy의 몸에는 높이를 달리해 불꽃 3개를 붙인다.
+- 방독면은 불을 막지 못한다. 가스 폭발의 피해도 막지 못한다.
+
+### 13.7 물체로 번지기
+
+- 불길이나 불타는 물체에 1.5초 동안 닿으면 `Ignite`가 호출된다. 그 뒤의 연소와 파괴는 기존 코드가 맡는다.
+- 불타는 물체도 주위 2m에 불을 옮긴다. 물체가 촘촘하면 연달아 번질 수 있으므로 PIE에서 확인한다.
+- 폭발물은 타면서 체력이 0이 되면 기존 방식대로 폭발한다. 이 폭발은 지금 벽을 확인하지 않으며, 이번 범위에서는 바꾸지 않았다.
+
+| 번진다 | 번지지 않는다 |
+|---|---|
+| 일반 문, 조명, 캐비닛, 폭발물, 일반 파괴 물체 | 탈출문, 엘리베이터와 승강장 문, 창문, 사다리, 가스관, 바닥의 픽업 아이템 |
+
+일반 문의 체력은 10~50이라 10초의 불길 안에서는 대부분 부서진다. 화염병으로 잠긴 문을 뚫을 수 있다는 뜻이다. 원하지 않으면 해당 문의 `bCanBurn`을 끄면 된다.
+
+### 13.8 산소
+
+방의 산소 농도는 `UGasSystemSubsystem::FindRoomAt`으로 찾은 `ARoom`에서 읽는다. 산소에 따라 불길의 남은 시간이 줄어드는 속도가 달라진다.
+
+| 산소 농도 | 동작 |
+|---|---|
+| 0.8 이상 | 정상 (10초) |
+| 0.8 → 0.3 | 1배에서 4배까지 점점 빨리 줄어든다 |
+| 0.3 미만 | 0.5초 안에 꺼진다. 새 불도 붙지 않는다 |
+
+0.3은 방의 질식 기준(`SuffocationThreshold`)과 같다. 불타는 물체와 몸에 붙은 불도 같은 규칙을 따른다. 방 밖이거나 산소 계산을 끈 방에서는 정상으로 본다. **불이 산소를 소모하지는 않는다.**
+
+### 13.9 가스 폭발
+
+가스가 있는 곳을 두 가지로 나눈다.
+
+| | 새는 구멍 앞 | 방 안에 퍼진 가스 |
+|---|---|---|
+| 조건 | 가스 공급이 켜진 구멍의 분사 범위(길이 2.5m)에 불이 닿음 | 불이 있는 방의 가스 농도가 4% 이상 |
+| 폭발 위치 | 구멍 | 불이 있는 곳 |
+| 반경 | 2.5m | 가스양에 따라 3~9m |
+| 피해 | 60~10 | 120~20 |
+| 폭발 뒤 | 같은 가스관은 8초 동안 다시 터지지 않는다 | 방의 가스를 모두 없앤다 |
+
+방 폭발의 반경은 `150cm × ∛(농도 × 방 부피 m³)`를 300~900cm로 제한한 값이다.
+
+**방 기준이 4%인 이유:** 현재 설정(구멍당 초당 0.1, 환기 0.015)에서는 농도가 잘 오르지 않는다. LV_Boranaga_5의 중간 크기인 약 400m³ 방을 계산하면 다음과 같다.
+
+| 새는 구멍 | 최종 농도 | 4%까지 걸리는 시간 |
+|---|---|---|
+| 1개 | 1.7% | 도달하지 않음 |
+| 2개 | 3.4% | 도달하지 않음 |
+| 3개 | 5.1% | 약 1분 45초 |
+
+구멍 1~2개일 때는 구멍 앞의 폭발만 일어나고, 여러 개를 뚫어 두고 기다리면 방에 퍼진 가스가 한꺼번에 터진다(4%일 때 반경 약 3.8m). 비상 대응 기준(`BP_Room`에서 10%)보다 낮아 **사이렌이 울리기 전에도 폭발할 수 있다.**
+
+**옵션**
+
+| 옵션 | 위치 | 기본값 | 역할 |
+|---|---|---|---|
+| `bEnableGasExplosion` | 프로젝트 설정 > Game > Fire | 켜짐 | 게임 전체의 가스 폭발을 켜고 끈다 |
+| `bAllowGasExplosion` | `ARoom`의 방별 설정 | 켜짐 | 특정 방에서만 끈다 |
+
+둘 중 하나라도 꺼져 있으면 그 방의 불은 가스에 반응하지 않는다. 모든 불에 같은 규칙을 쓰기 위해 화염병의 데이터가 아니라 공용 설정에 둔다. 플레이어가 고르는 게임 옵션 메뉴에는 넣지 않는다.
+
+폭발 피해는 수류탄의 범위 피해를 `UBlastLibrary`로 옮겨 함께 쓴다. 이 함수는 벽을 확인하고 창문도 부수므로, 가스 폭발로 창문이 깨지면 공기가 새고 산소가 떨어져 불이 빨리 꺼진다. 총격이나 수류탄은 가스를 터뜨리지 않는다.
+
+### 13.10 Enemy
+
+규칙과 구현은 [Enemy AI 설계](EnemyAI_Design.md) §12.19에 있다. 요약하면 다음과 같다.
+
+| 상황 | 행동 |
+|---|---|
+| 불길이 길을 막음 | 다른 길로 돌아간다. 없으면 불길 1.5m 앞에서 기다리다가 꺼지면 지나간다 |
+| 불길 안에 있음 | 하던 일을 멈추고 가장 가까운 바깥으로 나간다 |
+| 몸에 불이 붙은 채 밖으로 나옴 | 달아나 숨는다. 달아날 수 없으면 원래 행동을 이어간다 |
+| 불 피해를 받음 | 추격을 시작하지 않고, 던진 사람의 위치도 알지 못한다 |
+
+Enemy는 보지 못한 불길도 경로 계산에서 피한다. 불길이 10초면 꺼지므로 따로 기억을 만들지 않고 단순하게 두었다.
+
+### 13.11 데이터
+
+`DT_ThrowableWeaponProjectile`의 `Molotov` 행
+
+| 항목 | 값 | 항목 | 값 |
+|---|---|---|---|
+| `bDetonateOnImpact` | true | `FireRadius` | 300cm |
+| `FuseTime` | 10초 | `FireDuration` | 10초 |
+| `bIsExplosive` | false | `FireSpreadTime` | 1초 |
+| `TrailEffect` | `NS_MolotovWick` | `FireDamagePerSecond` | 10 |
+| `OwnerDamageScale` | 1.0 | `AfterburnDuration` | 3초 |
+| `BreakSound` | `SCue_Molotov_Break` | `AfterburnDamagePerSecond` | 5 |
+| `FireLoopSound` | `SW_Fire_Loop` | | |
+
+투척 속도와 각도는 수류탄과 같다. 산소와 가스의 기준값, 점화 지연(`ObjectIgniteDelay`)처럼 모든 불에 적용되는 값은 프로젝트 설정 > Game > Fire에 있다.
+
+에셋은 [create_molotov.py](../Tools/Throwable/create_molotov.py)로 만들었다. 병 메시, 아이콘, 소리는 스크립트로 만든 임시 에셋이다. 화염병은 섬광탄과 같은 비중으로 무작위 아이템 목록에도 들어 있다.
+
+### 13.12 확인한 것과 남은 것
+
+**자동 테스트** `FPS.Throwable.Molotov`
+
+| 테스트 | 확인한 내용 |
+|---|---|
+| `Breaks` | 바닥, 벽, Enemy에 닿으면 깨진다. 불길이 벽을 넘지 않고, 끝나면 정리된다 |
+| `Damage` | 플레이어와 Enemy 모두 불길 안에서 2초에 20, 벗어난 뒤 초당 5. 불길 두 개가 겹쳐도 같다 |
+| `Objects` | 탈 수 있는 물체에만 번지고, 탈출문과 엘리베이터는 타지 않는다 |
+| `Oxygen` | 정상 10초, 산소 0.45에서 3.2초. 산소가 부족하면 붙지 않는다 |
+| `GasExplosion` | 방의 가스와 새는 구멍이 폭발한다. 프로젝트 옵션이나 방 옵션을 끄면 일어나지 않는다 |
+| `EnemyEscape`, `EnemyPath`, `EnemyChase` | 불길에서 나와 달아난다. 돌아가거나 기다린다. 추격 중에도 기다렸다가 이어 간다 |
+
+`FPS.Throwable.PickUpAndThrow`가 실제 BP와 데이터로 화염병도 줍고 던진다. 전체 테스트에서 실패한 것은 이전부터 실패하던 `FPS.Audio.UI.Assets` 하나다.
+
+LV_Boranaga_5를 게임으로 실행해 손에 든 모습, 날아가는 모습, 불길, 꺼지는 과정, 불 속에서의 화면을 봤다. 불길 하나(불꽃 19개)일 때 프레임 시간은 14.5ms에서 15.2ms로 늘었다. 화면을 띄우지 않고 1280x720으로 잰 값이다.
+
+**PIE에서 확인할 것**
+
+1. 불길의 크기와 시간, 피해가 적당한지
+2. 화염병으로 문이 부서지는 속도와 물체 사이로 번지는 정도
+3. 가스 폭발의 세기와 4% 기준
+4. 기다리거나 돌아가는 Enemy의 모습, 달아나는 거리
+5. 불 속에서 화면 가장자리 효과가 너무 진하지 않은지
+6. 깨지는 소리, 불길 소리, 몸이 타는 소리의 크기
+
+### 13.13 설계와 달라진 점
+
+| 설계 | 구현 | 이유 |
+|---|---|---|
+| `UFireNavComponent`를 따로 둔다 | `UFireAreaComponent`가 NavMesh 영역도 표시한다 | 불타는 물체도 같은 방식으로 피하게 된다 |
+| 불길 앞에서 경로를 자른다 | 현재 행동을 잠시 멈추고, 끝나면 이어서 한다 | 섬광탄, 문 열기와 같은 방식이라 상태별 "막힘" 판정에 걸리지 않는다 |
+| 픽업 아이템은 정하지 않았다 | 타지 않는다 | 화염병으로 필요한 아이템이 사라지지 않게 한다. `AItemPickUp`의 `bCanBurn`으로 바꿀 수 있다 |
+| `FuseTime` 8초 | 10초 | 안전장치이므로 플레이에는 차이가 없다 |
+| 병 메시는 `SM_MedBottle`에서 시작한다 | 새로 만들었다 | 심지와 라벨이 필요하다 |
+
+### 13.14 이번 범위에서 뺀 것
+
+- 불의 산소 소모, 새는 가스가 계속 타는 불기둥, 총격으로 인한 가스 점화
+- 구르기나 물로 몸의 불 끄기
+- 소화기로 끄기. [소화기 설계](FireExtinguisher_Design.md)를 구현할 때 `AFireZone`에도 `ApplySuppression`을 추가한다
+- Enemy가 불빛을 보고 조사하러 오는 행동

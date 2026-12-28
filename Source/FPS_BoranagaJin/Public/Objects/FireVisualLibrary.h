@@ -25,6 +25,7 @@ public:
     UFUNCTION(BlueprintCallable, Category="Fire|Visuals")
     static int32 BakeFirePreset(UNiagaraSystem* Destination, EFireVisualPreset Preset);
 
-    static UNiagaraComponent* StartFire(USceneComponent* Parent, UNiagaraSystem* Assigned, EFireVisualPreset Preset);
+    /** SizeScale makes the flames bigger or smaller than the preset. Not for custom effects. */
+    static UNiagaraComponent* StartFire(USceneComponent* Parent, UNiagaraSystem* Assigned, EFireVisualPreset Preset, float SizeScale = 1.f);
     static void Blast(const UObject* Context, FVector Location, UNiagaraSystem* Assigned, EFireVisualPreset Preset);
 };

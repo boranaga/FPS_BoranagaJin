@@ -1,6 +1,7 @@
 #include "Objects/DestructibleObject.h"
 #include "Objects/FireVisualLibrary.h"
 #include "Objects/FireAreaComponent.h"
+#include "Objects/Fire/FireSubsystem.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 
@@ -613,6 +614,7 @@ void ADestructibleObject::StartBurning(AActor* FireCauser)
 	if (bDestroyed) return;
 	if (!bCanBurn) return;
 	if (bBurning) return;
+	if (!UFireSubsystem::CanBurnAt(GetWorld(), GetActorLocation())) return;
 
 	bBurning = true;
 	BurnCauser = FireCauser;
@@ -686,6 +688,21 @@ void ADestructibleObject::StopBurning()
 	}
 }
 
+void ADestructibleObject::UpdateBurnAir(float DeltaSeconds)
+{
+	const float BurnRate = UFireSubsystem::GetBurnRate(GetWorld(), GetActorLocation());
+	if (!bBurning || BurnRate == 1.f) return;
+	// Thin air: the rest of the burning time runs faster.
+	FTimerManager& Timers = GetWorldTimerManager();
+	const float Remaining = Timers.GetTimerRemaining(BurnDurationTimerHandle) - (BurnRate - 1.f) * DeltaSeconds;
+	if (BurnRate <= 0.f || Remaining <= 0.f)
+	{
+		StopBurning();
+		return;
+	}
+	Timers.SetTimer(BurnDurationTimerHandle, this, &ADestructibleObject::StopBurning, Remaining, false);
+}
+
 void ADestructibleObject::ApplyBurnDamage()
 {
 	if (bDestroyed)
@@ -694,9 +711,8 @@ void ADestructibleObject::ApplyBurnDamage()
 		return;
 	}
 
-	EGameDamageType::Fire;
-
 	FDamageParams Damage;
+	Damage.DamageType = EGameDamageType::Fire;
 	Damage.DamageAmount = BurnDamage;
 	Damage.ImpactPoint = GetActorLocation();
 	Damage.HitDirection = FVector::UpVector;

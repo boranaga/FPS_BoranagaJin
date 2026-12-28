@@ -76,6 +76,9 @@ public:
     void SetManualNeighbors(const TArray<ARoom*>& Neighbors);
     UFUNCTION(BlueprintPure, Category="Gas|Room")
     float GetGasConcentration() const { return Concentration; }
+    UFUNCTION(BlueprintPure, Category="Gas|Room")
+    bool IsGasExplosionAllowed() const { return bAllowGasExplosion; }
+    void SetGasExplosionAllowed(bool bAllowed) { bAllowGasExplosion = bAllowed; }
     UFUNCTION(BlueprintCallable, Category="Gas|Room")
     void SetVentilationRate(float NewRate);
     UFUNCTION(BlueprintCallable, Category="Gas|Room")
@@ -108,6 +111,9 @@ protected:
     float ExposureGraceSeconds = 2.f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Gas|Damage", meta=(ClampMin="0.0"))
     float MaxDamagePerSecond = 12.f;
+    /** Fire sets off leaked gas in this room. Also needs Project Settings > Game > Fire > Enable Gas Explosion. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Gas|Explosion")
+    bool bAllowGasExplosion = true;
     UPROPERTY(VisibleInstanceOnly, SaveGame, BlueprintReadOnly, Category="Gas|Room")
     float Concentration = 0.f;
     UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Room|Equipment")

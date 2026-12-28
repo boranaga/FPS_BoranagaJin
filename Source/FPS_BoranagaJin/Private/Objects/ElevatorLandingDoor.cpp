@@ -14,6 +14,8 @@ AElevatorLandingDoor::AElevatorLandingDoor()
 	SlideOffset = FVector(0.f, -114.f, 0.f);
 	MaxHealth = 200.f;
 	bAllowEnemyBreach = false;
+	// The way out must not burn down.
+	bCanBurn = false;
 
 	// Placeholder until a mesh is set in Blueprint.
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));

@@ -48,3 +48,33 @@ x = 2.2 * n * np.exp(-t / 0.006) + 0.9 * band(n, 700, 7000) * np.exp(-t / 0.05) 
 x += 1.4 * np.sin(2 * np.pi * 70 * t) * np.exp(-t / 0.06)
 x[-4800:] *= np.linspace(1, 0, 4800)
 save("SW_Flashbang_Bang", np.tanh(x * 1.2), -0.5)
+
+# Molotov: a bottle shatters, shards rattle on the floor and the fuel catches fire with a deep whoosh.
+t = time(2.2)
+n = rng.standard_normal(len(t))
+x = 1.6 * band(n, 2500, 14000) * np.exp(-t / 0.012) + 0.5 * band(n, 900, 5000) * np.exp(-t / 0.03)
+for _ in range(34):
+    start, f = int(abs(rng.normal(0.0, 0.16)) * RATE), rng.uniform(2200, 9500)
+    s = t[:len(t) - start]
+    x[start:] += rng.uniform(0.05, 0.3) * np.sin(2 * np.pi * f * s) * np.exp(-s / rng.uniform(0.008, 0.045))
+whoosh = np.interp(t, [0, 0.06, 0.28, 0.7, 2.2], [0, 0.1, 1, 0.45, 0])
+x += whoosh * (2.6 * band(rng.standard_normal(len(t)), 60, 420) + 0.6 * band(rng.standard_normal(len(t)), 400, 1800))
+save("SW_Molotov_Break", np.tanh(x * 0.9), -1)
+
+
+def fire(seconds, low, crackles, peak_db, name):
+    """Seamless loop: roar with slow gusts, plus crackles. The end is blended into the start."""
+    fade = int(0.8 * RATE)
+    t = time(seconds + 0.8)
+    gust = 1 + 0.35 * np.sin(2 * np.pi * 0.7 * t + 1) * np.sin(2 * np.pi * 1.9 * t) + 0.15 * np.sin(2 * np.pi * 5.3 * t)
+    x = gust * (band(rng.standard_normal(len(t)), low, 380) + 0.22 * band(rng.standard_normal(len(t)), 500, 3500))
+    for start in rng.integers(0, len(t) - RATE // 20, crackles):
+        c = t[:RATE // 25]
+        x[start:start + len(c)] += rng.uniform(0.15, 0.9) * band(rng.standard_normal(len(c)), 1200, 9000) * np.exp(-c / rng.uniform(0.001, 0.006))
+    ramp = np.linspace(0, np.pi / 2, fade)
+    x[:fade] = x[:fade] * np.sin(ramp) + x[-fade:] * np.cos(ramp)
+    save(name, x[:-fade], peak_db)
+
+
+fire(7.0, 50, 90, -5, "SW_Fire_Loop")
+fire(4.0, 110, 60, -9, "SW_Burn_Loop")

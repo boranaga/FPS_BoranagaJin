@@ -44,6 +44,8 @@ public:
     // Use for callers with a genuine FHitResult. Does not apply damage a second time.
     float ReceiveDamageAtHit(const FDamageParams& DamageData, const FHitResult& Hit);
     void Simulate(float DeltaSeconds);
+    /** Finds a jet of gas that Burns(point, radius) reports as burning. The pipe then ignores fire for CooldownSeconds. */
+    bool TakeBurningLeak(TFunctionRef<bool(const FVector&, float)> Burns, float CooldownSeconds, FVector& OutPoint);
     bool AssignToRoom(ARoom* Room);
     void ReleaseRoomAssignment(const ARoom* Room);
 protected:
@@ -87,6 +89,7 @@ protected:
     TArray<FGasPipeHole> Holes;
 private:
     TWeakObjectPtr<ARoom> AssignedRoom;
+    float NextLeakBlastTime = 0.f;
     UPROPERTY(Transient)
     TArray<TObjectPtr<UMaterialInstanceDynamic>> HoleMaterials;
     UPROPERTY(Transient)

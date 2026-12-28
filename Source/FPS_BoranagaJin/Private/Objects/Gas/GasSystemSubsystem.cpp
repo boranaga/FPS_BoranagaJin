@@ -67,6 +67,15 @@ ARoom* UGasSystemSubsystem::FindRoomAt(const FVector& Point) const
     }
     return Best;
 }
+bool UGasSystemSubsystem::TakeBurningLeak(TFunctionRef<bool(const FVector&, float)> Burns, float CooldownSeconds, FVector& OutPoint)
+{
+    for (const auto& Entry : Pipes)
+    {
+        AGasPipe* Pipe = Entry.Get();
+        if (Pipe && Pipe->TakeBurningLeak(Burns, CooldownSeconds, OutPoint)) return true;
+    }
+    return false;
+}
 float UGasSystemSubsystem::GetOpticalDepth(const FVector& Start, const FVector& End) const
 {
     float Depth = 0.f;

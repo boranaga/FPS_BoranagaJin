@@ -1,4 +1,4 @@
-"""Draw the inventory icon of the flashbang. usage: python make_flashbang_icon.py <output png> [shape]"""
+"""Draw the inventory icon of a throwable. usage: python make_flashbang_icon.py <output png> [shape]"""
 import math
 import sys
 import numpy as np
@@ -7,7 +7,7 @@ from throwable_shapes import build
 
 SIZE, SS = 256, 4
 COLORS = {"Grenade": ((70, 80, 45), (95, 98, 95), (200, 160, 30)), "SmokeGrenade": ((95, 95, 60), (120, 122, 120), (225, 225, 220)),
-          "Flashbang": ((150, 155, 160), (62, 65, 70), (60, 120, 200))}
+          "Flashbang": ((150, 155, 160), (62, 65, 70), (60, 120, 200)), "Molotov": ((120, 66, 22), (205, 195, 170), (190, 175, 135))}
 
 
 def render(name):

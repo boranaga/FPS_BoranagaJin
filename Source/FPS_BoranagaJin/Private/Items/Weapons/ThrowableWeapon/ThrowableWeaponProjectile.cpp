@@ -1,5 +1,8 @@
 ﻿#include "Items/Weapons/ThrowableWeapon/ThrowableWeaponProjectile.h"
 #include "Objects/FireVisualLibrary.h"
+#include "Objects/Fire/BlastLibrary.h"
+#include "Objects/Fire/FireZone.h"
+#include "Characters/BurnStatusComponent.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
 #include "Characters/DamageParams.h"
 #include "Interface/DamageInterface.h"
@@ -23,10 +26,8 @@
 #include "Characters/Enemies/EnemyStateMachineComponent.h"
 #include "Characters/Player/CharacterPlayer.h"
 #include "Components/PointLightComponent.h"
-#include "Components/ShapeComponent.h"
 #include "Engine/PointLight.h"
 #include "Settings/FPSGameUserSettings.h"
-#include "Objects/DestructibleWindow.h"
 #include "Objects/Gas/GasSystemSubsystem.h"
 
 AThrowableWeaponProjectile::AThrowableWeaponProjectile()
@@ -148,6 +149,7 @@ void AThrowableWeaponProjectile::InitProjectile(AActor* OwnerOfProjectile, AThro
 
 	bIsActivated = true;
 	bPayloadActivated = false;
+	DetonationHit = FHitResult();
 	LastReportedImpactNoiseTime = -BIG_NUMBER;
 	LastBounceSoundTime = -BIG_NUMBER;
 	LastReportedImpactNoiseLocation = FVector::ZeroVector;
@@ -426,52 +428,24 @@ void AThrowableWeaponProjectile::ApplyExplosiveDamage(bool bCanExplosiveDamage, 
 		DrawSphere(CenterLocation, MaxExplosionRadius);
 	}
 
-	TArray<AActor*> OverlappedActors;
-	FindActorsInRadius(CenterLocation, MaxExplosionRadius, OverlappedActors, bCanAffectOwner);
-	if (bExplosionDamagesWindows)
+	FBlastParams Params;
+	Params.Center = CenterLocation;
+	Params.Radius = MaxExplosionRadius;
+	Params.MaxDamage = MaxExplosiveDamage;
+	Params.MinDamage = MinExplosiveDamage;
+	Params.FalloffExponent = ExplosionDamageFalloffExponent;
+	Params.bRequiresLineOfSight = bExplosionRequiresLineOfSight;
+	Params.bDamagesWindows = bExplosionDamagesWindows;
+	Params.DamageCauser = ProjectileOwner;
+	Params.Ignored = { this };
+	if (IsValid(ProjectileOwner))
 	{
-		// Windows are WorldStatic. The class filter keeps walls and floors out.
-		TArray<AActor*> Windows;
-		UKismetSystemLibrary::SphereOverlapActors(GetWorld(), CenterLocation, MaxExplosionRadius,
-			{ UEngineTypes::ConvertToObjectType(ECC_WorldStatic) }, ADestructibleWindow::StaticClass(), {}, Windows);
-		for (AActor* Window : Windows) { OverlappedActors.AddUnique(Window); }
+		(bCanAffectOwner ? Params.NotBlocking : Params.Ignored).Add(ProjectileOwner);
+		Params.ScaledActor = ProjectileOwner;
+		Params.ScaledActorDamage = OwnerDamageScale;
 	}
-
-	for (AActor* OverlappedActor : OverlappedActors)
-	{
-		if (!IsValid(OverlappedActor) || OverlappedActor == this)
-		{
-			continue;
-		}
-
-		if (bExplosionRequiresLineOfSight && !HasEffectLineOfSight(CenterLocation, OverlappedActor))
-		{
-			continue;
-		}
-
-		const FVector TargetPoint = GetEffectTargetPoint(OverlappedActor);
-		const float DistanceToTarget = FVector::Distance(CenterLocation, TargetPoint);
-		const float DistanceAlpha = 1.f - FMath::Clamp(DistanceToTarget / MaxExplosionRadius, 0.f, 1.f);
-		const float FalloffAlpha = FMath::Pow(DistanceAlpha, FMath::Max(ExplosionDamageFalloffExponent, 0.01f));
-		const float DamageAmount = FMath::Lerp(MinExplosiveDamage, MaxExplosiveDamage, FalloffAlpha) *
-			(OverlappedActor == ProjectileOwner ? FMath::Clamp(OwnerDamageScale, 0.f, 1.f) : 1.f);
-		if (DamageAmount <= 0.f) { continue; }
-
-		ApplyDamage(
-			OverlappedActor,
-			DamageAmount,
-			EGameDamageType::Explosion,
-			true,
-			NAME_None,
-			SurfaceType1,
-			(TargetPoint - CenterLocation).GetSafeNormal(),
-			TargetPoint);
-
-		if (OnBodyShot.IsBound())
-		{
-			OnBodyShot.Execute();
-		}
-	}
+	const int32 Count = Blast::ApplyDamage(GetWorld(), Params);
+	for (int32 Index = 0; Index < Count && OnBodyShot.IsBound(); ++Index) { OnBodyShot.Execute(); }
 }
 
 void AThrowableWeaponProjectile::ApplyDamage(AActor* OtherActor, float DamageAmount, EGameDamageType DamageType, bool bCanForceDamage, const FName BoneName, TEnumAsByte<EPhysicalSurface> SurfaceType, const FVector ImpulseDirection, const FVector ImpactPoint)
@@ -517,6 +491,14 @@ void AThrowableWeaponProjectile::OnHit(UPrimitiveComponent* HitComp, AActor* Oth
 			return;
 		}
 
+		if (bDetonateOnImpact)
+		{
+			// It breaks here, so there is no bounce to hear.
+			DetonationHit = Hit;
+			ActivatePayload();
+			return;
+		}
+
 		// OnHit is expected on every bounce. Do not deactivate a normal grenade here.
 		if (Hit.bBlockingHit)
 		{
@@ -529,11 +511,6 @@ void AThrowableWeaponProjectile::OnHit(UPrimitiveComponent* HitComp, AActor* Oth
 				PlaySoundAtLocationByMaterial(UPhysicalMaterial::DetermineSurfaceType(Hit.PhysMaterial.Get()), Hit.ImpactPoint,
 					FMath::GetMappedRangeValueClamped(FVector2f(40.f, 700.f), FVector2f(0.15f, 1.f), NormalSpeed));
 			}
-		}
-
-		if (bDetonateOnImpact)
-		{
-			ActivatePayload();
 		}
 
 		return;
@@ -1245,6 +1222,14 @@ void AThrowableWeaponProjectile::ApplyProjectileData()
 	SmokeExtinctionPerMeter = ProjectileData->SmokeExtinctionPerMeter;
 	SmokeGrowTime = ProjectileData->SmokeGrowTime;
 	SmokeFadeTime = ProjectileData->SmokeFadeTime;
+	FireRadius = ProjectileData->FireRadius;
+	FireDuration = ProjectileData->FireDuration;
+	FireSpreadTime = ProjectileData->FireSpreadTime;
+	FireDamagePerSecond = ProjectileData->FireDamagePerSecond;
+	AfterburnDuration = ProjectileData->AfterburnDuration;
+	AfterburnDamagePerSecond = ProjectileData->AfterburnDamagePerSecond;
+	BreakSound = ProjectileData->BreakSound;
+	FireLoopSound = ProjectileData->FireLoopSound;
 	OwnerDamageScale = ProjectileData->OwnerDamageScale;
 	bExplosionDamagesWindows = ProjectileData->bExplosionDamagesWindows;
 	FlashBehindScale = ProjectileData->FlashBehindScale;
@@ -1405,6 +1390,10 @@ void AThrowableWeaponProjectile::ActivatePayload()
 		ActivateSmokePayload();
 		break;
 
+	case EThrowableProjectileType::Molotov:
+		ActivateMolotovPayload();
+		break;
+
 	default:
 		break;
 	}
@@ -1460,6 +1449,39 @@ void AThrowableWeaponProjectile::ActivateFlashbangPayload()
 	}
 
 	ApplyFlashEffect(CenterLocation);
+	ReportNoiseToAI();
+}
+
+void AThrowableWeaponProjectile::ActivateMolotovPayload()
+{
+	const bool bHit = DetonationHit.bBlockingHit;
+	const FVector Point = bHit ? FVector(DetonationHit.ImpactPoint) : GetActorLocation();
+	if (BreakSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, BreakSound, Point);
+	}
+
+	FFireZoneParams Params;
+	Params.Radius = FireRadius;
+	Params.Duration = FireDuration;
+	Params.SpreadTime = FireSpreadTime;
+	Params.LoopSound = FireLoopSound;
+	Params.Damage.DamagePerSecond = FireDamagePerSecond;
+	Params.Damage.AfterburnDuration = AfterburnDuration;
+	Params.Damage.AfterburnDamagePerSecond = AfterburnDamagePerSecond;
+	Params.Damage.Starter = ProjectileOwner;
+	Params.Damage.StarterDamageScale = bCanAffectOwner ? OwnerDamageScale : 0.f;
+
+	// Away from the wall first: the fire burns at its foot.
+	FVector Floor;
+	const FVector From = Point + (bHit ? FVector(DetonationHit.ImpactNormal) : FVector::UpVector) * 20.f;
+	AFireZone* Zone = AFireZone::FindFloor(GetWorld(), From, 600.f, Floor) ? AFireZone::Start(GetWorld(), Floor, Params) : nullptr;
+
+	const AActor* HitActor = bHit ? DetonationHit.GetActor() : nullptr;
+	if (UBurnStatusComponent* Burn = HitActor ? HitActor->FindComponentByClass<UBurnStatusComponent>() : nullptr)
+	{
+		Burn->Ignite(Params.Damage, Zone);
+	}
 	ReportNoiseToAI();
 }
 
@@ -1617,44 +1639,14 @@ float AThrowableWeaponProjectile::CalculateFlashIntensity(const FVector& CenterL
 
 FVector AThrowableWeaponProjectile::GetEffectTargetPoint(const AActor* TargetActor)
 {
-	if (TargetActor->IsA<APawn>()) { return TargetActor->GetActorLocation(); }
-	const FBox Bounds = TargetActor->GetComponentsBoundingBox(false);
-	return Bounds.IsValid ? Bounds.GetCenter() : TargetActor->GetActorLocation();
+	return Blast::GetTargetPoint(TargetActor);
 }
 
 bool AThrowableWeaponProjectile::HasEffectLineOfSight(const FVector& CenterLocation, const AActor* TargetActor) const
 {
-	if (!IsValid(TargetActor) || !GetWorld())
-	{
-		return false;
-	}
-
-	FVector Eyes;
-	FRotator TargetRotation;
-	TargetActor->GetActorEyesViewPoint(Eyes, TargetRotation);
-
-	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(ThrowableEffectLineOfSight), false);
-	QueryParams.AddIgnoredActor(this);
-
-	if (IsValid(ProjectileOwner))
-	{
-		QueryParams.AddIgnoredActor(ProjectileOwner);
-	}
-
-	// The middle or the eyes: a low cover does not protect a target that stands behind it.
-	for (const FVector& Point : { GetEffectTargetPoint(TargetActor), Eyes })
-	{
-		FCollisionQueryParams Params = QueryParams;
-		for (int32 Step = 0; Step < 8; ++Step)
-		{
-			FHitResult Hit;
-			if (!GetWorld()->LineTraceSingleByChannel(Hit, CenterLocation, Point, ECC_Visibility, Params) || Hit.GetActor() == TargetActor) { return true; }
-			// Interaction boxes block this channel too, but nobody can hide behind one.
-			if (!Hit.GetComponent() || !Hit.GetComponent()->IsA<UShapeComponent>()) { break; }
-			Params.AddIgnoredComponent(Hit.GetComponent());
-		}
-	}
-	return false;
+	TArray<const AActor*> Ignored = { this };
+	if (IsValid(ProjectileOwner)) { Ignored.Add(ProjectileOwner); }
+	return Blast::HasLineOfSight(GetWorld(), CenterLocation, TargetActor, Ignored);
 }
 
 bool AThrowableWeaponProjectile::FindActorsInRadius(
@@ -1668,28 +1660,10 @@ bool AThrowableWeaponProjectile::FindActorsInRadius(
 		return false;
 	}
 
-	TArray<TEnumAsByte<EObjectTypeQuery>> ObjectTypes;
-	ObjectTypes.Add(UEngineTypes::ConvertToObjectType(ECC_Pawn));
-	ObjectTypes.Add(UEngineTypes::ConvertToObjectType(ECC_WorldDynamic));
-	ObjectTypes.Add(UEngineTypes::ConvertToObjectType(ECC_PhysicsBody));
-	ObjectTypes.Add(UEngineTypes::ConvertToObjectType(ECC_GameTraceChannel2)); // Player
-
-	TArray<AActor*> IgnoreActors;
-	IgnoreActors.Add(const_cast<AThrowableWeaponProjectile*>(this));
-
-	if (!bIncludeOwner && IsValid(ProjectileOwner))
-	{
-		IgnoreActors.Add(ProjectileOwner);
-	}
-
-	return UKismetSystemLibrary::SphereOverlapActors(
-		GetWorld(),
-		CenterLocation,
-		SearchRadius,
-		ObjectTypes,
-		nullptr,
-		IgnoreActors,
-		OutActors);
+	TArray<const AActor*> Ignored = { this };
+	if (!bIncludeOwner && IsValid(ProjectileOwner)) { Ignored.Add(ProjectileOwner); }
+	Blast::FindActors(GetWorld(), CenterLocation, SearchRadius, Ignored, OutActors);
+	return !OutActors.IsEmpty();
 }
 
 
@@ -1706,6 +1680,7 @@ void AThrowableWeaponProjectile::OnActivateFromPool()
 	bIsActiveInPool = true;
 	bIsActivated = false;
 	bPayloadActivated = false;
+	DetonationHit = FHitResult();
 	bUseThrowableBehavior = true;
 	bUseCustomProjectieMovement = false;
 
@@ -1753,6 +1728,7 @@ void AThrowableWeaponProjectile::OnDeactivateToPool()
 	bIsActiveInPool = false;
 	bIsActivated = false;
 	bPayloadActivated = false;
+	DetonationHit = FHitResult();
 	bUseCustomProjectieMovement = false;
 
 	ClearThrowableTimers();

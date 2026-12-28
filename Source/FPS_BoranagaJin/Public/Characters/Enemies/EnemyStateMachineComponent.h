@@ -457,6 +457,11 @@ public:
 	bool IsFlashBlind() const;
 	bool IsFlashStunned() const { return bFlashStunned; }
 
+	/** The body caught fire (EnemyStateMachineComponent_Fire.cpp): leave the fire, then flee. */
+	void NotifyCaughtFire(AActor* Fire);
+	bool IsEvadingFire() const { return bEvadingFire; }
+	bool IsWaitingForFire() const { return bWaitingForFire; }
+
 	// Called by AIController after UAISense_Hearing detects the sound. Never assigns TargetActor.
 	void NotifyGunshotHeard(const FVector& SoundLocation, float Loudness, float MaxRange,
 		const AActor* NoiseInstigator = nullptr);
@@ -875,6 +880,27 @@ private:
 	float FlashBlindUntil = -BIG_NUMBER;
 	float FlashStunUntil = -BIG_NUMBER;
 	float FlashStunStartedAt = 0.f;
+
+	// <Fire>
+	/** An Enemy waits this far from a fire that lies on its way. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Fire", meta = (ClampMin = "50.0", Units = "cm"))
+	float FireStopDistance = 150.f;
+	/** true while a fire blocks the way: the state does not run. */
+	bool UpdateFireHazard(float DeltaTime);
+	void BeginFireEvasion();
+	void FinishFireEvasion();
+	bool UpdateFireWait(float DeltaTime);
+	/** The nearest place outside every fire. */
+	bool FindFireExit(FVector& OutLocation) const;
+	bool IsFireOnPath(const FNavigationPath& Path) const;
+	bool bEvadingFire = false;
+	bool bFleeFromFire = false;
+	bool bWaitingForFire = false;
+	EEnemyStateType FireWaitState = EEnemyStateType::Idle;
+	FVector FireWaitGoal = FVector::ZeroVector;
+	TWeakObjectPtr<AActor> FireWaitGoalActor;
+	float FireWaitStartedAt = 0.f;
+	float LastFireCheckAt = -BIG_NUMBER;
 
 	// <Patrol Point>
 private:

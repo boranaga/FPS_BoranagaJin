@@ -1,5 +1,6 @@
 ﻿#include "Characters/Enemies/EnemyStateMachineComponent.h"
 #include "Characters/Enemies/EnemyStateMachineSettings.h"
+#include "Objects/Fire/FireSubsystem.h"
 #include "Characters/Enemies/EnemyBase.h"
 #include "Characters/Enemies/AIControllers/EnemyBaseAIController.h"
 #include "Characters/Enemies/EnemyPatrolPoint.h"
@@ -304,6 +305,11 @@ void UEnemyStateMachineComponent::TickComponent(
 		AIController = Cast<AEnemyBaseAIController>(Enemy->GetController());
 	}
 	if (UpdateFlashStun(DeltaTime))
+	{
+		ApplyStateMovementSpeed(DeltaTime, true);
+		return;
+	}
+	if (UpdateFireHazard(DeltaTime))
 	{
 		ApplyStateMovementSpeed(DeltaTime, true);
 		return;
@@ -1102,8 +1108,10 @@ bool UEnemyStateMachineComponent::RequestStateTransition(
 	// The committed part of an environment action yields only to death, emergency and survival.
 	const bool bCommitHolds = From == EEnemyStateType::InteractEnvironment && bEnvironmentCommitted &&
 		Priority > EEnemyTransitionPriority::Survival;
+	// Out of the fire first, whatever else happens.
+	const bool bFireHolds = From == EEnemyStateType::EvadeImpact && bEvadingFire && Priority > EEnemyTransitionPriority::Emergency;
 	const bool bAccepted = IsTransitionAllowed(From, NewState, Priority) &&
-		(!bStrategyOnly || IsStrategicModeActive()) && !bCommitHolds;
+		(!bStrategyOnly || IsStrategicModeActive()) && !bCommitHolds && !bFireHolds;
 
 	FEnemyTransitionRecord Record;
 	Record.Time = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
@@ -3388,6 +3396,14 @@ void UEnemyStateMachineComponent::NotifyDamageReceived(
 		);
 	}
 
+	if (DamageType == EGameDamageType::Fire)
+	{
+		// NotifyCaughtFire already decided what to do. The many small hits must neither bring the Enemy back
+		// to the chase nor tell it where someone is.
+		if (DecisionComponent) { DecisionComponent->NotifyDamageTaken(DamageAmount, HealthComponent->GetMaxHealth()); }
+		return;
+	}
+
 	const float CurrentTime = GetWorld()->GetTimeSeconds();
 
 	if (CurrentTime > BurstDamageWindowEndTime)
@@ -3659,7 +3675,7 @@ void UEnemyStateMachineComponent::NotifyProjectileImpactHeard(
 {
 	float Audibility = 0.f;
 	if (!TryHearCombatNoise(ImpactLocation, Loudness, MaxRange, Audibility) ||
-		!Enemy || IsDefensiveState())
+		!Enemy || IsDefensiveState() || bEvadingFire)
 	{
 		return;
 	}
@@ -3806,8 +3822,10 @@ void UEnemyStateMachineComponent::NotifyProjectileImpactHeard(
 bool UEnemyStateMachineComponent::FindImpactEvadeLocation(FVector& OutLocation) const
 {
 	if (!Enemy || !GetWorld()) { return false; }
+	if (bEvadingFire) { return FindFireExit(OutLocation); }
 	UNavigationSystemV1* Navigation = UNavigationSystemV1::GetCurrent(GetWorld());
 	if (!Navigation) { return false; }
+	const UFireSubsystem* Fires = GetWorld()->GetSubsystem<UFireSubsystem>();
 
 	const FVector EnemyLocation = Enemy->GetActorLocation();
 	const float CurrentDistanceFromImpact = FVector::Dist2D(EnemyLocation, LastImpactLocation);
@@ -3844,7 +3862,7 @@ bool UEnemyStateMachineComponent::FindImpactEvadeLocation(FVector& OutLocation) 
 
 		const FVector Position = Candidate.Location;
 		const float DistanceFromImpact = FVector::Dist2D(Position, LastImpactLocation);
-		if (DistanceFromImpact <= CurrentDistanceFromImpact + 80.f)
+		if (DistanceFromImpact <= CurrentDistanceFromImpact + 80.f || (Fires && Fires->FindFireAt(Position, 30.f)))
 		{
 			continue;
 		}
@@ -3882,15 +3900,36 @@ void UEnemyStateMachineComponent::MoveToImpactEvadeLocation()
 	}
 	if (!AIController) { return; }
 
-	// Reuse the project's existing ground-adjusting movement API.
-	AIController->MoveToLocationPoint_Upgrade(
-		ImpactEvadeLocation, ImpactEvadeAcceptanceRadius);
+	if (bEvadingFire)
+	{
+		// The exit is just outside the flames. Close to it is still in the fire.
+		AIController->MoveToExactLocationPoint(ImpactEvadeLocation, 10.f);
+	}
+	else
+	{
+		// Reuse the project's existing ground-adjusting movement API.
+		AIController->MoveToLocationPoint_Upgrade(
+			ImpactEvadeLocation, ImpactEvadeAcceptanceRadius);
+	}
 	LastImpactMoveTime = GetWorld()->GetTimeSeconds();
 }
 
 void UEnemyStateMachineComponent::UpdateEvadeImpact(float DeltaTime)
 {
 	if (!Enemy || !GetWorld()) { return; }
+
+	if (bEvadingFire)
+	{
+		// UpdateFireHazard ends it. The flames may still spread, so look again from time to time.
+		if (GetWorld()->GetTimeSeconds() - LastImpactMoveTime >= 0.5f)
+		{
+			LastImpactMoveTime = GetWorld()->GetTimeSeconds();
+			bHasImpactEvadeLocation = FindImpactEvadeLocation(ImpactEvadeLocation);
+			MoveToImpactEvadeLocation();
+		}
+		RotateToTargetDirection(DeltaTime, Enemy->GetActorLocation() + Enemy->GetVelocity());
+		return;
+	}
 
 	// The player can move into this radius after an evasion has already begun.
 	// Do not wait for ImpactEvadeMinimumTime/ImpactEvadeMaximumTime in that case.
