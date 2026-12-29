@@ -39,6 +39,7 @@ namespace
 		case EEnemyEvidenceKind::DetectorCue:         return FColor::Purple;
 		case EEnemyEvidenceKind::Damage:              return FColor::White;
 		case EEnemyEvidenceKind::ClearSearch:         return FColor::Green;
+		case EEnemyEvidenceKind::MarkerSeen:          return FColor(80, 255, 140);
 		default:                                      return FColor::Silver;
 		}
 	}
@@ -59,6 +60,7 @@ UEnemyMemoryComponent::UEnemyMemoryComponent()
 	DecayByKind.Add(EEnemyEvidenceKind::DetectorCue, MakeDecay(5.f, 15.f));
 	DecayByKind.Add(EEnemyEvidenceKind::Damage, MakeDecay(3.f, 10.f));
 	DecayByKind.Add(EEnemyEvidenceKind::ClearSearch, MakeDecay(10.f, 30.f));
+	DecayByKind.Add(EEnemyEvidenceKind::MarkerSeen, MakeDecay(10.f, 30.f));
 }
 
 void UEnemyMemoryComponent::BeginPlay()

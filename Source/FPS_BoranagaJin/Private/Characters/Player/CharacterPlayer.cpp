@@ -970,6 +970,8 @@ void ACharacterPlayer::StartShiftInput()
 		//UE_LOG(LogTemp, Error, TEXT("Player movement component is not valid!"));
 		return;
 	}
+	// No running or dashing with an item in hand.
+	if (IsValid(InteractionComponent) && InteractionComponent->GetCarriedPickup()) { return; }
 	if (IsToggleMode(&UFPSGameUserSettings::CrouchMode)) { MovementComponent->SetCrouchPressed(false); }
 	// 엎드린 상태에서 달리기를 누르면 일어선다. 대시는 일어선 뒤부터 된다.
 	MovementComponent->SetProneWanted(false);

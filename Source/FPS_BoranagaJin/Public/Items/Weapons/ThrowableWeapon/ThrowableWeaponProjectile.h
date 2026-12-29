@@ -33,6 +33,7 @@ class USoundBase;
 class UMaterialInterface;
 class UStaticMeshComponent;
 class UFlareBurnComponent;
+class UPointLightComponent;
 
 DECLARE_DELEGATE(FHeadShotDelegate);
 DECLARE_DELEGATE(FBodyShotDelegate);
@@ -195,6 +196,8 @@ public:
 	void LightFlare(UFlareBurnComponent* FromHand = nullptr);
 	/** nullptr until the first flare was lit on this projectile. */
 	UFlareBurnComponent* GetFlareBurn() const { return FlareBurn; }
+	/** nullptr until this projectile flew as a ChemLight. */
+	const UPointLightComponent* GetChemGlow() const { return ChemGlow; }
 
 	UFUNCTION(BlueprintCallable, Category = "Throwable|Payload") void StartFuse();
 	UFUNCTION(BlueprintCallable, Category = "Throwable|Payload") void ActivatePayload();
@@ -236,11 +239,18 @@ private:
 	bool bPayloadActivated = false;
 	UPROPERTY(Transient)
 	TObjectPtr<UFlareBurnComponent> FlareBurn;
-	float FlareSupportTime = 0.f;
-	/** Lays a flare that has stopped on its side and lets it ride on what is below: a lift, a door. */
-	void RestFlare(const FHitResult& Ground);
-	/** Falls again when the ground is gone. */
-	void UpdateFlareSupport(float DeltaTime);
+	float StickSupportTime = 0.f;
+	bool IsStick() const;
+	/** Lays a flare or ChemLight that has stopped on its side and lets it ride on what is below: a lift, a door. */
+	void RestStick(const FHitResult& Ground);
+	/** Falls again when the ground is gone. A ChemLight that lies on something becomes a marker. */
+	void UpdateStickSupport(float DeltaTime);
+	UPROPERTY(Transient)
+	TObjectPtr<UPointLightComponent> ChemGlow;
+	void StartChemGlow();
+	/** Leaves the pickup on the ground and returns to the pool. */
+	void PlaceChemLight(const FHitResult& Ground);
+	void OnLifeTimeOver();
 	/** The contact that set off the payload. Not a blocking hit when the fuse did. */
 	FHitResult DetonationHit;
 public:

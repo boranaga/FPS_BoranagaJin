@@ -963,6 +963,24 @@ private:
 	float FireWaitStartedAt = 0.f;
 	float LastFireCheckAt = -BIG_NUMBER;
 
+	// <ChemLight>
+public:
+	bool CanNoticeChemLights() const;
+	float GetChemLightNoticeRange() const { return ChemLightNoticeRange; }
+	bool KnowsChemLight(const class AChemLightMarker& Stick) const;
+	/** Goes to look at a stick it sees for the first time, unless it has something better to do. */
+	void NotifyChemLightSeen(const class AChemLightMarker& Stick);
+private:
+	UPROPERTY(EditAnywhere, Category = "Enemy|ChemLight")
+	bool bInvestigateChemLight = true;
+	UPROPERTY(EditAnywhere, Category = "Enemy|ChemLight", meta = (ClampMin = "0.0", Units = "cm"))
+	float ChemLightNoticeRange = 1200.f;
+	/** Sticks seen this long after it went to look at one are only remembered, so that a trail does not lead to the player. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|ChemLight", meta = (ClampMin = "0.0", Units = "s"))
+	float ChemLightInvestigateCooldown = 30.f;
+	TSet<FGuid> SeenChemLights;
+	float ChemLightReadyAt = -BIG_NUMBER;
+
 	// <Flare>
 	/** Keeps out of the light of a burning flare. */
 	UPROPERTY(EditAnywhere, Category = "Enemy|Flare")

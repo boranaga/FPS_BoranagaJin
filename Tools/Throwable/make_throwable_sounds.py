@@ -103,3 +103,18 @@ t = time(1.0)
 n = rng.standard_normal(len(t))
 gate = np.interp(t, [0, 0.08, 0.1, 0.2, 0.24, 0.42, 0.45, 0.6, 1.0], [0.9, 0.7, 0.15, 0.6, 0.1, 0.35, 0.08, 0.12, 0])
 save("SW_Flare_End", gate * (band(n, 1500, 8000) + 0.6 * band(n, 200, 900)), -6)
+
+# ChemLight: the glass inside breaks as the stick is bent, then light plastic on a hard floor.
+t = time(0.35)
+x = 0.25 * band(rng.standard_normal(len(t)), 400, 1500) * np.interp(t, [0, 0.03, 0.06, 0.35], [0, 0.5, 0, 0])
+for start, level in ((0.05, 1.0), (0.062, 0.6), (0.085, 0.35)):
+    c = np.clip(t - start, 0, None)
+    x += (t >= start) * level * (band(rng.standard_normal(len(t)), 1800, 9000) * np.exp(-c / 0.004) + 0.3 * np.sin(2 * np.pi * 3300 * c) * np.exp(-c / 0.008))
+save("SW_ChemLight_Crack", x, -5)
+for index, pitch in enumerate((1.0, 1.12, 0.9), 1):
+    t = time(0.16)
+    x = 0.5 * band(rng.standard_normal(len(t)), 1200, 6000) * np.exp(-t / 0.003)
+    for f, a, decay in ((720, 0.7, 0.014), (1450, 0.5, 0.011), (2380, 0.3, 0.008), (3900, 0.12, 0.005)):
+        x += a * np.sin(2 * np.pi * f * pitch * t + rng.uniform(0, 6)) * np.exp(-t / decay)
+    x[-960:] *= np.linspace(1, 0, 960)
+    save("SW_ChemLight_Bounce_%02d" % index, x, -7)

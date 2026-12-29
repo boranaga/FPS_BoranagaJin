@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
+#include "Items/Weapons/ThrowableWeapon/ChemLightSettings.h"
 #include "Items/Weapons/ThrowableWeapon/FlareSettings.h"
 #include "Items/Weapons/ThrowableWeapon/FlashAfterimageSettings.h"
 #include "ThrowableWeaponProjectileData.generated.h"
@@ -17,7 +18,8 @@ enum class EThrowableProjectileType : uint8
 	Flashbang	UMETA(DisplayName = "Flashbang"),
 	SmokeGrenade UMETA(DisplayName = "Smoke Grenade"),
 	Molotov		UMETA(DisplayName = "Molotov"),
-	Flare		UMETA(DisplayName = "Flare")
+	Flare		UMETA(DisplayName = "Flare"),
+	ChemLight	UMETA(DisplayName = "ChemLight")
 };
 
 UENUM(BlueprintType)
@@ -154,6 +156,12 @@ struct FPS_BORANAGAJIN_API FThrowableWeaponProjectileData : public FTableRowBase
 	// The flame is the TrailEffect at the mesh socket FlareTip, in the hand and on the floor.
 	// ---------------------------------------------------------------------
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Flare") FFlareSettings Flare;
+
+	// ---------------------------------------------------------------------
+	// ChemLight. It ignores FuseTime. Where it stops, MarkerClass takes its place.
+	// InitialLifeSpan: time limit for a stick that never stops.
+	// ---------------------------------------------------------------------
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|ChemLight") FChemLightSettings ChemLight;
 
 	// ---------------------------------------------------------------------
 	// Legacy / optional features preserved from the existing projectile

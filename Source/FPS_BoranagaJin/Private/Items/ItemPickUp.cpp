@@ -4,6 +4,7 @@
 #include "Items/ItemPickUp.h"
 #include "Items/Item.h"
 #include "Items/PickUpComponent.h"
+#include "Items/ItemCarryBodyComponent.h"
 #include "Components/InteractionPointComponent.h"
 #include "Objects/FireAreaComponent.h"
 #include "ObjectPoolSubsystem.h"
@@ -258,13 +259,44 @@ void AItemPickUp::TakeRecoverableAmmo(int32 Amount)
     DroppedMagazineAmmo -= Amount - FromReserve;
 }
 
+FBox AItemPickUp::GetItemBox() const
+{
+    const FTransform ActorTransform(GetActorQuat(), GetActorLocation());
+    FBox Box(ForceInit);
+    ForEachComponent<UStaticMeshComponent>(false, [&](const UStaticMeshComponent* Mesh)
+    {
+        if (!Mesh->GetStaticMesh() || !Mesh->IsVisible()) return;
+        Box += Mesh->GetStaticMesh()->GetBoundingBox().TransformBy(Mesh->GetComponentTransform().GetRelativeTransform(ActorTransform));
+    });
+    // Some pickups have no mesh yet.
+    return Box.IsValid ? Box : FBox(FVector(-8.0), FVector(8.0));
+}
+
+UItemCarryBodyComponent* AItemPickUp::GetCarryBody() const
+{
+    UItemCarryBodyComponent* Body = FindComponentByClass<UItemCarryBodyComponent>();
+    return IsValid(Body) && !Body->IsBeingDestroyed() ? Body : nullptr;
+}
+
+void AItemPickUp::OnBeforeSave()
+{
+    Super::OnBeforeSave();
+    bSavedWhileMoving = GetCarryBody() != nullptr;
+}
+
 void AItemPickUp::OnAfterLoad()
 {
+    // The saved place counts, not the movement at the time of loading.
+    if (UItemCarryBodyComponent* Body = GetCarryBody()) Body->Finish();
     Super::OnAfterLoad();
 
     if (bIsActiveInPool)
     {
         OnActivateFromPool();
+        if (bSavedWhileMoving)
+        {
+            if (UItemCarryBodyComponent* Body = UItemCarryBodyComponent::Start(*this, FItemCarrySettings(), nullptr)) Body->Release();
+        }
     }
     else
     {
@@ -290,6 +322,7 @@ void AItemPickUp::OnActivateFromPool()
 void AItemPickUp::OnDeactivateToPool()
 {
     bIsActiveInPool = false;
+    if (UItemCarryBodyComponent* Body = GetCarryBody()) Body->Finish();
     ClearItemLink();
     DroppedItemState.Reset();
     bHasSpawnQuantity = false;

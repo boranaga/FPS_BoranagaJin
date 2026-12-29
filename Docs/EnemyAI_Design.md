@@ -4,8 +4,8 @@
 | --- | --- |
 | 프로젝트 | Unreal Engine FPS (`FPS_BORANAGAJIN`) |
 | 목표 엔진 | Unreal Engine 5.7 / C++ 중심 |
-| 문서 버전 | 1.17 (플레어의 빛) |
-| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황), 2026-12-22 (v1.3 Phase 4), 2026-12-22 (v1.4 Phase 5), 2026-12-26 (v1.5 Flee 수정), 2026-12-26 (v1.6 Patrol 수정), 2026-12-26 (v1.7 문 열기), 2026-12-26 (v1.8 Hearing 설명), 2026-12-26 (v1.9 도착 판정 수정), 2026-12-26 (v1.10 Flee 중 문 열기), 2026-12-27 (v1.11 문소리 반응), 2026-12-28 (v1.12 섬광탄과 연막탄), 2026-12-28 (v1.13 소음기 총성), 2026-12-28 (v1.14 화염병과 불길), 2026-12-29 (v1.15 자동문 통과), 2026-12-29 (v1.16 가스 분사에 당황), 2026-12-29 (v1.17 플레어의 빛) |
+| 문서 버전 | 1.18 (케미라이트 조사) |
+| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황), 2026-12-22 (v1.3 Phase 4), 2026-12-22 (v1.4 Phase 5), 2026-12-26 (v1.5 Flee 수정), 2026-12-26 (v1.6 Patrol 수정), 2026-12-26 (v1.7 문 열기), 2026-12-26 (v1.8 Hearing 설명), 2026-12-26 (v1.9 도착 판정 수정), 2026-12-26 (v1.10 Flee 중 문 열기), 2026-12-27 (v1.11 문소리 반응), 2026-12-28 (v1.12 섬광탄과 연막탄), 2026-12-28 (v1.13 소음기 총성), 2026-12-28 (v1.14 화염병과 불길), 2026-12-29 (v1.15 자동문 통과), 2026-12-29 (v1.16 가스 분사에 당황), 2026-12-29 (v1.17 플레어의 빛), 2026-12-29 (v1.18 케미라이트 조사) |
 | 코드 기준 | Git `c5a5159` (Enemy 관련 소스는 `8af2420` 이후 변경 없음) |
 | 대상 | 우주선 내부의 고지능 괴물 크리쳐 Enemy AI |
 | 권장 경로 | `Docs/EnemyAI_Design.md` |
@@ -417,7 +417,8 @@ FOnEnemyPlanFinished OnPlanFinished;
 // UHT 매크로/모듈 API 표기 및 실제 enum 이름은 구현 시 프로젝트와 대조한다.
 enum class EEnemyEvidenceKind : uint8 {
     SightConfirmed, SightLost, Hearing, LightCue, BloodTrace,
-    EnvironmentalChange, DetectorCue, Damage, ClearSearch
+    EnvironmentalChange, DetectorCue, Damage, ClearSearch,
+    MarkerSeen // v1.18
 };
 struct FEnemyEvidence {
     uint64 EvidenceId = 0;
@@ -444,6 +445,7 @@ Evidence는 Actor의 실제 위치에 대한 포인터가 아니라 **감지 시
 | Environment | 관찰된 문/조명/경보/물체 변화 | 모든 Room 이벤트를 신뢰도 1의 타겟 단서로 처리 |
 | DetectorCue | 실제 감지 가능한 신호, 적이 영향받은 사건 | 게임 UI 또는 플레이어 장비 데이터 직접 조회 |
 | ClearSearch | 직접 조사한 가시 부분이 비었음 | 방 전체의 플레이어 부재를 무조건 확정 |
+| MarkerSeen (v1.18, §12.23) | 플레이어가 언젠가 놓은 케미라이트의 위치 | 플레이어가 지금 그 근처에 있다고 판단 |
 
 기존 스냅샷은 `IsTargetCurrentlyVisible()`, `HasPriorityPlayerPositionMemory()`, `GetPriorityPlayerMemoryLocation()`을 구분하며, 시야가 끊기면 라이브 위치를 사용하지 않는 규칙을 명시한다. 이 의미를 유지한다. `NotifyGunshotHeard`, `NotifyPlayerLightObserved`, `NotifyProjectileImpactHeard`, `NotifyDamageReceived`의 신규 인지 어댑터를 점진적으로 연결한다.
 
@@ -1878,6 +1880,62 @@ flowchart LR
 - 전략 모드에서 전략이 모두 재사용 대기 중이면 Observe와 Idle을 짧게 오갈 수 있다. 테스트를 되풀이했을 때 한 번은 12초 중 Idle이 3초였다.
 - 전용 애니메이션과 소리가 없어 멈춤과 걸음으로만 표현한다.
 
+### 12.23. 케미라이트 조사 (2026-12-29, v1.18)
+
+**요구:** Enemy는 처음 보는 케미라이트를 보면 다가와서 조사한다(사용자 선택). 케미라이트 전체 설명은 [ThrowableWeapon_Analysis.md](ThrowableWeapon_Analysis.md) 15장에 있다.
+
+**규칙:**
+
+| 상황 | 행동 |
+| --- | --- |
+| Idle, Patrol, TrackBlood, Search 중 12m 안에서 처음 보는 스틱이 보임 | Investigate로 가서 조사하고, 기존 대기 시간 뒤 하던 일로 돌아간다. 여러 개가 보이면 가장 가까운 것을 고른다 |
+| 스틱 조사를 시작한 뒤 30초 | 새로 본 스틱은 기억만 한다. 길 표시를 따라 플레이어에게 가지 않게 한다 |
+| 이미 본 스틱 | 다시 조사하지 않는다. Enemy마다 따로 기억한다. 주워서 다시 던진 것은 새 스틱이다 |
+| 이미 Investigate 중 | 기억만 하고 30초 제한을 시작한다. 대부분 그 스틱의 소리를 듣고 온 경우이고, 총성 같은 단서는 스틱보다 중요하다 |
+| 플레이어를 보고 있거나 기억함, Chase, Attack, 전략 상태 | 하던 일을 계속하고 기억만 한다 |
+| Flee, Hide, Recover | 확인하지 않는다 |
+| 벽, 닫힌 문, 연막 뒤에 있거나 Enemy가 실명 중 | 보지 못한 것이다. 기억하지 않는다 |
+| 스틱이 플레어의 빛이나 불길 안에 있음 | 기억만 하고 들어가지 않는다 |
+| 저장에서 불러온 스틱 | 모든 Enemy가 이미 본 것으로 친다 |
+| 떨어지는 소리 | 8m 안에서 들리는 일반 소리(태그 `ChemLight`)다. 조사하러 오며, 다른 투척 무기의 충돌 소리처럼 피하지 않는다 |
+
+스틱은 플레이어의 위치를 알려 주지 않는다. 문 부수기를 허용하는 `LightCue`를 만들지 않고, 신뢰도 0.15, 오차 8m의 `MarkerSeen`만 기억에 남긴다.
+
+**구현:**
+
+| 파일 | 변경 |
+| --- | --- |
+| `EnemyStateMachineComponent_ChemLight.cpp` (신규) | `NotifyChemLightSeen`: 본 스틱 기억, 30초 제한, 상태별 판단. 조사는 기존 `ProcessUnconfirmedInvestigationClue`를 쓴다 |
+| `EnemyBaseAIController.cpp` | `PollChemLights`: 손전등을 확인하는 주기(0.3초)에 가까운 스틱을 `CanObserveLightPoint`로 검사한다 |
+| `EnemyEvidence.h`, `EnemyMemoryComponent.cpp` | 증거 종류 `MarkerSeen`과 감쇠, 디버그 색 |
+| `ThrowableWeaponProjectile.cpp` | 케미라이트의 충돌만 `UAISense_Hearing::ReportNoiseEvent`로 알린다 |
+| `ChemLightSubsystem` | 놓인 스틱의 목록과 거리 검색 |
+
+**설정:** Enemy 블루프린트의 StateMachine 컴포넌트 > `Enemy|ChemLight`
+
+| 값 | 기본값 | 설명 |
+| --- | --- | --- |
+| `bInvestigateChemLight` | 켜짐 | 끄면 스틱을 봐도 반응하지 않는다. 떨어지는 소리는 계속 듣는다 |
+| `ChemLightNoticeRange` | 1200cm | 스틱을 알아보는 거리 |
+| `ChemLightInvestigateCooldown` | 30초 | 다음 스틱을 조사하기까지의 시간 |
+
+소리가 들리는 거리는 `DT_ThrowableWeaponProjectile`의 ChemLight 행 `ImpactNoiseRange`가 정한다.
+
+**검증:** `FPS.Throwable.ChemLight`
+
+| 테스트 | 결과 |
+| --- | --- |
+| `EnemyInvestigate` | 8m 앞의 스틱으로 가서 조사하고 돌아갔다. 벽 뒤, 15m 거리, 저장에서 온 것, 플레어 빛 안의 것은 조사하지 않았다. 가는 중에 스틱을 주워도 그 자리까지 갔다. 제한이 끝난 뒤 새 스틱에는 다시 반응했다 |
+| `EnemyTrail` | 5m 간격으로 놓은 6개 중 첫 번째만 조사하고 따라오지 않았다 |
+| `EnemyBusy` | 추격을 멈추지 않았다. 등 뒤 5m에 떨어진 소리에는 조사하러 왔고 10m에서는 반응하지 않았다. 어느 경우에도 도망가지 않았다 |
+
+기존 `FPS.EnemyAI` 테스트도 통과했다. 다만 `Gas.SightReturns`(§12.21)는 되풀이하면 가끔 실패한다. 시야가 돌아온 뒤 추격 대신 Observe나 Stalk를 고르는 경우를 테스트가 받아들이지 않기 때문이다. 실제 레벨에서의 모습은 아직 PIE로 확인하지 않았다.
+
+**남은 점:**
+
+- 주워서 다시 던지면 30초마다 같은 Enemy를 부를 수 있다. 너무 강하면 제한 시간을 늘린다.
+- 스틱을 살펴보는 전용 애니메이션이 없어 기존 조사 동작을 쓴다.
+
 ## 13. 검증 계획 및 수용 기준
 
 ### 13.1. 자동화 테스트 (수학/전환/수명주기)
@@ -2040,3 +2098,4 @@ v1.1 문서 작업에서 정적 분석으로 끝낸 항목은 체크했다. 나�
 | 1.15 | 2026-12-29 | 자동문 통과: §12.20 추가(닫힌 자동문을 지나는 경로, 부수기와 환경 행동에서 제외, 소리 규칙) |
 | 1.16 | 2026-12-29 | 가스 분사에 당황: §12.21 추가(움찔하고 물러남, 3초 시야 방해, 재발동 제한), `FPS.EnemyAI.Gas` 테스트 3개, §0.2와 §3.4.4 갱신 |
 | 1.17 | 2026-12-29 | 플레어의 빛: §12.22 추가(우회와 대기, 빛에서 물러남, 막다른 곳에서 반격, 빛 안의 플레이어에 대한 전략 제한), 전환 이유 `LightHazard` 추가, §3.4.4 갱신 |
+| 1.18 | 2026-12-29 | 케미라이트 조사: §12.23 추가(처음 본 스틱만 조사, 30초 제한, 떨어지는 소리), 증거 종류 `MarkerSeen` 추가, §3.1 갱신 |

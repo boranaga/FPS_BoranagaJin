@@ -3,6 +3,7 @@
 #include "Objects/Fire/BlastLibrary.h"
 #include "Objects/Fire/FireZone.h"
 #include "Characters/BurnStatusComponent.h"
+#include "Items/Weapons/ThrowableWeapon/ChemLightMarker.h"
 #include "Items/Weapons/ThrowableWeapon/FlareBurnComponent.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
 #include "Characters/DamageParams.h"
@@ -89,7 +90,7 @@ void AThrowableWeaponProjectile::Tick(float DeltaTime)
 	}
 
 	UpdateTrailEffect();
-	UpdateFlareSupport(DeltaTime);
+	UpdateStickSupport(DeltaTime);
 
 	if (bIsHitScan && bActivatedMeshMovementForHitScan)
 	{
@@ -352,7 +353,9 @@ bool AThrowableWeaponProjectile::LaunchProjectile(const FVector& StartPosition, 
 		*ProjectileMovement->Velocity.ToString());
 
 	StartFuse();
+	StickSupportTime = 0.f;
 	if (bIsActivated && !bPayloadActivated && ProjectileType != EThrowableProjectileType::Flare) StartLifeTimer(LifeSpan);
+	if (ProjectileType == EThrowableProjectileType::ChemLight) { StartChemGlow(); }
 
 	UE_LOG(LogTemp, Verbose, TEXT("Throwable launched. Type=%s Speed=%.1f GravityScale=%.2f"),
 		*UEnum::GetValueAsString(ProjectileType),
@@ -387,7 +390,7 @@ void AThrowableWeaponProjectile::HandleProjectileStop(const FHitResult& ImpactRe
 		// No dependable pre-impact velocity here; avoid inventing a shot direction.
 		ReportImpactNoiseToAI(ImpactResult.ImpactPoint, FVector::ZeroVector);
 	}
-	if (ProjectileType == EThrowableProjectileType::Flare) { RestFlare(ImpactResult); }
+	if (IsStick()) { RestStick(ImpactResult); }
 
 	UE_LOG(LogTemp, Verbose, TEXT("[ThrowableBounce] Movement stopped: Surface=%s Bounce=%d Sim=%d Velocity=%s"),
 		*GetNameSafe(ImpactResult.GetActor()),
@@ -405,7 +408,7 @@ void AThrowableWeaponProjectile::StartLifeTimer(float Seconds)
 			{
 				if (auto* HardThis = WeakThis.Get())
 				{
-					HardThis->DeactivateProjectile();
+					HardThis->OnLifeTimeOver();
 				}
 			}), Seconds, false);
 	}
@@ -1147,6 +1150,17 @@ void AThrowableWeaponProjectile::ReportImpactNoiseToAI(
 
 	LastReportedImpactNoiseTime = Now;
 	LastReportedImpactNoiseLocation = ImpactLocation;
+	if (ProjectileType == EThrowableProjectileType::ChemLight)
+	{
+		// Nothing to be afraid of: an ordinary noise makes Enemies come and look instead of evading.
+		if (ProjectileData && ProjectileData->ChemLight.ImpactNoiseRange > 0.f)
+		{
+			// Loudness 1: it would scale the range.
+			UAISense_Hearing::ReportNoiseEvent(this, ImpactLocation, 1.f, IsValid(ProjectileOwner) ? ProjectileOwner : this,
+				ProjectileData->ChemLight.ImpactNoiseRange, TEXT("ChemLight"));
+		}
+		return;
+	}
 	UEnemyCombatNoiseLibrary::ReportProjectileImpact(
 		this,
 		ImpactLocation,
@@ -1340,7 +1354,7 @@ void AThrowableWeaponProjectile::StartFuse()
 	}
 
 	GetWorldTimerManager().ClearTimer(FuseTimerHandle);
-	if (ProjectileType == EThrowableProjectileType::Flare) { return; } // It burns out instead.
+	if (IsStick()) { return; } // A flare burns out instead, a ChemLight never does.
 
 	if (FuseTime <= KINDA_SMALL_NUMBER)
 	{
@@ -1497,12 +1511,64 @@ void AThrowableWeaponProjectile::LightFlare(UFlareBurnComponent* FromHand)
 		FlareBurn->OnBurntOut.AddUObject(this, &AThrowableWeaponProjectile::DeactivateProjectile);
 		FlareBurn->RegisterComponent();
 	}
-	FlareSupportTime = 0.f;
 	if (FromHand && FromHand->IsBurning()) { FlareBurn->TakeOver(*FromHand); }
 	else { FlareBurn->Ignite(ProjectileData->Flare, TrailEffect); }
 }
 
-void AThrowableWeaponProjectile::RestFlare(const FHitResult& Ground)
+bool AThrowableWeaponProjectile::IsStick() const
+{
+	return ProjectileType == EThrowableProjectileType::Flare || ProjectileType == EThrowableProjectileType::ChemLight;
+}
+
+void AThrowableWeaponProjectile::StartChemGlow()
+{
+	if (!ProjectileData) { return; }
+	if (!ChemGlow)
+	{
+		ChemGlow = NewObject<UPointLightComponent>(this, NAME_None, RF_Transient);
+		ChemGlow->SetupAttachment(CollisionComp);
+		ChemGlow->SetMobility(EComponentMobility::Movable);
+		ChemGlow->RegisterComponent();
+	}
+	ProjectileData->ChemLight.TurnOn(*ChemGlow, *ProjectileMesh);
+	if (ProjectileData->ChemLight.CrackSound) { UGameplayStatics::PlaySoundAtLocation(this, ProjectileData->ChemLight.CrackSound, GetActorLocation()); }
+}
+
+void AThrowableWeaponProjectile::PlaceChemLight(const FHitResult& Ground)
+{
+	UClass* MarkerClass = ProjectileData ? ProjectileData->ChemLight.MarkerClass.Get() : nullptr;
+	UObjectPoolSubsystem* Pool = GetWorld()->GetSubsystem<UObjectPoolSubsystem>();
+	if (MarkerClass && Pool)
+	{
+		// RestStick laid the long Z axis along the ground.
+		const FTransform Place = AChemLightMarker::MakeRestingTransform(Ground, GetActorUpVector());
+		// A new actor, like every dropped item, so that it is saved.
+		Pool->SpawnFromPool(MarkerClass, Place.GetLocation(), Place.Rotator(), true);
+	}
+	else { UE_LOG(LogTemp, Warning, TEXT("%s has no ChemLight MarkerClass: the stick is lost."), *GetName()); }
+	DeactivateProjectile();
+}
+
+void AThrowableWeaponProjectile::OnLifeTimeOver()
+{
+	if (ProjectileType == EThrowableProjectileType::ChemLight && bIsActivated)
+	{
+		// It never came to rest. Below the level there is no floor, and the stick is gone.
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(ChemLightFloor), false, this);
+		FCollisionResponseParams Response(CollisionComp->GetCollisionResponseToChannels());
+		Response.CollisionResponse.SetResponse(ECC_Pawn, ECR_Ignore);
+		FHitResult Floor;
+		const FVector Start = GetActorLocation();
+		if (GetWorld()->LineTraceSingleByChannel(Floor, Start, Start - FVector(0.f, 0.f, 10000.f), CollisionComp->GetCollisionObjectType(), Params, Response))
+		{
+			PlaceChemLight(Floor);
+			return;
+		}
+	}
+	DeactivateProjectile();
+}
+
+void AThrowableWeaponProjectile::RestStick(const FHitResult& Ground)
 {
 	// The stick is long along its Z axis.
 	const FVector Normal = Ground.bBlockingHit ? FVector(Ground.ImpactNormal) : FVector::UpVector;
@@ -1516,24 +1582,28 @@ void AThrowableWeaponProjectile::RestFlare(const FHitResult& Ground)
 	}
 }
 
-void AThrowableWeaponProjectile::UpdateFlareSupport(float DeltaTime)
+void AThrowableWeaponProjectile::UpdateStickSupport(float DeltaTime)
 {
-	if (ProjectileType != EThrowableProjectileType::Flare || !bIsActivated || !ProjectileMovement || !ProjectileMovement->HasStoppedSimulation()) { return; }
-	FlareSupportTime += DeltaTime;
-	if (FlareSupportTime < 0.25f) { return; }
-	FlareSupportTime = 0.f;
+	if (!IsStick() || !bIsActivated || !ProjectileMovement || !ProjectileMovement->HasStoppedSimulation()) { return; }
+	StickSupportTime += DeltaTime;
+	if (StickSupportTime < 0.25f) { return; }
+	StickSupportTime = 0.f;
 
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(FlareSupport), false, this);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(StickSupport), false, this);
 	FHitResult Ground;
 	const FVector Start = GetActorLocation();
 	const bool bGround = GetWorld()->SweepSingleByChannel(Ground, Start, Start - FVector(0.f, 0.f, 5.f), FQuat::Identity, CollisionComp->GetCollisionObjectType(),
 		FCollisionShape::MakeSphere(InitialRadius), Params, FCollisionResponseParams(CollisionComp->GetCollisionResponseToChannels()));
 	const APawn* Below = bGround ? Cast<APawn>(Ground.GetActor()) : nullptr;
-	if (bGround && !Below) { return; }
+	if (bGround && !Below)
+	{
+		if (ProjectileType == EThrowableProjectileType::ChemLight) { PlaceChemLight(Ground); }
+		return;
+	}
 
 	DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
 	// It does not stay on the head of somebody.
-	const FVector Aside = Below ? (Start - Below->GetActorLocation()).GetSafeNormal2D() * 150.f : FVector::ZeroVector;
+	const FVector Aside = Below ? (Start - Below->GetActorLocation()).GetSafeNormal2D(UE_SMALL_NUMBER, Below->GetActorForwardVector()) * 150.f : FVector::ZeroVector;
 	ProjectileMovement->SetUpdatedComponent(CollisionComp);
 	ProjectileMovement->bSimulationEnabled = true;
 	ProjectileMovement->Velocity = Aside + FVector(0.f, 0.f, -20.f);
@@ -1790,6 +1860,11 @@ void AThrowableWeaponProjectile::OnDeactivateToPool()
 	StopLifeTimer();
 	StopTrailEffect();
 	if (FlareBurn) { FlareBurn->Extinguish(); }
+	if (ChemGlow && ChemGlow->GetVisibleFlag())
+	{
+		ChemGlow->SetVisibility(false);
+		ProjectileMesh->SetMaterial(0, nullptr);
+	}
 	if (GetAttachParentActor()) { DetachFromActor(FDetachmentTransformRules::KeepWorldTransform); }
 
 	if (SmokeEffectComponent)

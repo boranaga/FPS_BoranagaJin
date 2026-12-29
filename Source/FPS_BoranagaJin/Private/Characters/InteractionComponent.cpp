@@ -6,12 +6,16 @@
 #include "Items/InventorySystemComponent.h"
 #include "Items/ItemPickUp.h"
 #include "Items/Weapons/Weapon.h"
+#include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
 #include "Objects/DestructibleLadder.h"
 #include "Objects/ExitDoor.h"
 #include "Objects/Monitor.h"
 #include "Components/ControlPanelButtonComponent.h"
 #include "Components/ControlPanelComponent.h"
 #include "Components/InteractionPointComponent.h"
+#include "Settings/GameSettingsSubsystem.h"
+#include "Sound/SoundBase.h"
+#include "UObject/ConstructorHelpers.h"
 
 #include "DrawDebugHelpers.h"
 #include "GameFramework/Actor.h"
@@ -32,6 +36,9 @@ UInteractionComponent::UInteractionComponent()
 {
     // Target search is timer-driven; cheap prompt positioning stays frame-smooth.
     PrimaryComponentTick.bCanEverTick = true;
+
+    static ConstructorHelpers::FObjectFinder<USoundBase> ImpactSound(TEXT("/Game/BORANAGA/Sound/Throwable/SCue_Throwable_Bounce.SCue_Throwable_Bounce"));
+    CarrySettings.ImpactSound = ImpactSound.Object;
 }
 
 void UInteractionComponent::BeginPlay()
@@ -64,6 +71,8 @@ void UInteractionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
         World->GetTimerManager().ClearTimer(InteractionTraceTimerHandle);
     }
     if (AMonitor* Monitor = FocusedMonitor.Get()) { Monitor->StopScreenFocus(true); }
+    StopCarrying();
+    AimedPickup.Reset();
     SetControlPanel(nullptr);
     ClearInteractionTarget();
     Super::EndPlay(EndPlayReason);
@@ -75,7 +84,7 @@ void UInteractionComponent::TickComponent(float DeltaTime, ELevelTick TickType,
     Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
     // Aiming at small buttons has to follow the camera every frame.
-    if (CurrentControlPanel.IsValid() || FocusedMonitor.IsValid())
+    if (CurrentControlPanel.IsValid() || FocusedMonitor.IsValid() || AimedPickup.IsValid() || CarriedPickup.IsValid())
     {
         UpdateInteractionTarget();
         return;
@@ -129,6 +138,13 @@ void UInteractionComponent::TryInteract()
 
     // Revalidate at the moment of input rather than relying on an old timer result.
     UpdateInteractionTarget();
+    if (AItemPickUp* Carried = CarriedPickup.Get())
+    {
+        // Storing may equip the item, which carrying would block. An item that cannot be stored falls.
+        StopCarrying();
+        TryPickUpItem(Carried, true);
+        return;
+    }
     if (const UControlPanelComponent* Panel = CurrentControlPanel.Get())
     {
         UControlPanelButtonComponent* Button = AimedPanelButton.Get();
@@ -140,7 +156,7 @@ void UInteractionComponent::TryInteract()
 
     if (AItemPickUp* Pickup = Cast<AItemPickUp>(Target))
     {
-        TryPickUpItem(Pickup);
+        TryPickUpItem(Pickup, Pickup == AimedPickup.Get());
         return; // One key press must never trigger two interactions.
     }
 
@@ -153,9 +169,9 @@ void UInteractionComponent::TryInteract()
     IInteractableInterface::Execute_Interact(Target, GetOwner());
 }
 
-bool UInteractionComponent::TryPickUpItem(AItemPickUp* Pickup)
+bool UInteractionComponent::TryPickUpItem(AItemPickUp* Pickup, bool bInReach)
 {
-    if (!IsPickupAvailable(Pickup) || !IsValid(OwnerCharacter)) { return false; }
+    if (!IsValid(OwnerCharacter) || !IsValid(Pickup) || Pickup->IsDead() || (!bInReach && !IsPickupAvailable(Pickup))) { return false; }
 
     UInventorySystemComponent* Inventory = OwnerCharacter->GetInventorySystemComponent();
     if (!IsValid(Inventory)) { return false; }
@@ -265,6 +281,15 @@ void UInteractionComponent::UpdateInteractionTarget()
         OwnerPlayerController = LiveController;
     }
 
+    AimedPickup.Reset();
+    if (UpdateCarrying())
+    {
+        SetControlPanel(nullptr);
+        ClearInteractionTarget();
+        UpdateInteractionPrompt();
+        return;
+    }
+
     if (IsWorldInteractionBlocked())
     {
         SetControlPanel(nullptr);
@@ -301,6 +326,9 @@ void UInteractionComponent::UpdateInteractionTarget()
 
     // A control panel replaces the whole prompt system with its own aim dot.
     UControlPanelComponent* Panel = bHit ? Cast<UControlPanelComponent>(HitResult.GetComponent()) : nullptr;
+    // The item under the dot is what both the mouse and the interact key use.
+    AItemPickUp* Aimed = Panel ? nullptr : FindAimedPickup();
+    AimedPickup = Aimed;
     SetControlPanel(Panel);
     if (Panel)
     {
@@ -308,7 +336,11 @@ void UInteractionComponent::UpdateInteractionTarget()
         return;
     }
 
-    if (bHit)
+    if (Aimed)
+    {
+        NextTarget = Aimed;
+    }
+    else if (bHit)
     {
         AActor* HitActor = HitResult.GetActor();
         if (IsActorInteractable(HitActor) && CanInteractWithActor(HitActor))
@@ -338,10 +370,11 @@ void UInteractionComponent::SetupControlPanelInput(UEnhancedInputComponent* Inpu
         PanelClickAction = NewObject<UInputAction>(this, NAME_None, RF_Transient);
         PanelClickContext = NewObject<UInputMappingContext>(this, NAME_None, RF_Transient);
         PanelClickContext->MapKey(PanelClickAction, EKeys::LeftMouseButton);
+        BlockedFireAction = NewObject<UInputAction>(this, NAME_None, RF_Transient);
     }
     InputComponent->BindAction(PanelClickAction, ETriggerEvent::Started, this, &UInteractionComponent::HandleControlPanelClick);
-    InputComponent->BindAction(PanelClickAction, ETriggerEvent::Completed, this, &UInteractionComponent::ReleaseHeldPanelButton);
-    InputComponent->BindAction(PanelClickAction, ETriggerEvent::Canceled, this, &UInteractionComponent::ReleaseHeldPanelButton);
+    InputComponent->BindAction(PanelClickAction, ETriggerEvent::Completed, this, &UInteractionComponent::HandleControlPanelClickEnd);
+    InputComponent->BindAction(PanelClickAction, ETriggerEvent::Canceled, this, &UInteractionComponent::HandleControlPanelClickEnd);
 }
 
 UControlPanelComponent* UInteractionComponent::GetCurrentControlPanel() const
@@ -377,7 +410,7 @@ void UInteractionComponent::SetControlPanel(UControlPanelComponent* NewPanel)
     {
         // On a focused monitor the dot is a cursor: it moves, and shows beside the panels as well.
         const AMonitor* Monitor = UI->IsWorldInteractionInputBlocked() ? nullptr : GetAimingMonitor();
-        UI->UpdateControlPanelAim(NewPanel || Monitor, NewButton != nullptr, Monitor ? Monitor->GetAimViewOffset() : FVector2D::ZeroVector);
+        UI->UpdateControlPanelAim(NewPanel || Monitor || IsAimingAtPickup(), NewButton != nullptr || IsAimingAtPickup(), Monitor ? Monitor->GetAimViewOffset() : FVector2D::ZeroVector);
     }
 }
 
@@ -393,6 +426,11 @@ void UInteractionComponent::HandleControlPanelClick()
     if (IsWorldInteractionBlocked()) { return; }
 
     UpdateInteractionTarget();
+    if (AimedPickup.IsValid())
+    {
+        StartCarrying();
+        return;
+    }
     const UControlPanelComponent* Panel = CurrentControlPanel.Get();
     UControlPanelButtonComponent* Button = AimedPanelButton.Get();
     // The interact key leaves a focused monitor, so its buttons always take the click.
@@ -404,21 +442,42 @@ void UInteractionComponent::HandleControlPanelClick()
     Button->Press(GetOwner());
 }
 
+void UInteractionComponent::HandleControlPanelClickEnd()
+{
+    ReleaseHeldPanelButton();
+    StopCarrying();
+}
+
 void UInteractionComponent::UpdateControlPanelClickCapture()
 {
     const UControlPanelComponent* Panel = CurrentControlPanel.Get();
     const APlayerController* Controller = IsValid(OwnerCharacter) ? Cast<APlayerController>(OwnerCharacter->GetController()) : nullptr;
     UEnhancedInputLocalPlayerSubsystem* Subsystem = nullptr;
-    const bool bWantsClick = FocusedMonitor.IsValid() || (Panel && Panel->GetInputMode() == EControlPanelInputMode::MouseClick);
+    const bool bWantsClick = FocusedMonitor.IsValid() || IsAimingAtPickup() || (Panel && Panel->GetInputMode() == EControlPanelInputMode::MouseClick);
     if (bWantsClick && PanelClickContext && Controller)
     {
         Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(Controller->GetLocalPlayer());
     }
 
     UEnhancedInputLocalPlayerSubsystem* Active = PanelClickSubsystem.Get();
-    if (Subsystem == Active) { return; }
+    // On a pickup no weapon may fire, so another fire key is taken as well.
+    FKey FireKey = Subsystem && IsAimingAtPickup() ? UGameSettingsSubsystem::GetKey(Controller->GetLocalPlayer(), TEXT("Fire")) : FKey();
+    if (FireKey == EKeys::LeftMouseButton) { FireKey = FKey(); }
+    if (Subsystem == Active && FireKey == BlockedFireKey) { return; }
     // A weapon that is firing or charging still needs the release of the button.
-    if (Subsystem && Controller->IsInputKeyDown(EKeys::LeftMouseButton)) { return; }
+    if (Subsystem && !Active && Controller->IsInputKeyDown(EKeys::LeftMouseButton)) { return; }
+    if (FireKey.IsValid() && Controller->IsInputKeyDown(FireKey)) { return; }
+    if (FireKey != BlockedFireKey)
+    {
+        PanelClickContext->UnmapAllKeysFromAction(BlockedFireAction);
+        if (FireKey.IsValid()) { PanelClickContext->MapKey(BlockedFireAction, FireKey); }
+        BlockedFireKey = FireKey;
+        if (Subsystem == Active)
+        {
+            if (Active) { Active->RequestRebuildControlMappings(); }
+            return;
+        }
+    }
 
     // The higher priority context consumes the button, so the weapon's mappings on it are inactive.
     // Enhanced Input ignores a button that is still held when the context goes away, so leaving the panel does not fire.
@@ -465,11 +524,134 @@ bool UInteractionComponent::HandleMonitorLookInput(const FVector2D& LookInput)
 }
 #pragma endregion
 
-AItemPickUp* UInteractionComponent::SearchItems() const
+#pragma region Carry
+bool UInteractionComponent::IsAimingAtPickup() const
 {
+    return AimedPickup.IsValid() || CarriedPickup.IsValid();
+}
+
+AItemPickUp* UInteractionComponent::GetAimedPickup() const
+{
+    return AimedPickup.Get();
+}
+
+AItemPickUp* UInteractionComponent::GetCarriedPickup() const
+{
+    return CarriedPickup.Get();
+}
+
+AItemPickUp* UInteractionComponent::FindAimedPickup() const
+{
+    if (!CarrySettings.bEnable || !IsValid(OwnerCharacter)) { return nullptr; }
+    // Aiming down the sights means fighting: the weapon keeps the button.
+    if (UInventorySystemComponent* Inventory = OwnerCharacter->GetInventorySystemComponent(); IsValid(Inventory))
+    {
+        const AThrowableWeapon* Throwable = Cast<AThrowableWeapon>(Inventory->GetCurrentItem());
+        if (Inventory->IsZoomIn() || (IsValid(Throwable) && Throwable->IsAiming())) { return nullptr; }
+    }
+
+    const FVector Start = GetTraceStart();
+    const FVector Direction = GetTraceDirection();
+    AItemPickUp* Best = nullptr;
+    float BestScore = MAX_flt;
+    float BestDistance = 0.f;
+    for (AItemPickUp* Pickup : FindPickupsInRange())
+    {
+        const USceneComponent* Root = Pickup->GetRootComponent();
+        if (!Root || Root->Mobility != EComponentMobility::Movable) { continue; }
+
+        const FTransform Transform(Pickup->GetActorQuat(), Pickup->GetActorLocation());
+        const FBox Box = Pickup->GetItemBox();
+        const FVector LocalStart = Transform.InverseTransformPosition(Start);
+        const FVector LocalEnd = Transform.InverseTransformPosition(Start + Direction * GetTraceLength());
+        const auto HitsBox = [&](float Padding, float& OutDistance)
+        {
+            FVector Location, Normal;
+            float Time = 0.f;
+            if (!FMath::LineExtentBoxIntersection(Box, LocalStart, LocalEnd, FVector(Padding), Location, Normal, Time)) { return false; }
+            OutDistance = Time * GetTraceLength();
+            return true;
+        };
+        // An item right under the dot wins over one that is only close to it.
+        float Distance = 0.f;
+        float Score = 0.f;
+        if (HitsBox(0.f, Distance)) { Score = Distance; }
+        else if (HitsBox(CarrySettings.AimPadding, Distance)) { Score = Distance + GetTraceLength(); }
+        else { continue; }
+        if (Score < BestScore)
+        {
+            Best = Pickup;
+            BestScore = Score;
+            BestDistance = Distance;
+        }
+    }
+    if (!Best) { return nullptr; }
+
+    // Not through a wall or a closed door.
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(PickupAim), false, OwnerCharacter.Get());
+    Params.AddIgnoredActor(Best);
+    FHitResult Hit;
+    if (!GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + Direction * FMath::Max(0.f, BestDistance - 1.f), InteractionTraceChannel, Params)) { return Best; }
+    // Dropped items are put on the floor by their origin, so a flat one, such as the chip, can lie just below it.
+    constexpr double MaxSunk = 8.0;
+    const FBox WorldBox = Best->GetItemBox().TransformBy(FTransform(Best->GetActorQuat(), Best->GetActorLocation()));
+    return Hit.ImpactNormal.Z > 0.7 && Hit.ImpactPoint.Z - WorldBox.Max.Z < MaxSunk ? Best : nullptr;
+}
+
+bool UInteractionComponent::StartCarrying()
+{
+    AItemPickUp* Pickup = AimedPickup.Get();
+    if (!Pickup || CarriedPickup.IsValid() || !IsValid(OwnerCharacter)) { return false; }
+    if (!UItemCarryBodyComponent::Start(*Pickup, CarrySettings, OwnerCharacter)) { return false; }
+
+    const FVector Center = Pickup->GetActorTransform().GetRotation().RotateVector(Pickup->GetItemBox().GetCenter()) + Pickup->GetActorLocation();
+    const float MinDistance = FMath::Max(CarrySettings.MinHoldDistance, Pickup->GetItemBox().GetExtent().Size() + 30.f);
+    CarryDistance = FMath::Clamp(FVector::Dist(GetTraceStart(), Center), MinDistance, FMath::Max(MinDistance, CarrySettings.MaxHoldDistance));
+    CarriedPickup = Pickup;
+    if (UInventorySystemComponent* Inventory = OwnerCharacter->GetInventorySystemComponent()) { Inventory->SetGameplayItemInputBlockedByCarry(true); }
+    if (UPlayerMovementComponent* Movement = OwnerCharacter->GetPlayerMovementComponent()) { Movement->SetShiftPressed(false); }
+    UpdateInteractionTarget();
+    return CarriedPickup.IsValid();
+}
+
+void UInteractionComponent::StopCarrying()
+{
+    // The item may have been destroyed in the meantime.
+    if (CarriedPickup.IsExplicitlyNull()) { return; }
+    AItemPickUp* Pickup = CarriedPickup.Get();
+    CarriedPickup.Reset();
+    if (UItemCarryBodyComponent* Body = Pickup ? Pickup->GetCarryBody() : nullptr) { Body->Release(); }
+    if (UInventorySystemComponent* Inventory = IsValid(OwnerCharacter) ? OwnerCharacter->GetInventorySystemComponent() : nullptr)
+    {
+        Inventory->SetGameplayItemInputBlockedByCarry(false);
+    }
+}
+
+bool UInteractionComponent::UpdateCarrying()
+{
+    if (CarriedPickup.IsExplicitlyNull()) { return false; }
+    AItemPickUp* Pickup = CarriedPickup.Get();
+    UItemCarryBodyComponent* Body = Pickup ? Pickup->GetCarryBody() : nullptr;
+    const UPlayerMovementComponent* Movement = OwnerCharacter->GetPlayerMovementComponent();
+    if (!Body || !Body->IsHeld() || Body->IsStuck() || IsWorldInteractionBlocked() || FocusedMonitor.IsValid() || OwnerCharacter->IsDead() ||
+        (Movement && (Movement->IsOnLadder() || Movement->IsGameplayActionBlocked())))
+    {
+        StopCarrying();
+        return false;
+    }
+    const FVector Direction = GetTraceDirection();
+    Body->SetTarget(GetTraceStart() + Direction * CarryDistance, IsValid(OwnerPlayerController) ? OwnerPlayerController->GetControlRotation().Yaw : Direction.Rotation().Yaw,
+        OwnerCharacter->GetVelocity());
+    return true;
+}
+#pragma endregion
+
+TArray<AItemPickUp*> UInteractionComponent::FindPickupsInRange() const
+{
+    TArray<AItemPickUp*> Pickups;
     if (!IsValid(OwnerCharacter) || !GetWorld() || SearchItemRadius <= 0.f)
     {
-        return nullptr;
+        return Pickups;
     }
 
     TArray<TEnumAsByte<EObjectTypeQuery>> ObjectTypes;
@@ -483,12 +665,25 @@ AItemPickUp* UInteractionComponent::SearchItems() const
         GetWorld(), OwnerCharacter->GetActorLocation(), SearchItemRadius,
         ObjectTypes, AItemPickUp::StaticClass(), IgnoredActors, OverlappingActors);
 
-    AItemPickUp* Nearest = nullptr;
-    float BestDistanceSquared = FMath::Square(SearchItemRadius);
-
     for (AActor* Candidate : OverlappingActors)
     {
         AItemPickUp* Pickup = Cast<AItemPickUp>(Candidate);
+        if (IsValid(Pickup) && !Pickup->IsDead() &&
+            FVector::DistSquared(OwnerCharacter->GetActorLocation(), Pickup->GetActorLocation()) <= FMath::Square(SearchItemRadius))
+        {
+            Pickups.Add(Pickup);
+        }
+    }
+    return Pickups;
+}
+
+AItemPickUp* UInteractionComponent::SearchItems() const
+{
+    AItemPickUp* Nearest = nullptr;
+    float BestDistanceSquared = FMath::Square(SearchItemRadius);
+
+    for (AItemPickUp* Pickup : FindPickupsInRange())
+    {
         if (!IsPickupAvailable(Pickup)) { continue; }
 
         const float DistanceSquared = FVector::DistSquared(

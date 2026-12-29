@@ -93,6 +93,8 @@ private:
     void StartLightObservation();
     void StopLightObservation();
     void PollVisiblePlayerLights();
+    /** Glow sticks that this Enemy has not seen before. */
+    void PollChemLights(class UEnemyStateMachineComponent& SM);
     bool CanObserveLightPoint(const FVector& EyeLocation,
         const FVector& Point, const AActor* Emitter, const AActor* Player,
         const AActor* SurfaceActor = nullptr,

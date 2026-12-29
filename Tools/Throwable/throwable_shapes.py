@@ -132,7 +132,12 @@ def flare():
             can(1.53, -5.0, -4.3, 2, 0.02), can(1.53, -3.6, 1.6, 2, 0.02), can(1.53, 2.3, 3.0, 2, 0.02)]
 
 
-SHAPES = {"Grenade": grenade, "SmokeGrenade": smoke, "Flashbang": flashbang, "Molotov": molotov, "Flare": flare}
+def chemlight():
+    """Glow stick 15 cm long, 2 cm thick, with a hook to hang it up. Slot 0 is the part that glows."""
+    return [can(1.0, -6.6, 5.6, 0), can(1.08, -7.2, -6.4, 1, 0.15), can(1.08, 5.4, 6.4, 1, 0.15), ring((0.0, 0.0, 7.0), 0.75, 0.16, 1)]
+
+
+SHAPES = {"Grenade": grenade, "SmokeGrenade": smoke, "Flashbang": flashbang, "Molotov": molotov, "Flare": flare, "ChemLight": chemlight}
 
 
 def build(name):

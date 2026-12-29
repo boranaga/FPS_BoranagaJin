@@ -52,6 +52,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Inventory|Input")
 	bool IsGameplayItemInputBlocked() const;
 	void SetGameplayItemInputBlockedByUI(bool bBlocked);
+	/** While a pickup is moved by hand: no firing, reloading or switching. Held movement keys keep working. */
+	void SetGameplayItemInputBlockedByCarry(bool bBlocked);
 	void RefreshMovementInputBlock();
 	bool TryTransferWeaponAttachment(FName WeaponInventoryName, int32 WeaponIndex,
 		EWeaponAttachmentSlot SlotType, int32 ItemIndex, bool bAttach);
@@ -59,6 +61,7 @@ public:
 private:
 	bool bGameplayItemInputBlockedByUI = false;
 	bool bGameplayItemInputBlockedByMovement = false;
+	bool bGameplayItemInputBlockedByCarry = false;
 	bool IsMovementInputBlockedNow() const;
 	void HandleCombinedInputBlockChange(bool bWasBlocked);
 	bool bWaitingForGameplayInputRelease = false;
@@ -191,7 +194,7 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Inventory|Weapons", meta = (ClampMin = "1"))
 	int32 MaxSecondaryWeaponSlotsCount = 1;
 	UPROPERTY(EditAnywhere)
-	int32 MaxThrowableWeaponSlotsCount = 3;
+	int32 MaxThrowableWeaponSlotsCount = 6;
 
 	UPROPERTY()
 	TArray<FInventorySlot> ItemInventory;

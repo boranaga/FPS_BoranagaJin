@@ -14,6 +14,7 @@ class AItem;
 class ACharacterPlayer;
 class UPickUpComponent;
 class UInteractionPointComponent;
+class UItemCarryBodyComponent;
 
 UCLASS()
 class FPS_BORANAGAJIN_API AItemPickUp : public ADestructibleObject, public IPoolableActorInterface
@@ -48,7 +49,18 @@ public:
 	FGuid GetLegacyItemInstanceID() const { return ItemInstanceID; }
 #pragma region SaveableActorInterface
 	virtual bool ShouldSaveTransform() const override { return true; }
+	virtual void OnBeforeSave() override;
 	virtual void OnAfterLoad() override;
+#pragma endregion
+#pragma region Carry
+	/** Box around the visible meshes in actor space, without the actor's rotation. */
+	FBox GetItemBox() const;
+	/** The physics body, only while the item is carried or falls. */
+	UItemCarryBodyComponent* GetCarryBody() const;
+private:
+	/** Saved in someone's hand or in the air: it has to fall after loading. */
+	UPROPERTY(SaveGame)
+	bool bSavedWhileMoving = false;
 #pragma endregion
 #pragma region PoolableActorInterface
 public:

@@ -2648,7 +2648,15 @@ bool UInventorySystemComponent::TryDropEquippedHeadgear()
 bool UInventorySystemComponent::IsGameplayItemInputBlocked() const
 {
 	return bGameplayItemInputBlockedByUI || bGameplayItemInputBlockedByMovement ||
-		IsMovementInputBlockedNow() || bWaitingForGameplayInputRelease || bHandsStowed;
+		IsMovementInputBlockedNow() || bWaitingForGameplayInputRelease || bHandsStowed || bGameplayItemInputBlockedByCarry;
+}
+
+void UInventorySystemComponent::SetGameplayItemInputBlockedByCarry(bool bBlocked)
+{
+	if (bGameplayItemInputBlockedByCarry == bBlocked) return;
+	bGameplayItemInputBlockedByCarry = bBlocked;
+	// Unlike a menu, carrying takes no input away, so the pressed keys are not flushed: that would stop a walking player.
+	if (bBlocked || !IsGameplayItemInputBlocked()) NotifyEquippedItemInputBlockChanged(bBlocked);
 }
 
 #pragma region LadderHands

@@ -5,6 +5,8 @@
 #include "Characters/Enemies/EnemyCombatNoiseSubsystem.h"
 #include "Characters/Enemies/EnemyLightSourceSubsystem.h"
 #include "Characters/Player/CharacterPlayer.h"
+#include "Items/Weapons/ThrowableWeapon/ChemLightMarker.h"
+#include "Items/Weapons/ThrowableWeapon/ChemLightSubsystem.h"
 #include "Objects/Gas/GasSystemSubsystem.h"
 
 #include "Perception/AIPerceptionComponent.h"
@@ -951,12 +953,29 @@ bool AEnemyBaseAIController::TryObserveSpotLight(
     return true;
 }
 
+void AEnemyBaseAIController::PollChemLights(UEnemyStateMachineComponent& SM)
+{
+    const UChemLightSubsystem* Sticks = GetWorld()->GetSubsystem<UChemLightSubsystem>();
+    if (!Sticks || Sticks->GetCount() == 0 || !SM.CanNoticeChemLights()) return;
+
+    FVector Eyes;
+    FRotator Unused;
+    GetEnemyCharacter()->GetActorEyesViewPoint(Eyes, Unused);
+    TArray<AChemLightMarker*> Near;
+    Sticks->FindWithin(Eyes, SM.GetChemLightNoticeRange(), Near);
+    for (const AChemLightMarker* Stick : Near)
+    {
+        if (!SM.KnowsChemLight(*Stick) && CanObserveLightPoint(Eyes, Stick->GetGlowLocation(), Stick, Stick)) { SM.NotifyChemLightSeen(*Stick); }
+    }
+}
+
 void AEnemyBaseAIController::PollVisiblePlayerLights()
 {
     PollGasFilteredSight();
     AEnemyBase* Enemy = GetEnemyCharacter();
     if (!IsValid(Enemy) || Enemy->IsDead() || !GetWorld()) return;
     UEnemyStateMachineComponent* SM = Enemy->GetStateMachineComponent();
+    if (IsValid(SM)) { PollChemLights(*SM); }
     if (!IsValid(SM) || SM->IsTargetCurrentlyVisible() || SM->IsInDefensiveState() ||
         SM->GetCurrentState() == EEnemyStateType::Dead) return;
 

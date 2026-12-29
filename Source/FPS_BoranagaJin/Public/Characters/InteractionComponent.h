@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Items/ItemCarryBodyComponent.h"
 #include "InteractionComponent.generated.h"
 
 class ACharacterPlayer;
@@ -77,6 +78,24 @@ public:
     UFUNCTION(BlueprintPure, Category = "Interaction|Control Panel")
     UControlPanelButtonComponent* GetAimedPanelButton() const;
 
+    /** The aim dot is on a pickup that can be dragged, or drags one. */
+    UFUNCTION(BlueprintPure, Category = "Interaction|Carry")
+    bool IsAimingAtPickup() const;
+
+    UFUNCTION(BlueprintPure, Category = "Interaction|Carry")
+    AItemPickUp* GetAimedPickup() const;
+
+    /** The pickup that is being moved by hand. */
+    UFUNCTION(BlueprintPure, Category = "Interaction|Carry")
+    AItemPickUp* GetCarriedPickup() const;
+
+    /** Grabs the pickup under the aim dot. */
+    UFUNCTION(BlueprintCallable, Category = "Interaction|Carry")
+    bool StartCarrying();
+
+    UFUNCTION(BlueprintCallable, Category = "Interaction|Carry")
+    void StopCarrying();
+
     /** Called by AMonitor. While set, the interact key ends the screen focus, and only that monitor's panels can be used. */
     void SetFocusedMonitor(AMonitor* Monitor);
 
@@ -95,7 +114,12 @@ protected:
     /** The nearest ladder that can be grabbed from here. */
     AActor* SearchLadders() const;
     bool IsPickupAvailable(AItemPickUp* Pickup) const;
-    bool TryPickUpItem(AItemPickUp* Pickup);
+    /** bInReach: the item is carried or under the aim dot, so its place on the screen does not matter. */
+    bool TryPickUpItem(AItemPickUp* Pickup, bool bInReach = false);
+    TArray<AItemPickUp*> FindPickupsInRange() const;
+    AItemPickUp* FindAimedPickup() const;
+    /** Moves the carried item along with the view. False when nothing is carried (any more). */
+    bool UpdateCarrying();
     void ShowPickupNotice(EPickupResult Result) const;
     bool IsPointWithinPickupViewport(const FVector& WorldLocation) const;
     bool FindBestInteractionPoint(AActor* Target, FVector& OutLocation);
@@ -112,6 +136,7 @@ protected:
     void SetControlPanel(UControlPanelComponent* NewPanel);
     void HandleControlPanelClick();
     void ReleaseHeldPanelButton();
+    void HandleControlPanelClickEnd();
     /** The focused monitor, when its aim is in use. */
     AMonitor* GetAimingMonitor() const;
     /** While a panel is used by mouse click, the left button must not reach the weapon. */
@@ -156,6 +181,9 @@ protected:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction|Pickup")
     TEnumAsByte<ECollisionChannel> PickupObjectChannel = ECC_GameTraceChannel6;
 
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction|Carry", meta = (ShowOnlyInnerProperties))
+    FItemCarrySettings CarrySettings;
+
     /** Channel used solely for choosing a visible widget location. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction|Widget")
     TEnumAsByte<ECollisionChannel> PromptOcclusionTraceChannel = ECC_Visibility;
@@ -187,9 +215,17 @@ private:
     TWeakObjectPtr<UControlPanelButtonComponent> AimedPanelButton;
     TWeakObjectPtr<UControlPanelButtonComponent> HeldPanelButton;
     TWeakObjectPtr<AMonitor> FocusedMonitor;
+    TWeakObjectPtr<AItemPickUp> AimedPickup;
+    TWeakObjectPtr<AItemPickUp> CarriedPickup;
+    /** From the camera to the middle of the carried item. */
+    float CarryDistance = 0.f;
 
     UPROPERTY(Transient)
     TObjectPtr<UInputAction> PanelClickAction;
+    /** Takes the fire key while the dot is on a pickup, when it is not the left mouse button. */
+    UPROPERTY(Transient)
+    TObjectPtr<UInputAction> BlockedFireAction;
+    FKey BlockedFireKey;
     UPROPERTY(Transient)
     TObjectPtr<UInputMappingContext> PanelClickContext;
     /** Where PanelClickContext is active now. */
