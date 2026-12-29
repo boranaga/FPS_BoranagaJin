@@ -4,8 +4,8 @@
 | --- | --- |
 | 프로젝트 | Unreal Engine FPS (`FPS_BORANAGAJIN`) |
 | 목표 엔진 | Unreal Engine 5.7 / C++ 중심 |
-| 문서 버전 | 1.14 (화염병과 불길) |
-| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황), 2026-12-22 (v1.3 Phase 4), 2026-12-22 (v1.4 Phase 5), 2026-12-26 (v1.5 Flee 수정), 2026-12-26 (v1.6 Patrol 수정), 2026-12-26 (v1.7 문 열기), 2026-12-26 (v1.8 Hearing 설명), 2026-12-26 (v1.9 도착 판정 수정), 2026-12-26 (v1.10 Flee 중 문 열기), 2026-12-27 (v1.11 문소리 반응), 2026-12-28 (v1.12 섬광탄과 연막탄), 2026-12-28 (v1.13 소음기 총성), 2026-12-28 (v1.14 화염병과 불길) |
+| 문서 버전 | 1.17 (플레어의 빛) |
+| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황), 2026-12-22 (v1.3 Phase 4), 2026-12-22 (v1.4 Phase 5), 2026-12-26 (v1.5 Flee 수정), 2026-12-26 (v1.6 Patrol 수정), 2026-12-26 (v1.7 문 열기), 2026-12-26 (v1.8 Hearing 설명), 2026-12-26 (v1.9 도착 판정 수정), 2026-12-26 (v1.10 Flee 중 문 열기), 2026-12-27 (v1.11 문소리 반응), 2026-12-28 (v1.12 섬광탄과 연막탄), 2026-12-28 (v1.13 소음기 총성), 2026-12-28 (v1.14 화염병과 불길), 2026-12-29 (v1.15 자동문 통과), 2026-12-29 (v1.16 가스 분사에 당황), 2026-12-29 (v1.17 플레어의 빛) |
 | 코드 기준 | Git `c5a5159` (Enemy 관련 소스는 `8af2420` 이후 변경 없음) |
 | 대상 | 우주선 내부의 고지능 괴물 크리쳐 Enemy AI |
 | 권장 경로 | `Docs/EnemyAI_Design.md` |
@@ -35,7 +35,7 @@ v1.0은 저장소 없이 2026-11-22 스냅샷으로 작성했다. **v1.1에서�
 
 | 기존 기능 | 실제 API / 위치 | 설계 방향 |
 | --- | --- | --- |
-| Sight + 가스 필터 (v1.12부터 연막과 섬광 실명도 여기서 걸러짐, §12.18) | `AEnemyBaseAIController::ApplyGasFilteredSight` → `SM::OnTargetFound/OnTargetMissed` | Evidence `SightConfirmed/SightLost`로 이중 기록. 전략 모드에서는 Sight 직후 Chase 강제를 결정 계층으로 위임 (§2.5.3) |
+| Sight + 가스 필터 (v1.12부터 연막과 섬광 실명, v1.16부터 가스 분사 시야 방해도 여기서 걸러짐, §12.18, §12.21) | `AEnemyBaseAIController::ApplyGasFilteredSight` → `SM::OnTargetFound/OnTargetMissed` | Evidence `SightConfirmed/SightLost`로 이중 기록. 전략 모드에서는 Sight 직후 Chase 강제를 결정 계층으로 위임 (§2.5.3) |
 | 일반 Hearing | `HandleHearingStimulus` → `SM::SetLastHeardLocation` + `SetState(Investigate)` | Evidence `Hearing`. 전환은 `RequestStateTransition` 경유 |
 | 전투 소음 | `UEnemyCombatNoiseSubsystem` 태그 → `NotifyGunshotHeard`, `NotifyProjectileImpactHeard` | 가청도·오차 반경이 이미 계산되므로 Evidence의 `Confidence`, `ErrorRadiusCm`에 그대로 사용 |
 | 플레이어 조명 | `UEnemyLightSourceSubsystem` → Controller 빔 샘플링 → `NotifyPlayerLightObserved` | Evidence `LightCue`. 직접 발광원(0.5)/간접 패치(0.25) 보간 계수를 신뢰도 차등에 사용 |
@@ -617,7 +617,7 @@ $$A = \left(1 - \frac{d}{R}\right) \times \begin{cases}1 & \text{가려지지 �
 4. 10m(`ImpactReactionRadius`)보다 멀면, 총성 기억이 있는 Idle·Patrol·TrackBlood에서만 Investigate로 전환한다.
 5. 10m 이내면 EvadeImpact로 전환해 착탄 지점에서 멀어진다. 회피 후 최근 총성 추정이 착탄 지점에서 5.6m 이상 떨어져 있으면 그곳을 조사한다.
 
-섬광에 맞아 멈춘 동안에도 소리는 듣고 상태도 바뀔 수 있지만, 움직이는 것은 멈춤이 끝난 뒤다(v1.12, §12.18). 불길에서 빠져나오는 동안에는 착탄과 투척물 작동 소리를 무시한다(v1.14, §12.19).
+섬광에 맞아 멈춘 동안에도 소리는 듣고 상태도 바뀔 수 있지만, 움직이는 것은 멈춤이 끝난 뒤다(v1.12, §12.18). 가스 분사에 당황한 동안도 같다(v1.16, §12.21). 불길에서 빠져나오는 동안에는 착탄과 투척물 작동 소리를 무시한다(v1.14, §12.19). EvadeImpact의 회피 지점에서는 플레어의 빛 안도 제외한다(v1.17, §12.22).
 
 #### 3.4.5. 조사(Investigate)와 기억
 
@@ -1684,7 +1684,7 @@ flowchart LR
 | `EnemyStateMachineComponent_Flash.cpp` (신규) | `ApplyFlashBlind(Duration, bStun)`, `IsFlashBlind`, `UpdateFlashStun` |
 | `EnemyStateMachineComponent.cpp` | 멈춘 동안 State 갱신을 건너뛰고 목표 속도를 0으로 함 |
 | `EnemyStateMachineComponent_Door.cpp` | `FinishDoorOpen`에서 `ResumeStateAfterPause` 분리. 문 열기 동작은 같다 |
-| `EnemyBaseAIController.cpp` | `IsBlindedByFlash`를 `IsSightBlockedByGas`와 `CanObserveLightPoint`에서 확인 |
+| `EnemyBaseAIController.cpp` | `IsBlindedByFlash`(v1.16부터 `IsBlinded`)를 `IsSightBlockedByGas`와 `CanObserveLightPoint`에서 확인 |
 | `GasSystemSubsystem.cpp` | `AddSmoke`, `GetSmokeOpticalDepth` |
 
 **설정:** `DT_ThrowableWeaponProjectile`의 Flashbang 행에 있는 `EnemyFlashReaction`(`Stun and Blind`, `Blind Only`, `None`), `EnemyFlashMinDuration`, `EnemyFlashMaxDuration`, `FlashBehindScale`과 SmokeGrenade 행의 `SmokeExtinctionPerMeter`, `bSmokeBlocksEnemySight`.
@@ -1736,6 +1736,147 @@ flowchart LR
 - 보지 못한 불길도 경로 계산에서 피한다. 불길이 10초면 꺼지므로 단순하게 두었다.
 - 불이 붙었을 때의 전용 애니메이션이 없다. 몸에는 불꽃 이펙트만 붙는다.
 - 불빛을 보고 조사하러 오지는 않는다.
+
+### 12.20. 자동문 통과 (2026-12-29, v1.15)
+
+**요구:** 센서로 열리는 `AAutomaticDoor`를 플레이어와 Enemy가 똑같이 쓴다. 문 자체의 설명은 [AutomaticDoor.md](AutomaticDoor.md)에 있다.
+
+**규칙:**
+
+| 상황 | 행동 |
+| --- | --- |
+| 진로에 닫힌 자동문 | 장애물로 보지 않고 그대로 걸어간다. 센서가 문을 연다. 패널 단계(§12.14)를 거치지 않으므로 모든 State에서 통과한다 |
+| 은신 경로에 자동문 | 막히지 않은 경로로 본다. 위협과의 거리 비교(§12.16)는 하지 않는다 |
+| 내구도가 낮은 자동문 | 부수지 않는다 |
+| 비상 잠금, 센서 꺼짐 | 자동문으로 취급하지 않는다. 패널이 없으므로 다른 길을 찾거나 BreachDoor 조건을 따른다 |
+| 환경 행동(InteractEnvironment) | 문을 여닫는 행동의 대상에서 제외한다. 센서가 결과를 되돌리기 때문이다 |
+| 소리 | 플레이어가 연 문소리만 단서가 된다(§12.17). 저절로 닫히는 소리는 단서가 아니다 |
+
+**구현:** 자동문도 양쪽을 잇는 `UDoorNavLinkComponent`를 만든다. `ADestructibleDoor::OpensByItselfFor(Enemy)`가 참이면 링크 통과를 허용하고, `FindClosedDoorOnSegment`와 `FindDoorBlockingDestination`이 그 문을 건너뛴다.
+
+**검증:** `FPS.Door.Automatic` 7개 통과. LV_Boranaga_5의 슬라이드 문 12개를 실행 중에만 자동문으로 바꾸고 `BP_EnemyMonster_B`를 문 너머로 보냈을 때 12마리 모두 통과했다. 6m 앞에서 출발해 통과까지 약 1.5초가 걸렸고(같은 자리의 패널 문은 약 4초), 문은 통과한 뒤 저절로 닫혔다.
+
+**남은 점:** 링크를 지나는 추가 비용 300은 패널 문과 같다. 자동문을 더 자주 쓰게 하려면 비용이 낮은 영역 클래스를 따로 만든다.
+
+### 12.21. 가스 분사에 당황 (2026-12-29, v1.16)
+
+**요구:** 플레이어가 Enemy 근처의 GasPipe를 쏴 구멍을 내고, 갑자기 분사된 가스에 Enemy가 직접 맞으면 일시적으로 당황하고 시야를 방해받는다. 세부 규칙은 사용자가 골랐다.
+
+**규칙:**
+
+| 항목 | 동작 |
+| --- | --- |
+| 맞는 조건 | 구멍이 난 지 1초 이내이고, 몸(캡슐)의 어느 부분이든 분사 원뿔(기본 길이 2.5m, 반각 13도)에 닿으며, 사이에 벽이 없음. 누가 뚫었는지는 상관없다 |
+| 당황 (1.5초) | 처음 0.5초는 움찔하며 멈춘다. 나머지 1초는 고르지 않은 걸음으로 가장 가까운 분사 범위 밖까지 물러난다. 진행 중인 공격과 문 열기는 끊긴다 |
+| 시야 방해 (3초) | 맞은 순간부터 플레이어와 손전등 빛을 보지 못한다. 소리는 듣는다 |
+| 끝난 뒤 | 하던 State를 이어서 한다. 플레이어가 보이면 다시 Chase로 바꾸고, 안 보이면 마지막으로 본 위치를 찾는다. 당황하는 1.5초는 기억 시간(3초)에서 빼지 않는다 |
+| 재발동 | 맞은 순간부터 8초 동안 다시 당황하지 않는다. 가스 피해는 그대로 받는다 |
+| 제외 | 사망, 불길에서 탈출 중, 섬광으로 멈춘 중, 이미 새고 있던 분사, 가스 공급이 끊긴 파이프, 저장을 불러온 뒤의 기존 구멍 |
+
+**구현:**
+
+| 파일 | 변경 |
+| --- | --- |
+| `EnemyStateMachineComponent_Gas.cpp` (신규) | `ApplyGasBurst`, `UpdateGasPanic`, 물러날 곳 찾기(`FindGasExit`) |
+| `Objects/Gas/GasJet.h` (신규) | 분사 원뿔과 몸이 닿는지 계산하는 `FGasJet` |
+| `GasPipe.h/.cpp` | 구멍이 난 시각(`OpenedAt`, 저장하지 않음)을 기록하고, `Simulate`(0.2초마다)에서 새 구멍의 분사에 맞은 Enemy에게 알린다 |
+| `EnemyStateMachineComponent.cpp` | `TickComponent`에서 섬광, 불길 다음에 가스 당황을 검사. 당황 중 이동 속도 |
+| `EnemyStateMachineComponent_Flash.cpp`, `_Fire.cpp` | 당황 중 섬광을 맞으면 섬광이 이어받는다. 당황 중에는 불길 앞 대기를 하지 않는다 |
+| `EnemyBaseAIController` | `IsBlindedByFlash`를 `IsBlinded`로 바꾸고 가스 시야 방해도 포함 |
+| `EnemyDebugPanelSubsystem.cpp` | 디버그 패널(N 키)에 `Gas panic` / `Gas blind` 표시 |
+
+- 새 State가 아니라 현재 State를 잠시 멈추는 단계다. 당황 중 소리나 피해로 State가 바뀌어도 물러나는 이동이 우선이고, 끝나면 `ResumeStateAfterPause`가 그 State의 이동을 다시 요청한다.
+- 반응 판정은 피해 판정과 다르다. 분사 피해는 기존대로 몸 중심과 눈높이 두 점만 검사하므로, 다리에만 맞으면 피해 없이 당황할 수 있다.
+- 총알이 파이프에 맞는 소리도 들으므로 EvadeImpact(§3.4.4)로 함께 바뀔 수 있다. 이때는 당황이 끝난 뒤 남은 시간 동안 착탄 지점에서 계속 멀어진다.
+- 방에 퍼진 가스의 시야 차단(`GasSightOpticalDepthThreshold`)과 별개다. 3초가 지나도 방의 가스가 짙으면 계속 보지 못한다.
+
+**설정:** Enemy 블루프린트의 StateMachine 컴포넌트 > `Enemy|Gas`
+
+| 값 | 기본값 | 설명 |
+| --- | --- | --- |
+| `bReactToGasBurst` | 켜짐 | 끄면 이 반응 전체를 쓰지 않는다 |
+| `GasSurpriseWindow` | 1초 | 구멍이 난 뒤 이 시간 안에 맞아야 당황한다 |
+| `GasFlinchDuration` | 0.5초 | 멈춰 있는 시간 |
+| `GasPanicDuration` | 1.5초 | 당황 전체 시간(멈춤 포함). 0이면 시야만 방해받는다 |
+| `GasBlindDuration` | 3초 | 시야 방해 시간 |
+| `GasPanicCooldown` | 8초 | 다시 당황하기까지의 시간 |
+| `GasPanicMovementSpeed` | 200cm/s | 물러나는 최고 속도 |
+| `GasPanicMontage`, `GasPanicSound` | 비어 있음 | 당황할 때 재생할 애니메이션과 소리 |
+
+분사 길이와 각도는 GasPipe 블루프린트의 `JetLength`, `JetHalfAngle`이 정한다.
+
+**검증:** `FPS.EnemyAI.Gas.Panic`(0.1초 뒤 반응, 약 0.95초에 분사 범위 이탈, 1.5초 뒤 행동 재개, 3초 실명, 8초 재발동 제한), `Rules`(옆, 먼 거리, 벽 뒤, 오래된 구멍, 끔, 공급 차단에서는 반응 없음. 섬광과 겹침, 당황 중 사망), `SightReturns`(`BP_EnemyMonster_B`의 실제 감지로 시야 방해 뒤 플레이어를 다시 보고 Chase와 Attack). 실제 레벨에서의 모습은 아직 PIE로 확인하지 않았다.
+
+**남은 점:**
+
+- 전용 애니메이션과 소리가 없어 지금은 멈춤과 걸음으로만 표현한다.
+- 당황이 끝난 뒤의 경로는 분사를 피하지 않는다. 플레이어가 분사 너머에 있으면 다시 지나가며 피해를 받을 수 있다.
+
+### 12.22. 플레어의 빛 (2026-12-29, v1.17)
+
+**요구:** Enemy는 플레어의 빛을 싫어해서 가까이 오지 않는다(사용자 선택). 플레어 전체 설명은 [ThrowableWeapon_Analysis.md](ThrowableWeapon_Analysis.md) 14장에 있다.
+
+**피하는 범위:** 타는 플레어에서 5m 안이면서 벽이나 닫힌 문에 가리지 않은 곳. 플레어가 어두워지면 함께 줄어든다. 물러날 때는 1m 더 나가서 경계에서 떨지 않는다.
+
+**규칙:**
+
+| 상황 | 행동 |
+| --- | --- |
+| 이동 경로가 빛을 지남 | 다른 길이 있으면 돌아간다. 없으면 빛 1.5m 앞에서 멈춰 목표를 바라본다. 0.5초마다 길을 다시 찾는다 |
+| 3초를 기다려도 막혀 있음 | 전략 모드에서는 계획을 끝내고 Decision이 다시 고른다. 전략을 쓰지 않는 Enemy는 계속 기다린다 |
+| 빛 안에 있음 | EvadeImpact로 바꿔 가장 가까운 바깥으로 나간다. 플레어를 든 플레이어를 지나치는 길은 고르지 않는다. 이미 시작한 공격 모션은 끝까지 한다 |
+| 1초 동안 나갈 길이 없음 | 4초 동안 빛을 무시한다. 플레이어가 보이면 공격한다 |
+| Hide, Recover 중 빛이 닿음 | Flee로 바꿔 다른 은신점을 찾는다 |
+| Flee, 전술 지점 선택 | 빛 안의 지점과 빛을 지나는 은신 경로를 제외한다 |
+| 빛 밖에서 공격 범위 안에 플레이어가 보임 | 기다리지 않고 공격한다 |
+| 플레이어가 빛 안에 있다고 알고 있음 | 속임수 전략을 후보에서 빼고, DirectEngage는 바로 공격할 수 있을 때만 남긴다. Observe, Stalk 등으로 어두운 곳에서 지켜본다 |
+| 불길과 겹침 | 불길에서 나오는 것이 먼저다. 이때는 빛 안으로 들어갈 수 있다 |
+
+빛은 플레이어의 위치를 알려 주지 않는다. `LightCue`를 만들지 않고, 플레이어가 빛 안에 있는지는 Enemy가 보고 있거나 기억하는 위치로만 판단한다.
+
+**구현:**
+
+| 파일 | 변경 |
+| --- | --- |
+| `EnemyStateMachineComponent_Flare.cpp` (신규) | `UpdateFlareLight`, 빛에서 나가기(`FindLightExit`), 빛 앞 대기(`UpdateLightWait`), 반격, 다시 판단하기 |
+| `EnemyStateMachineComponent.cpp` | `TickComponent`에서 섬광, 불길, 가스 당황 다음에 빛을 검사. 회피 지점에서 빛 제외, 추격으로 바로 돌아가는 조건에 빛 추가 |
+| `EnemyStateMachineComponent_Door.cpp`, `_Strategic.cpp` | 빛을 지나는 은신 경로와 빛 안의 도주 지점 제외 |
+| `EnemyUtilityEvaluator.cpp`, `EnemyStrategyTypes.h` | 후보 제외 조건 `player in light` (`bPlayerInLight`) |
+| `EnemyDecisionComponent.cpp` | Observe, Ambush, Retreat, Reveal 지점에서 빛 안을 제외 |
+| `EnemyAITypes.h` | `EEnemyTransitionReason` 끝에 `LightHazard` 추가. 우선순위는 `Survival`(P2)로, 불길의 `Emergency`(P1)보다 낮다 |
+| `FlareSubsystem`, `FlareBurnComponent` | 위치와 경로가 빛에 걸리는지 알려 주고, 바닥에 멈춘 플레어만 NavMesh에 비용 20배의 `UNavArea_FlareLight`를 표시한다 |
+
+- 들고 있거나 날아가는 플레어는 NavMesh를 바꾸지 않는다. Enemy가 0.1초마다 앞의 경로와 현재 위치를 검사한다.
+- 전략 모드에서 플레이어가 빛 안에 계속 보이면 1초마다 다시 판단한다. DirectEngage가 빠지면 모든 전략이 재사용 대기 중일 수 있고, 시야를 잃은 적이 없으므로 새 감지도 오지 않아 Enemy가 가만히 서 있던 문제를 막는다.
+
+**설정:** Enemy 블루프린트의 StateMachine 컴포넌트 > `Enemy|Flare`
+
+| 값 | 기본값 | 설명 |
+| --- | --- | --- |
+| `bAvoidFlareLight` | 켜짐 | 끄면 빛을 무시한다 |
+| `LightLeaveMargin` | 100cm | 나갈 때 더 멀어지는 거리 |
+| `LightStopDistance` | 150cm | 빛 앞에서 멈추는 거리 |
+| `LightWaitLimit` | 3초 | 전략 모드에서 기다리는 시간 |
+| `LightCorneredTime` | 1초 | 나갈 길이 없을 때 반격하기까지의 시간 |
+| `LightIgnoreDuration` | 4초 | 반격하며 빛을 무시하는 시간 |
+
+피하는 거리 5m는 `DT_ThrowableWeaponProjectile`의 Flare 행 `AvoidRadius`가 정한다.
+
+**검증:** `FPS.Throwable.Flare`
+
+| 테스트 | 결과 |
+| --- | --- |
+| `EnemyAvoid` | 열린 곳에서는 빛에 들어가지 않고 돌아갔다. 복도가 막히면 6m 거리에서 기다렸다가 플레어가 어두워진 뒤 지나갔다. 벽 너머의 플레어는 3m 옆이어도 무시했다 |
+| `EnemyBackOff` | 플레어를 들고 다가가면 물러났고 가장 가까웠던 거리는 4.9m였다. 12초 동안 빛 안에 있던 시간은 0.4초 이하이고, 플레이어는 공격받지 않았다. 전략 모드에서는 Observe와 Stalk로 지켜봤다 |
+| `EnemyCornered` | 막다른 복도에서 1.3초 뒤 반격했다 |
+
+기존 `FPS.EnemyAI` 테스트 51개도 모두 통과했다. 실제 레벨에서의 모습은 아직 PIE로 확인하지 않았다.
+
+**남은 점:**
+
+- 보지 못한 플레어도 경로 계산에서 피한다. 불길(§12.19)과 같은 단순화다.
+- 전략 모드에서 전략이 모두 재사용 대기 중이면 Observe와 Idle을 짧게 오갈 수 있다. 테스트를 되풀이했을 때 한 번은 12초 중 Idle이 3초였다.
+- 전용 애니메이션과 소리가 없어 멈춤과 걸음으로만 표현한다.
 
 ## 13. 검증 계획 및 수용 기준
 
@@ -1896,3 +2037,6 @@ v1.1 문서 작업에서 정적 분석으로 끝낸 항목은 체크했다. 나�
 | 1.12 | 2026-12-28 | 섬광탄과 연막탄: §12.18 추가(섬광 실명과 멈춤, 멈춘 뒤 State 재개, 연막의 시야 차단), §0.2와 §3.4.4 갱신 |
 | 1.13 | 2026-12-28 | 소음기 총성: §3.4.2, §3.4.3, §3.4.6에 듣는 거리 추가. Enemy 코드 변경 없음 |
 | 1.14 | 2026-12-28 | 화염병과 불길: §12.19 추가(불길 탈출, 불이 붙으면 도주, 우회와 대기, 불 피해는 단서가 되지 않음), 전환 이유 `FireHazard` 추가, §3.4.4 갱신 |
+| 1.15 | 2026-12-29 | 자동문 통과: §12.20 추가(닫힌 자동문을 지나는 경로, 부수기와 환경 행동에서 제외, 소리 규칙) |
+| 1.16 | 2026-12-29 | 가스 분사에 당황: §12.21 추가(움찔하고 물러남, 3초 시야 방해, 재발동 제한), `FPS.EnemyAI.Gas` 테스트 3개, §0.2와 §3.4.4 갱신 |
+| 1.17 | 2026-12-29 | 플레어의 빛: §12.22 추가(우회와 대기, 빛에서 물러남, 막다른 곳에서 반격, 빛 안의 플레이어에 대한 전략 제한), 전환 이유 `LightHazard` 추가, §3.4.4 갱신 |

@@ -116,6 +116,11 @@ protected:
 	void EnterState(EThrowableWeaponStateType NewState);
 	void ExitState(EThrowableWeaponStateType OldState);
 	void UpdateState(float DeltaTime);
+	virtual void OnAimStarted() {}
+	/** The throwable in the hand was already taken off the count: a lit flare. */
+	virtual bool IsThrowablePaid() const { return false; }
+	/** Right after the launch, before the hand mesh changes. */
+	virtual void OnProjectileLaunched(AThrowableWeaponProjectile* Projectile) {}
 	// Throw
 public:
 	void Throw(const FVector& BaseThrowDirection);

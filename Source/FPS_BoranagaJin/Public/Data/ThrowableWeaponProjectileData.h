@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
+#include "Items/Weapons/ThrowableWeapon/FlareSettings.h"
 #include "Items/Weapons/ThrowableWeapon/FlashAfterimageSettings.h"
 #include "ThrowableWeaponProjectileData.generated.h"
 
@@ -15,7 +16,8 @@ enum class EThrowableProjectileType : uint8
 	Grenade		UMETA(DisplayName = "Grenade"),
 	Flashbang	UMETA(DisplayName = "Flashbang"),
 	SmokeGrenade UMETA(DisplayName = "Smoke Grenade"),
-	Molotov		UMETA(DisplayName = "Molotov")
+	Molotov		UMETA(DisplayName = "Molotov"),
+	Flare		UMETA(DisplayName = "Flare")
 };
 
 UENUM(BlueprintType)
@@ -146,6 +148,12 @@ struct FPS_BORANAGAJIN_API FThrowableWeaponProjectileData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Molotov", meta = (ClampMin = "0.0")) float AfterburnDamagePerSecond = 5.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Molotov") USoundBase* BreakSound = nullptr;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Molotov") USoundBase* FireLoopSound = nullptr;
+
+	// ---------------------------------------------------------------------
+	// Flare. It ignores FuseTime and InitialLifeSpan: it returns to the pool when it is burnt out.
+	// The flame is the TrailEffect at the mesh socket FlareTip, in the hand and on the floor.
+	// ---------------------------------------------------------------------
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throwable|Flare") FFlareSettings Flare;
 
 	// ---------------------------------------------------------------------
 	// Legacy / optional features preserved from the existing projectile

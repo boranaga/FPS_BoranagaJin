@@ -126,7 +126,13 @@ def molotov():
     return [revolve(glass, 0), can(3.54, -7.0, -1.2, 2, 0.02)] + rag
 
 
-SHAPES = {"Grenade": grenade, "SmokeGrenade": smoke, "Flashbang": flashbang, "Molotov": molotov}
+def flare():
+    """Stick 22 cm long, 3 cm thick. It burns at the upper end, at the socket FlareTip, 11 cm above the middle."""
+    return [can(1.5, -11.0, 8.6, 0), can(1.62, -11.2, -9.6, 1, 0.1), can(1.6, 6.6, 8.9, 1, 0.1), can(1.0, 8.8, 10.6, 1, 0.2, 18),
+            can(1.53, -5.0, -4.3, 2, 0.02), can(1.53, -3.6, 1.6, 2, 0.02), can(1.53, 2.3, 3.0, 2, 0.02)]
+
+
+SHAPES = {"Grenade": grenade, "SmokeGrenade": smoke, "Flashbang": flashbang, "Molotov": molotov, "Flare": flare}
 
 
 def build(name):

@@ -106,6 +106,8 @@ private:
 	/** A deception or an environment action is mid-sequence: no re-evaluation. */
 	bool IsRunningScriptedPlan() const;
 	bool IsHazardousNode(FName NodeId) const;
+	/** Its room is dangerous, or a flare lights it. */
+	bool IsHazardousPoint(const AEnemyTacticalPoint* Point) const;
 	float ScoreEnvironmentOffer(const FEnemyEnvironmentOffer& Offer, const FEnemyKnownObject& Known) const;
 	void HandleRoomEmergency(ARoom* Room);
 	FName FindRoomNode(const ARoom* Room) const;

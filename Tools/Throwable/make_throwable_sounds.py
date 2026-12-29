@@ -78,3 +78,28 @@ def fire(seconds, low, crackles, peak_db, name):
 
 fire(7.0, 50, 90, -5, "SW_Fire_Loop")
 fire(4.0, 110, 60, -9, "SW_Burn_Loop")
+
+# Flare: the cap scrapes over the striker, the mix catches with a hiss. At the end it sputters and dies.
+t = time(1.1)
+n = rng.standard_normal(len(t))
+scrape = np.interp(t, [0, 0.02, 0.13, 0.16, 1.1], [0, 0.7, 0.9, 0, 0]) * (0.6 + 0.4 * np.sign(np.sin(2 * np.pi * 95 * t)))
+catch = np.interp(t, [0, 0.14, 0.2, 0.42, 1.1], [0, 0, 1, 0.45, 0])
+x = scrape * band(n, 1800, 7000) + catch * (1.3 * band(n, 1800, 10000) + 0.9 * band(rng.standard_normal(len(t)), 150, 900))
+save("SW_Flare_Ignite", np.tanh(x * 1.4), -2)
+
+fade = int(0.8 * RATE)
+t = time(6.8)
+n = rng.standard_normal(len(t))
+flutter = 1 + 0.18 * np.sin(2 * np.pi * 7.3 * t) * np.sin(2 * np.pi * 1.7 * t) + 0.08 * np.sin(2 * np.pi * 23 * t)
+x = flutter * (0.7 * band(n, 2200, 9000) + 0.55 * band(rng.standard_normal(len(t)), 250, 1100))
+for start in rng.integers(0, len(t) - RATE // 20, 130):
+    c = t[:RATE // 40]
+    x[start:start + len(c)] += rng.uniform(0.2, 0.9) * band(rng.standard_normal(len(c)), 1500, 9000) * np.exp(-c / 0.002)
+ramp = np.linspace(0, np.pi / 2, fade)
+x[:fade] = x[:fade] * np.sin(ramp) + x[-fade:] * np.cos(ramp)
+save("SW_Flare_Loop", x[:-fade], -9)
+
+t = time(1.0)
+n = rng.standard_normal(len(t))
+gate = np.interp(t, [0, 0.08, 0.1, 0.2, 0.24, 0.42, 0.45, 0.6, 1.0], [0.9, 0.7, 0.15, 0.6, 0.1, 0.35, 0.08, 0.12, 0])
+save("SW_Flare_End", gate * (band(n, 1500, 8000) + 0.6 * band(n, 200, 900)), -6)

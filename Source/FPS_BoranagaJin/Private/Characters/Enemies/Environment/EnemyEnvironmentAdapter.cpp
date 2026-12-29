@@ -39,6 +39,8 @@ namespace EnemyEnvironment
 		if (Actor->IsA<AExitDoor>() || Actor->IsA<AEmergencyLight>()) { return true; }
 		// Only the elevator itself moves its landing doors.
 		if (Actor->IsA<AElevatorLandingDoor>()) { return true; }
+		// A sensor undoes whatever an Enemy does to its door.
+		if (const ADestructibleDoor* Door = Cast<ADestructibleDoor>(Actor); Door && Door->IsAutomatic()) { return true; }
 		const IEnemyTacticalInteractable* Interface = FindInterface(Actor);
 		return Interface && Interface->IsEnemyInteractionBlocked();
 	}

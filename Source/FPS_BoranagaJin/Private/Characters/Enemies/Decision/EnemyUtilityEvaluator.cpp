@@ -47,6 +47,7 @@ const TCHAR* FEnemyUtilityEvaluator::CheckRequirements(EEnemyStrategy Strategy,
 		if (!Settings.bEnableDeceiveStrategies) { return TEXT("deceive off"); }
 		if (Context.bImmediateDanger) { return TEXT("danger"); }
 		if (Context.bCanAttack) { return TEXT("attack range"); }
+		if (Context.bPlayerInLight) { return TEXT("player in light"); }
 	}
 
 	if (IsStealthStrategy(Strategy))
@@ -82,6 +83,8 @@ const TCHAR* FEnemyUtilityEvaluator::CheckRequirements(EEnemyStrategy Strategy,
 
 	case EEnemyStrategy::DirectEngage:
 		if (!Context.bSightConfirmed && !Context.bHasLastVisualMemory) { return TEXT("no target"); }
+		// The edge of the light is not safe.
+		if (Context.bPlayerInLight && !Context.bCanAttack) { return TEXT("player in light"); }
 		return Context.bChaseAllowed ? nullptr : TEXT("exhausted");
 
 	case EEnemyStrategy::GenuineRetreat:

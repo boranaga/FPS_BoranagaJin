@@ -1071,7 +1071,7 @@ bool UEnemyStateMachineComponent::FindDeceiveExitPoint(const FVector& From, floa
 	{
 		FNavLocation Projected;
 		const FVector Candidate = Enemy->GetActorLocation() + Away.RotateAngleAxis(Yaw, FVector::UpVector) * Distance;
-		if (!Nav->ProjectPointToNavigation(Candidate, Projected, FVector(300.f, 300.f, 400.f))) { continue; }
+		if (!Nav->ProjectPointToNavigation(Candidate, Projected, FVector(300.f, 300.f, 400.f)) || IsLightAvoidedAt(Projected.Location)) { continue; }
 
 		// Out of the player's view is best; any reachable point is the fallback.
 		if (IsLocationHiddenFromPoint(Projected.Location + FVector(0.f, 0.f, 60.f), From + FVector(0.f, 0.f, 60.f), TargetActor.Get()))

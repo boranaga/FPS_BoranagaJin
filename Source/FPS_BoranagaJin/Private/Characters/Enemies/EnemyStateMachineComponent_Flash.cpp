@@ -20,7 +20,9 @@ void UEnemyStateMachineComponent::ApplyFlashBlind(float Duration, bool bStun)
 	if (!bFlashStunned)
 	{
 		bFlashStunned = true;
-		FlashStunStartedAt = Now;
+		// The flash takes over from a gas panic and resumes the state after both.
+		FlashStunStartedAt = bGasPanicking ? GasPanicStartedAt : Now;
+		if (bGasPanicking) { StopGasPanic(); }
 		if (IsOpeningDoor()) { CancelDoorOpen(); }
 		if (Enemy->AttackMontage) { Enemy->StopAnimMontage(Enemy->AttackMontage); }
 	}
@@ -33,6 +35,13 @@ bool UEnemyStateMachineComponent::IsFlashBlind() const
 	return GetWorld() && GetWorld()->GetTimeSeconds() < FlashBlindUntil;
 }
 
+void UEnemyStateMachineComponent::HoldTargetMemory(float DeltaTime)
+{
+	if (bTargetCurrentlyVisible || !bHasLastSeenTargetLocation) { return; }
+	LastSeenTargetTime = FMath::Min(GetWorld()->GetTimeSeconds(), LastSeenTargetTime + DeltaTime);
+	GetWorld()->GetTimerManager().PauseTimer(TargetDurationTimerHandle);
+}
+
 bool UEnemyStateMachineComponent::UpdateFlashStun(float DeltaTime)
 {
 	if (!bFlashStunned) { return false; }
@@ -42,11 +51,7 @@ bool UEnemyStateMachineComponent::UpdateFlashStun(float DeltaTime)
 	{
 		// Noise and damage may still change the state meanwhile, and a new state asks for its move at once.
 		Task_StopMovement();
-		if (!bTargetCurrentlyVisible && bHasLastSeenTargetLocation)
-		{
-			LastSeenTargetTime = FMath::Min(Now, LastSeenTargetTime + DeltaTime);
-			GetWorld()->GetTimerManager().PauseTimer(TargetDurationTimerHandle);
-		}
+		HoldTargetMemory(DeltaTime);
 		return true;
 	}
 

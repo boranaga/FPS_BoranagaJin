@@ -8,6 +8,7 @@
 
 #include "Camera/PlayerCameraManager.h"
 #include "Characters/Enemies/EnemyBase.h"
+#include "Characters/Enemies/EnemyPatrolPoint.h"
 #include "Characters/Enemies/EnemyStateMachineComponent.h"
 #include "Characters/Player/CharacterPlayer.h"
 #include "Data/ItemData.h"
@@ -21,11 +22,14 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/WorldSettings.h"
+#include "HAL/PlatformProcess.h"
 #include "Items/InventorySystemComponent.h"
 #include "Items/ItemPickUp.h"
 #include "Items/Weapons/ThrowableWeapon/FlashAfterimageCameraModifier.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeaponProjectile.h"
+#include "NavigationData.h"
+#include "NavigationSystem.h"
 #include "ObjectPoolSubsystem.h"
 #include "Objects/DestructibleWindow.h"
 #include "Objects/Fire/FireZone.h"
@@ -40,6 +44,9 @@ namespace ThrowableTests
 		virtual bool SuppressLogErrors() override { return true; }
 		virtual bool SuppressLogWarnings() override { return true; }
 	};
+
+	/** Top of the floor. */
+	constexpr float FloorZ = -100.f;
 
 	// Opens the protected burst fire for the test.
 	struct FOpenWeapon : AThrowableWeapon { using AThrowableWeapon::HandleBurstFire; };
@@ -114,6 +121,57 @@ namespace ThrowableTests
 			for (float Time = 0.f; Time < Seconds; Time += Step) { ++GFrameCounter; World->Tick(LEVELTICK_All, Step); }
 		}
 	};
+
+	/** An object that gets a cube when its class has no mesh. */
+	template <typename T>
+	T* SpawnObject(const FScope& Scope, UClass* Class, const FVector& Location)
+	{
+		const FTransform Transform(Location);
+		T* Object = Scope.World->SpawnActorDeferred<T>(Class, Transform);
+		UStaticMeshComponent* Mesh = Object->template FindComponentByClass<UStaticMeshComponent>();
+		if (Mesh && !Mesh->GetStaticMesh()) { Mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"))); }
+		*FindFProperty<FFloatProperty>(ADestructibleObject::StaticClass(), TEXT("MaxHealth"))->ContainerPtrToValuePtr<float>(Object) = 500.f; // Outlives the test
+		Object->FinishSpawning(Transform);
+		return Object;
+	}
+
+	/** NavMesh over the whole test world. */
+	inline void BuildNavigation(const FScope& Scope)
+	{
+		FNavigationSystem::AddNavigationSystemToWorld(*Scope.World, FNavigationSystemRunMode::GameMode);
+		UNavigationSystemV1* Navigation = UNavigationSystemV1::GetCurrent(Scope.World);
+		Navigation->bWholeWorldNavigable = true;
+		// The boxes were there before the navigation system.
+		for (TActorIterator<AStaticMeshActor> It(Scope.World); It; ++It) { UNavigationSystemV1::UpdateActorAndComponentsInNavOctree(**It); }
+		Navigation->Build();
+	}
+
+	/** The NavMesh is rebuilt by worker threads, which need real time. */
+	inline void TickWithNavigation(const FScope& Scope, float Seconds, TFunctionRef<void()> Each)
+	{
+		for (float Time = 0.f; Time < Seconds; Time += 0.05f)
+		{
+			Scope.Tick(0.05f);
+			FPlatformProcess::Sleep(0.003f);
+			Each();
+		}
+	}
+
+	/** Walks to Goal. */
+	inline AEnemyBase* SpawnPatrol(const FScope& Scope, const FVector& Start, const FVector& Goal)
+	{
+		AEnemyBase* Enemy = Scope.SpawnEnemy(Start, 0.f);
+		AEnemyPatrolPoint* Point = Scope.Spawn<AEnemyPatrolPoint>(AEnemyPatrolPoint::StaticClass(), FTransform::Identity);
+		// The class has no root of its own, so it would stay at the origin.
+		Point->SetRootComponent(NewObject<USceneComponent>(Point));
+		Point->SetActorLocation(Goal);
+		UEnemyStateMachineComponent* State = Enemy->GetStateMachineComponent();
+		State->GetClass()->FindPropertyByName(TEXT("PatrolPoints"))->ContainerPtrToValuePtr<TArray<AEnemyPatrolPoint*>>(State)->Add(Point);
+		State->RequestStateTransition(EEnemyStateType::Patrol, EEnemyTransitionReason::Debug, EEnemyTransitionPriority::Death);
+		return Enemy;
+	}
+
+	inline FString StateName(const AEnemyBase* Enemy) { return StaticEnum<EEnemyStateType>()->GetNameStringByValue(static_cast<int64>(Enemy->GetStateMachineComponent()->GetCurrentState())); }
 
 	/** Changes a value of a data table row and puts the old one back. */
 	struct FRowScope

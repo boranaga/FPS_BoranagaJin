@@ -28,12 +28,17 @@ UFireAreaComponent* UFireSubsystem::FindFireAt(const FVector& Point, float Margi
 
 bool UFireSubsystem::IsFireAhead(const FNavigationPath& Path, int32 NextIndex, const FVector& From, float Distance, float Margin) const
 {
+	return DoesPathEnter(Path, NextIndex, From, Distance, 25.f, [this, Margin](const FVector& Point) { return FindFireAt(Point, Margin) != nullptr; });
+}
+
+bool UFireSubsystem::DoesPathEnter(const FNavigationPath& Path, int32 NextIndex, const FVector& From, float Distance, float Step, TFunctionRef<bool(const FVector&)> IsInside)
+{
 	const TArray<FNavPathPoint>& Points = Path.GetPathPoints();
 	FVector Start = From;
 	bool bOutside = false;
 	const auto Enters = [&](const FVector& Point)
 	{
-		const bool bInside = FindFireAt(Point, Margin) != nullptr;
+		const bool bInside = IsInside(Point);
 		bOutside |= !bInside;
 		return bInside && bOutside;
 	};
@@ -42,7 +47,7 @@ bool UFireSubsystem::IsFireAhead(const FNavigationPath& Path, int32 NextIndex, c
 		const FVector End = Points[Index].Location;
 		const float Length = FVector::Dist(Start, End);
 		const FVector Direction = (End - Start).GetSafeNormal();
-		for (float Along = 0.f; Along <= FMath::Min(Length, Distance); Along += 25.f)
+		for (float Along = 0.f; Along <= FMath::Min(Length, Distance); Along += Step)
 		{
 			if (Enters(Start + Direction * Along)) { return true; }
 		}
@@ -66,11 +71,14 @@ float UFireSubsystem::GetBurnRate(const UWorld* World, const FVector& Point)
 
 void UFireSubsystem::IgniteGas(UFireAreaComponent* Fire)
 {
+	if (IsValid(Fire)) { IgniteGas(Fire->GetOwner(), Fire->GetFireCenter(), [Fire](const FVector& Point, float Radius) { return Fire->ContainsPoint(Point, Radius); }); }
+}
+
+void UFireSubsystem::IgniteGas(AActor* Causer, const FVector& Center, TFunctionRef<bool(const FVector& Point, float Radius)> Touches)
+{
 	const UFireSettings* Settings = GetDefault<UFireSettings>();
 	UGasSystemSubsystem* Gas = GetWorld()->GetSubsystem<UGasSystemSubsystem>();
-	if (!Settings->bEnableGasExplosion || !Gas || !IsValid(Fire)) { return; }
-	const FVector Center = Fire->GetFireCenter();
-	AActor* Causer = Fire->GetOwner();
+	if (!Settings->bEnableGasExplosion || !Gas) { return; }
 
 	ARoom* Room = Gas->FindRoomAt(Center);
 	if (Room && !Room->IsGasExplosionAllowed()) { return; }
@@ -86,7 +94,7 @@ void UFireSubsystem::IgniteGas(UFireAreaComponent* Fire)
 	}
 
 	FVector Leak;
-	if (Gas->TakeBurningLeak([Fire](const FVector& Point, float Radius) { return Fire->ContainsPoint(Point, Radius); }, Settings->LeakBlastCooldown, Leak))
+	if (Gas->TakeBurningLeak(Touches, Settings->LeakBlastCooldown, Leak))
 	{
 		Explode(Causer, Leak, Settings->LeakBlastRadius, Settings->LeakBlastMaxDamage, Settings->LeakBlastMinDamage, false);
 	}

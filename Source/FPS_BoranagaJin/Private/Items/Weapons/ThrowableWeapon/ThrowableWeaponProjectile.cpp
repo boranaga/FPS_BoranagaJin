@@ -3,6 +3,7 @@
 #include "Objects/Fire/BlastLibrary.h"
 #include "Objects/Fire/FireZone.h"
 #include "Characters/BurnStatusComponent.h"
+#include "Items/Weapons/ThrowableWeapon/FlareBurnComponent.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
 #include "Characters/DamageParams.h"
 #include "Interface/DamageInterface.h"
@@ -88,6 +89,7 @@ void AThrowableWeaponProjectile::Tick(float DeltaTime)
 	}
 
 	UpdateTrailEffect();
+	UpdateFlareSupport(DeltaTime);
 
 	if (bIsHitScan && bActivatedMeshMovementForHitScan)
 	{
@@ -179,7 +181,8 @@ void AThrowableWeaponProjectile::InitProjectile(AActor* OwnerOfProjectile, AThro
 		ProjectileMovement->Velocity = FVector::ZeroVector;
 	}
 
-	if (TrailEffect)
+	// The flame of a flare belongs to its UFlareBurnComponent.
+	if (TrailEffect && ProjectileType != EThrowableProjectileType::Flare)
 	{
 		SpawnTrailEffect();
 	}
@@ -255,18 +258,14 @@ void AThrowableWeaponProjectile::LoadProjectileData()
 	ApplyProjectileData();
 }
 
+const FThrowableWeaponProjectileData* AThrowableWeaponProjectile::FindProjectileData() const
+{
+	return bUseDataTable ? ProjectileDataTableHandle.GetRow<FThrowableWeaponProjectileData>(TEXT("AThrowableWeaponProjectile::FindProjectileData")) : &BlueprintProjectileData;
+}
+
 bool AThrowableWeaponProjectile::GetTrajectoryPhysics(FThrowableProjectileTrajectoryPhysics& OutPhysics) const
 {
-	const FThrowableWeaponProjectileData* Data = nullptr;
-
-	if (bUseDataTable)
-	{
-		Data = ProjectileDataTableHandle.GetRow<FThrowableWeaponProjectileData>(TEXT("AThrowableWeaponProjectile::GetTrajectoryPhysics"));
-	}
-	else
-	{
-		Data = &BlueprintProjectileData;
-	}
+	const FThrowableWeaponProjectileData* Data = FindProjectileData();
 
 	if (!IsValid(CollisionComp) || !IsValid(ProjectileMovement))
 	{
@@ -353,7 +352,7 @@ bool AThrowableWeaponProjectile::LaunchProjectile(const FVector& StartPosition, 
 		*ProjectileMovement->Velocity.ToString());
 
 	StartFuse();
-	if (bIsActivated && !bPayloadActivated) StartLifeTimer(LifeSpan);
+	if (bIsActivated && !bPayloadActivated && ProjectileType != EThrowableProjectileType::Flare) StartLifeTimer(LifeSpan);
 
 	UE_LOG(LogTemp, Verbose, TEXT("Throwable launched. Type=%s Speed=%.1f GravityScale=%.2f"),
 		*UEnum::GetValueAsString(ProjectileType),
@@ -388,6 +387,7 @@ void AThrowableWeaponProjectile::HandleProjectileStop(const FHitResult& ImpactRe
 		// No dependable pre-impact velocity here; avoid inventing a shot direction.
 		ReportImpactNoiseToAI(ImpactResult.ImpactPoint, FVector::ZeroVector);
 	}
+	if (ProjectileType == EThrowableProjectileType::Flare) { RestFlare(ImpactResult); }
 
 	UE_LOG(LogTemp, Verbose, TEXT("[ThrowableBounce] Movement stopped: Surface=%s Bounce=%d Sim=%d Velocity=%s"),
 		*GetNameSafe(ImpactResult.GetActor()),
@@ -1340,6 +1340,7 @@ void AThrowableWeaponProjectile::StartFuse()
 	}
 
 	GetWorldTimerManager().ClearTimer(FuseTimerHandle);
+	if (ProjectileType == EThrowableProjectileType::Flare) { return; } // It burns out instead.
 
 	if (FuseTime <= KINDA_SMALL_NUMBER)
 	{
@@ -1483,6 +1484,60 @@ void AThrowableWeaponProjectile::ActivateMolotovPayload()
 		Burn->Ignite(Params.Damage, Zone);
 	}
 	ReportNoiseToAI();
+}
+
+void AThrowableWeaponProjectile::LightFlare(UFlareBurnComponent* FromHand)
+{
+	if (!bIsActivated || ProjectileType != EThrowableProjectileType::Flare || !ProjectileData) { return; }
+	if (!FlareBurn)
+	{
+		FlareBurn = NewObject<UFlareBurnComponent>(this, NAME_None, RF_Transient);
+		FlareBurn->SetupAttachment(ProjectileMesh, UFlareBurnComponent::TipSocket);
+		FlareBurn->SetAnchor(CollisionComp);
+		FlareBurn->OnBurntOut.AddUObject(this, &AThrowableWeaponProjectile::DeactivateProjectile);
+		FlareBurn->RegisterComponent();
+	}
+	FlareSupportTime = 0.f;
+	if (FromHand && FromHand->IsBurning()) { FlareBurn->TakeOver(*FromHand); }
+	else { FlareBurn->Ignite(ProjectileData->Flare, TrailEffect); }
+}
+
+void AThrowableWeaponProjectile::RestFlare(const FHitResult& Ground)
+{
+	// The stick is long along its Z axis.
+	const FVector Normal = Ground.bBlockingHit ? FVector(Ground.ImpactNormal) : FVector::UpVector;
+	const FVector Along = FVector::VectorPlaneProject(GetActorForwardVector(), Normal).GetSafeNormal();
+	SetActorRotation(FRotationMatrix::MakeFromZX(Along.IsNearlyZero() ? FVector::ForwardVector : Along, Normal).Rotator());
+
+	UPrimitiveComponent* Base = Ground.GetComponent();
+	if (Base && Base->Mobility == EComponentMobility::Movable && !Cast<APawn>(Ground.GetActor()))
+	{
+		AttachToComponent(Base, FAttachmentTransformRules::KeepWorldTransform);
+	}
+}
+
+void AThrowableWeaponProjectile::UpdateFlareSupport(float DeltaTime)
+{
+	if (ProjectileType != EThrowableProjectileType::Flare || !bIsActivated || !ProjectileMovement || !ProjectileMovement->HasStoppedSimulation()) { return; }
+	FlareSupportTime += DeltaTime;
+	if (FlareSupportTime < 0.25f) { return; }
+	FlareSupportTime = 0.f;
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(FlareSupport), false, this);
+	FHitResult Ground;
+	const FVector Start = GetActorLocation();
+	const bool bGround = GetWorld()->SweepSingleByChannel(Ground, Start, Start - FVector(0.f, 0.f, 5.f), FQuat::Identity, CollisionComp->GetCollisionObjectType(),
+		FCollisionShape::MakeSphere(InitialRadius), Params, FCollisionResponseParams(CollisionComp->GetCollisionResponseToChannels()));
+	const APawn* Below = bGround ? Cast<APawn>(Ground.GetActor()) : nullptr;
+	if (bGround && !Below) { return; }
+
+	DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+	// It does not stay on the head of somebody.
+	const FVector Aside = Below ? (Start - Below->GetActorLocation()).GetSafeNormal2D() * 150.f : FVector::ZeroVector;
+	ProjectileMovement->SetUpdatedComponent(CollisionComp);
+	ProjectileMovement->bSimulationEnabled = true;
+	ProjectileMovement->Velocity = Aside + FVector(0.f, 0.f, -20.f);
+	ProjectileMovement->Activate(true);
 }
 
 void AThrowableWeaponProjectile::ActivateSmokePayload()
@@ -1734,6 +1789,8 @@ void AThrowableWeaponProjectile::OnDeactivateToPool()
 	ClearThrowableTimers();
 	StopLifeTimer();
 	StopTrailEffect();
+	if (FlareBurn) { FlareBurn->Extinguish(); }
+	if (GetAttachParentActor()) { DetachFromActor(FDetachmentTransformRules::KeepWorldTransform); }
 
 	if (SmokeEffectComponent)
 	{

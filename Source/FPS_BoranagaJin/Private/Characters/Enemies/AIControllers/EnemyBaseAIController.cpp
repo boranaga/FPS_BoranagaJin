@@ -200,11 +200,11 @@ void AEnemyBaseAIController::OnTargetPerceptionUpdated(AActor* Actor, FAIStimulu
     }
 }
 
-bool AEnemyBaseAIController::IsBlindedByFlash() const
+bool AEnemyBaseAIController::IsBlinded() const
 {
     const AEnemyBase* Enemy = GetEnemyCharacter();
     const UEnemyStateMachineComponent* SM = IsValid(Enemy) ? Enemy->GetStateMachineComponent() : nullptr;
-    return SM && SM->IsFlashBlind();
+    return SM && (SM->IsFlashBlind() || SM->IsGasBlind());
 }
 
 // AIPerception owns the raw sight result (range, FOV, affiliation and geometry).
@@ -212,7 +212,7 @@ bool AEnemyBaseAIController::IsBlindedByFlash() const
 bool AEnemyBaseAIController::IsSightBlockedByGas(AActor* Actor) const
 {
     if (!IsValid(Actor) || !IsValid(GetPawn())) return false;
-    if (IsBlindedByFlash()) return true;
+    if (IsBlinded()) return true;
     const bool bWasBlocked = GasBlockedSightActors.Contains(TWeakObjectPtr<AActor>(Actor));
     const float Threshold = FMath::Max(0.01f, GasSightOpticalDepthThreshold);
     const float EffectiveThreshold = bWasBlocked
@@ -801,7 +801,7 @@ bool AEnemyBaseAIController::CanObserveLightPoint(
     const FVector& LitSurfaceNormal) const
 {
     const AEnemyBase* Enemy = GetEnemyCharacter();
-    if (!IsValid(Enemy) || !GetWorld() || IsBlindedByFlash()) return false;
+    if (!IsValid(Enemy) || !GetWorld() || IsBlinded()) return false;
 
     if (UGasSystemSubsystem::BlocksSight(GetWorld(), EyeLocation, Point, GasSightOpticalDepthThreshold)) return false;
 

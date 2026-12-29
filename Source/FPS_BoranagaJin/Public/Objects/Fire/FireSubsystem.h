@@ -22,6 +22,8 @@ public:
 	UFireAreaComponent* FindFireAt(const FVector& Point, float Margin = 0.f) const;
 	/** true if the way from From along the path (from the point NextIndex) enters a fire within Distance. Leaving one does not count. */
 	bool IsFireAhead(const FNavigationPath& Path, int32 NextIndex, const FVector& From, float Distance, float Margin) const;
+	/** The same for any area. Looks at the way every Step cm. */
+	static bool DoesPathEnter(const FNavigationPath& Path, int32 NextIndex, const FVector& From, float Distance, float Step, TFunctionRef<bool(const FVector&)> IsInside);
 
 	/** How fast a fire at this point burns down: 1 in normal air, more in thin air, 0 where nothing can burn. */
 	static float GetBurnRate(const UWorld* World, const FVector& Point);
@@ -29,6 +31,8 @@ public:
 
 	/** Explodes the gas this fire touches, if the settings and the room allow it. */
 	void IgniteGas(UFireAreaComponent* Fire);
+	/** The same for any flame. Touches tells whether the flame reaches a ball of leaked gas. */
+	void IgniteGas(AActor* Causer, const FVector& Center, TFunctionRef<bool(const FVector& Point, float Radius)> Touches);
 
 private:
 	void Explode(AActor* Causer, const FVector& Center, float Radius, float MaxDamage, float MinDamage, bool bLarge);

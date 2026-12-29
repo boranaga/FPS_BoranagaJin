@@ -9,6 +9,7 @@
 #include "Characters/Enemies/Environment/EnemyEnvironmentTypes.h"
 #include "Engine/DataTable.h"
 #include "Navigation/PathFollowingComponent.h" // FAIRequestID, EPathFollowingResult
+#include "Objects/Gas/GasJet.h"
 #include "EnemyStateMachineComponent.generated.h"
 
 class AEnemyBase;
@@ -18,6 +19,8 @@ struct FNavigationPath;
 
 class UHealthComponent;
 class UStaminaComponent;
+class UAnimMontage;
+class USoundBase;
 class UEnemyAudioComponent;
 class UEnemyMemoryComponent;
 class UEnemyDecisionComponent;
@@ -457,10 +460,25 @@ public:
 	bool IsFlashBlind() const;
 	bool IsFlashStunned() const { return bFlashStunned; }
 
+	/** Gas shot out of a new hole in a pipe and hit the body (EnemyStateMachineComponent_Gas.cpp). LeakAge: seconds since the hole. */
+	void ApplyGasBurst(const FGasJet& Jet, float LeakAge);
+	bool CanBeSurprisedByGas(float LeakAge) const;
+	bool IsGasBlind() const;
+	bool IsGasPanicking() const { return bGasPanicking; }
+
 	/** The body caught fire (EnemyStateMachineComponent_Fire.cpp): leave the fire, then flee. */
 	void NotifyCaughtFire(AActor* Fire);
 	bool IsEvadingFire() const { return bEvadingFire; }
 	bool IsWaitingForFire() const { return bWaitingForFire; }
+
+	/** Light of a flare (EnemyStateMachineComponent_Flare.cpp). */
+	bool IsEvadingLight() const { return bEvadingLight; }
+	bool IsWaitingForLight() const { return bWaitingForLight; }
+	bool IsIgnoringLight() const;
+	/** A place this Enemy keeps away from now. */
+	bool IsLightAvoidedAt(const FVector& FloorPoint) const;
+	/** The player is in such a place, as far as this Enemy knows. */
+	bool IsKnownPlayerInLight() const;
 
 	// Called by AIController after UAISense_Hearing detects the sound. Never assigns TargetActor.
 	void NotifyGunshotHeard(const FVector& SoundLocation, float Loudness, float MaxRange,
@@ -880,6 +898,49 @@ private:
 	float FlashBlindUntil = -BIG_NUMBER;
 	float FlashStunUntil = -BIG_NUMBER;
 	float FlashStunStartedAt = 0.f;
+	/** Does not forget the player during a pause. */
+	void HoldTargetMemory(float DeltaTime);
+
+	// <Gas>
+	/** A sudden burst of gas from a pipe makes the Enemy flinch, stagger out of the jet and lose sight. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Gas")
+	bool bReactToGasBurst = true;
+	/** Only a hole younger than this is a surprise. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Gas", meta = (ClampMin = "0.0", Units = "s"))
+	float GasSurpriseWindow = 1.f;
+	/** First part of the panic: stands still. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Gas", meta = (ClampMin = "0.0", Units = "s"))
+	float GasFlinchDuration = 0.5f;
+	/** Whole panic, including the flinch. 0: only the sight is lost. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Gas", meta = (ClampMin = "0.0", Units = "s"))
+	float GasPanicDuration = 1.5f;
+	/** Sees nothing for this long, counted from the hit. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Gas", meta = (ClampMin = "0.0", Units = "s"))
+	float GasBlindDuration = 3.f;
+	/** No new panic for this long, counted from the hit. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Gas", meta = (ClampMin = "0.0", Units = "s"))
+	float GasPanicCooldown = 8.f;
+	/** Fastest step while it staggers out of the jet. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Gas", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float GasPanicMovementSpeed = 200.f;
+	UPROPERTY(EditAnywhere, Category = "Enemy|Gas")
+	TObjectPtr<UAnimMontage> GasPanicMontage;
+	UPROPERTY(EditAnywhere, Category = "Enemy|Gas")
+	TObjectPtr<USoundBase> GasPanicSound;
+	/** true while panicking: the state does not run. */
+	bool UpdateGasPanic(float DeltaTime);
+	void StopGasPanic();
+	float GetGasPanicSpeed() const;
+	/** The nearest place outside the jet. */
+	bool FindGasExit(FVector& OutLocation) const;
+	bool bGasPanicking = false;
+	bool bHasGasPanicExit = false;
+	float GasPanicStartedAt = 0.f;
+	float GasPanicReadyAt = -BIG_NUMBER;
+	float GasBlindUntil = -BIG_NUMBER;
+	uint32 GasPanicMoveID = 0;
+	FVector GasPanicExit = FVector::ZeroVector;
+	FGasJet GasPanicJet;
 
 	// <Fire>
 	/** An Enemy waits this far from a fire that lies on its way. */
@@ -901,6 +962,50 @@ private:
 	TWeakObjectPtr<AActor> FireWaitGoalActor;
 	float FireWaitStartedAt = 0.f;
 	float LastFireCheckAt = -BIG_NUMBER;
+
+	// <Flare>
+	/** Keeps out of the light of a burning flare. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Flare")
+	bool bAvoidFlareLight = true;
+	/** Leaves the light by this much more, so that it does not go in and out at the edge. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Flare", meta = (ClampMin = "0.0", Units = "cm"))
+	float LightLeaveMargin = 100.f;
+	/** Waits this far from a light that lies on its way. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Flare", meta = (ClampMin = "50.0", Units = "cm"))
+	float LightStopDistance = 150.f;
+	/** Strategic Enemies do something else after waiting this long. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Flare", meta = (ClampMin = "0.0", Units = "s"))
+	float LightWaitLimit = 3.f;
+	/** Without a way out for this long it stops caring about the light and fights. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Flare", meta = (ClampMin = "0.0", Units = "s"))
+	float LightCorneredTime = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Enemy|Flare", meta = (ClampMin = "0.0", Units = "s"))
+	float LightIgnoreDuration = 4.f;
+	/** true while a light blocks the way: the state does not run. */
+	bool UpdateFlareLight(float DeltaTime);
+	void BeginLightEvasion();
+	void FinishLightEvasion();
+	void RethinkInFrontOfLight();
+	/** Asks Decision again while the player is in sight and in the light, and once more when the light is gone. */
+	void KeepThinkingAboutLight();
+	bool UpdateLightWait(float DeltaTime);
+	/** The nearest place in the dark that can be reached without going closer to the flare. */
+	bool FindLightExit(FVector& OutLocation) const;
+	bool IsLightOnPath(const FNavigationPath& Path) const;
+	/** nullptr if nothing burns or this Enemy does not care now. */
+	const class UFlareSubsystem* GetAvoidedFlares() const;
+	bool bEvadingLight = false;
+	bool bWaitingForLight = false;
+	EEnemyStateType LightWaitState = EEnemyStateType::Idle;
+	FVector LightWaitGoal = FVector::ZeroVector;
+	TWeakObjectPtr<AActor> LightWaitGoalActor;
+	float LightWaitStartedAt = 0.f;
+	float LastLightCheckAt = -BIG_NUMBER;
+	float LastLightThoughtAt = -BIG_NUMBER;
+	float LightThoughtUntil = -BIG_NUMBER;
+	/** < 0: there is a way out. */
+	float LightCorneredSince = -1.f;
+	float IgnoreLightUntil = -BIG_NUMBER;
 
 	// <Patrol Point>
 private:

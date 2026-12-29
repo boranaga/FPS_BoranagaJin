@@ -452,6 +452,7 @@ FEnemyDecisionContext UEnemyDecisionComponent::BuildContext() const
 	Context.bCanAttack = Context.bSightConfirmed && SM.IsTargetInAttackRange();
 	Context.bImmediateDanger = SM.IsDefensiveState() || SM.CurrentState == EEnemyStateType::EvadeImpact;
 	Context.bChaseAllowed = !SM.bChaseExhausted;
+	Context.bPlayerInLight = SM.IsKnownPlayerInLight();
 	Context.bRetreatAllowed = !SM.IsFleeOnCooldown();
 
 	const UHealthComponent* Health = Enemy->GetHealthComponent();
@@ -568,7 +569,7 @@ AEnemyTacticalPoint* UEnemyDecisionComponent::FindObservePoint() const
 	for (AEnemyTacticalPoint* Point : Points)
 	{
 		const float DistSq = FVector::DistSquared(Point->GetActorLocation(), Enemy->GetActorLocation());
-		if (DistSq <= BestDistSq && !Tactics->IsReservedByOther(Point, Enemy) && !IsHazardousNode(Point->GetNodeId()))
+		if (DistSq <= BestDistSq && !Tactics->IsReservedByOther(Point, Enemy) && !IsHazardousPoint(Point))
 		{
 			Best = Point;
 			BestDistSq = DistSq;
@@ -609,7 +610,7 @@ AEnemyTacticalPoint* UEnemyDecisionComponent::FindAmbushPoint(float* OutExpected
 	for (AEnemyTacticalPoint* Point : Points)
 	{
 		const FVector Location = Point->GetActorLocation();
-		if (Tactics->IsReservedByOther(Point, Enemy) || IsHazardousNode(Point->GetNodeId())) { continue; }
+		if (Tactics->IsReservedByOther(Point, Enemy) || IsHazardousPoint(Point)) { continue; }
 		if (FVector::DistSquared(Location, Enemy->GetActorLocation()) > MaxDistSq) { continue; }
 		if (bHasThreatView && FVector::Dist2D(Location, PlayerGuess) < Settings.AmbushMinDistanceFromPlayer) { continue; }
 		// A point the player can see right now is no ambush.
@@ -679,7 +680,7 @@ bool UEnemyDecisionComponent::FindRetreatGoal(FVector& OutGoal, AEnemyTacticalPo
 		{
 			const FVector Location = Point->GetActorLocation();
 			const float DistSq = FVector::DistSquared(Location, Enemy->GetActorLocation());
-			if (DistSq > BestDistSq || Tactics->IsReservedByOther(Point, Enemy) || IsHazardousNode(Point->GetNodeId())) { continue; }
+			if (DistSq > BestDistSq || Tactics->IsReservedByOther(Point, Enemy) || IsHazardousPoint(Point)) { continue; }
 			if (FVector::Dist2D(Location, PlayerGuess) < EnemyToPlayer + 300.f) { continue; }
 			Best = Point;
 			BestDistSq = DistSq;
@@ -715,7 +716,7 @@ AEnemyTacticalPoint* UEnemyDecisionComponent::FindRevealPoint() const
 		const float FromPlayer = FVector::Dist2D(Location, PlayerGuess);
 		if (FromPlayer < Settings.RevealMinDistance || FromPlayer > Settings.RevealMaxDistance) { continue; }
 		const float DistSq = FVector::DistSquared(Location, Enemy->GetActorLocation());
-		if (DistSq > BestDistSq || Tactics->IsReservedByOther(Point, Enemy) || IsHazardousNode(Point->GetNodeId())) { continue; }
+		if (DistSq > BestDistSq || Tactics->IsReservedByOther(Point, Enemy) || IsHazardousPoint(Point)) { continue; }
 		// It must be a spot the player can actually see from where it was last seen.
 		if (StateMachine->IsLocationHiddenFromPoint(Location + FVector(0.f, 0.f, 60.f), View, Ignore)) { continue; }
 		Best = Point;
@@ -762,6 +763,11 @@ float UEnemyDecisionComponent::GetEffectiveHazard01(FName NodeId) const
 bool UEnemyDecisionComponent::IsHazardousNode(FName NodeId) const
 {
 	return GetEffectiveHazard01(NodeId) >= Settings.HazardAvoidThreshold;
+}
+
+bool UEnemyDecisionComponent::IsHazardousPoint(const AEnemyTacticalPoint* Point) const
+{
+	return IsHazardousNode(Point->GetNodeId()) || (StateMachine && StateMachine->IsLightAvoidedAt(Point->GetActorLocation()));
 }
 
 FName UEnemyDecisionComponent::FindRoomNode(const ARoom* Room) const

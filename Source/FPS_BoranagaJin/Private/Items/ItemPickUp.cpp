@@ -39,7 +39,7 @@ AItemPickUp::AItemPickUp()
     DefaultPickupInteractionPoint = CreateDefaultSubobject<UInteractionPointComponent>(
         TEXT("DefaultPickupInteractionPoint"));
     DefaultPickupInteractionPoint->SetupAttachment(IntactMesh);
-    DefaultPickupInteractionPoint->SetRelativeLocation(FVector(0.f, 0.f, 25.f));
+    DefaultPickupInteractionPoint->SetRelativeLocation(FVector(0.f, 0.f, 0.f));
 
     // A fire must not destroy key cards and other loot.
     bCanBurn = false;

@@ -12,10 +12,11 @@ enum class EThrowableWeaponName : uint8
 	ThrowableWeaponName_Grenade UMETA(DisplayName = "Grenade"),
 	ThrowableWeaponName_SmokeGrenade UMETA(DisplayName = "SmokeGrenade"),
 	ThrowableWeaponName_Flashbang UMETA(DisplayName = "Flashbang"),
-	ThrowableWeaponName_Molotov UMETA(DisplayName = "Molotov")
+	ThrowableWeaponName_Molotov UMETA(DisplayName = "Molotov"),
+	ThrowableWeaponName_Flare UMETA(DisplayName = "Flare")
 
 };
-ENUM_RANGE_BY_FIRST_AND_LAST(EThrowableWeaponName, EThrowableWeaponName::ThrowableWeaponName_Base, EThrowableWeaponName::ThrowableWeaponName_Molotov);
+ENUM_RANGE_BY_FIRST_AND_LAST(EThrowableWeaponName, EThrowableWeaponName::ThrowableWeaponName_Base, EThrowableWeaponName::ThrowableWeaponName_Flare);
 
 UCLASS()
 class FPS_BORANAGAJIN_API AThrowableWeaponName : public AActor

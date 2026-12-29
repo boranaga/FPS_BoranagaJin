@@ -915,12 +915,12 @@ bool AThrowableWeapon::IsHandOpen() const
 bool AThrowableWeapon::IsHandMeshShown() const
 {
 	return CurrentState != EThrowableWeaponStateType::None && CurrentState != EThrowableWeaponStateType::Unequiped
-		&& TotalAmmo > 0 && !IsHandOpen();
+		&& (TotalAmmo > 0 || IsThrowablePaid()) && !IsHandOpen();
 }
 
 bool AThrowableWeapon::IsHandEmpty() const
 {
-	return TotalAmmo <= 0 && !IsHandOpen();
+	return TotalAmmo <= 0 && !IsThrowablePaid() && !IsHandOpen();
 }
 
 FVector AThrowableWeapon::GetLaunchLocation(const FThrowableProjectileTrajectoryPhysics& Physics) const
@@ -1430,6 +1430,7 @@ void AThrowableWeapon::EnterState(EThrowableWeaponStateType NewState)
 	case EThrowableWeaponStateType::Aiming:
 		ActivateAimUIWidget(true);
 		StartTrajectoryPreview();
+		OnAimStarted();
 		break;
 	case EThrowableWeaponStateType::Firing:
 		break;
@@ -1579,7 +1580,8 @@ void AThrowableWeapon::FireSingleProjectile(FThrowableWeaponFireParams* InFireDa
 		NewProjectile->DeactivateProjectile();
 		return;
 	}
-	ConsumeAmmo(InFireData->AmmoCost);
+	if (!IsThrowablePaid()) ConsumeAmmo(InFireData->AmmoCost);
+	OnProjectileLaunched(NewProjectile);
 
 	//NewProjectile->InitProjectileMovement(SpawnLocation, NormalizedDirection, SpawnLocation);
 
@@ -1947,12 +1949,12 @@ void AThrowableWeapon::ReloadAmmo()
 
 bool AThrowableWeapon::HasAmmo()
 {
-	return TotalAmmo > 0;
+	return TotalAmmo > 0 || IsThrowablePaid();
 }
 
 bool AThrowableWeapon::HasAmmo(int32 AmmoCost)
 {
-	return AmmoCost > 0 && TotalAmmo >= AmmoCost;
+	return AmmoCost > 0 && (TotalAmmo >= AmmoCost || IsThrowablePaid());
 }
 
 void AThrowableWeapon::StartFireAnimation(UAnimMontage* CharacterFireAnimation)

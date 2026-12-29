@@ -1,14 +1,14 @@
 # ThrowableWeapon 구현 문서
 
-- 분석: 2026-12-28 (커밋 `b36c7d18` 기준), 구현 반영: 2026-12-28, 섬광 잔상 추가: 2026-12-28 (커밋 `0e9acb7c`), [화염병](#13-화염병) 설계와 구현: 2026-12-28
+- 분석: 2026-12-28 (커밋 `b36c7d18` 기준), 구현 반영: 2026-12-28, 섬광 잔상 추가: 2026-12-28 (커밋 `0e9acb7c`), [화염병](#13-화염병) 설계와 구현: 2026-12-28, [플레어](#14-플레어) 구현: 2026-12-29
 - 대상: `AThrowableWeapon`, `AThrowableWeaponProjectile`, `AThrowableTrajectoryIndicator`와 이를 쓰는 인벤토리, 애니메이션, UI, AI 코드
-- 확인 방법: 실제 BP와 데이터 테이블을 쓰는 자동 테스트 `FPS.Throwable`이 모두 통과했고, 섬광, 연막, 화염병은 명령줄로 렌더링한 정지 화면을 봤다. **PIE에서 직접 던져 보거나 소리를 들어 본 것은 아니다.** 확인할 항목은 [11장](#11-pie에서-확인할-것)에 있다.
+- 확인 방법: 실제 BP와 데이터 테이블을 쓰는 자동 테스트 `FPS.Throwable`이 모두 통과했고, 섬광, 연막, 화염병, 플레어는 명령줄로 렌더링한 정지 화면을 봤다. **PIE에서 직접 던져 보거나 소리를 들어 본 것은 아니다.** 확인할 항목은 [11장](#11-pie에서-확인할-것)에 있다.
 
-함께 볼 문서: [투척 모션 설계](ProceduralThrow_Design.md), [화재와 폭발 분석](FireAndExplosion_Analysis.md), [인벤토리 분석](InventorySystem_Analysis.md), [Enemy AI 설계](EnemyAI_Design.md)
+함께 볼 문서: [투척 모션 설계](ProceduralThrow_Design.md), [화재와 폭발 분석](FireAndExplosion_Analysis.md), [인벤토리 분석](InventorySystem_Analysis.md), [Enemy AI 설계](EnemyAI_Design.md), [투척용 플레어 설계](ThrowableFlare_Design.md)
 
 ## 1. 요약
 
-우클릭으로 조준하고 좌클릭으로 던지는 구조다. 무기 액터는 던져지는 물체가 아니라 **발사대**이며, 던질 때마다 풀에서 투사체를 꺼내 날린다. 수류탄, 섬광탄, 연막탄, 화염병의 차이는 클래스가 아니라 투사체 데이터의 `ProjectileType`으로 나눈다.
+우클릭으로 조준하고 좌클릭으로 던지는 구조다. 무기 액터는 던져지는 물체가 아니라 **발사대**이며, 던질 때마다 풀에서 투사체를 꺼내 날린다. 수류탄, 섬광탄, 연막탄, 화염병의 차이는 클래스가 아니라 투사체 데이터의 `ProjectileType`으로 나눈다. 플레어만 손에서 켜지므로 무기 클래스에도 코드가 있다.
 
 | 무기 | 던진 뒤의 효과 |
 |---|---|
@@ -16,6 +16,7 @@
 | 연막탄 | 2초 뒤 15초 동안 반경 5m의 연막. Enemy의 시야만 막고 상호작용은 막지 않는다 |
 | 섬광탄 | 1.8초 뒤 섬광. 플레이어는 화면이 하얘지고 섬광을 보고 있었다면 잔상이 남는다. Enemy는 1~5초 동안 앞을 못 보고 멈춘다 |
 | 화염병 | 처음 닿는 곳에서 깨져 10초 동안 반경 3m를 태운다. 플레이어, Enemy, 탈 수 있는 물체에 불이 붙는다 ([13장](#13-화염병)) |
+| 플레어 | 조준하면 손에서 켜져 60초 동안 주변을 붉게 비춘다. Enemy는 5m 안으로 들어오지 않는다 ([14장](#14-플레어)) |
 
 던진 사람의 피해, 섬광에 맞은 Enemy의 반응, 창문 파괴는 아래 표의 현재 값으로 정했으며, [데이터 테이블에서 바꿀 수 있다](#선택할-수-있는-규칙).
 
@@ -27,14 +28,16 @@ AItem
     ├ AGrenade        → BP_Grenade
     ├ ASmokeGrenade   → BP_SmokeGrenade
     ├ AFlashbang      → BP_Flashbang
-    └ AMolotov        → BP_Molotov
+    ├ AMolotov        → BP_Molotov
+    └ AFlare          → BP_Flare (손에서 켜진다)
          │ 풀에서 꺼내 발사
          ▼
 AThrowableWeaponProjectile (+ IPoolableActorInterface)   비행, 튕김, 신관, 폭발/섬광/연막
     ├ BP_GrenadeProjectile
     ├ BP_SmokeGrenadeProjectile
     ├ BP_FlashbangProjectile
-    └ BP_MolotovProjectile → 깨지면 AFireZone (바닥 불길)
+    ├ BP_MolotovProjectile → 깨지면 AFireZone (바닥 불길)
+    └ BP_FlareProjectile   → UFlareBurnComponent (빛, 불꽃, 소리)
 
 AThrowableTrajectoryIndicator → BP_ThrowableTrajectoryIndicator   조준 중 궤적 표시
 ```
@@ -47,12 +50,13 @@ AThrowableTrajectoryIndicator → BP_ThrowableTrajectoryIndicator   조준 중 �
 | [Grenade.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/ThrowableWeapon/Grenade.cpp), [SmokeGrenade.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/ThrowableWeapon/SmokeGrenade.cpp) | 종류별 `ItemName`. 효과는 투사체가 처리한다 ([Flashbang.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/ThrowableWeapon/Flashbang.cpp), [Molotov.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/ThrowableWeapon/Molotov.cpp)도 같다) |
 | [ThrowMotionSettings.h](../Source/FPS_BoranagaJin/Public/Characters/Player/ThrowMotionSettings.h) / [.cpp](../Source/FPS_BoranagaJin/Private/Characters/Player/ThrowMotionSettings.cpp) | 팔 모션의 키 포즈와 곡선 |
 | [ThrowableWeaponData.h](../Source/FPS_BoranagaJin/Public/Data/ThrowableWeaponData.h) | `DT_ThrowableWeapon`의 행 |
-| [ThrowableWeaponPrimaryDataAsset.h](../Source/FPS_BoranagaJin/Public/Data/ThrowableWeaponPrimaryDataAsset.h) | `PDA_Grenade`, `PDA_SmokeGrenade`, `PDA_Flashbang`, `PDA_Molotov` |
+| [ThrowableWeaponPrimaryDataAsset.h](../Source/FPS_BoranagaJin/Public/Data/ThrowableWeaponPrimaryDataAsset.h) | `PDA_Grenade`, `PDA_SmokeGrenade`, `PDA_Flashbang`, `PDA_Molotov`, `PDA_Flare` |
 | [ThrowableWeaponProjectileData.h](../Source/FPS_BoranagaJin/Public/Data/ThrowableWeaponProjectileData.h) | `DT_ThrowableWeaponProjectile`의 행 |
 | [ThrowableWeaponInventoryWidget.cpp](../Source/FPS_BoranagaJin/Private/UI/ThrowableWeaponInventoryWidget.cpp) | V 키로 여는 선택 패널 |
 | [EnemyStateMachineComponent_Flash.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Flash.cpp) | 섬광에 맞은 Enemy |
 | [GasSystemSubsystem.cpp](../Source/FPS_BoranagaJin/Private/Objects/Gas/GasSystemSubsystem.cpp) | 연막이 시야를 가리는 정도 (`AddSmoke`) |
 | [FlashAfterimageCameraModifier.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/ThrowableWeapon/FlashAfterimageCameraModifier.cpp) | 섬광탄 잔상 |
+| [Flare.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/ThrowableWeapon/Flare.cpp), [FlareBurnComponent.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/ThrowableWeapon/FlareBurnComponent.cpp), [FlareSubsystem.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/ThrowableWeapon/FlareSubsystem.cpp) | 플레어 무기, 타는 플레어, 타고 있는 플레어 목록 |
 | [ThrowableWeaponTests.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/ThrowableWeapon/ThrowableWeaponTests.cpp) | 자동 테스트 |
 | [Tools/Throwable](../Tools/Throwable) | 메시, 재질, 이펙트, 아이콘, 사운드를 만든 스크립트 |
 
@@ -122,6 +126,7 @@ SpawnFromPool → InitProjectile (데이터 적용, 충돌 설정)
  → 튕김마다 OnHit / HandleProjectileBounce (충돌음, AI 소음)
  → ActivatePayload (한 번만)
  → 수류탄, 섬광탄, 화염병: 즉시 풀로 반환 / 연막탄: SmokeDuration 뒤 반환
+ → 플레어: 신관과 수명 타이머 없이, 다 타면 반환
 ```
 
 - 무기를 처음 초기화할 때 투사체 5개를 풀에 만들어 둔다.
@@ -137,6 +142,7 @@ SpawnFromPool → InitProjectile (데이터 적용, 충돌 설정)
 | 섬광탄 | 연기 이펙트와 0.12초의 밝은 조명 → `FlashSound` → 플레이어와 Enemy에게 섬광 적용 → AI 소음 |
 | 연막탄 | 메시 숨김, 충돌 끔 → `SmokeEffect` → 가스 시스템에 연막 등록 → `BP_OnSmokeStarted` → AI 소음 |
 | 화염병 | `BreakSound` → 접촉점 아래 바닥에 `AFireZone` 생성 → AI 소음. [13장](#13-화염병)에서 설명한다 |
+| 플레어 | 발동하는 효과가 없다. 손에서부터 계속 탄다. [14장](#14-플레어)에서 설명한다 |
 
 **수류탄.** `d`는 폭심과 대상 중심의 거리, `R`은 `MaxExplosionRadius`, `p`는 `ExplosionDamageFalloffExponent`다. 던진 사람에게는 `OwnerDamageScale`을 곱한다.
 
@@ -209,7 +215,7 @@ SpawnFromPool → InitProjectile (데이터 적용, 충돌 설정)
 
 ## 8. 인벤토리, 저장, UI
 
-- **슬롯**: 투척 무기 슬롯 3칸. 종류마다 무기 액터가 하나이고, 개수는 액터의 `TotalAmmo`다. 최대 20개.
+- **슬롯**: 투척 무기 슬롯 3칸. 종류마다 무기 액터가 하나이고, 개수는 액터의 `TotalAmmo`다. 최대 20개, 플레어는 5개.
 - **획득**: `AddThrowableWeaponFromPickUp()`이 같은 종류가 있으면 수량만 더하고, 없으면 새 슬롯에 넣는다. 픽업 하나가 1개를 준다. 최대치를 넘으면 일부만 받지 않고 전부 거절한다.
 - **퀵슬롯**: 4번 칸(인덱스 3) 하나를 쓴다. 선택 패널에서 고르면 그 무기로 교체 등록한다.
 - **수량 0**: 슬롯에서 제거하지 않는다. 다시 주우면 그 무기에 더해진다.
@@ -226,7 +232,7 @@ BP_Grenade (WeaponRowName)
 
 수치를 조정할 때는 C++ 기본값이 아니라 데이터 테이블을 고쳐야 한다. `LoadData()`가 C++와 BP의 값을 덮어쓴다.
 
-**`DT_ThrowableWeapon`** (네 행의 투척 값이 같다)
+**`DT_ThrowableWeapon`** (다섯 행의 투척 값이 같고, `MaxAmmo`만 Flare가 5다)
 
 | 항목 | 현재 값 | C++ 기본값 |
 |---|---|---|
@@ -248,7 +254,7 @@ Downward가 Upward보다 빠르다. 이름과 달리 "약하게 아래로"가 �
 | 이펙트 | `RocketLauncher_Impact` | `NS_SmokeGrenade` | `NS_Flashbang` |
 | 소리 | `SCue_Grenade_Explosion` | `SW_Smoke_Hiss` | `SCue_Flashbang_Bang` |
 
-공통: `MaxSpeed` 100000, `InitialRadius` 5.5, `Bounciness` 0.35, `Friction` 0.6, 충돌음 `SCue_Throwable_Bounce`. 던지는 소리는 PDA의 `FireSound`에 있다. `SW_Smoke_Hiss`의 길이가 15초이므로 `SmokeDuration`을 크게 바꾸면 소리도 맞춰야 한다. 화염병 행의 값은 [13.11](#1311-데이터)에 있다.
+공통: `MaxSpeed` 100000, `InitialRadius` 5.5, `Bounciness` 0.35, `Friction` 0.6, 충돌음 `SCue_Throwable_Bounce`. 던지는 소리는 PDA의 `FireSound`에 있다. `SW_Smoke_Hiss`의 길이가 15초이므로 `SmokeDuration`을 크게 바꾸면 소리도 맞춰야 한다. 화염병 행의 값은 [13.11](#1311-데이터), 플레어 행의 값은 [14.4](#144-데이터)에 있다.
 
 ### 선택할 수 있는 규칙
 
@@ -289,10 +295,11 @@ Downward가 Upward보다 빠르다. 이름과 달리 "약하게 아래로"가 �
 2. 연막탄: 보이는 연막의 크기와 Enemy가 놓치는 범위가 맞는지, 연막 안에서의 프레임
 3. 섬광탄: 흰 화면과 잔상의 길이, 잔상 때문에 앞이 보이지 않는 시간이 너무 길지 않은지, Enemy가 멈췄다가 다시 움직이는 모습
 4. 화염병: [13.12](#1312-확인한-것과-남은-것)의 목록
-5. 손에 든 모양과 바닥에 놓인 픽업의 위치
-6. 모든 소리의 크기와 느낌. 튕김, 연막, 섬광, 화염병 소리는 코드로 합성한 임시 소리다
+5. 플레어: [14.5](#145-확인한-것과-남은-것)의 목록
+6. 손에 든 모양과 바닥에 놓인 픽업의 위치
+7. 모든 소리의 크기와 느낌. 튕김, 연막, 섬광, 화염병, 플레어 소리는 코드로 합성한 임시 소리다
 
-섬광탄과 화염병은 `BP_PickUp_Flashbang`, `BP_PickUp_Molotov`를 레벨에 놓으면 바로 주울 수 있다. 기존 저장 파일은 그대로 쓸 수 있도록 `EItemName`의 끝에 추가했다.
+섬광탄, 화염병, 플레어는 `BP_PickUp_Flashbang`, `BP_PickUp_Molotov`, `BP_PickUp_Flare`를 레벨에 놓으면 바로 주울 수 있다. 기존 저장 파일은 그대로 쓸 수 있도록 `EItemName`의 끝에 추가했다.
 
 자동 테스트: `Automation RunTests FPS.Throwable`
 
@@ -527,3 +534,91 @@ LV_Boranaga_5를 게임으로 실행해 손에 든 모습, 날아가는 모습, 
 - 구르기나 물로 몸의 불 끄기
 - 소화기로 끄기. [소화기 설계](FireExtinguisher_Design.md)를 구현할 때 `AFireZone`에도 `ApplySuppression`을 추가한다
 - Enemy가 불빛을 보고 조사하러 오는 행동
+
+## 14. 플레어
+
+60초 동안 타는 붉은 빛이다. 규칙을 정한 이유와 그림은 [설계 문서](ThrowableFlare_Design.md)에 있고, 여기에는 구현된 내용만 적는다. Enemy의 행동은 [Enemy AI 설계](EnemyAI_Design.md) 12.22절에 있다.
+
+![게임 화면: 조준, 들고 걷기, 던진 뒤, 바닥](Images/Flare_Result.jpg)
+
+### 14.1 손에서
+
+| 상황 | 동작 |
+|---|---|
+| 우클릭 | 꺼져 있으면 켜고 조준한다. 이때 1개가 줄어든다. 켜진 뒤에는 조준과 들고 걷기를 오간다 |
+| 조준 중 좌클릭 | 던진다. 남은 시간이 투사체로 넘어가고 개수는 더 줄지 않는다 |
+| 손에서 다 탐 | Idle로 돌아가고, 남은 것이 있으면 꺼진 새 플레어가 보인다 |
+| 던지는 동작 중 다 탐 | 손을 떠날 때까지 끄지 않고, 최소 1초를 남겨 날아가다 꺼진다 |
+| 다른 아이템으로 바꿈, 버림, 사망 | 켜진 것은 발밑에 떨어져 계속 탄다. 버릴 때는 꺼진 나머지만 픽업이 된다 |
+| 메뉴를 엶 | 조준만 풀리고 손에서 계속 탄다 |
+| 마지막 하나 | 켜면 개수는 0이지만, 던지거나 다 탈 때까지 손에 있다 |
+
+`AThrowableWeapon`에 가상 함수 세 개를 추가했다. `OnAimStarted()`(조준 시작), `IsThrowablePaid()`(이미 개수를 뺐는지), `OnProjectileLaunched()`(발사 직후)이며, 다른 투척 무기의 동작은 바뀌지 않는다.
+
+### 14.2 타는 플레어
+
+`UFlareBurnComponent`가 남은 시간, 조명, 불꽃, 소리, 가스 점화, NavMesh 표시를 맡는다. 손과 투사체가 같은 컴포넌트를 쓴다.
+
+- **빛:** 그림자가 있는 포인트 라이트 하나. 켜질 때 0.5초 동안 밝아지고 마지막 10초 동안 어두워진다. 세기만 ±10% 흔들리며, `섬광 완화`를 켜면 흔들리지 않는다.
+- **위치:** 조명은 불꽃보다 40cm 위에 있다. 바닥에서는 빛이 넓게 퍼지고, 손에서는 손과 팔이 하얗게 날아가지 않는다.
+- **움직이는 물체 위:** 물체와 함께 움직이고, 물체가 사라지면 다시 떨어진다.
+- **동시에 4개까지:** 다섯 번째를 켜면 바닥에서 가장 오래 탄 것이 1.5초에 걸쳐 꺼진다.
+- 산소가 없어도 탄다. 다시 줍거나 끌 수 없다. 물체나 사람을 태우지 않는다.
+
+### 14.3 가스
+
+0.25초마다 불꽃이 가스에 닿았는지 확인하고 화염병과 같은 폭발을 일으킨다([13.9](#139-가스-폭발)). 같은 옵션(`bEnableGasExplosion`, 방의 `bAllowGasExplosion`)을 따르고, 산소가 부족한 방에서는 터지지 않는다.
+
+**손에 들고 있어도 터진다.** 테스트에서 가스 농도 8%인 방에 켜진 플레어를 든 플레이어는 폭발로 사망했다.
+
+`UFireSubsystem::IgniteGas`가 불길뿐 아니라 임의의 점화 원인도 받도록 넓혔다. 화염병의 테스트 결과는 그대로다.
+
+### 14.4 데이터
+
+`DT_ThrowableWeaponProjectile`의 `Flare` 행, `Flare` 묶음
+
+| 항목 | 값 | 뜻 |
+|---|---|---|
+| `BurnTime` / `FadeTime` | 60 / 10초 | 전체 시간 / 마지막에 어두워지는 시간 |
+| `LightRadius` | 800cm | 빛이 닿는 거리 |
+| `LightIntensity` | 3000 | 렌더링을 보며 4500에서 낮췄다 |
+| `LightColor` | (1, 0.08, 0.03) | |
+| `HeldLightScale` | 0.5 | 손에 들었을 때의 밝기 비율 |
+| `AvoidRadius` | 500cm | Enemy가 피하는 거리. 0이면 피하지 않는다 |
+| `IgniteSound`, `LoopSound`, `EndSound` | `SCue_Flare_Ignite`, `SW_Flare_Loop`, `SW_Flare_End` | 합성한 임시 소리 |
+
+불꽃은 같은 행의 `TrailEffect`(`NS_Flare`)다. 비행 값은 수류탄과 같다. 에셋은 [create_flare.py](../Tools/Throwable/create_flare.py)로 만들었고, 무작위 스폰 목록에는 섬광탄과 같은 비중으로 넣었다.
+
+### 14.5 확인한 것과 남은 것
+
+**자동 테스트** `FPS.Throwable.Flare` ([FlareTests.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/ThrowableWeapon/FlareTests.cpp))
+
+| 테스트 | 확인한 내용 |
+|---|---|
+| `Ignite` | 조준하면 켜지고 1개만 줄어든다. 취소해도 타고, 던지면 남은 시간이 이어진다 |
+| `BurnTime` | 손에서 20초 탄 뒤 던지면 합쳐서 60초에 꺼진다. 손에서, 던지는 중에 다 타는 경우 |
+| `LastOne` | 마지막 하나도 켜고 던질 수 있다 |
+| `Drop` | 무기 교체, 버리기, 사망에서 떨어져 계속 타고, 메뉴에서는 손에 남는다 |
+| `Pool` | 최대 4개, 풀에서 꺼낸 투사체가 꺼져 있음, 움직이는 물체 위 |
+| `Gas` | 손과 바닥에서 폭발. 옵션 두 가지와 산소 부족에서는 폭발하지 않음. 물체에 불이 붙지 않음 |
+| `EnemyAvoid`, `EnemyBackOff`, `EnemyCornered` | Enemy AI 설계 12.22절 |
+
+플레어 9개를 포함해 투척 무기, Enemy, 인벤토리, 문 등의 테스트 161개가 모두 통과했다.
+
+**프레임 시간** (LV_Boranaga_5, 1280x720, 명령줄 실행)
+
+| 상태 | 프레임당 |
+|---|---|
+| 플레어 없음 | 14.2ms |
+| 손에 듦 | 15.2ms |
+| 바닥에 1개 | 16.3ms |
+| 바닥에 4개 | 17.4ms |
+
+**PIE에서 확인할 것**
+
+1. 한 개로 안전한 시간이 너무 길지 않은지. 길면 `AvoidRadius`, `BurnTime`, `MaxAmmo` 순서로 줄인다
+2. 들고 걸을 때의 밝기와 손에 든 모양
+3. Enemy가 빛의 경계에서 어색하게 왔다 갔다 하지 않는지
+4. 가스가 있는 방에서 켰을 때의 폭발이 억울하지 않은지
+5. 사다리를 탈 때 발밑에 떨어지는 모습, 저장하고 불러왔을 때 타던 플레어가 사라지는지 (자동 테스트로 확인하지 않았다)
+6. 켜기, 타기, 꺼지기 소리의 크기

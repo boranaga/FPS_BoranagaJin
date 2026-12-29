@@ -66,9 +66,9 @@ ADestructibleDoor* UEnemyStateMachineComponent::FindClosedDoorOnSegment(const FV
 		FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllObjects), Params);
 	for (const FHitResult& Hit : Hits)
 	{
-		// Only parts that stop a pawn: not the interaction box or the button panels.
+		// Only parts that stop a pawn: not the interaction box or the button panels. An automatic door is no obstacle.
 		ADestructibleDoor* Door = Cast<ADestructibleDoor>(Hit.GetActor());
-		if (Door && !Door->IsDoorOpen() && !Door->IsDead() && Hit.GetComponent() &&
+		if (Door && !Door->IsDoorOpen() && !Door->IsDead() && !Door->OpensByItselfFor(Enemy) && Hit.GetComponent() &&
 			Hit.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block)
 		{
 			if (OutHit) { *OutHit = Hit.ImpactPoint; }
@@ -93,7 +93,7 @@ UEnemyStateMachineComponent::EEnemyHideRoute UEnemyStateMachineComponent::FindHi
 	const FVector& Location, const FVector& ThreatLocation) const
 {
 	const FNavPathSharedPtr Path = FindCompletePath(Location);
-	if (!Path.IsValid() || IsFireOnPath(*Path)) { return EEnemyHideRoute::None; }
+	if (!Path.IsValid() || IsFireOnPath(*Path) || IsLightAvoidedAt(Location) || IsLightOnPath(*Path)) { return EEnemyHideRoute::None; }
 
 	EEnemyHideRoute Route = EEnemyHideRoute::Free;
 	const FVector Feet = Enemy->GetNavAgentLocation();

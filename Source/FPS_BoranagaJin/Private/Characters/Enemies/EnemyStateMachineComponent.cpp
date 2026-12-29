@@ -314,6 +314,16 @@ void UEnemyStateMachineComponent::TickComponent(
 		ApplyStateMovementSpeed(DeltaTime, true);
 		return;
 	}
+	if (UpdateGasPanic(DeltaTime))
+	{
+		ApplyStateMovementSpeed(DeltaTime, true);
+		return;
+	}
+	if (UpdateFlareLight(DeltaTime))
+	{
+		ApplyStateMovementSpeed(DeltaTime, true);
+		return;
+	}
 	UpdateChaseExhaustion();
 	RefreshThreatFromSight();
 	UpdateState(DeltaTime);
@@ -401,6 +411,7 @@ bool UEnemyStateMachineComponent::IsStationaryMovementState(EEnemyStateType Stat
 float UEnemyStateMachineComponent::GetDesiredStateMovementSpeed() const
 {
 	if (bFlashStunned) { return 0.f; }
+	if (bGasPanicking) { return GetGasPanicSpeed(); }
 	// Preserve the old behavior if per-state movement is disabled, but still
 	// allow a short hit reaction when ordinary Chase is active.
 	const float BaseSpeed = bEnableStateMovementSpeed
@@ -1110,8 +1121,9 @@ bool UEnemyStateMachineComponent::RequestStateTransition(
 		Priority > EEnemyTransitionPriority::Survival;
 	// Out of the fire first, whatever else happens.
 	const bool bFireHolds = From == EEnemyStateType::EvadeImpact && bEvadingFire && Priority > EEnemyTransitionPriority::Emergency;
+	const bool bLightHolds = From == EEnemyStateType::EvadeImpact && bEvadingLight && Priority > EEnemyTransitionPriority::Survival;
 	const bool bAccepted = IsTransitionAllowed(From, NewState, Priority) &&
-		(!bStrategyOnly || IsStrategicModeActive()) && !bCommitHolds && !bFireHolds;
+		(!bStrategyOnly || IsStrategicModeActive()) && !bCommitHolds && !bFireHolds && !bLightHolds;
 
 	FEnemyTransitionRecord Record;
 	Record.Time = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
@@ -1735,7 +1747,7 @@ bool UEnemyStateMachineComponent::FindDoorBlockingDestination(
 
 	// A door that can be opened with its panel, or one that is weak enough to be breached.
 	ADestructibleDoor* Candidate = Cast<ADestructibleDoor>(Hit.GetActor());
-	if (!IsValid(Candidate) || (!Candidate->CanEnemyBreachDoor() &&
+	if (!IsValid(Candidate) || Candidate->OpensByItselfFor(Enemy) || (!Candidate->CanEnemyBreachDoor() &&
 		!CanOpenDoorFrom(Candidate, Enemy->GetActorLocation()))) return false;
 	const FVector Surface = Candidate->GetEnemyBreachSurfacePoint(Enemy->GetActorLocation());
 	if (FVector::DistSquared2D(Enemy->GetActorLocation(), Surface) >
@@ -2874,6 +2886,8 @@ bool UEnemyStateMachineComponent::IsForcedEngageCondition() const
 {
 	if (ShouldPrioritizeDirectChase()) { return true; }
 	if (bTargetCurrentlyVisible && IsTargetInAttackRange()) { return true; }
+	// Damage does not drive it into the light.
+	if (IsKnownPlayerInLight()) { return false; }
 
 	return GetWorld() && HasPriorityPlayerPositionMemory() &&
 		GetWorld()->GetTimeSeconds() - LastDamageTakenTime <= ForcedEngageAfterDamageWindow;
@@ -2884,6 +2898,8 @@ bool UEnemyStateMachineComponent::CanStartChaseFromMemory() const
 	if (!HasPriorityPlayerPositionMemory()) { return false; }
 	// Strategic mode: a remembered player is a lead for Decision, not an order to Chase (2.5.3).
 	if (IsStrategicModeActive() && DecisionComponent && !IsStrategyChaseAllowed()) { return false; }
+	// It would only stand in front of the light. A legacy Enemy has nothing better to do.
+	if (IsStrategicModeActive() && DecisionComponent && IsKnownPlayerInLight() && !(bTargetCurrentlyVisible && IsTargetInAttackRange())) { return false; }
 	return !bChaseExhausted || IsForcedEngageCondition();
 }
 
@@ -3675,7 +3691,7 @@ void UEnemyStateMachineComponent::NotifyProjectileImpactHeard(
 {
 	float Audibility = 0.f;
 	if (!TryHearCombatNoise(ImpactLocation, Loudness, MaxRange, Audibility) ||
-		!Enemy || IsDefensiveState() || bEvadingFire)
+		!Enemy || IsDefensiveState() || bEvadingFire || bEvadingLight)
 	{
 		return;
 	}
@@ -3823,6 +3839,7 @@ bool UEnemyStateMachineComponent::FindImpactEvadeLocation(FVector& OutLocation) 
 {
 	if (!Enemy || !GetWorld()) { return false; }
 	if (bEvadingFire) { return FindFireExit(OutLocation); }
+	if (bEvadingLight) { return FindLightExit(OutLocation); }
 	UNavigationSystemV1* Navigation = UNavigationSystemV1::GetCurrent(GetWorld());
 	if (!Navigation) { return false; }
 	const UFireSubsystem* Fires = GetWorld()->GetSubsystem<UFireSubsystem>();
@@ -3862,7 +3879,7 @@ bool UEnemyStateMachineComponent::FindImpactEvadeLocation(FVector& OutLocation) 
 
 		const FVector Position = Candidate.Location;
 		const float DistanceFromImpact = FVector::Dist2D(Position, LastImpactLocation);
-		if (DistanceFromImpact <= CurrentDistanceFromImpact + 80.f || (Fires && Fires->FindFireAt(Position, 30.f)))
+		if (DistanceFromImpact <= CurrentDistanceFromImpact + 80.f || (Fires && Fires->FindFireAt(Position, 30.f)) || IsLightAvoidedAt(Position))
 		{
 			continue;
 		}
@@ -3900,7 +3917,7 @@ void UEnemyStateMachineComponent::MoveToImpactEvadeLocation()
 	}
 	if (!AIController) { return; }
 
-	if (bEvadingFire)
+	if (bEvadingFire || bEvadingLight)
 	{
 		// The exit is just outside the flames. Close to it is still in the fire.
 		AIController->MoveToExactLocationPoint(ImpactEvadeLocation, 10.f);
@@ -3918,13 +3935,15 @@ void UEnemyStateMachineComponent::UpdateEvadeImpact(float DeltaTime)
 {
 	if (!Enemy || !GetWorld()) { return; }
 
-	if (bEvadingFire)
+	if (bEvadingFire || bEvadingLight)
 	{
-		// UpdateFireHazard ends it. The flames may still spread, so look again from time to time.
-		if (GetWorld()->GetTimeSeconds() - LastImpactMoveTime >= 0.5f)
+		// UpdateFireHazard or UpdateFlareLight ends it. The flames may still spread and the player may carry the flare,
+		// so look again from time to time.
+		if (GetWorld()->GetTimeSeconds() - LastImpactMoveTime >= (bEvadingFire ? 0.5f : 0.25f))
 		{
 			LastImpactMoveTime = GetWorld()->GetTimeSeconds();
 			bHasImpactEvadeLocation = FindImpactEvadeLocation(ImpactEvadeLocation);
+			if (!bHasImpactEvadeLocation && bEvadingLight) { Task_StopMovement(); }
 			MoveToImpactEvadeLocation();
 		}
 		RotateToTargetDirection(DeltaTime, Enemy->GetActorLocation() + Enemy->GetVelocity());
@@ -4094,7 +4113,7 @@ bool UEnemyStateMachineComponent::ShouldPrioritizeDirectChase() const
 		DirectChaseOverrideDistance > 0.f &&
 		IsValid(Enemy) && HasTarget() && bTargetCurrentlyVisible &&
 		FVector::DistSquared2D(Enemy->GetActorLocation(), TargetActor->GetActorLocation())
-		<= FMath::Square(DirectChaseOverrideDistance);
+		<= FMath::Square(DirectChaseOverrideDistance) && !IsKnownPlayerInLight();
 }
 
 bool UEnemyStateMachineComponent::IsCombatDodgeActive() const

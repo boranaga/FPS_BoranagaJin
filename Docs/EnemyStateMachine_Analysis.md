@@ -3,7 +3,7 @@
 > 프로젝트: FPS_BoranagaJin (Unreal Engine C++)  
 > 분석일: 2026-12-19 · Git 기준: `8af2420` + 현재 작업 트리  
 > 범위: BORANAGA의 C++ Enemy AI 구현. 소스 정적 분석이며, Blueprint 그래프·DataTable의 실제 Row 값 및 PIE 동작은 검증하지 않았다. 본문 수치는 별도 표시가 없으면 C++의 기본값이다. 거리와 속도의 단위는 각각 cm, cm/s, 시간은 s이다.  
-> 갱신: 2026-12-26 · Flee 고착 수정(§4.10–4.12, §5, §6 매개변수 표, 위험 목록, 검증 표)과 Patrol 정지 수정(§4.3, §6 매개변수 표, 위험 목록, 검증 표), ControlPanel로 문 열기(§2.2, §4.3, §4.4, §4.6, §4.7, §4.9, §5, §6.1, §7.2, §8, §10, §11) 반영. 다른 절은 분석일 기준 그대로다.
+> 갱신: 2026-12-26 · Flee 고착 수정(§4.10–4.12, §5, §6 매개변수 표, 위험 목록, 검증 표)과 Patrol 정지 수정(§4.3, §6 매개변수 표, 위험 목록, 검증 표), ControlPanel로 문 열기(§2.2, §4.3, §4.4, §4.6, §4.7, §4.9, §5, §6.1, §7.2, §8, §10, §11) 반영. 2026-12-29 · 가스 분사에 당황하는 반응(§3.2, §8, §10, §11) 반영. 다른 절은 분석일 기준 그대로다.
 
 ## 목차
 
@@ -253,6 +253,7 @@ Controller의 `OnTargetPerceptionUpdated`는 감지 Sense ID에 따라 Sight/Hea
 - Raw Sight 성공에 대해 `UGasSystemSubsystem::BlocksActorSight`를 추가 검사. 가스는 기존 시야를 막을 뿐 새 시야를 만들어 내지 않는다.
 - `GasSightOpticalDepthThreshold = 1.6`, 이미 가려진 경우 회복 임계치는 1.6 × 0.8 = 1.28. 임계치에 히스테리시스를 두어 경계에서 잦은 감지 토글을 완화한다.
 - LightObservation Timer(기본 0.3초)에서 `PollGasFilteredSight`를 함께 실행하여 가스 농도 변화나 잊힌 Raw Sight를 반영한다.
+- (2026-12-29 추가) 새로 뚫린 GasPipe의 분사에 직접 맞으면 3초 동안 가스 농도와 상관없이 시야가 막힌다. 이때 State는 1.5초 멈추고 분사 밖으로 물러난다. 규칙과 설정은 [EnemyAI_Design.md](EnemyAI_Design.md) §12.21에 있다.
 - 처음 보거나 다시 보이면 `SetTarget` → `OnTargetFound`. 방어 상태에서는 위협 참조만 갱신하며, BreachDoor도 유지한다. 그 외에는 Chase.
 - 이미 같은 타깃이 보이는 상황은 중복 콜백을 무시한다(Attack 리셋 방지).
 - 시야를 잃으면 딱 한 번 `OnTargetMissed`: visible=false, 마지막 기억 좌표는 유지, 기억 시작 시간을 현재로 갱신, 지그재그 제거, 기억 만료 타이머 설정.
@@ -727,7 +728,7 @@ HealAmount = min(8 × DeltaTime, RecoveryHealthCap - HP)
 | Footstep | EnemyBase가 발소리 Mesh 지정. FootstepComponent의 Hearing 보고는 일반 소음이며 Enemy 태그 소리는 기본 무시 |
 | Weapon/Projectile | Weapon.cpp의 총성 보고와 일반 소리, Projectile.cpp 충돌 보고, ThrowableWeaponProjectile.cpp 충돌/페이로드 보고 |
 | Flashlight/장착형 조명 | FlashlightItem 및 WeaponLightAttachmentItem이 EnemyLightSourceSubsystem에 SpotLight 등록/해제 |
-| Gas | Controller의 Raw Sight 필터와 직접/간접 빛 차단 계산. 가스 피해가 Enemy.ReceiveDamage 경로에 들어오면 동일 피해 기반 판단을 따름(직접 Health 경로와는 구분) |
+| Gas | Controller의 Raw Sight 필터와 직접/간접 빛 차단 계산. 가스 피해가 Enemy.ReceiveDamage 경로에 들어오면 동일 피해 기반 판단을 따름(직접 Health 경로와는 구분). 새 구멍의 분사에 맞으면 GasPipe가 `ApplyGasBurst`를 호출해 당황과 시야 방해를 일으킴 |
 | DestructibleDoor | AI 피해 가능, 닫힌 상태/파괴 가능 정책, 표면점 계산, 공격 DamageInterface. 연결된 ControlPanel 목록과 `FindOpenPanel`, 패널이 있을 때의 NavMesh 링크 |
 | DoorControlPanel | 시작할 때 문에 자신을 등록. Enemy는 플레이어와 같은 OPEN 버튼을 누른다 |
 | Debug | AEnemyBase.Tick의 DrawDebug: 상태명, HP/ST, 기억 위치(자홍), 총성 기억(청록), 회피 충돌점(빨강)/목표(초록), 지그재그 waypoint 및 위험 반경 |
@@ -774,6 +775,7 @@ PIE에서는 실제 Row 값을 확인한 뒤 Enemy 위 디버그 상태 표시, 
 | 6 | 시야 차단 상태에서 발소리·재장전·총성 | Investigate, visible=false, 총성은 추정 좌표 |
 | 7 | 빛만 보임(발광원 또는 밝은 벽) | Investigate, 실시간 플레이어 Actor 추적으로 전환하지 않음 |
 | 8 | 시야 경로에 가스 농도 증가/감소 | 차단 → 기억 Chase, 가스 감소 후 Raw Sight가 아직 유효하면 회복 |
+| 8-1 | Chase 중인 Enemy 옆의 GasPipe를 쏴 분사에 맞힘 | 0.5초 멈춤 → 분사 밖으로 물러남 → 1.5초 뒤 행동 재개, 3초 뒤 시야 회복. 8초 안에 다시 맞히면 당황하지 않음 |
 | 9 | Chase 중 충분히 먼 가시 타깃의 전투 소음 | 조건 충족 시 지그재그 waypoint 및 520 속도 |
 | 10 | 현재 가시 타깃이 600 이내로 진입 | 직접 Chase 또는 Attack 우선 |
 | 11 | 시야 미확인 상태에서 가까운 충돌음 | EvadeImpact → 조건에 따라 Investigate/평상시 |
@@ -820,6 +822,7 @@ PIE에서는 실제 Row 값을 확인한 뒤 Enemy 위 디버그 상태 표시, 
 | [DestructibleDoor.cpp](../Source/FPS_BoranagaJin/Private/Objects/DestructibleDoor.cpp) | AI 문 장애물/피해 처리, ControlPanel 등록과 NavMesh 링크 생성 |
 | [EnemyStateMachineComponent_Door.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Door.cpp) | ControlPanel로 문 열기 |
 | [DoorNavLinkComponent.cpp](../Source/FPS_BoranagaJin/Private/Objects/DoorNavLinkComponent.cpp) | 닫힌 문의 NavMesh 링크와 통과 허용 판단 |
+| [EnemyStateMachineComponent_Gas.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Gas.cpp) | 가스 분사에 당황, 시야 방해, 물러날 곳 찾기 |
 | [GasSystemSubsystem.cpp](../Source/FPS_BoranagaJin/Private/Objects/Gas/GasSystemSubsystem.cpp) | 시야 광학 차단 |
 
 ---

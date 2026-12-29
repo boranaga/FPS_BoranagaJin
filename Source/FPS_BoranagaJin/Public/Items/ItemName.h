@@ -30,9 +30,10 @@ enum class EItemName : uint8
 	ItemName_ExitDoor_Battery UMETA(DisplayName = "Exit Battery"),
 	ItemName_Flashbang UMETA(DisplayName = "Flashbang"),
 	ItemName_NightVision UMETA(DisplayName = "Night Vision"),
-	ItemName_Molotov UMETA(DisplayName = "Molotov")
+	ItemName_Molotov UMETA(DisplayName = "Molotov"),
+	ItemName_Flare UMETA(DisplayName = "Flare")
 };
-ENUM_RANGE_BY_FIRST_AND_LAST(EItemName, EItemName::ItemName_Base, EItemName::ItemName_Molotov);
+ENUM_RANGE_BY_FIRST_AND_LAST(EItemName, EItemName::ItemName_Base, EItemName::ItemName_Flare);
 
 UCLASS()
 class FPS_BORANAGAJIN_API AItemName : public AActor

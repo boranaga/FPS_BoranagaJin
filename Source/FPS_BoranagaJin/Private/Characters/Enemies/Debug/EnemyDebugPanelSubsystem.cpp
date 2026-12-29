@@ -75,6 +75,7 @@ void UEnemyDebugPanelSubsystem::DescribeEnemy(const AEnemyBase& Enemy, TArray<FS
 	}
 
 	if (StateMachine->IsOpeningDoor()) { OutLines.Add(TEXT("Door      ") + StateMachine->DescribeDoorOpen()); }
+	if (StateMachine->IsGasBlind() || StateMachine->IsGasPanicking()) { OutLines.Add(StateMachine->IsGasPanicking() ? TEXT("Gas       panic") : TEXT("Gas       blind")); }
 
 	const UHealthComponent* Health = Enemy.FindComponentByClass<UHealthComponent>();
 	const UStaminaComponent* Stamina = Enemy.FindComponentByClass<UStaminaComponent>();

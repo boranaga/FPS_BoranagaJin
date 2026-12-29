@@ -130,6 +130,8 @@ struct FEnemyDecisionContext
 	bool bCanAttack = false;
 	bool bImmediateDanger = false;
 	bool bChaseAllowed = true;
+	/** The player is in the light of a flare, where this Enemy does not go. */
+	bool bPlayerInLight = false;
 	/** False for a while after a retreat that found no cover. */
 	bool bRetreatAllowed = true;
 	bool bHasAmbushCandidate = false;

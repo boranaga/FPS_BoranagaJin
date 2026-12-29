@@ -43,7 +43,7 @@ bool UEnemyStateMachineComponent::UpdateFireHazard(float DeltaTime)
 		return false;
 	}
 	if (bEvadingFire || bFleeFromFire) { FinishFireEvasion(); }
-	return UpdateFireWait(DeltaTime);
+	return !bGasPanicking && UpdateFireWait(DeltaTime);
 }
 
 void UEnemyStateMachineComponent::BeginFireEvasion()

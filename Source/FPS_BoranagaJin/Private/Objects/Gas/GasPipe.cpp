@@ -1,7 +1,11 @@
 #include "Objects/Gas/GasPipe.h"
 #include "Objects/Room.h"
+#include "Objects/Gas/GasJet.h"
 #include "Objects/Gas/GasSystemSubsystem.h"
 #include "Objects/FireAreaComponent.h"
+#include "Characters/Enemies/EnemyBase.h"
+#include "Characters/Enemies/EnemyStateMachineComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/DecalComponent.h"
 #include "Components/AudioComponent.h"
@@ -151,6 +155,7 @@ bool AGasPipe::AddHole(const FVector& Point, const FVector& Normal)
     FGasPipeHole H;
     H.LocalPoint=T.InverseTransformPosition(Point);
     H.LocalNormal=(T.InverseTransformVectorNoScale(Normal)*T.GetScale3D()).GetSafeNormal();
+    H.OpenedAt=GetWorld()?GetWorld()->GetTimeSeconds():-BIG_NUMBER;
     Holes.Add(H);
     RebuildEffects();
     return true;
@@ -258,6 +263,19 @@ void AGasPipe::Simulate(float Dt)
             APawn* Pawn=Cast<APawn>(H.GetActor());
             if (!IsValid(Pawn) || Seen.Contains(Pawn)) continue;
             Seen.Add(Pawn);
+            if (const AEnemyBase* Enemy=Cast<AEnemyBase>(Pawn))
+            {
+                // Any part of the body counts here, not only the two damage samples below.
+                UEnemyStateMachineComponent* SM=Enemy->GetStateMachineComponent();
+                const UCapsuleComponent* Body=Enemy->GetCapsuleComponent();
+                const float Age=GetWorld()->GetTimeSeconds()-Holes[I].OpenedAt;
+                const FGasJet Jet{P,N,Length,HoleRadius,Tan};
+                FVector Touched; FHitResult Wall;
+                if (SM && SM->CanBeSurprisedByGas(Age)
+                    && Jet.Touches(Body->GetComponentLocation(),Body->GetScaledCapsuleHalfHeight(),Body->GetScaledCapsuleRadius(),&Touched)
+                    && (!GetWorld()->LineTraceSingleByChannel(Wall,Start,Touched,JetOcclusionChannel,Params) || Wall.GetActor()==Pawn))
+                    SM->ApplyGasBurst(Jet,Age);
+            }
             FVector Eye; FRotator Rot; Pawn->GetActorEyesViewPoint(Eye,Rot);
             const FVector Samples[]={Pawn->GetActorLocation(),Eye};
             for (const FVector& Sample:Samples)

@@ -22,6 +22,8 @@ struct FPS_BORANAGAJIN_API FGasPipeHole
     FVector LocalPoint = FVector::ZeroVector;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category="Gas")
     FVector LocalNormal = FVector::ForwardVector;
+    // World time of the hit. Not saved: a leak from a loaded game surprises nobody.
+    float OpenedAt = -BIG_NUMBER;
 };
 
 /** Destructible pressurized environmental pipe, independent from the room gas. */

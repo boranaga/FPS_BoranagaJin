@@ -29,7 +29,7 @@
 
 namespace DestructibleElevatorTests
 {
-	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
+	constexpr EAutomationTestFlags TestFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
 
 	// Game code logs errors in its normal flow, so only the checks decide.
 	class FTestBase : public FAutomationTestBase
@@ -200,7 +200,7 @@ namespace DestructibleElevatorTests
 
 using namespace DestructibleElevatorTests;
 
-#define ELEVATOR_TEST(ClassName, Name) IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(ClassName, DestructibleElevatorTests::FTestBase, "FPS.Elevator." Name, DestructibleElevatorTests::Flags)
+#define ELEVATOR_TEST(ClassName, Name) IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(ClassName, DestructibleElevatorTests::FTestBase, "FPS.Elevator." Name, DestructibleElevatorTests::TestFlags)
 
 ELEVATOR_TEST(FElevatorCallTest, "CallOpensLandingDoorFirst")
 bool FElevatorCallTest::RunTest(const FString& Parameters)

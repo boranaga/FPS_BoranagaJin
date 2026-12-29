@@ -32,6 +32,7 @@ class UNiagaraComponent;
 class USoundBase;
 class UMaterialInterface;
 class UStaticMeshComponent;
+class UFlareBurnComponent;
 
 DECLARE_DELEGATE(FHeadShotDelegate);
 DECLARE_DELEGATE(FBodyShotDelegate);
@@ -184,10 +185,16 @@ public:
 	void SetWeapon(AThrowableWeapon* NewWeapon);
 
 	/** Blueprint/CDO-safe read: no projectile is spawned or activated for prediction. */
+	const FThrowableWeaponProjectileData* FindProjectileData() const;
 	bool GetTrajectoryPhysics(FThrowableProjectileTrajectoryPhysics& OutPhysics) const;
 	const UStaticMeshComponent* GetProjectileMesh() const { return ProjectileMesh; }
 	void LaunchProjectile(FVector StartPos, FRotator Direction);
 	bool LaunchProjectile(const FVector& StartPosition, const FVector& Direction, float LaunchSpeed);
+
+	/** Goes on burning with the time and the light of the flare in the hand. Without one it starts to burn now. */
+	void LightFlare(UFlareBurnComponent* FromHand = nullptr);
+	/** nullptr until the first flare was lit on this projectile. */
+	UFlareBurnComponent* GetFlareBurn() const { return FlareBurn; }
 
 	UFUNCTION(BlueprintCallable, Category = "Throwable|Payload") void StartFuse();
 	UFUNCTION(BlueprintCallable, Category = "Throwable|Payload") void ActivatePayload();
@@ -227,6 +234,13 @@ private:
 	float LifeSpan = 0.f;
 	bool bUseThrowableBehavior = true;
 	bool bPayloadActivated = false;
+	UPROPERTY(Transient)
+	TObjectPtr<UFlareBurnComponent> FlareBurn;
+	float FlareSupportTime = 0.f;
+	/** Lays a flare that has stopped on its side and lets it ride on what is below: a lift, a door. */
+	void RestFlare(const FHitResult& Ground);
+	/** Falls again when the ground is gone. */
+	void UpdateFlareSupport(float DeltaTime);
 	/** The contact that set off the payload. Not a blocking hit when the fuse did. */
 	FHitResult DetonationHit;
 public:

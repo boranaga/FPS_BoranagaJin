@@ -36,7 +36,9 @@ bool UDoorNavLinkComponent::IsLinkPathfindingAllowed(const UObject* Querier) con
 
 	// MoveTo asks with the controller, the state machine's own queries with the pawn.
 	const AController* Controller = Cast<AController>(Querier);
-	const AEnemyBase* Enemy = Cast<AEnemyBase>(Controller ? Controller->GetPawn() : Querier);
+	const AActor* Pawn = Controller ? Controller->GetPawn() : Cast<AActor>(Querier);
+	if (Door->OpensByItselfFor(Pawn)) { return true; }
+	const AEnemyBase* Enemy = Cast<AEnemyBase>(Pawn);
 	const UEnemyStateMachineComponent* StateMachine = Enemy ? Enemy->GetStateMachineComponent() : nullptr;
 	return StateMachine && StateMachine->CanPlanPathThroughDoor(Door);
 }

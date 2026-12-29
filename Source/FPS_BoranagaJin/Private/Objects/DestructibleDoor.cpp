@@ -247,14 +247,14 @@ void ADestructibleDoor::UpdateNavLink()
 	if (NavLinkFront == NavLinkBack || !IsValid(SceneRoot)) { return; }
 
 	const FVector Front = SceneRoot->GetComponentTransform().TransformVectorNoScale(NavLinkFront - NavLinkBack);
-	bool bFront = false;
-	bool bBack = false;
+	bool bFront = IsAutomatic();
+	bool bBack = bFront;
 	for (const TWeakObjectPtr<ADoorControlPanel>& Entry : ControlPanels)
 	{
 		if (!Entry.IsValid()) { continue; }
 		(FVector::DotProduct(Entry->GetActorForwardVector(), Front) > 0.0 ? bFront : bBack) = true;
 	}
-	if (!SupportsControlPanel() || (!bFront && !bBack))
+	if ((!SupportsControlPanel() && !IsAutomatic()) || (!bFront && !bBack))
 	{
 		if (NavLink) { NavLink->DestroyComponent(); }
 		NavLink = nullptr;
@@ -435,10 +435,11 @@ void ADestructibleDoor::SetDoorOpen(bool bOpen)
 {
 	// All OpenDoor/CloseDoor/ToggleDoor requests reach this setter.
 	// Ignore new requests until the current movement completes.
-	if (bDestroyed || bIsMoving || !IsValid(DoorPivot) || bIsOpen == bOpen || (bOpen && bEmergencyLocked))
+	if (bDestroyed || (bIsMoving && !CanReverseMovement(bOpen)) || !IsValid(DoorPivot) || bIsOpen == bOpen || (bOpen && bEmergencyLocked))
 	{
 		return;
 	}
+	if (bIsMoving) { StopDoorSound(); }
 
 	// bIsOpen represents the requested target while interpolation is running.
 	bIsOpen = bOpen;
