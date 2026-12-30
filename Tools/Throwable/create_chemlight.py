@@ -146,7 +146,7 @@ def with_assets(text):
 icon = ref("Engine.Texture2D", "/Game/BORANAGA/UI/ChemLightImg")
 update("DT_ThrowableWeaponProjectile", lambda r: r.update(
     ProjectileType="ChemLight", bIsExplosive=False, ExplosionEffect="None", DetonationSound="None", FlashEffect="None", SmokeEffect="None", TrailEffect="None",
-    InitialLifeSpan=25, HitSound_Default=ref("Engine.SoundCue", SND + "SCue_ChemLight_Bounce"), ChemLight=with_assets(r["ChemLight"])))
+    InitialLifeSpan=25, Bounciness=0.08, HitSound_Default=ref("Engine.SoundCue", SND + "SCue_ChemLight_Bounce"), ChemLight=with_assets(r["ChemLight"])))
 update("DT_ThrowableWeapon", lambda r: r.update(
     WeaponName="ThrowableWeaponName_ChemLight", ThrowableWeaponPDA="ThrowableWeapon:PDA_ChemLight", MaxAmmo=20, WeaponImage_HUD=icon, WeaponImage_Inventory=icon))
 

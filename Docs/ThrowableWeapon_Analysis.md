@@ -260,7 +260,7 @@ Downward가 Upward보다 빠르다. 이름과 달리 "약하게 아래로"가 �
 | 이펙트 | `RocketLauncher_Impact` | `NS_SmokeGrenade` | `NS_Flashbang` |
 | 소리 | `SCue_Grenade_Explosion` | `SW_Smoke_Hiss` | `SCue_Flashbang_Bang` |
 
-공통: `MaxSpeed` 100000, `InitialRadius` 5.5, `Bounciness` 0.35, `Friction` 0.6, 충돌음 `SCue_Throwable_Bounce`. 던지는 소리는 PDA의 `FireSound`에 있다. `SW_Smoke_Hiss`의 길이가 15초이므로 `SmokeDuration`을 크게 바꾸면 소리도 맞춰야 한다. 화염병 행의 값은 [13.11](#1311-데이터), 플레어 행의 값은 [14.4](#144-데이터), 케미라이트 행의 값은 [15.3](#153-데이터)에 있다.
+공통: `MaxSpeed` 100000, `InitialRadius` 5.5, `Bounciness` 0.35(케미라이트만 0.08), `Friction` 0.6, 충돌음 `SCue_Throwable_Bounce`. 던지는 소리는 PDA의 `FireSound`에 있다. `SW_Smoke_Hiss`의 길이가 15초이므로 `SmokeDuration`을 크게 바꾸면 소리도 맞춰야 한다. 화염병 행의 값은 [13.11](#1311-데이터), 플레어 행의 값은 [14.4](#144-데이터), 케미라이트 행의 값은 [15.3](#153-데이터)에 있다.
 
 ### 선택할 수 있는 규칙
 
@@ -673,7 +673,7 @@ LV_Boranaga_5를 게임으로 실행해 손에 든 모습, 날아가는 모습, 
 | `GlowMaterial` | `M_ChemLight_Glow` | 빛날 때의 재질. 밝기는 `Glow` 값(3) |
 | `CrackSound` | `SCue_ChemLight_Crack` | 합성한 임시 소리 |
 
-같은 행의 `InitialLifeSpan` 25초가 멈추지 않을 때의 제한 시간이다. 비행 값은 수류탄과 같고, 에셋은 [create_chemlight.py](../Tools/Throwable/create_chemlight.py)로 만들었다. 무작위 스폰 목록에는 섬광탄과 같은 비중으로 넣었다.
+같은 행의 `InitialLifeSpan` 25초가 멈추지 않을 때의 제한 시간이다. 떨어진 자리 가까이에 멈추도록 `Bounciness`만 0.08로 낮췄고(2026-12-31, 다른 투척 무기는 0.35), 나머지 비행 값은 수류탄과 같다. 에셋은 [create_chemlight.py](../Tools/Throwable/create_chemlight.py)로 만들었다. 무작위 스폰 목록에는 섬광탄과 같은 비중으로 넣었다.
 
 ### 15.4 확인한 것과 남은 것
 

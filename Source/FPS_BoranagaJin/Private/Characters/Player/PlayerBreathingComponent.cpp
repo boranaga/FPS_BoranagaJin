@@ -338,6 +338,7 @@ void UPlayerBreathingComponent::NotifyDamage(const FDamageParams& AppliedDamage)
 	case EGameDamageType::Melee:
 	case EGameDamageType::Explosion:
 	case EGameDamageType::Charge:
+	case EGameDamageType::Electric:
 		if (Now >= NextHurtTime && PlayVoice(ESoundID::Player_Hurt, Voice_Hurt)) { NextHurtTime = Now + Settings.HurtInterval; }
 		break;
 	default:

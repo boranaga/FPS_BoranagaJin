@@ -3,7 +3,7 @@
 > 프로젝트: FPS_BoranagaJin (Unreal Engine C++)  
 > 분석일: 2026-12-19 · Git 기준: `8af2420` + 현재 작업 트리  
 > 범위: BORANAGA의 C++ Enemy AI 구현. 소스 정적 분석이며, Blueprint 그래프·DataTable의 실제 Row 값 및 PIE 동작은 검증하지 않았다. 본문 수치는 별도 표시가 없으면 C++의 기본값이다. 거리와 속도의 단위는 각각 cm, cm/s, 시간은 s이다.  
-> 갱신: 2026-12-26 · Flee 고착 수정(§4.10–4.12, §5, §6 매개변수 표, 위험 목록, 검증 표)과 Patrol 정지 수정(§4.3, §6 매개변수 표, 위험 목록, 검증 표), ControlPanel로 문 열기(§2.2, §4.3, §4.4, §4.6, §4.7, §4.9, §5, §6.1, §7.2, §8, §10, §11) 반영. 2026-12-29 · 가스 분사에 당황하는 반응(§3.2, §8, §10, §11) 반영. 2026-12-30 · 조준 회피(§6.6, §7.2, §10, §11) 반영. 다른 절은 분석일 기준 그대로다.
+> 갱신: 2026-12-26 · Flee 고착 수정(§4.10–4.12, §5, §6 매개변수 표, 위험 목록, 검증 표)과 Patrol 정지 수정(§4.3, §6 매개변수 표, 위험 목록, 검증 표), ControlPanel로 문 열기(§2.2, §4.3, §4.4, §4.6, §4.7, §4.9, §5, §6.1, §7.2, §8, §10, §11) 반영. 2026-12-29 · 가스 분사에 당황하는 반응(§3.2, §8, §10, §11) 반영. 2026-12-30 · 조준 회피(§6.6, §7.2, §10, §11) 반영. 2026-12-31 · 부위별 피격 반응(§6.7, §7.2, §10, §11) 반영. 다른 절은 분석일 기준 그대로다.
 
 ## 목차
 
@@ -685,6 +685,18 @@ HealAmount = min(8 × DeltaTime, RecoveryHealthCap - HP)
 - Attack·방어 상태·Dead·EvadeImpact·BreachDoor, 지그재그 이동 중, 공격 범위 안에서는 피하지 않는다.
 - 전체 규칙과 설정은 [EnemyAI_Design.md](EnemyAI_Design.md) §12.27에 있다.
 
+### 6.7 신체 부위별 피격 반응 (2026-12-31 추가)
+
+§6.3의 Chase 피격 감속과 별개로, 총알이 맞은 부위에 따라 반응한다. 캡슐에 맞은 총알은 경로를 몸 안쪽까지 이어 뼈를 찾는다(`AEnemyBase::FindHitBone`).
+
+- 3초 안에 같은 부위에 맞은 발수 n으로 센다. 머리 2, 몸통 8, 팔 5, 다리 5가 되면 큰 반응이 나오고, 같은 부위는 6초 동안 다시 나오지 않는다.
+- 비틀거림(머리 0.5초, 몸통 0.4초, 다리 0.7초)은 State가 아니라 현재 State를 잠시 멈추는 단계다. `TickComponent`에서 섬광·불길·가스 반응 다음, 플레어·조준 회피 앞에서 실행된다.
+- 속도 배율 = Chase 피격 배율 × 다리 배율. 다리 배율은 한 발 뒤 1초 동안 0.8, 큰 반응 뒤 0.6.
+- 공격 간격 = `AttackCooldown` × 1.5 (팔의 큰 반응 뒤 4초). 플레이어 공격과 문 부수기에 모두 적용된다.
+- 방어 상태(Flee, Hide, Recover)에서는 비틀거리지 않고 다리 감속만 적용된다.
+- 헤드샷 추가 피해도 같은 부위 판정을 쓴다.
+- 전체 규칙과 설정은 [EnemyAI_Design.md](EnemyAI_Design.md) §12.28에 있다.
+
 ## 7. DataTable과 설정
 
 ### 7.1 에디터 자산과 우선순위
@@ -718,6 +730,7 @@ HealAmount = min(8 × DeltaTime, RecoveryHealthCap - HP)
 | 위험 회피 | ImpactReactionRadius / ImpactSafeDistance / ImpactEvadeMaximumTime | 1500 / 1650 / 6 |
 | 지그재그 | DirectChaseOverrideDistance / CombatDodgeThreatMemory / HazardRadius | 600 / 2.8 / 620 |
 | 조준 회피 (컴포넌트) | AimDodgeSightsNoticeTime / HipNoticeTime / Cooldown / MovementSpeed | 0.25 / 0.5 / 2 / 800 |
+| 부위별 피격 반응 | `HitReaction`(컴포넌트 설정) | 머리 2발, 몸통 8발, 팔 5발, 다리 5발. 간격 6초. 전체 목록은 EnemyAI_Design §12.28 |
 | 문 파괴 | DoorBreachDetectionRadius / DetourRatio / MaximumDuration / FailureCooldown | 750 / 1.85 / 12 / 5 |
 | 문 열기 | bEnableDoorOpen / DoorOpenTriggerDistance / Reach / PressDelay / MaximumDuration / FailureCooldown | true / 350 / 150 / 0.4 / 8 / 10 |
 | 방어 | FleeHealthThresholdPercent / BurstDamageThreshold / BurstDamageWindow | 0.3 / 35 / 1.5 |
@@ -791,6 +804,7 @@ PIE에서는 실제 Row 값을 확인한 뒤 Enemy 위 디버그 상태 표시, 
 | 8-1 | Chase 중인 Enemy 옆의 GasPipe를 쏴 분사에 맞힘 | 0.5초 멈춤 → 분사 밖으로 물러남 → 1.5초 뒤 행동 재개, 3초 뒤 시야 회복. 8초 안에 다시 맞히면 당황하지 않음 |
 | 9 | Chase 중 충분히 먼 가시 타깃의 전투 소음 | 조건 충족 시 지그재그 waypoint 및 520 속도 |
 | 9-1 | 멀리서 Enemy를 보며 쏘지 않고 조준만 유지 | 정조준 0.25초, 일반 조준 0.5초 뒤 옆으로 2~4m 회피 후 행동 재개. 끝난 뒤 2초 동안 다시 피하지 않음. 등 뒤에서 조준하면 반응 없음 |
+| 9-2 | 같은 부위를 이어서 사격 | 머리 2발, 몸통 8발, 다리 5발에 비틀거림. 팔 5발 뒤 4초 동안 공격이 느려지고, 다리 5발 뒤 5초 동안 절뚝거림. Flee 중에는 비틀거리지 않음 |
 | 10 | 현재 가시 타깃이 600 이내로 진입 | 직접 Chase 또는 Attack 우선 |
 | 11 | 시야 미확인 상태에서 가까운 충돌음 | EvadeImpact → 조건에 따라 Investigate/평상시 |
 | 12 | 정상 Chase 상태에서 소량 허용 피해 | 순간 속도 감소 및 0.75초 내 복귀, 기존 경로 유지 |
@@ -839,6 +853,7 @@ PIE에서는 실제 Row 값을 확인한 뒤 Enemy 위 디버그 상태 표시, 
 | [DoorNavLinkComponent.cpp](../Source/FPS_BoranagaJin/Private/Objects/DoorNavLinkComponent.cpp) | 닫힌 문의 NavMesh 링크와 통과 허용 판단 |
 | [EnemyStateMachineComponent_Gas.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Gas.cpp) | 가스 분사에 당황, 시야 방해, 물러날 곳 찾기 |
 | [EnemyStateMachineComponent_AimDodge.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_AimDodge.cpp) | 조준 감지와 옆으로 피하는 이동 |
+| [EnemyStateMachineComponent_HitReaction.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_HitReaction.cpp) | 부위별 피격 반응 |
 | [GasSystemSubsystem.cpp](../Source/FPS_BoranagaJin/Private/Objects/Gas/GasSystemSubsystem.cpp) | 시야 광학 차단 |
 
 ---

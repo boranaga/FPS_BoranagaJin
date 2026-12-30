@@ -319,6 +319,11 @@ void UEnemyStateMachineComponent::TickComponent(
 		ApplyStateMovementSpeed(DeltaTime, true);
 		return;
 	}
+	if (UpdateHitStagger(DeltaTime))
+	{
+		ApplyStateMovementSpeed(DeltaTime, true);
+		return;
+	}
 	if (UpdateFlareLight(DeltaTime))
 	{
 		ApplyStateMovementSpeed(DeltaTime, true);
@@ -417,7 +422,8 @@ float UEnemyStateMachineComponent::GetDesiredStateMovementSpeed() const
 {
 	if (bFlashStunned) { return 0.f; }
 	if (bGasPanicking) { return GetGasPanicSpeed(); }
-	if (bAimDodging) { return AimDodgeMovementSpeed * GetChaseHitSpeedMultiplier(); }
+	if (bHitStaggering) { return 0.f; }
+	if (bAimDodging) { return AimDodgeMovementSpeed * GetChaseHitSpeedMultiplier() * GetLegHitSpeedScale(); }
 	// Preserve the old behavior if per-state movement is disabled, but still
 	// allow a short hit reaction when ordinary Chase is active.
 	const float BaseSpeed = bEnableStateMovementSpeed
@@ -429,7 +435,7 @@ float UEnemyStateMachineComponent::GetDesiredStateMovementSpeed() const
 	const float RuntimeScale = bEnableStateMovementSpeed
 		? FMath::Max(0.f, RuntimeMovementSpeedMultiplier) : 1.f;
 
-	return BaseSpeed * StateScale * RuntimeScale * GetChaseHitSpeedMultiplier();
+	return BaseSpeed * StateScale * RuntimeScale * GetChaseHitSpeedMultiplier() * GetLegHitSpeedScale();
 }
 
 float UEnemyStateMachineComponent::GetAppliedMovementSpeed() const
@@ -1239,6 +1245,7 @@ void UEnemyStateMachineComponent::SetState(EEnemyStateType NewState)
 	ExitState(CurrentState);
 	CurrentState = NewState;
 	if (!CanAimDodgeInState()) { StopAimDodge(); }
+	if (NewState == EEnemyStateType::Dead) { StopHitStagger(); }
 
 	// Transition effects belong to the state lifecycle; no AI-priority policy here.
 	ApplyStateMovementSpeed(0.f);
@@ -1898,7 +1905,7 @@ void UEnemyStateMachineComponent::UpdateBreachDoor(float DeltaTime)
 		RotateToTargetDirection(DeltaTime, Surface);
 		// CanAttack() requires a Player target in the original implementation;
 		// door damage must use the same cooldown even after sight memory expires.
-		const bool bCooldownReady = Now - LastAttackTime >= Enemy->AttackCooldown;
+		const bool bCooldownReady = Now - LastAttackTime >= GetAttackCooldown();
 		if (bCooldownReady)
 		{
 			if (StaminaComponent && !StaminaComponent->CanConsume(AttackStaminaCost))
@@ -2349,7 +2356,7 @@ bool UEnemyStateMachineComponent::CanAttack() const
 
 	const float CurrentTime = GetWorld()->GetTimeSeconds();
 
-	return CurrentTime - LastAttackTime >= Enemy->AttackCooldown;
+	return CurrentTime - LastAttackTime >= GetAttackCooldown();
 }
 
 bool UEnemyStateMachineComponent::ShouldLoseTarget() const

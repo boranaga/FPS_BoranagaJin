@@ -4,6 +4,7 @@
 #include "GameFramework/Character.h"
 #include "Interface/DamageInterface.h"
 #include "Characters/CharacterComponentSettingsSource.h"
+#include "Characters/Enemies/EnemyHitReactionTypes.h"
 #include "EnemyBase.generated.h"
 
 class ACharacterPlayer;
@@ -93,6 +94,19 @@ public:
 
 	void AttackTarget(AActor* Target);
 	void ApplyAttackDamage(AActor* Target);
+
+	/** The bone a bullet hits that touched the body at ImpactPoint. The capsule stops bullets in front of the mesh, so it follows
+	 *  the line into the body. GivenBone: bone of the hit result, None for the capsule. */
+	FName FindHitBone(const FVector& ImpactPoint, const FVector& Direction, FName GivenBone = NAME_None) const;
+	EEnemyBodyPart GetBodyPart(FName Bone) const;
+
+protected:
+	/** The physics asset has no body for the head: a ball around the head bone stands in for it. In front of the bone along the neck. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Combat", meta = (ClampMin = "0.0", Units = "cm"))
+	float HeadHitRadius = 20.f;
+	UPROPERTY(EditAnywhere, Category = "Enemy|Combat", meta = (Units = "cm"))
+	float HeadHitOffset = 10.f;
+public:
 
 #pragma region DamageInterface
 	virtual float ReceiveDamage(const FDamageParams& DamageInfo) override;

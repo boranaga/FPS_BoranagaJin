@@ -7,6 +7,7 @@
 class APowerGenerator;
 class ADestructibleLight;
 class ADestructibleElevator;
+class ADestructibleElectricWire;
 class AEmergencyLight;
 class ARoom;
 class ATemperatureRegulator;
@@ -23,7 +24,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnGeneratorPowerChanged,
  * (for now: only when it is destroyed), those lights lose external power and go
  * dark without being destroyed, and the assigned AEmergencyLights switch on
  * in the same call. The assigned ADestructibleElevators stop where they are, and
- * the assigned ATemperatureRegulators stop keeping their rooms warm.
+ * the assigned ATemperatureRegulators stop keeping their rooms warm. Cut ends of the
+ * assigned ADestructibleElectricWires are harmless without power.
  *
  * Lights can also be assigned per room: every ARoom in PoweredRooms adds its
  * RoomLights to PoweredLights and its EmergencyLights to EmergencyLights.
@@ -108,6 +110,10 @@ protected:
 	 */
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Generator|Links")
 	TArray<TObjectPtr<ATemperatureRegulator>> PoweredTemperatureRegulators;
+
+	/** Wires powered by this generator. Without power their cut ends neither spark nor shock. A wire in no list always has power. */
+	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Generator|Links")
+	TArray<TObjectPtr<ADestructibleElectricWire>> PoweredElectricWires;
 
 	/** Emergency lights switched on when this generator fails. */
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Generator|Links")

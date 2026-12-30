@@ -1,4 +1,5 @@
 ﻿#include "Objects/PowerGenerator.h"
+#include "Objects/DestructibleElectricWire.h"
 #include "Objects/DestructibleElevator.h"
 #include "Objects/DestructibleLight.h"
 #include "Objects/EmergencyLight.h"
@@ -109,6 +110,11 @@ void APowerGenerator::ApplyPowerStateToLinkedActors()
 	for (ATemperatureRegulator* Regulator : PoweredTemperatureRegulators)
 	{
 		if (IsValid(Regulator)) Regulator->SetExternalPowerAvailable(bIsPowered);
+	}
+
+	for (ADestructibleElectricWire* Wire : PoweredElectricWires)
+	{
+		if (IsValid(Wire)) Wire->SetExternalPowerAvailable(bIsPowered);
 	}
 
 	for (AEmergencyLight* EmergencyLight : EmergencyLights)

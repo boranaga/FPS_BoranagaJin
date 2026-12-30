@@ -52,6 +52,7 @@ ADestructibleObject
 | Generator\|Links | `PoweredLights` (인스턴스 전용) | 이 발전기가 전력을 공급하는 `ADestructibleLight` 목록. 레벨에서 스포이드로 지정 |
 | Generator\|Links | `PoweredElevators` (인스턴스 전용) | 이 발전기가 전력을 공급하는 `ADestructibleElevator` 목록. 정전되면 그 자리에 멈춘다. [DestructibleElevator.md](DestructibleElevator.md) 참고 |
 | Generator\|Links | `PoweredTemperatureRegulators` (인스턴스 전용) | 이 발전기가 전력을 공급하는 `ATemperatureRegulator` 목록. 정전되면 장치가 멈추고 장치가 맡은 방들이 식는다. `PoweredRooms`는 온도에 영향을 주지 않는다. [TemperatureRegulator_Design.md](TemperatureRegulator_Design.md) 참고 |
+| Generator\|Links | `PoweredElectricWires` (인스턴스 전용) | 이 발전기가 전력을 공급하는 `ADestructibleElectricWire` 목록. 정전되면 끊어진 전깃줄의 스파크와 감전이 멈춘다. `PoweredRooms`는 전깃줄에 영향을 주지 않는다. [DestructibleElectricWire.md](DestructibleElectricWire.md) 참고 |
 | Generator\|Links | `EmergencyLights` (인스턴스 전용) | 고장 시 켜질 `AEmergencyLight` 목록 |
 | Generator | `bStartsPowered` (기본 true) | false면 레벨 시작부터 정전 상태(조명 꺼짐, 비상등 켜짐) |
 | Generator | `bIsPowered` (읽기 전용, SaveGame) | 현재 전력 상태 |

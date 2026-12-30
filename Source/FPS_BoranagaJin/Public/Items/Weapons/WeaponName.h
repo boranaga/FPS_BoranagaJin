@@ -12,11 +12,12 @@ enum class EWeaponName : uint8
 	WeaponName_ShotGun UMETA(DisplayName = "ShotGun"),
 	WeaponName_RocketLauncher UMETA(DisplayName = "RocketLauncher"),
 	WeaponName_Pistol UMETA(DisplayName = "Pistol"),
-	WeaponName_FlareGun UMETA(DisplayName = "FlareGun")
+	WeaponName_FlareGun UMETA(DisplayName = "FlareGun"),
+	WeaponName_SniperRifle UMETA(DisplayName = "SniperRifle")
 	//WeaponName_RailGun UMETA(DisplayName = "RailGun"),
 	//WeaponName_EnergyRifle UMETA(DisplayName = "EnergyRifle")
 };
-ENUM_RANGE_BY_FIRST_AND_LAST(EWeaponName, EWeaponName::WeaponName_Rifle, EWeaponName::WeaponName_FlareGun);
+ENUM_RANGE_BY_FIRST_AND_LAST(EWeaponName, EWeaponName::WeaponName_Rifle, EWeaponName::WeaponName_SniperRifle);
 
 UCLASS()
 class FPS_BORANAGAJIN_API AWeaponName : public AActor

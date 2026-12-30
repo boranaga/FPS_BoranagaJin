@@ -9,6 +9,7 @@
 #include "Characters/Enemies/Environment/EnemyEnvironmentTypes.h"
 #include "Engine/DataTable.h"
 #include "Navigation/PathFollowingComponent.h" // FAIRequestID, EPathFollowingResult
+#include "Characters/Enemies/EnemyHitReactionTypes.h"
 #include "Objects/Gas/GasJet.h"
 #include "EnemyStateMachineComponent.generated.h"
 
@@ -468,6 +469,15 @@ public:
 
 	/** Steps out of the line of the player's gun (EnemyStateMachineComponent_AimDodge.cpp). */
 	bool IsAimDodging() const { return bAimDodging; }
+	/** A bullet hit this bone while flying along Direction (EnemyStateMachineComponent_HitReaction.cpp). */
+	void NotifyBodyPartHit(FName Bone, const FVector& Direction);
+	bool IsHitStaggering() const { return bHitStaggering; }
+	/** Walking and running after hits on the legs. 1: unhurt. */
+	float GetLegHitSpeedScale() const;
+	/** Longer after hits on an arm. */
+	float GetAttackCooldown() const;
+	/** For the debug panel. Empty: nothing. */
+	FString DescribeHitReaction() const;
 	/** 0: does not feel aimed at. 1: dodges. */
 	float GetAimNotice() const { return AimNotice; }
 
@@ -946,6 +956,24 @@ private:
 	uint32 GasPanicMoveID = 0;
 	FVector GasPanicExit = FVector::ZeroVector;
 	FGasJet GasPanicJet;
+
+	// <Hit Reaction>
+	UPROPERTY(EditAnywhere, Category = "Enemy|Hit Reaction")
+	FEnemyHitReactionSettings HitReaction;
+	bool CanHitStagger() const;
+	void StartHitStagger(float Duration, UAnimSequence* Animation);
+	/** true while staggering: the state does not run. */
+	bool UpdateHitStagger(float DeltaTime);
+	void StopHitStagger();
+	bool bHitStaggering = false;
+	float HitStaggerStartedAt = 0.f;
+	float HitStaggerUntil = -BIG_NUMBER;
+	float LegSlowUntil = -BIG_NUMBER;
+	float LimpUntil = -BIG_NUMBER;
+	float ArmWeakUntil = -BIG_NUMBER;
+	/** Times of the hits on each EEnemyBodyPart that count for its next big reaction. */
+	TArray<float> RecentPartHits[static_cast<int32>(EEnemyBodyPart::Count)];
+	float BigHitReactionReadyAt[static_cast<int32>(EEnemyBodyPart::Count)] = {};
 
 	// <Aim Dodge>
 	/** Steps aside when it sees that the player points a gun at it. */

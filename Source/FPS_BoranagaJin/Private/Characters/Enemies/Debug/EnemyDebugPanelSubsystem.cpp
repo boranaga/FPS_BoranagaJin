@@ -77,6 +77,7 @@ void UEnemyDebugPanelSubsystem::DescribeEnemy(const AEnemyBase& Enemy, TArray<FS
 
 	if (StateMachine->IsOpeningDoor()) { OutLines.Add(TEXT("Door      ") + StateMachine->DescribeDoorOpen()); }
 	if (StateMachine->IsGasBlind() || StateMachine->IsGasPanicking()) { OutLines.Add(StateMachine->IsGasPanicking() ? TEXT("Gas       panic") : TEXT("Gas       blind")); }
+	if (const FString Hurt = StateMachine->DescribeHitReaction(); !Hurt.IsEmpty()) { OutLines.Add(TEXT("Hit       ") + Hurt); }
 	if (StateMachine->IsAimDodging()) { OutLines.Add(TEXT("Aim       dodging")); }
 	else if (StateMachine->GetAimNotice() > 0.f) { OutLines.Add(FString::Printf(TEXT("Aim       noticed %.0f%%"), StateMachine->GetAimNotice() * 100.f)); }
 

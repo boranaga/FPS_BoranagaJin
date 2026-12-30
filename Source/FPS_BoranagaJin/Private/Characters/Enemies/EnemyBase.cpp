@@ -145,11 +145,57 @@ float AEnemyBase::ReceiveDamage(const FDamageParams& DamageInfo)
 
 	if (!HealthComponent->IsDead() && StateMachineComponent)
 	{
+		// Only bullets tell where they came from. Before the reaction to the damage, which may already be flight.
+		const bool bBullet = DamageInfo.DamageType == EGameDamageType::Bullet || DamageInfo.DamageType == EGameDamageType::Melee;
+		if (bBullet && AppliedDamage > 0.f && !DamageInfo.HitDirection.IsNearlyZero())
+		{
+			StateMachineComponent->NotifyBodyPartHit(FindHitBone(DamageInfo.ImpactPoint, DamageInfo.HitDirection, DamageInfo.HitBoneName), DamageInfo.HitDirection);
+		}
 		StateMachineComponent->NotifyDamageReceived(AppliedDamage, DamageInstigator, DamageInfo.DamageType);
 	}
 
 	//------------------------------------------------
 	return AppliedDamage;
+}
+
+FName AEnemyBase::FindHitBone(const FVector& ImpactPoint, const FVector& Direction, FName GivenBone) const
+{
+	USkeletalMeshComponent* Body = GetMesh();
+	const FVector Dir = Direction.GetSafeNormal();
+	if (!Body || !Body->GetSkeletalMeshAsset() || Dir.IsNearlyZero()) { return GivenBone; }
+	const FVector Start = ImpactPoint - Dir * 60.f;
+	const FVector End = ImpactPoint + Dir * 300.f;
+
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(EnemyHitBone), false);
+	FHitResult Hit;
+	bool bHit = Body->LineTraceComponent(Hit, Start, End, Params);
+	const FName HeadBone(TEXT("head"));
+	if (HeadHitRadius > 0.f && Body->GetBoneIndex(HeadBone) != INDEX_NONE)
+	{
+		const FVector Bone = Body->GetBoneLocation(HeadBone);
+		const FVector Center = Bone + (Bone - Body->GetBoneLocation(Body->GetParentBone(HeadBone))).GetSafeNormal() * HeadHitOffset;
+		const float Along = FVector::DotProduct(Center - Start, Dir);
+		if (FVector::Dist(Center, Start + Dir * Along) <= HeadHitRadius && (!bHit || Along - HeadHitRadius < Hit.Distance)) { return HeadBone; }
+	}
+	if (bHit) { return Hit.BoneName; }
+	if (GivenBone != NAME_None) { return GivenBone; }
+	// Just past the bodies, which are thinner than the mesh.
+	bHit = Body->SweepComponent(Hit, Start, End, FQuat::Identity, FCollisionShape::MakeSphere(12.f));
+	return bHit ? Hit.BoneName : FName(TEXT("spine_02"));
+}
+
+EEnemyBodyPart AEnemyBase::GetBodyPart(FName Bone) const
+{
+	const USkeletalMeshComponent* Body = GetMesh();
+	for (FName Name = Bone; Body && Name != NAME_None; Name = Body->GetParentBone(Name))
+	{
+		const FString Text = Name.ToString();
+		if (Text == TEXT("head") || Text.StartsWith(TEXT("neck"))) { return EEnemyBodyPart::Head; }
+		const bool bLeft = Text.EndsWith(TEXT("_l")) || Text.Contains(TEXT("_l_"));
+		if (Text.StartsWith(TEXT("upperarm_")) || Text.StartsWith(TEXT("u_lowerarm_"))) { return bLeft ? EEnemyBodyPart::ArmLeft : EEnemyBodyPart::ArmRight; }
+		if (Text.StartsWith(TEXT("thigh_"))) { return bLeft ? EEnemyBodyPart::LegLeft : EEnemyBodyPart::LegRight; }
+	}
+	return EEnemyBodyPart::Torso;
 }
 
 bool AEnemyBase::IsDead() const
