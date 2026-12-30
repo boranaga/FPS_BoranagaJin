@@ -174,6 +174,9 @@ public:
 	virtual void OnBeforeSave() override;
 	virtual void OnAfterLoad() override;
 	virtual void RestoreDestructibleObject() override;
+	/** The nearest of the panels, in the cab and at the floors. */
+	virtual FVector GetRepairPoint(const FVector& ViewLocation) const override;
+	virtual float GetRepairViewRadius() const override { return 45.f; }
 
 protected:
 	virtual void OnConstruction(const FTransform& Transform) override;

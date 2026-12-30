@@ -1,9 +1,9 @@
 # 무기 부착물 시스템 (AWeaponAttachmentItem)
 
 - 작성일: 2026-12-28
-- 기준: 커밋 `139ad222` (브랜치 `Boranaga`)를 분석한 뒤 소음기를 추가했다(커밋 `8dc0b9c9`). 2026-12-30에 무기 간 부착물 이동을 추가했고, 이 변경은 아직 커밋되지 않았다.
-- 상태: **장착, 교체, 해제, 무기 간 이동, 저장, 버리기, 무기 라이트, 소음기까지 구현되어 있다. 실제로 쓰는 슬롯은 `Light`와 `Muzzle`이고, `Optic`과 `Underbarrel`은 이름만 있다.**
-- 확인 방법: 소음기는 빌드, 자동 테스트, 렌더링 이미지, 출력 소리 측정으로 확인했다(6장). 나머지는 C++ 코드와 에셋 값을 읽고 정리했다. PIE로 플레이해 보지는 않았고, 9장의 문제점도 재현해 보지는 않았다.
+- 기준: 커밋 `139ad222` (브랜치 `Boranaga`)를 분석한 뒤 소음기를 추가했다(커밋 `8dc0b9c9`). 2026-12-30에 무기 간 부착물 이동(커밋 `d539d9c4`)과 인벤토리 밖으로 버리기, 조준경을 추가했다. 버리기와 조준경은 아직 커밋되지 않았다.
+- 상태: **장착, 교체, 해제, 무기 간 이동, 저장, 버리기, 무기 라이트, 소음기, 조준경까지 구현되어 있다. 실제로 쓰는 슬롯은 `Light`, `Muzzle`, `Optic`이고, `Underbarrel`은 이름만 있다.**
+- 확인 방법: 소음기는 빌드, 자동 테스트, 렌더링 이미지, 출력 소리 측정으로, 조준경은 자동 테스트와 게임 화면으로 확인했다(6장, 7장). 나머지는 C++ 코드와 에셋 값을 읽고 정리했다. PIE로 플레이해 보지는 않았고, 10장의 문제점도 재현해 보지는 않았다.
 
 함께 볼 문서: [손전등 시스템](Flashlight_System.md), [인벤토리 분석](InventorySystem_Analysis.md), [적 상태머신 분석](EnemyStateMachine_Analysis.md), [사다리](Ladder_Design.md), [아이템 스폰 사용법](ItemSpawnSystem_Usage.md)
 
@@ -15,7 +15,8 @@
 AItem
 └─ AWeaponAttachmentItem          부착과 분리, 풀 처리 (모든 부착물 공통)
    ├─ AWeaponLightAttachmentItem       스포트라이트, 켜고 끄기, 적 감지 등록
-   └─ AWeaponSuppressorAttachmentItem  총성, 발사음, 총구 화염을 줄이는 값
+   ├─ AWeaponSuppressorAttachmentItem  총성, 발사음, 총구 화염을 줄이는 값
+   └─ AWeaponOpticAttachmentItem       배율, 렌즈 화면, 조준 위치와 속도
 ```
 
 역할은 다음과 같이 나뉜다.
@@ -36,8 +37,10 @@ AItem
 | `Items/Weapons/WeaponAttachmentItem` | 부착물 기본 클래스 |
 | `Items/Weapons/WeaponLightAttachmentItem` | 무기 라이트 |
 | `Items/Weapons/WeaponSuppressorAttachmentItem` | 소음기 |
+| `Items/Weapons/WeaponOpticAttachmentItem` | 조준경 |
+| `Items/Weapons/WeaponOpticTests.cpp` | 조준경 자동 테스트 (`FPS.WeaponAttachment.Optic*`, `FPS.WeaponOpticRuntime.Aim`) |
 | `Items/Weapons/WeaponSuppressorTests.cpp` | 소음기 자동 테스트. 커밋 `0e9acb7c`부터 전체가 주석 처리되어 실행되지 않는다 |
-| `Items/Weapons/WeaponAttachmentMoveTests.cpp` | 무기 간 이동 자동 테스트 (`FPS.WeaponAttachment.Move*`, `FPS.WeaponAttachmentRuntime.Drag`) |
+| `Items/Weapons/WeaponAttachmentMoveTests.cpp` | 무기 간 이동과 버리기 자동 테스트 (`FPS.WeaponAttachment.Move*`, `.DropFromWeapon`, `FPS.WeaponAttachmentRuntime.Drag`) |
 | `Items/Weapons/WeaponAttachmentSlot.h` | 슬롯 enum, 저장 구조체 |
 | `Items/Weapons/Weapon.h` | 슬롯 설정과 장착 목록 선언 |
 | `Items/Weapons/WeaponAttachments.cpp` | `AWeapon` 중 부착물 관련 함수의 구현 |
@@ -62,18 +65,21 @@ AItem
 | `Items/ItemPickUp/BP_PickUp_Suppressor` | `BP_PickUp_WeaponLight`를 복제해 메시와 `ItemClass`를 바꿨다 |
 | `Weapons/BP_Weapon_Rifle`, `_Pistol`, `_ShotGun` | `AttachmentSockets` (아래 표) |
 | `UI/WBP_WeaponInventorySlot_Rifle`, `_Pistol`, `_Shotgun` | 세 무기의 `InventorySlotWidgetOverride` |
-| `UI/WBP_WeaponAttachmentSlot_Light`, `_Muzzle` | `SlotType`이 `Light`, `Muzzle`인 부착물 칸 |
+| `UI/WBP_WeaponAttachmentSlot_Light`, `_Muzzle`, `_Optic` | `SlotType`이 `Light`, `Muzzle`, `Optic`인 부착물 칸 |
 | `UI/SuppressorIMG` | 소음기 아이콘. 메시를 렌더링해 만들었다 |
-| `DataTables/DT_Item` | `WeaponLight`, `Suppressor` 행 |
+| `Items/BP_RedDotSightItem`, `BP_Scope2xItem`, `_4x`, `_8x`와 `BP_PickUp_*` | 조준경 네 종류와 픽업 |
+| `Items/Optic/M_ScopeLens`, `MI_ScopeLens_*` | 렌즈 머티리얼과 십자선 |
+| `UI/RedDotSightIMG`, `Scope2xIMG`, `Scope4xIMG`, `Scope8xIMG` | 조준경 아이콘 |
+| `DataTables/DT_Item` | `WeaponLight`, `Suppressor`, `RedDotSight`, `Scope2x`, `Scope4x`, `Scope8x` 행 |
 
 경로는 `Content/BORANAGA` 기준이다. 무기별로 쓸 수 있는 슬롯은 다음과 같다.
 
-| 무기 | `Light` | `Muzzle` |
-|---|---|---|
-| 라이플 | O (`Light` 소켓) | O (`Suppressor` 소켓) |
-| 피스톨 | X | O (`Suppressor` 소켓) |
-| 샷건 | O (`Light` 소켓) | X |
-| 플레어건, 로켓런처 | X | X |
+| 무기 | `Light` | `Muzzle` | `Optic` |
+|---|---|---|---|
+| 라이플 | O (`Light` 소켓) | O (`Suppressor` 소켓) | O, 8배율까지 |
+| 피스톨 | X | O (`Suppressor` 소켓) | O, 레드도트만 |
+| 샷건 | O (`Light` 소켓) | X | O, 2배율까지 |
+| 플레어건, 로켓런처 | X | X | X |
 
 ## 2. AWeaponAttachmentItem
 
@@ -133,7 +139,7 @@ AItem
 | `MountedAttachments` | 슬롯 → 붙어 있는 부착물. 실행 중에만 있다 |
 | `SavedAttachments` | 저장과 복원 때만 잠깐 채우는 배열 |
 
-슬롯은 `None`, `Light`, `Optic`, `Underbarrel`, `Muzzle`이다. `Optic`과 `Underbarrel`은 이 슬롯을 쓰는 부착물 클래스도, 켜 둔 무기도 없다.
+슬롯은 `None`, `Light`, `Optic`, `Underbarrel`, `Muzzle`이다. `Underbarrel`은 이 슬롯을 쓰는 부착물 클래스도, 켜 둔 무기도 없다.
 
 ### 3.2 함수
 
@@ -147,6 +153,8 @@ AItem
 | `RefreshAttachmentPresentation` | 모든 부착물에 `OnMountPresentationChanged`를 부른다 |
 | `TryToggleMountedLight` | `Light` 슬롯의 라이트를 켜고 끈다. 라이트가 없으면 `false` |
 | `GetMountedSuppressor` | `Muzzle` 슬롯의 소음기. 없으면 `nullptr` |
+| `GetMountedOptic` | `Optic` 슬롯의 조준경. 없으면 `nullptr` |
+| `GetSightTransform` | 조준할 때 화면 중앙에 놓을 위치. 조준경이 있으면 조준경, 없으면 `Aim` 소켓 |
 
 `IsAttachmentSlotEnabled`와 `GetMountedAttachment`만 Blueprint에서 부를 수 있다. 붙이고 떼는 함수는 `private`이고 `UInventorySystemComponent`만 friend다.
 
@@ -178,6 +186,12 @@ AItem
  → UPlayerDisplayWidget::RequestWeaponAttachmentMove
  → UPlayerUISubsystem::RequestWeaponAttachmentMove
  → UInventorySystemComponent::TryMoveWeaponAttachment
+
+부착물 칸 → 인벤토리 영역 밖
+ → UPlayerDisplayWidget::NativeOnDrop
+ → UPlayerUISubsystem::RequestWeaponAttachmentDrop
+ → UInventorySystemComponent::TryDropWeaponAttachment
+ → AItem::CreateDroppedItemPickUp, AWeapon::RemoveAttachment
 ```
 
 | 조작 | 조건 | 결과 |
@@ -190,7 +204,8 @@ AItem
 | 부착물 칸 → 다른 무기의 찬 부착물 칸 | 슬롯 종류가 같음 | 두 부착물이 서로 바뀐다 |
 | 부착물 칸 → 종류가 다른 부착물 칸 | | 실패. 원래 자리에 그대로 있다 |
 | 부착물 칸 → 원래 있던 칸 | | 아무 일도 없다 |
-| 부착물 칸 → 인벤토리 바깥 | | 아무 일도 없다. 버리려면 먼저 가방으로 옮긴다 |
+| 부착물 칸 → 인벤토리 영역 밖 | | 무기에서 떨어지고 픽업이 바닥에 생긴다(4.3절) |
+| 부착물 칸 → 인벤토리 패널의 빈 곳 | | 아무 일도 없다 |
 
 `TryTransferWeaponAttachment`는 다음을 지킨다.
 
@@ -212,6 +227,14 @@ AItem
 
 - **무기를 버릴 때**: 픽업이 부착물까지 포함한 저장 데이터를 가진다. 원래 무기와 부착물 액터는 정리되고, 다시 주우면 데이터로부터 새로 만들어 붙인다.
 - **가방의 부착물을 버릴 때**: 일반 아이템과 같다.
+- **무기에 붙은 부착물을 버릴 때**: 부착물 칸에서 인벤토리 영역 밖으로 끌어다 놓는다. 무기는 그대로 있고 부착물만 픽업이 된다.
+
+무기에 붙은 부착물을 버리는 `TryDropWeaponAttachment`는 다음을 지킨다.
+
+- 영역 밖의 기준과 픽업이 놓이는 위치는 가방 아이템을 버릴 때와 같다. 확인 창은 없다. `bAllowDropOnInventoryBackground`를 끄면 부착물도 버려지지 않는다.
+- 픽업을 먼저 만들고, 성공했을 때만 무기에서 뗀다. 픽업을 만들지 못하면 부착물은 켜진 라이트까지 그대로 남는다.
+- 가방을 거치지 않으므로 가방이 가득 차 있어도 된다.
+- 켜진 라이트는 꺼진다. 다시 주우면 같은 부착물(`InstanceID`)이고, 꺼진 상태다.
 
 ### 4.4 소유 판정
 
@@ -348,16 +371,74 @@ R = min(5000, FiringSoundRange 3000 × FiringSoundLoudness 2.0 × 0.25) = 1500cm
 - 실제 출력 소리를 녹음해 비교했다(라이플, 3발씩). 전체 크기는 약 9dB, 4~8kHz는 약 17dB, 8kHz 위는 약 20dB 줄었다.
 - 위치와 크기는 위 이미지로 확인했다. 조준 자세, 달리기 자세, 어두운 곳에서의 화염은 보지 않았다.
 
-## 7. UI
+## 7. AWeaponOpticAttachmentItem (조준경)
+
+레드도트 사이트, 2배율, 4배율, 8배율 조준경을 클래스 하나로 구현했다. 종류의 차이는 BP 값뿐이다.
+
+![왼쪽 위부터 레드도트, 2배율, 4배율, 8배율, 야간투시 중 2배율, 인벤토리](Images/WeaponOptic_Result.jpg)
+
+### 7.1 종류와 무기 제한
+
+| 아이템 | 배율 | 조준 속도 | `EyeDistance` | 희귀도 | 라이플 | 샷건 | 피스톨 |
+|---|---|---|---|---|---|---|---|
+| `BP_RedDotSightItem` | 1 (기존 조준 줌 FOV 60) | 100% | 10 | Uncommon | O | O | O |
+| `BP_Scope2xItem` | 2 | 100% | 6.4 | Uncommon | O | O | X |
+| `BP_Scope4xItem` | 4 | 85% | 5.9 | Rare | O | X | X |
+| `BP_Scope8xItem` | 8 | 70% | 6.1 | Epic | O | X | X |
+
+- 무기의 `MaxOpticMagnification`(라이플 8, 샷건 2, 피스톨 1)보다 배율이 높으면 `CanMountAttachment`가 거절한다. 가방에서 붙일 때, 무기 간에 옮기거나 맞바꿀 때, 저장을 불러올 때 모두 같은 규칙이다.
+- 플레어건과 로켓런처에는 `Optic` 소켓이 없어 붙일 수 없다.
+- 4배율은 8배율과 같은 모델(`SM_UTC_Sight`)을 줄여서 쓴다.
+- 라이플은 조준경을 붙이면 내장 조준기(`ComponentsHiddenByOptic`: `SK_Aim`, `SKM_Aim_Glass`)를 숨기고, 떼면 다시 보인다.
+- **샷건은 원래 조준이 없고 우클릭이 점사다. 조준경을 붙인 동안은 우클릭이 조준이 되고 점사는 쓸 수 없다.** 떼면 원래대로 돌아온다.
+
+### 7.2 렌즈 확대
+
+- 배율이 1보다 크면 **렌즈 안만 확대되고 주변 시야는 그대로다.** 배율은 조준하지 않은 화면을 기준으로 한다.
+- 조준하는 동안에만 `USceneCaptureComponent2D`가 플레이어 카메라 위치에서 한 번 더 렌더링한다. 탄이 나가는 위치와 방향이 같으므로 십자선 중앙이 탄착점이다. 플레이어와 무기, 부착물은 이 화면에서 뺀다.
+- 화각은 `GetImageFOV` = `2·atan((LensRadius·크기 / EyeDistance) / Magnification)`이다.
+- 해상도는 화면에서 렌즈가 차지하는 크기에 맞추고 `MaxImageSize`(1024)를 넘지 않는다. 조준을 풀면 렌더 타깃을 해제한다.
+- 렌즈 화면은 노출을 적용하지 않은 HDR 값이고 `M_ScopeLens`(Unlit)가 Emissive로 그린다. 노출, 색 보정, 야간투시의 녹색은 본 화면에서 한 번만 적용된다.
+- 야간투시를 켜면 렌즈 화면에도 적외선 조명이 보이고, 십자선은 밝은 녹색에 묻히지 않도록 검은색으로 바뀐다.
+
+### 7.3 조준 자세와 감도
+
+- 조준 위치는 무기의 `Aim` 소켓 대신 조준경의 `GetSightTransform`을 쓴다(`AWeapon::GetSightTransform`). `EyeDistance`는 눈과 렌즈 사이의 거리다. **너무 줄이면 뒤쪽 링이 카메라의 근접 평면(5cm)에 잘린다.**
+- 렌즈가 화면 중앙에서 최대 0.5cm 벗어나던 문제가 있어, `ABP_PlayerCharacter`의 `RightArmIK`에서 마지막 FABRIK 두 개의 정밀도를 0.01, 최대 반복을 50으로 바꿨다. 기계식 조준과 다른 무기에도 적용된다.
+- 마우스 감도는 배율만큼 자동으로 낮아지고, 설정의 2·4·8배율 감도 배율이 추가로 곱해진다. [설정 문서 5.1절](GameSettingsSystem_Design.md#51-마우스-감도와-ads)
+- 조준 중에 조준경을 떼거나 바꾸면 조준이 풀린다.
+
+### 7.4 GPU 부담
+
+RTX 4060 Ti, 1920×1080, `LV_Boranaga_5` 시작 위치에서 상태마다 1초씩 잰 평균이다.
+
+| 상태 | GPU 시간 |
+|---|---|
+| 조준하지 않음 | 8.0ms |
+| 레드도트 | 7.6ms |
+| 2배율 / 4배율 / 8배율 | 11.0 / 11.1 / 11.6ms |
+| 8배율 + 야간투시 | 11.8ms |
+
+확대 조준경으로 조준하는 동안 약 3~3.6ms가 늘어난다. `bIndirectLightInImage`(렌즈 안 Lumen 간접광)를 꺼도 0.2~0.4ms만 줄어 기본값은 켬이다. 부담을 줄이려면 `MaxImageSize`를 낮춰 본다. 한 장소에서 잰 값이므로 조명이 많은 방에서는 다를 수 있다.
+
+### 7.5 확인한 것
+
+- `FPS.WeaponAttachment.OpticFit`: 무기별 제한, 무기 간 이동과 교환 거절, 버렸다 주워도 붙어 있는지
+- `FPS.WeaponAttachment.OpticAim`: 배율 계산, 렌즈 중앙 정렬(오차 0.1cm 미만), 조준 속도, 감도, 렌즈 화면 켜고 끄기, 떼면 조준 해제
+- `FPS.WeaponAttachment.OpticShotgunInput`: 샷건의 우클릭이 조준경을 붙이면 조준, 떼면 원래 동작으로 바뀌는지와 조준 정렬
+- `FPS.WeaponOpticRuntime.Aim`: `-game` 화면에서 네 종류로 조준, 야간투시, 인벤토리 칸, GPU 시간. 실행 방법은 `WeaponOpticTests.cpp` 맨 위에 있다.
+- 조준경 모델은 원본이 삼각형 1,000~2,500개라 가까이서 보면 링이 각져 보인다.
+
+## 8. UI
 
 - `UInventoryUIWidget`은 무기에 `InventorySlotWidgetOverride`가 있으면 기본 슬롯 대신 그 위젯을 만든다. 부착물 칸은 이 위젯 안에 배치되어 있다.
 - `UWeaponInventorySlotWidget`은 자기 `WidgetTree`에서 `UWeaponAttachmentSlotWidget`을 모두 찾아 갱신한다. 칸을 늘릴 때 C++ 수정은 필요 없다.
 - 부착물 칸은 무기가 그 슬롯을 지원할 때만 보인다. 부착물이 없으면 아이콘만 숨긴다.
 - 부착물 칸 위에서 누르면 무기 슬롯은 입력을 처리하지 않는다. 그래서 무기가 아니라 부착물이 끌린다.
-- `FPS.WeaponAttachmentRuntime.Drag`는 게임 화면에서 마우스 입력을 넣어 무기 간 드래그를 확인한다. 실행 방법은 `WeaponAttachmentMoveTests.cpp` 맨 위에 있다.
+- `FPS.WeaponAttachmentRuntime.Drag`는 게임 화면에서 마우스 입력을 넣어 무기 간 드래그와 인벤토리 밖으로 버리기를 확인한다. 실행 방법은 `WeaponAttachmentMoveTests.cpp` 맨 위에 있다.
 - 드래그하는 동안 내용이 바뀌는 경우는 `Revision`과 `InstanceID`로 걸러낸다. 드래그를 시작한 때와 다르면 놓아도 무시한다.
 
-## 8. 저장과 복원
+## 9. 저장과 복원
 
 **저장** (`AWeapon::WriteItemSaveData`): 붙어 있는 부착물마다 슬롯과 `FItemInstanceSaveData`를 `SavedAttachments`에 채운 뒤 무기 데이터에 포함한다. 부착물 하나라도 저장하지 못하면 무기 저장도 실패한다.
 
@@ -371,7 +452,7 @@ R = min(5000, FiringSoundRange 3000 × FiringSoundLoudness 2.0 × 0.25) = 1500cm
 
 붙어 있는 부착물 액터는 무기 데이터에 들어 있으므로, `SaveGameSubsystem`은 월드 액터를 저장할 때 건너뛴다.
 
-## 9. 발견한 문제점
+## 10. 발견한 문제점
 
 코드를 읽어 찾은 것이며, 1, 3, 4번은 아직 고치지 않았다.
 
@@ -393,9 +474,9 @@ R = min(5000, FiringSoundRange 3000 × FiringSoundLoudness 2.0 × 0.25) = 1500cm
 
 **5. 테스트.** 무기 간 이동은 `FPS.WeaponAttachment.Move*`로 확인한다. 붙이기, 떼기, 저장 후 복원을 보는 `WeaponSuppressorTests.cpp`는 주석 처리되어 있어 지금은 실행되지 않는다. 파일 안의 `FScope`, `FTestBase`가 `ThrowableTests`의 이름과 겹쳐 빌드가 깨질 수 있으므로, 되살리려면 두 이름을 바꿔야 한다(복사본에서 바꿔 실행했을 때 4개 모두 통과했다). 가방에서 찬 칸으로 교체할 때 가방 칸이 유지되는지, 무기를 버렸다 주워도 부착물이 남는지는 아직 테스트가 없다.
 
-## 10. 새 부착물 추가하기
+## 11. 새 부착물 추가하기
 
-예를 들어 조준경을 추가한다면 다음 순서로 한다.
+조준경(`Optic`)을 예로 들면 다음 순서로 한다. 배율만 다른 조준경은 `AWeaponOpticAttachmentItem`의 BP와 데이터만 추가하면 된다.
 
 1. **클래스**: 메시만 붙는다면 `AWeaponAttachmentItem`의 BP로 충분하다. 붙었을 때 기능이 있으면 C++ 하위 클래스에서 `OnMountPresentationChanged`를 재정의한다.
 2. **BP 기본값**
@@ -414,15 +495,20 @@ R = min(5000, FiringSoundRange 3000 × FiringSoundLoudness 2.0 × 0.25) = 1500cm
 - `MountTransform`은 무기별로 다르게 할 수 없다. 무기에 따른 차이는 소켓 위치로 맞춘다.
 - 새 슬롯 종류는 `EWeaponAttachmentSlot`의 **맨 뒤에** 추가하고, 기존 이름은 바꾸지 않는다. 저장 데이터가 이 값을 쓴다.
 - 배터리 잔량처럼 유지할 값은 하위 클래스에 `UPROPERTY(SaveGame)`으로 두면 무기와 함께 저장된다.
-- 총성, 발사음, 총구 화염은 소음기처럼 `AWeapon`이 부착물의 값을 읽어 적용한다(6.3절). 조준 배율이나 반동을 바꾸는 통로는 아직 없으므로, `Optic`과 `Underbarrel`에 기능을 넣을 때 같은 방식으로 추가한다.
+- 총성, 발사음, 총구 화염은 소음기처럼 `AWeapon`이 부착물의 값을 읽어 적용한다(6.3절). 조준 배율과 위치는 조준경이 바꾼다(7장). 반동을 바꾸는 통로는 아직 없으므로, `Underbarrel`에 기능을 넣을 때 같은 방식으로 추가한다.
 - 한손 무기에 `Light` 슬롯을 켜면, 라이트를 붙인 동안 손전등 키가 무기 라이트만 조작한다. 왼손 손전등과 함께 쓸 때의 규칙을 먼저 정해야 한다.
 
-## 11. PIE에서 확인할 것
+## 12. PIE에서 확인할 것
 
 - [ ] 라이플과 피스톨에 소음기를 끌어다 붙일 수 있고, 샷건에는 칸이 없다
 - [ ] 라이플과 샷건 사이에 라이트를, 라이플과 피스톨 사이에 소음기를 직접 끌어 옮길 수 있다
 - [ ] 두 무기에 모두 부착물이 있으면 서로 바뀐다
+- [ ] 부착물을 인벤토리 밖으로 끌어다 놓으면 바닥에 떨어지고, 다시 주워 붙일 수 있다
 - [ ] 조준할 때 소음기가 조준점을 가리지 않는다
+- [ ] 조준경 네 종류의 조준 자세, 렌즈 크기, 십자선이 보기 편하다
+- [ ] 배율별 조준 속도와 마우스 감도가 적당하고, 설정의 2·4·8배율 감도가 적용된다
+- [ ] 움직이거나 사격할 때 렌즈 화면이 자연스럽고 프레임이 충분하다
+- [ ] 샷건은 조준경을 붙이면 우클릭이 조준, 떼면 점사다
 - [ ] 소음기를 붙인 발사음이 자연스럽다. 아니면 6.2절의 볼륨과 필터를 조절한다
 - [ ] 약 14m 밖의 적이 소음기 총성에 반응하지 않는다
 - [ ] 어두운 곳에서 총구 화염의 크기가 적당하다

@@ -12,6 +12,8 @@
 
 APowerGenerator::APowerGenerator()
 {
+	bRepairable = true;
+	RepairSettings = FRepairSettings(5.f, 1, 15.f, 3);
 	PrimaryActorTick.bCanEverTick = false;
 }
 

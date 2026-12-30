@@ -246,6 +246,8 @@ $$t_{next}=t_{now}+U(\min(c_1,c_2),\max(c_1,c_2))$$
 
 ### 5.4 상태별 연출
 
+> 2026-12-30 갱신: 표의 호흡 Intensity와 아래의 루프 방식 호흡 설명은 이전 코드의 기록이다. 해당 코드는 삭제했고, 숨소리는 `UEnemyBreathingComponent`가 맡는다. [EnemyBreathing_System.md](EnemyBreathing_System.md)를 참고한다.
+
 | 상태 | 순간 음성 | 반복 음성 | 호흡 Intensity |
 | --- | --- | --- | --- |
 | Idle | 없음 | IdleVocal | 0.2 |

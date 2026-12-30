@@ -17,6 +17,7 @@
 #include "Items/Weapons/WeaponCamShakeBase.h"
 #include "Items/Weapons/WeaponInterface.h"
 #include "Items/Weapons/WeaponSuppressorAttachmentItem.h"
+#include "Items/Weapons/WeaponOpticAttachmentItem.h"
 #include "UI/AmmoCounterWidget.h"
 #include "UI/WeaponAimUIWidget.h"
 #include "PlayerUISubsystem.h"
@@ -1793,6 +1794,8 @@ bool AWeapon::ShouldHoldToAim() const
 bool AWeapon::ShouldBindRightMouseToAds() const
 {
 	if (!AdsSettings.bEnableADS) return false;
+	// An optic is for aiming, so it replaces the alt fire of weapons like the shotgun.
+	if (GetMountedOptic()) return true;
 	return AdsSettings.bRightMouseOverridesAltFire || RightMouseAction == EWeaponAction::WeaponAction_Zoom;
 }
 
@@ -1814,6 +1817,13 @@ void AWeapon::RequestAdsCameraZoom()
 	if (!IsValid(Character)) return;
 	UPlayerCameraComponent* CameraComponent = Character->GetPlayerCameraComponent();
 	if (!IsValid(CameraComponent)) return;
+	// A scope magnifies only inside its lens.
+	const AWeaponOpticAttachmentItem* Optic = GetMountedOptic();
+	if (Optic && Optic->IsMagnified())
+	{
+		ReleaseAdsCameraZoom();
+		return;
+	}
 
 	if (AdsZoomRequestHandle.IsValid() && CameraComponent->UpdateZoomRequest(AdsZoomRequestHandle, AdsSettings.ZoomRequest))
 	{

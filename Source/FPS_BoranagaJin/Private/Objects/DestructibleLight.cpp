@@ -14,6 +14,9 @@
 
 ADestructibleLight::ADestructibleLight()
 {
+	bRepairable = true;
+	RepairSettings = FRepairSettings(2.f, 1, 4.f, 1);
+	RepairSettings.Reach = 350.f;
 	PrimaryActorTick.bCanEverTick = false;
 
 	LightRoot = CreateDefaultSubobject<USceneComponent>(TEXT("LightRoot"));
@@ -577,6 +580,12 @@ void ADestructibleLight::OnAfterLoad()
 		// Legacy save or no pending timer: start a fresh flicker interval.
 		ScheduleNextFlicker();
 	}
+}
+
+void ADestructibleLight::HandleDamageRepaired()
+{
+	Super::HandleDamageRepaired();
+	EvaluateMalfunctionState();
 }
 
 void ADestructibleLight::RestoreDestructibleObject()

@@ -32,6 +32,7 @@ class UBloodTrailComponent;
 class UPlayerCameraComponent;
 class UInventorySystemComponent;
 class UInteractionComponent;
+class UPlayerRepairComponent;
 class UPickupMotionComponent;
 class UPlayerBreathingComponent;
 class UPlayerHeartbeatComponent;
@@ -347,8 +348,10 @@ protected:
 	void HandleLookInput(const FInputActionValue& Value);
 	/** Cuts the yaw input to the view range on a ladder. */
 	float LimitLadderLook(float YawInput) const;
+public:
 	/** 플레이어 감도·반전·조준 배율. 시점 회전과 반동 회복이 같은 값을 쓴다. */
 	FVector2D GetLookInputScale();
+protected:
 	void StartJumpInput();
 	void StopJumpInput();
 	void StartShiftInput();
@@ -428,6 +431,9 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Component")
 	TObjectPtr<UPickupMotionComponent> PickupMotionComponent;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Component")
+	TObjectPtr<UPlayerRepairComponent> RepairComponent;
+
 	UPROPERTY(
 		EditDefaultsOnly,
 		BlueprintReadOnly,
@@ -445,6 +451,8 @@ protected:
 		const FInputActionValue& InputActionValue
 	);
 
+	void InputInteractEnd(const FInputActionValue& InputActionValue);
+
 	void InputEscape(const FInputActionValue& InputActionValue);
 
 public:
@@ -455,5 +463,6 @@ public:
 	}
 
 	UPickupMotionComponent* GetPickupMotionComponent() const { return PickupMotionComponent; }
+	UPlayerRepairComponent* GetRepairComponent() const { return RepairComponent; }
 #pragma endregion
 };

@@ -6,6 +6,7 @@
 #include "Characters/Enemies/EnemyStateMachineComponent.h"
 #include "Characters/HealthComponent.h"
 #include "Characters/StaminaComponent.h"
+#include "SoundSystem/EnemyBreathingComponent.h"
 
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
@@ -76,6 +77,8 @@ void UEnemyDebugPanelSubsystem::DescribeEnemy(const AEnemyBase& Enemy, TArray<FS
 
 	if (StateMachine->IsOpeningDoor()) { OutLines.Add(TEXT("Door      ") + StateMachine->DescribeDoorOpen()); }
 	if (StateMachine->IsGasBlind() || StateMachine->IsGasPanicking()) { OutLines.Add(StateMachine->IsGasPanicking() ? TEXT("Gas       panic") : TEXT("Gas       blind")); }
+	if (StateMachine->IsAimDodging()) { OutLines.Add(TEXT("Aim       dodging")); }
+	else if (StateMachine->GetAimNotice() > 0.f) { OutLines.Add(FString::Printf(TEXT("Aim       noticed %.0f%%"), StateMachine->GetAimNotice() * 100.f)); }
 
 	const UHealthComponent* Health = Enemy.FindComponentByClass<UHealthComponent>();
 	const UStaminaComponent* Stamina = Enemy.FindComponentByClass<UStaminaComponent>();
@@ -83,6 +86,11 @@ void UEnemyDebugPanelSubsystem::DescribeEnemy(const AEnemyBase& Enemy, TArray<FS
 	{
 		OutLines.Add(FString::Printf(TEXT("HP / ST   %.0f/%.0f   %.0f/%.0f"), Health->GetCurrentHealth(), Health->GetMaxHealth(),
 			Stamina->GetCurrentStamina(), Stamina->GetMaxStamina()));
+	}
+
+	if (const UEnemyBreathingComponent* Breathing = Enemy.GetBreathingComponent())
+	{
+		OutLines.Add(TEXT("Breath    ") + Breathing->DescribeBreath());
 	}
 
 	if (!StateMachine->IsStrategicModeActive())

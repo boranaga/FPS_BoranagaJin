@@ -12,6 +12,8 @@
 
 ATemperatureRegulator::ATemperatureRegulator()
 {
+	bRepairable = true;
+	RepairSettings = FRepairSettings(4.f, 1, 8.f, 2);
 	PrimaryActorTick.bCanEverTick = false;
 	StatusLamp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("StatusLamp"));
 	StatusLamp->SetupAttachment(IntactMesh);

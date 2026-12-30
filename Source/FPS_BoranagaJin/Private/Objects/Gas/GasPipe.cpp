@@ -20,6 +20,8 @@
 
 AGasPipe::AGasPipe()
 {
+    bRepairable = true;
+    RepairSettings = FRepairSettings(4.f, 1, 8.f, 2);
     MaxHealth = 300.f;
     CurrentHealth = MaxHealth;
     bCanBurn = false;
@@ -59,6 +61,37 @@ void AGasPipe::RestoreDestructibleObject()
     RebuildEffects();
     // Existing room gas and valve state deliberately remain independent.
 }
+bool AGasPipe::HasRepairableDamage() const { return !Holes.IsEmpty() || Super::HasRepairableDamage(); }
+void AGasPipe::HandleDamageRepaired()
+{
+    Super::HandleDamageRepaired();
+    Holes.Reset();
+    RebuildEffects();
+}
+bool AGasPipe::CanRepairNow(FText& OutReason) const
+{
+    if (bRepairNeedsSupplyOff && bGasSupplyEnabled)
+    {
+        OutReason = FText::FromString(TEXT("\uAC00\uC2A4 \uACF5\uAE09\uC744 \uBA3C\uC800 \uAEBC\uC57C \uD569\uB2C8\uB2E4"));
+        return false;
+    }
+    return Super::CanRepairNow(OutReason);
+}
+FVector AGasPipe::GetRepairPoint(const FVector& ViewLocation) const
+{
+    if (bDestroyed || Holes.IsEmpty()) return Super::GetRepairPoint(ViewLocation);
+    FVector Best = FVector::ZeroVector;
+    double BestDistance = MAX_dbl;
+    for (const FGasPipeHole& Hole : Holes)
+    {
+        FVector Point, Normal;
+        GetWorldHole(Hole, Point, Normal);
+        const double Distance = FVector::DistSquared(Point, ViewLocation);
+        if (Distance < BestDistance) { Best = Point; BestDistance = Distance; }
+    }
+    return Best;
+}
+float AGasPipe::GetRepairViewRadius() const { return FMath::Min(Super::GetRepairViewRadius(), 60.f); }
 void AGasPipe::SetGasSupplyEnabled(bool bEnabled)
 {
     if (!HasAuthority() || bEnabled==bGasSupplyEnabled) return;

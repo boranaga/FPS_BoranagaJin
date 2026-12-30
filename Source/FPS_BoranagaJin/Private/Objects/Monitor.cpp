@@ -28,6 +28,8 @@ namespace
 
 AMonitor::AMonitor()
 {
+	bRepairable = true;
+	RepairSettings = FRepairSettings(3.f, 1, 5.f, 1);
 	// Ticks only during a screen focus.
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.bStartWithTickEnabled = false;

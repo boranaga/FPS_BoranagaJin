@@ -17,6 +17,7 @@ void UEnemyStateMachineComponent::ApplyFlashBlind(float Duration, bool bStun)
 	if (!bStun) { return; }
 
 	FlashStunUntil = FMath::Max(FlashStunUntil, Now + Duration);
+	StopAimDodge();
 	if (!bFlashStunned)
 	{
 		bFlashStunned = true;

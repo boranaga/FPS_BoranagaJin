@@ -57,6 +57,7 @@ public:
 
 	virtual void OnAfterLoad() override;
 	virtual void RestoreDestructibleObject() override;
+	virtual FVector GetRepairPoint(const FVector& ViewLocation) const override;
 
 protected:
 	virtual void OnConstruction(const FTransform& Transform) override;

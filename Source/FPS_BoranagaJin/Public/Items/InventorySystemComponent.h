@@ -60,6 +60,8 @@ public:
 	/** Moves an attachment straight to the same slot of another weapon. A mounted one there comes back in exchange. */
 	bool TryMoveWeaponAttachment(FName FromInventoryName, int32 FromIndex, EWeaponAttachmentSlot FromSlot,
 		FName ToInventoryName, int32 ToIndex, EWeaponAttachmentSlot ToSlot);
+	/** Takes an attachment off a weapon and drops it as a pickup, without the bag. */
+	bool TryDropWeaponAttachment(FName WeaponInventoryName, int32 WeaponIndex, EWeaponAttachmentSlot SlotType);
 
 private:
 	/** nullptr unless the name is a weapon inventory and the index holds a weapon. */

@@ -255,6 +255,11 @@ void UEnemyAudioComponent::StopVocal()
 }
 
 
+bool UEnemyAudioComponent::IsVocalPlaying() const
+{
+	return IsValid(VocalAudioComponent) && VocalAudioComponent->IsPlaying();
+}
+
 bool UEnemyAudioComponent::PlayEvent(EEnemyAudioEvent AudioEvent)
 {
 	if (AudioEvent == EEnemyAudioEvent::None) { return false; }
@@ -341,7 +346,6 @@ void UEnemyAudioComponent::HandleAmbientVocalTimer()
 void UEnemyAudioComponent::NotifyStateChanged(EEnemyStateType NewState)
 {
 	HandleStateAudio(NewState);
-	UpdateBreathingFromState(NewState);
 }
 
 void UEnemyAudioComponent::HandleStateAudio(EEnemyStateType NewState)
@@ -442,140 +446,6 @@ void UEnemyAudioComponent::NotifyDeath()
 	StopVocal();
 
 	PlayEvent(EEnemyAudioEvent::Death);
-
-	SetBreathingEnabled(false);
-}
-
-void UEnemyAudioComponent::SetBreathingEnabled(bool bEnabled)
-{
-	bBreathingEnabled = bEnabled;
-
-	if (!bEnabled)
-	{
-		if (IsValid(BreathingAudioComponent))
-		{
-			BreathingAudioComponent->Stop();
-			BreathingAudioComponent = nullptr;
-		}
-
-		return;
-	}
-
-	if (BreathingSoundID == ESoundID::None ||
-		!IsValid(Enemy))
-	{
-		return;
-	}
-
-	if (IsValid(BreathingAudioComponent))
-	{
-		return;
-	}
-
-	UGameInstance* GameInstance =
-		Enemy->GetGameInstance();
-
-	if (!IsValid(GameInstance))
-	{
-		return;
-	}
-
-	UGameAudioSubsystem* AudioSubsystem =
-		GameInstance->GetSubsystem<UGameAudioSubsystem>();
-
-	if (!IsValid(AudioSubsystem))
-	{
-		return;
-	}
-
-	BreathingAudioComponent =
-		AudioSubsystem->PlaySoundAttached(
-			BreathingSoundID,
-			Enemy->GetRootComponent()
-		);
-}
-
-void UEnemyAudioComponent::SetBreathingIntensity(float Intensity)
-{
-	if (!IsValid(BreathingAudioComponent))
-	{
-		return;
-	}
-
-	BreathingAudioComponent->SetFloatParameter(
-		TEXT("Intensity"),
-		FMath::Clamp(Intensity, 0.f, 1.f)
-	);
-}
-
-void UEnemyAudioComponent::UpdateBreathingFromState(EEnemyStateType NewState)
-{
-	// Dead, and the hiding strategy states (Stalk, AmbushWait), have no breathing.
-	if (NewState == EEnemyStateType::Dead || NewState == EEnemyStateType::Stalk ||
-		NewState == EEnemyStateType::AmbushWait)
-	{
-		SetBreathingEnabled(false);
-		return;
-	}
-
-	SetBreathingEnabled(true);
-
-	switch (NewState)
-	{
-	case EEnemyStateType::Idle:
-		SetBreathingIntensity(0.2f);
-		break;
-
-	case EEnemyStateType::Patrol:
-		SetBreathingIntensity(0.3f);
-		break;
-
-	case EEnemyStateType::Observe:
-		SetBreathingIntensity(0.15f);
-		break;
-
-	case EEnemyStateType::Relocate:
-		SetBreathingIntensity(0.4f);
-		break;
-
-	case EEnemyStateType::Deceive:
-		SetBreathingIntensity(0.6f);
-		break;
-
-	case EEnemyStateType::InteractEnvironment:
-		SetBreathingIntensity(0.3f);
-		break;
-
-	case EEnemyStateType::Investigate:
-	case EEnemyStateType::TrackBlood:
-	case EEnemyStateType::Search:
-		SetBreathingIntensity(0.45f);
-		break;
-
-	case EEnemyStateType::Chase:
-		SetBreathingIntensity(0.9f);
-		break;
-
-	case EEnemyStateType::Attack:
-		SetBreathingIntensity(1.f);
-		break;
-
-	case EEnemyStateType::Flee:
-		SetBreathingIntensity(1.f);
-		break;
-
-	case EEnemyStateType::Hide:
-		SetBreathingIntensity(0.55f);
-		break;
-
-	case EEnemyStateType::Recover:
-		SetBreathingIntensity(0.75f);
-		break;
-
-	default:
-		SetBreathingIntensity(0.3f);
-		break;
-	}
 }
 
 const FEnemyAudioEventData* UEnemyAudioComponent::GetEventData(EEnemyAudioEvent AudioEvent) const

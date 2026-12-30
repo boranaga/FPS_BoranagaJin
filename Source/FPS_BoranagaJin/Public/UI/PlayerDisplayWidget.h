@@ -17,6 +17,8 @@ DECLARE_MULTICAST_DELEGATE_FiveParams(FOnWeaponAttachmentTransferRequested, FNam
     int32 WeaponIndex, EWeaponAttachmentSlot SlotType, int32 ItemIndex, bool bAttach);
 DECLARE_MULTICAST_DELEGATE_SixParams(FOnWeaponAttachmentMoveRequested, FName FromInventoryName, int32 FromIndex,
     EWeaponAttachmentSlot FromSlot, FName ToInventoryName, int32 ToIndex, EWeaponAttachmentSlot ToSlot);
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnWeaponAttachmentDropRequested, FName WeaponInventoryName, int32 WeaponIndex,
+    EWeaponAttachmentSlot SlotType);
 
 UCLASS()
 class FPS_BORANAGAJIN_API UPlayerDisplayWidget : public UBaseUIWidget
@@ -42,6 +44,8 @@ public:
 	FOnWeaponAttachmentMoveRequested OnWeaponAttachmentMoveRequested;
 	void RequestWeaponAttachmentMove(const UInventoryUIWidget& From, int32 FromIndex, EWeaponAttachmentSlot FromSlot,
 		const UInventoryUIWidget& To, int32 ToIndex, EWeaponAttachmentSlot ToSlot);
+	/** An attachment released outside the inventory panels. */
+	FOnWeaponAttachmentDropRequested OnWeaponAttachmentDropRequested;
 	void RequestInventorySlotTransfer(const UInventoryUIWidget& Source, int32 FromIndex,
 		const UInventoryUIWidget& Destination, int32 ToIndex);
 public:

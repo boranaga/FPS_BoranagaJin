@@ -12,6 +12,7 @@
 #include "Characters/GameDamageType.h"
 
 #include "SoundSystem/EnemyAudioComponent.h"
+#include "SoundSystem/EnemyBreathingComponent.h"
 #include "SoundSystem/FootstepComponent.h"
 
 #include "Components/CapsuleComponent.h"
@@ -35,6 +36,7 @@ AEnemyBase::AEnemyBase()
 	FootstepComponent = CreateDefaultSubobject<UFootstepComponent>(TEXT("FootstepComponent"));
 	FootstepComponent->SetFootstepProfile(TEXT("Enemy"));
 	FootstepComponent->SetFallbackSoundID(ESoundID::Enemy_Footstep);
+	BreathingComponent = CreateDefaultSubobject<UEnemyBreathingComponent>(TEXT("BreathingComponent"));
 	StateMachineComponent = CreateDefaultSubobject<UEnemyStateMachineComponent>(TEXT("StateMachineComponent"));
 	MemoryComponent = CreateDefaultSubobject<UEnemyMemoryComponent>(TEXT("MemoryComponent"));
 	DecisionComponent = CreateDefaultSubobject<UEnemyDecisionComponent>(TEXT("DecisionComponent"));

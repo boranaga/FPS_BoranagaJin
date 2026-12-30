@@ -7,6 +7,7 @@
 #include "Interface/DamageInterface.h"
 #include "Interface/SaveableActorInterface.h"
 #include "Objects/FireVisualLibrary.h"
+#include "Objects/Repair/RepairTypes.h"
 #include "DestructibleObject.generated.h"
 
 class UFireAreaComponent;
@@ -305,6 +306,12 @@ protected:
 	virtual EDestructionMeshType GetEffectiveDestructionMeshType() const { return DestructionMeshType; }
 	virtual bool ShouldSimulateBrokenStaticMesh() const { return true; }
 
+	/** Simulating takes a mesh off its parent. These remember its place and put it back for the next break. */
+	void RememberDebrisHome(USceneComponent* Mesh, TPair<TWeakObjectPtr<USceneComponent>, FTransform>& Home) const;
+	void ReturnDebrisHome(USceneComponent* Mesh, const TPair<TWeakObjectPtr<USceneComponent>, FTransform>& Home) const;
+	TPair<TWeakObjectPtr<USceneComponent>, FTransform> BrokenMeshHome;
+	TPair<TWeakObjectPtr<USceneComponent>, FTransform> FracturedMeshHome;
+
 	void BreakStaticMesh(const FVector& HitLocation, const FVector& HitDirection);
 	void BreakGeometryCollection(const FVector& HitLocation, const FVector& HitDirection, bool bPlayFractureAnimation = true);
 
@@ -317,6 +324,68 @@ protected:
 public:
 	UFUNCTION(BlueprintCallable, Category = "Destruction")
 	virtual void RestoreDestructibleObject();
+
+#pragma region Repair
+public:
+	UFUNCTION(BlueprintPure, Category = "Repair")
+	bool IsRepairable() const { return bRepairable; }
+
+	UFUNCTION(BlueprintCallable, Category = "Repair")
+	void SetRepairable(bool bNewRepairable);
+
+	const FRepairSettings& GetRepairSettings() const { return RepairSettings; }
+
+	/** What the player can repair here now. None also when the option for that state is off. */
+	UFUNCTION(BlueprintPure, Category = "Repair")
+	EDestructibleRepairState GetRepairState() const;
+
+	/** False while something else has to happen first, such as putting out the fire. OutReason is shown to the player. */
+	virtual bool CanRepairNow(FText& OutReason) const;
+
+	/** Where the hands and the view go. The big ones have more than one place. */
+	virtual FVector GetRepairPoint(const FVector& ViewLocation) const;
+
+	/** Cheap check before the others. */
+	bool IsNearForRepair(const FVector& ViewLocation) const;
+	/** The line meets the body, also when it is broken and gone. */
+	bool IsRepairBodyHit(const FVector& Start, const FVector& End) const;
+	/** Half of the size that the view has to show, in cm. */
+	virtual float GetRepairViewRadius() const;
+
+	/** Somebody stands where the repaired body comes back. */
+	bool IsRepairSpaceOccupied() const;
+
+	/** The mesh that is gone and comes back with the repair. Null while it can be seen. */
+	const UStaticMeshComponent* GetMissingRepairMesh() const;
+
+	/** Work done so far, 0 to 1. Stays when the player stops. */
+	UFUNCTION(BlueprintPure, Category = "Repair")
+	float GetRepairProgress() const { return RepairProgress; }
+	void SetRepairProgress(float Progress) { RepairProgress = FMath::Clamp(Progress, 0.f, 1.f); }
+
+	/** Back to full health. The state of the object, such as its power, comes back only when it was destroyed. */
+	UFUNCTION(BlueprintCallable, Category = "Repair")
+	bool CompleteRepair();
+
+protected:
+	/** Damage other than lost health, such as holes. */
+	virtual bool HasRepairableDamage() const;
+	/** The damaged, not destroyed, object has its full health again. */
+	virtual void HandleDamageRepaired() {}
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "Repair")
+	void ReceiveRepaired(bool bWasDestroyed);
+
+	/** The player can repair this object with repair kits. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Repair")
+	bool bRepairable = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Repair", meta = (EditCondition = "bRepairable"))
+	FRepairSettings RepairSettings;
+
+	UPROPERTY(VisibleInstanceOnly, SaveGame, BlueprintReadOnly, Category = "Repair")
+	float RepairProgress = 0.f;
+#pragma endregion
 
 protected:
 

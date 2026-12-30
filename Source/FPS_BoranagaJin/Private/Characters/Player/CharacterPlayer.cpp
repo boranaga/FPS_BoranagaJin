@@ -3,6 +3,7 @@
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/FPSPlayerController.h"
 #include "Characters/Player/PlayerMovementComponent.h"
+#include "Characters/Player/PlayerRepairComponent.h"
 #include "Characters/HealthComponent.h"
 #include "Characters/StaminaComponent.h"
 #include "Characters/BloodTrailComponent.h"
@@ -20,6 +21,9 @@
 #include "Items/HeadgearItem.h"
 #include "Items/Weapons/ThrowableWeapon/FlashAfterimageCameraModifier.h"
 #include "Items/InventorySystemComponent.h"
+#include "Items/Weapons/Weapon.h"
+#include "Items/Weapons/WeaponOpticAttachmentItem.h"
+#include "Animations/PlayerCharacterAnimInstance.h"
 #include "GameModes/DefaultGameMode.h"
 #include "Instance/DefaultGameInstance.h"
 #include "Data/PlayerSoundData.h"
@@ -124,6 +128,7 @@ ACharacterPlayer::ACharacterPlayer()
 	// <InteractionComponent>
 	InteractionComponent = CreateDefaultSubobject<UInteractionComponent>(TEXT("InteractionComponent"));
 	PickupMotionComponent = CreateDefaultSubobject<UPickupMotionComponent>(TEXT("PickupMotionComponent"));
+	RepairComponent = CreateDefaultSubobject<UPlayerRepairComponent>(TEXT("RepairComponent"));
 	// for damage interactions with enemies
 	//AttackTokensComponent = CreateDefaultSubobject<UACPlayerAttackTokens>(TEXT("Attack Tokens Component"));
 	//DamageSystemComponent = CreateDefaultSubobject<UACDamageSystem>(TEXT("Damage System Component"));
@@ -372,6 +377,7 @@ float ACharacterPlayer::ReceiveDamage(const FDamageParams& DamageInfo)
 	if (IsValid(MovementComponent)) MovementComponent->NotifyDamageData(AppliedInfo);
 	if (IsValid(BreathingComponent)) BreathingComponent->NotifyDamage(AppliedInfo);
 	if (IsValid(HeartbeatComponent)) HeartbeatComponent->NotifyDamage(AppliedInfo);
+	if (IsValid(RepairComponent)) RepairComponent->NotifyDamage(AppliedInfo);
 	if (IsValid(InventorySystem)) InventorySystem->RefreshMovementInputBlock();
 	if (IsValid(CameraMovementComponent) && DamageInfo.DamageType != EGameDamageType::Charge &&
 		!UPlayerMovementComponent::IsEnvironmentalDamage(DamageInfo.DamageType))
@@ -625,6 +631,9 @@ void ACharacterPlayer::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 				this,
 				&ACharacterPlayer::InputInteract
 			);
+			// A held key repairs, so the release counts as well.
+			EnhancedInputComponent->BindAction(InteractInputAction, ETriggerEvent::Completed, this, &ACharacterPlayer::InputInteractEnd);
+			EnhancedInputComponent->BindAction(InteractInputAction, ETriggerEvent::Canceled, this, &ACharacterPlayer::InputInteractEnd);
 		}
 		if (InteractionComponent) { InteractionComponent->SetupControlPanelInput(EnhancedInputComponent); }
 
@@ -651,6 +660,7 @@ void ACharacterPlayer::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 	{
 		Monitor->ApplyFocusView(OutResult);
 	}
+	else if (IsValid(RepairComponent)) { RepairComponent->ApplyFocusView(OutResult); }
 }
 
 void ACharacterPlayer::PossessedBy(AController* NewController)
@@ -915,6 +925,8 @@ void ACharacterPlayer::HandleLookInput(const FInputActionValue& Value)
 			FVector2D(InputVector.X, Settings && Settings->bInvertY ? -InputVector.Y : InputVector.Y) * Sensitivity);
 		return;
 	}
+	// The view is held on the object.
+	if (IsValid(RepairComponent) && RepairComponent->IsRepairing()) { return; }
 	AddControllerYawInput(LimitLadderLook(InputVector.X));
 	AddControllerPitchInput(InputVector.Y);
 }
@@ -923,6 +935,15 @@ FVector2D ACharacterPlayer::GetLookInputScale()
 {
 	const UFPSGameUserSettings* Settings = UFPSGameUserSettings::Get();
 	if (!Settings || !IsValid(CameraMovementComponent)) { return FVector2D::UnitVector; }
+
+	const AWeapon* Weapon = IsValid(InventorySystem) ? InventorySystem->GetHeldWeapon() : nullptr;
+	const AWeaponOpticAttachmentItem* Optic = Weapon ? Weapon->GetMountedOptic() : nullptr;
+	if (Optic && Optic->IsMagnified())
+	{
+		// The view itself keeps its field of view, so the camera knows nothing about this zoom.
+		const UPlayerCharacterAnimInstance* Anim = Cast<UPlayerCharacterAnimInstance>(ArmMesh->GetAnimInstance());
+		return Settings->GetLookScale(CameraMovementComponent->GetZoomSensitivityRatio(), Anim ? Anim->GetAdsAlpha() : 0.f, Optic->Magnification);
+	}
 
 	const float ZoomAlpha = CameraMovementComponent->GetZoomAlpha();
 	if (IsValid(InventorySystem) && InventorySystem->IsZoomIn()) { bAimingZoom = true; }
@@ -1322,7 +1343,13 @@ void ACharacterPlayer::InputInteract(const FInputActionValue& InputActionValue)
 		return;
 	}
 
-	InteractionComponent->TryInteract();
+	if (IsValid(RepairComponent)) { RepairComponent->HandleInteractPressed(); }
+	else { InteractionComponent->TryInteract(); }
+}
+
+void ACharacterPlayer::InputInteractEnd(const FInputActionValue& InputActionValue)
+{
+	if (IsValid(RepairComponent)) { RepairComponent->HandleInteractReleased(); }
 }
 
 void ACharacterPlayer::InputEscape(const FInputActionValue& InputActionValue)

@@ -10,6 +10,7 @@
 #include "Items/InventorySystemComponent.h"
 #include "Items/FlashlightItem.h"
 #include "Items/Weapons/Weapon.h"
+#include "Items/Weapons/WeaponOpticAttachmentItem.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
 
 #include "KismetAnimationLibrary.h"
@@ -1022,7 +1023,8 @@ void UPlayerCharacterAnimInstance::UpdateAdsAim(float DeltaTime)
 
 	const FWeaponAdsSettings& Settings = Weapon->GetAdsSettings();
 	const float TargetAlpha = bIsZoomIn ? 1.f : 0.f;
-	AdsAlpha = FMath::FInterpTo(AdsAlpha, TargetAlpha, DeltaTime, Settings.AdsAlphaInterpSpeed);
+	const AWeaponOpticAttachmentItem* Optic = Weapon->GetMountedOptic();
+	AdsAlpha = FMath::FInterpTo(AdsAlpha, TargetAlpha, DeltaTime, Settings.AdsAlphaInterpSpeed * (Optic ? Optic->AimSpeedMultiplier : 1.f));
 	if (FMath::IsNearlyEqual(AdsAlpha, TargetAlpha, 0.001f)) { AdsAlpha = TargetAlpha; }
 
 	UpdateAdsSway(DeltaTime, Settings);
@@ -1039,13 +1041,12 @@ bool UPlayerCharacterAnimInstance::ComputeAdsHandTarget(AWeapon* Weapon, FTransf
 	if (!IsValid(ArmMesh) || !IsValid(Camera)) { return false; }
 
 	const FWeaponAdsSettings& Ads = Weapon->GetAdsSettings();
-	const FName AimSocketName = Ads.AimSocketName.IsNone() ? FName(TEXT("Aim")) : Ads.AimSocketName;
 	const int32 HandBoneIndex = ArmMesh->GetBoneIndex(AnimSettings.AdsHandBoneName);
-	if (HandBoneIndex == INDEX_NONE || !Weapon->GetWeaponMesh()->DoesSocketExist(AimSocketName)) { return false; }
+	FTransform AimSocketTransform;
+	if (HandBoneIndex == INDEX_NONE || !Weapon->GetSightTransform(AimSocketTransform)) { return false; }
 
 	const FTransform RootTransform = ArmMesh->GetComponentTransform();
 	const FTransform CameraTransform = Camera->GetComponentTransform();
-	const FTransform AimSocketTransform = Weapon->GetWeaponMesh()->GetSocketTransform(AimSocketName);
 	const FTransform HandTransform = ArmMesh->GetBoneTransform(HandBoneIndex);
 
 	// 1) hand_r expressed in sight space. The weapon is attached to the hand, so this is rigid and the
@@ -1053,7 +1054,10 @@ bool UPlayerCharacterAnimInstance::ComputeAdsHandTarget(AWeapon* Weapon, FTransf
 	const FTransform HandInSight = HandTransform.GetRelativeTransform(AimSocketTransform);
 
 	// 2) Desired sight transform (world): SightDistance in front of the camera on its forward axis = screen center.
-	const FTransform SightOnCenterRay(Ads.SightRotationOffset, FVector(Ads.SightDistance, 0.f, 0.f) + Ads.SightLocationOffset);
+	//    The offsets of the settings belong to the iron sight.
+	const AWeaponOpticAttachmentItem* Optic = Weapon->GetMountedOptic();
+	const FTransform SightOnCenterRay = Optic ? FTransform(FVector(Optic->EyeDistance, 0.f, 0.f))
+		: FTransform(Ads.SightRotationOffset, FVector(Ads.SightDistance, 0.f, 0.f) + Ads.SightLocationOffset);
 
 	// 3) Sway / ADS kick are NOT added here; ApplySwayToRightHand adds them to the final (hip or ADS) hand.
 	FTransform DesiredSightWorld = SightOnCenterRay * FTransform(CameraTransform.GetRotation(), CameraTransform.GetLocation());
@@ -1112,12 +1116,11 @@ void UPlayerCharacterAnimInstance::ApplySwayToRightHand(AWeapon* Weapon, const F
 	UCameraComponent* Camera = PlayerCharacter->GetCameraComponent();
 	if (!IsValid(ArmMesh) || !IsValid(Camera)) { return; }
 
-	const FName AimSocketName = Settings.AimSocketName.IsNone() ? FName(TEXT("Aim")) : Settings.AimSocketName;
 	const int32 HandBoneIndex = ArmMesh->GetBoneIndex(AnimSettings.AdsHandBoneName);
-	if (HandBoneIndex == INDEX_NONE || !Weapon->GetWeaponMesh()->DoesSocketExist(AimSocketName)) { return; }
+	FTransform AimSocketTransform;
+	if (HandBoneIndex == INDEX_NONE || !Weapon->GetSightTransform(AimSocketTransform)) { return; }
 
 	const FTransform RootTransform = ArmMesh->GetComponentTransform();
-	const FTransform AimSocketTransform = Weapon->GetWeaponMesh()->GetSocketTransform(AimSocketName);
 	const FTransform HandTransform = ArmMesh->GetBoneTransform(HandBoneIndex);
 
 	// Final hand_r effector (hip socket + crouch + spring damper + arm recoil, already blended to ADS by AdsAlpha).

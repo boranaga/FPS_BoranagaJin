@@ -184,12 +184,19 @@ bool UPlayerDisplayWidget::NativeOnDrop(const FGeometry& Geometry, const FDragDr
     auto* Operation = Cast<UInventoryDragDropOperation>(InOperation);
     if (!Operation) return Super::NativeOnDrop(Geometry, Event, InOperation);
     UInventoryUIWidget* Source = Operation->GetSourceInventory();
-    if (!Operation->IsAttachmentDrag() && IsInventoryOpen() && bAllowDropOnInventoryBackground &&
+    if (IsInventoryOpen() && bAllowDropOnInventoryBackground &&
         IsValid(Source) && Source->GetOwnerDisplay() == this &&
         Event.GetEffectingButton() == EKeys::LeftMouseButton &&
         !IsInventoryPanelPosition(Event.GetScreenSpacePosition()) && Operation->TryConsume())
     {
-        Source->RequestDropInventorySlot(Operation->FromIndex);
+        if (Operation->IsAttachmentDrag())
+        {
+            OnWeaponAttachmentDropRequested.Broadcast(Source->InventoryName, Operation->FromIndex, Operation->GetSourceAttachmentSlot());
+        }
+        else
+        {
+            Source->RequestDropInventorySlot(Operation->FromIndex);
+        }
     }
     Operation->Invalidate();
     return true;

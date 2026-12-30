@@ -83,8 +83,10 @@ public:
 	static float VolumeToGain(float Volume) { return FMath::Square(FMath::Clamp(Volume, 0.f, 1.f)); }
 	/** 확대된 화면에서 같은 마우스 이동이 같은 화면 거리로 보이게 하는 비율. 확대가 없으면 1. */
 	static float GetZoomRatio(float BaseFOV, float ViewFOV);
-	/** 감도 1.0 대비 시점 입력 배율. 반전이 켜져 있으면 Y가 음수다. */
-	FVector2D GetLookScale(float ZoomRatio, float AimAlpha) const;
+	/** 감도 1.0 대비 시점 입력 배율. 반전이 켜져 있으면 Y가 음수다. ScopeMagnification은 조준경 렌즈의 배율(1 = 렌즈 확대 없음). */
+	FVector2D GetLookScale(float ZoomRatio, float AimAlpha, float ScopeMagnification = 1.f) const;
+	/** 조준 중 곱하는 감도. 배율에 가장 가까운 조준경 설정을 쓴다. */
+	float GetAimSensitivity(float ScopeMagnification) const;
 	static TConstArrayView<FLinearColor> GetCrosshairColors();
 
 	/** 감도 1.0의 실제 배율. 설정 시스템 도입 전 기본값과 같다. */
@@ -113,7 +115,11 @@ public:
 	// ---- 조작 ----
 	UPROPERTY(Config) float MouseSensitivity;
 	UPROPERTY(Config) float MouseYScale;
+	/** 기계식 조준기와 레드도트 사이트 */
 	UPROPERTY(Config) float AdsSensitivityMultiplier;
+	UPROPERTY(Config) float Scope2xSensitivityMultiplier;
+	UPROPERTY(Config) float Scope4xSensitivityMultiplier;
+	UPROPERTY(Config) float Scope8xSensitivityMultiplier;
 	UPROPERTY(Config) bool bAdsFovCompensation;
 	/** 모니터(AMonitor)에 포커싱한 동안 마우스 감도에 곱하는 값 */
 	UPROPERTY(Config) float MonitorSensitivityMultiplier;

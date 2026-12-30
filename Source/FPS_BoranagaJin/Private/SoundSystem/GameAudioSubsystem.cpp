@@ -93,7 +93,7 @@ UAudioComponent* UGameAudioSubsystem::PlaySoundAtLocation(ESoundID SoundID, cons
     );
 }
 
-UAudioComponent* UGameAudioSubsystem::PlaySoundAttached(ESoundID SoundID, USceneComponent* AttachComponent, float VolumeScale, float PitchScale)
+UAudioComponent* UGameAudioSubsystem::PlaySoundAttached(ESoundID SoundID, USceneComponent* AttachComponent, float VolumeScale, float PitchScale, FName AttachPoint)
 {
     if (!IsValid(AttachComponent))
     {
@@ -110,7 +110,7 @@ UAudioComponent* UGameAudioSubsystem::PlaySoundAttached(ESoundID SoundID, UScene
     return UGameplayStatics::SpawnSoundAttached(
         SoundData->Sound,
         AttachComponent,
-        NAME_None,
+        AttachPoint,
         FVector::ZeroVector,
         FRotator::ZeroRotator,
         EAttachLocation::KeepRelativeOffset,

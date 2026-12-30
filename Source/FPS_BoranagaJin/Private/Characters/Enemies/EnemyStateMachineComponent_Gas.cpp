@@ -31,6 +31,7 @@ void UEnemyStateMachineComponent::ApplyGasBurst(const FGasJet& Jet, float LeakAg
 	if (GasBlindDuration > 0.f && bTargetCurrentlyVisible) { OnTargetMissed(); }
 	if (GasPanicDuration <= 0.f) { return; }
 
+	StopAimDodge();
 	bGasPanicking = true;
 	GasPanicStartedAt = Now;
 	GasPanicJet = Jet;

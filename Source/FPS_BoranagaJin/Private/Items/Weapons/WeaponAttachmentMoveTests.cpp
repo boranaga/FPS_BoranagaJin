@@ -1,4 +1,4 @@
-// FPS.WeaponAttachment.Move*: temporary world.
+// FPS.WeaponAttachment.Move* and .Drop*: temporary world.
 // FPS.WeaponAttachmentRuntime.*: real mouse drags in the inventory. Run with -game on a map that has a player:
 // UnrealEditor-Cmd <project> /Game/LevelS/Boranaga/LV_Boranaga_4 -game -userdir=<folder> -ExecCmds="Automation RunTests FPS.WeaponAttachmentRuntime; Quit" [-AttachmentShots=<folder>]
 
@@ -12,6 +12,7 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/WorldSettings.h"
@@ -22,6 +23,8 @@
 #include "Misc/CommandLine.h"
 #include "ObjectPoolSubsystem.h"
 #include "PlayerUISubsystem.h"
+#include "UI/InventoryUIWidget.h"
+#include "UI/PlayerDisplayWidget.h"
 #include "Tests/AutomationCommon.h"
 #include "UI/WeaponAttachmentSlotWidget.h"
 #include "UI/WeaponInventorySlotWidget.h"
@@ -77,6 +80,18 @@ namespace AttachmentMoveTests
 	bool AttachFromBag(UInventorySystemComponent* Inventory, FName WeaponInventory, int32 Index, EMountSlot Slot)
 	{
 		return Inventory->TryTransferWeaponAttachment(WeaponInventory, Index, Slot, FindBagIndex(Inventory, Slot), true);
+	}
+
+	/** The pickup dropped with the saved state of an attachment for the slot. */
+	AItemPickUp* FindDroppedPickup(UWorld* World, EMountSlot Slot)
+	{
+		for (TActorIterator<AItemPickUp> It(World); It; ++It)
+		{
+			const UClass* ItemClass = It->GetItemClass();
+			const AWeaponAttachmentItem* Item = ItemClass ? Cast<AWeaponAttachmentItem>(ItemClass->GetDefaultObject()) : nullptr;
+			if (Item && Item->GetAttachmentSlotType() == Slot && It->HasDroppedItemState() && !It->IsHidden()) return *It;
+		}
+		return nullptr;
 	}
 
 	/** A possessed player with a rifle (primary 0), a shotgun (primary 1) and a pistol (secondary 0). */
@@ -220,6 +235,59 @@ bool FAttachmentCarriedLightTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+ATTACHMENT_MOVE_TEST(FAttachmentDropTest, "DropFromWeapon")
+bool FAttachmentDropTest::RunTest(const FString& Parameters)
+{
+	using namespace AttachmentMoveTests;
+	FMoveTestScope Scope;
+	if (!TestTrue(TEXT("Three guns"), Scope.IsReady())) return false;
+	for (const TCHAR* Path : { MoveLightPath, MoveSuppressorPath }) TestTrue(TEXT("Stored"), StorePickup(Scope.Player, Path));
+	TestTrue(TEXT("Light on the rifle"), AttachFromBag(Scope.Inventory, PrimaryName, 0, EMountSlot::Light));
+	TestTrue(TEXT("Suppressor on the rifle"), AttachFromBag(Scope.Inventory, PrimaryName, 0, EMountSlot::Muzzle));
+	AWeaponLightAttachmentItem* Light = Cast<AWeaponLightAttachmentItem>(Scope.Rifle->GetMountedAttachment(EMountSlot::Light));
+	if (!TestNotNull(TEXT("Light"), Light)) return false;
+	Light->ToggleLight();
+	const FGuid LightID = Light->GetInstanceID();
+
+	// Refused drops change nothing, not even the light.
+	UInventorySystemComponent* Inventory = Scope.Inventory;
+	TestFalse(TEXT("Nothing on the pistol"), Inventory->TryDropWeaponAttachment(SecondaryName, 0, EMountSlot::Muzzle));
+	TestFalse(TEXT("No such gun"), Inventory->TryDropWeaponAttachment(PrimaryName, 9, EMountSlot::Light));
+	TestFalse(TEXT("The bag is not a gun"), Inventory->TryDropWeaponAttachment(TEXT("ItemInventory"), 0, EMountSlot::Light));
+	// Without an ID it cannot be saved into a pickup.
+	FName& ItemID = *FindFProperty<FNameProperty>(AItem::StaticClass(), TEXT("ItemID"))->ContainerPtrToValuePtr<FName>(Light);
+	const FName OriginalID = ItemID;
+	ItemID = NAME_None;
+	TestFalse(TEXT("No pickup can be made"), Inventory->TryDropWeaponAttachment(PrimaryName, 0, EMountSlot::Light));
+	ItemID = OriginalID;
+	TestTrue(TEXT("Still mounted and lit"), Scope.Rifle->GetMountedAttachment(EMountSlot::Light) == Light && Light->IsLightOn());
+	TestNull(TEXT("Nothing on the floor"), FindDroppedPickup(Scope.World, EMountSlot::Light));
+
+	// A full bag does not matter.
+	while (FindBagIndex(Inventory, EMountSlot::None) != INDEX_NONE)
+		if (!StorePickup(Scope.Player, MoveSuppressorPath)) break;
+	TestEqual(TEXT("Bag is full"), FindBagIndex(Inventory, EMountSlot::None), static_cast<int32>(INDEX_NONE));
+	const TWeakObjectPtr<AWeaponLightAttachmentItem> Dropped = Light;
+	TestTrue(TEXT("Light dropped"), Inventory->TryDropWeaponAttachment(PrimaryName, 0, EMountSlot::Light));
+	TestTrue(TEXT("Its light is out"), !Dropped.IsValid() || !Dropped->IsLightOn());
+	TestNull(TEXT("Off the rifle"), Scope.Rifle->GetMountedAttachment(EMountSlot::Light));
+	TestNotNull(TEXT("The suppressor stays"), Scope.Rifle->GetMountedAttachment(EMountSlot::Muzzle));
+	TestFalse(TEXT("Only once"), Inventory->TryDropWeaponAttachment(PrimaryName, 0, EMountSlot::Light));
+
+	AItemPickUp* Pickup = FindDroppedPickup(Scope.World, EMountSlot::Light);
+	if (!TestNotNull(TEXT("Pickup on the floor"), Pickup)) return false;
+	TestTrue(TEXT("Near the player"), FVector::Dist2D(Pickup->GetActorLocation(), Scope.Player->GetActorLocation()) < 150.0);
+
+	// Picked up again it is the same item and goes back on.
+	TestTrue(TEXT("Room in the bag"), Inventory->TryMoveWeaponAttachment(PrimaryName, 0, EMountSlot::Muzzle, SecondaryName, 0, EMountSlot::Muzzle));
+	Inventory->DropItemInventorySlot(TEXT("ItemInventory"), FindBagIndex(Inventory, EMountSlot::Muzzle));
+	TestTrue(TEXT("Picked up"), Inventory->TryStorePickup(Pickup) == EPickupResult::Stored);
+	TestTrue(TEXT("Attached again"), AttachFromBag(Inventory, PrimaryName, 0, EMountSlot::Light));
+	const AWeaponAttachmentItem* Again = Scope.Rifle->GetMountedAttachment(EMountSlot::Light);
+	TestTrue(TEXT("Same item"), Again && Again->GetInstanceID() == LightID);
+	return true;
+}
+
 #undef ATTACHMENT_MOVE_TEST
 
 namespace AttachmentMoveTests
@@ -254,19 +322,19 @@ namespace AttachmentMoveTests
 		return nullptr;
 	}
 
+	/** Screen position inside a widget, 0..1 from its top left corner. */
+	FVector2D GetPointOn(const UWidget* Widget, const FVector2D& Fraction = FVector2D(0.5))
+	{
+		const FGeometry& Geometry = Widget->GetCachedGeometry();
+		return FVector2D(Geometry.LocalToAbsolute(FVector2D(Geometry.GetLocalSize()) * Fraction));
+	}
+
 	/** Press, move and release, through Slate like a real mouse. */
-	bool DragBox(const AWeapon* FromGun, EMountSlot FromSlot, const AWeapon* ToGun, EMountSlot ToSlot)
+	bool DragBoxTo(const AWeapon* FromGun, EMountSlot FromSlot, const FVector2D& End)
 	{
 		const UWeaponAttachmentSlotWidget* From = FindBox(FromGun, FromSlot);
-		const UWeaponAttachmentSlotWidget* To = FindBox(ToGun, ToSlot);
-		if (!From || !To) return false;
-		const auto Center = [](const UWidget* Widget)
-		{
-			const FGeometry& Geometry = Widget->GetCachedGeometry();
-			return FVector2D(Geometry.LocalToAbsolute(Geometry.GetLocalSize() * 0.5));
-		};
-		const FVector2D Start = Center(From);
-		const FVector2D End = Center(To);
+		if (!From) return false;
+		const FVector2D Start = GetPointOn(From);
 		FSlateApplication& Slate = FSlateApplication::Get();
 		const TSet<FKey> Pressed = { EKeys::LeftMouseButton };
 		const auto MakeEvent = [&](const FVector2D& Position, const FVector2D& Last, const TSet<FKey>& Buttons, const FKey& Button)
@@ -285,6 +353,12 @@ namespace AttachmentMoveTests
 		const bool bDragging = Slate.IsDragDropping();
 		Slate.ProcessMouseButtonUpEvent(MakeEvent(End, End, {}, EKeys::LeftMouseButton));
 		return bDragging;
+	}
+
+	bool DragBox(const AWeapon* FromGun, EMountSlot FromSlot, const AWeapon* ToGun, EMountSlot ToSlot)
+	{
+		const UWeaponAttachmentSlotWidget* To = FindBox(ToGun, ToSlot);
+		return To && DragBoxTo(FromGun, FromSlot, GetPointOn(To));
 	}
 
 	void MoveShot(const TCHAR* Name)
@@ -355,6 +429,31 @@ bool FAttachmentDragTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Changed places"), (*Pair)[0].IsValid() && (*Pair)[1].IsValid() &&
 			GetPistol()->GetMountedAttachment(EMountSlot::Muzzle) == (*Pair)[0].Get() && GetRifle()->GetMountedAttachment(EMountSlot::Muzzle) == (*Pair)[1].Get());
 	});
+	MoveStep([this]
+	{
+		UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetPlayerUI()->GetUIWidget(EUIType::Inventory));
+		TestTrue(TEXT("Dragged to an empty part of the panel"), DragBoxTo(GetShotgun(), EMountSlot::Light, GetPointOn(Display->GetPrimaryWeaponInventoryUIWidget(), FVector2D(0.5, 0.9))));
+		TestNotNull(TEXT("Stays on the shotgun"), GetShotgun()->GetMountedAttachment(EMountSlot::Light));
+		TestNull(TEXT("Nothing dropped"), FindDroppedPickup(GetGamePlayer()->GetWorld(), EMountSlot::Light));
+	});
+	MoveStep([this]
+	{
+		const UWidget* Display = GetPlayerUI()->GetUIWidget(EUIType::Inventory);
+		TestTrue(TEXT("Dragged out"), DragBoxTo(GetShotgun(), EMountSlot::Light, GetPointOn(Display, FVector2D(0.92, 0.2))));
+		TestNull(TEXT("Off the shotgun"), GetShotgun()->GetMountedAttachment(EMountSlot::Light));
+		TestNotNull(TEXT("Light on the floor"), FindDroppedPickup(GetGamePlayer()->GetWorld(), EMountSlot::Light));
+		TestTrue(TEXT("Suppressor dragged out"), DragBoxTo(GetPistol(), EMountSlot::Muzzle, GetPointOn(Display, FVector2D(0.92, 0.2))));
+		TestNull(TEXT("Off the pistol"), GetPistol()->GetMountedAttachment(EMountSlot::Muzzle));
+		TestNotNull(TEXT("Suppressor on the floor"), FindDroppedPickup(GetGamePlayer()->GetWorld(), EMountSlot::Muzzle));
+	});
+	MoveStep([] { MoveShot(TEXT("3_dropped.png")); });
+	MoveStep([]
+	{
+		GetPlayerUI()->CloseInventory();
+		APlayerController* Controller = GetLocalPlayer()->GetPlayerController(nullptr);
+		Controller->SetControlRotation(FRotator(-50.0, Controller->GetControlRotation().Yaw, 0.0));
+	}, 1.f);
+	MoveStep([] { MoveShot(TEXT("4_floor.png")); });
 	return true;
 }
 

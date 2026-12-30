@@ -80,6 +80,9 @@ public:
 	ADestructibleLight();
 	virtual float ReceiveDamage(const FDamageParams& DamageData) override;
 	virtual void RestoreDestructibleObject() override;
+protected:
+	virtual void HandleDamageRepaired() override;
+public:
 
 #pragma region SaveableActorInterface
 	// Inherited ISaveableActorInterface: do not add another interface or GUID.

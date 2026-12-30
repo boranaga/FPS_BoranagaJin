@@ -35,6 +35,9 @@ public:
     AGasPipe();
     virtual float ReceiveDamage(const FDamageParams& DamageData) override;
     virtual void RestoreDestructibleObject() override;
+    virtual bool CanRepairNow(FText& OutReason) const override;
+    virtual FVector GetRepairPoint(const FVector& ViewLocation) const override;
+    virtual float GetRepairViewRadius() const override;
     virtual void OnBeforeSave() override;
     virtual void OnAfterLoad() override;
     UFUNCTION(BlueprintCallable, Category="Gas|Supply")
@@ -51,6 +54,11 @@ public:
     bool AssignToRoom(ARoom* Room);
     void ReleaseRoomAssignment(const ARoom* Room);
 protected:
+    virtual bool HasRepairableDamage() const override;
+    virtual void HandleDamageRepaired() override;
+    /** The player has to close the valve before the pipe can be repaired. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Repair", meta=(EditCondition="bRepairable"))
+    bool bRepairNeedsSupplyOff = false;
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual void BreakObject(const FVector& HitLocation, const FVector& HitDirection) override;

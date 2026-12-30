@@ -4,8 +4,8 @@
 | --- | --- |
 | 프로젝트 | Unreal Engine FPS (`FPS_BORANAGAJIN`) |
 | 목표 엔진 | Unreal Engine 5.7 / C++ 중심 |
-| 문서 버전 | 1.19 (방 온도: 고온만 기피) |
-| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황), 2026-12-22 (v1.3 Phase 4), 2026-12-22 (v1.4 Phase 5), 2026-12-26 (v1.5 Flee 수정), 2026-12-26 (v1.6 Patrol 수정), 2026-12-26 (v1.7 문 열기), 2026-12-26 (v1.8 Hearing 설명), 2026-12-26 (v1.9 도착 판정 수정), 2026-12-26 (v1.10 Flee 중 문 열기), 2026-12-27 (v1.11 문소리 반응), 2026-12-28 (v1.12 섬광탄과 연막탄), 2026-12-28 (v1.13 소음기 총성), 2026-12-28 (v1.14 화염병과 불길), 2026-12-29 (v1.15 자동문 통과), 2026-12-29 (v1.16 가스 분사에 당황), 2026-12-29 (v1.17 플레어의 빛), 2026-12-29 (v1.18 케미라이트 조사), 2026-12-30 (v1.19 방 온도) |
+| 문서 버전 | 1.22 (조준 회피) |
+| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황), 2026-12-22 (v1.3 Phase 4), 2026-12-22 (v1.4 Phase 5), 2026-12-26 (v1.5 Flee 수정), 2026-12-26 (v1.6 Patrol 수정), 2026-12-26 (v1.7 문 열기), 2026-12-26 (v1.8 Hearing 설명), 2026-12-26 (v1.9 도착 판정 수정), 2026-12-26 (v1.10 Flee 중 문 열기), 2026-12-27 (v1.11 문소리 반응), 2026-12-28 (v1.12 섬광탄과 연막탄), 2026-12-28 (v1.13 소음기 총성), 2026-12-28 (v1.14 화염병과 불길), 2026-12-29 (v1.15 자동문 통과), 2026-12-29 (v1.16 가스 분사에 당황), 2026-12-29 (v1.17 플레어의 빛), 2026-12-29 (v1.18 케미라이트 조사), 2026-12-30 (v1.19 방 온도), 2026-12-30 (v1.20 수리 소음), 2026-12-30 (v1.21 숨소리), 2026-12-30 (v1.22 조준 회피) |
 | 코드 기준 | Git `c5a5159` (Enemy 관련 소스는 `8af2420` 이후 변경 없음) |
 | 대상 | 우주선 내부의 고지능 괴물 크리쳐 Enemy AI |
 | 권장 경로 | `Docs/EnemyAI_Design.md` |
@@ -362,7 +362,7 @@ State 하나를 추가할 때마다 아래 지점을 모두 수정한다. Step 2
 | `EnemyStateMachineComponent.cpp` | `EnterState`, `ExitState`, `UpdateState`, `SelectBaseMovementSpeed`, `IsStationaryMovementState`, `IsDefensiveState`(신규는 모두 false), `DrawDebug` 상태 문자열 |
 | `EnemyStateMachineComponent.h` | `Update<State>` 선언, 속도 UPROPERTY, 상태 전용 런타임 필드 |
 | `EnemyStateMachineSettings.h/.cpp` | 속도·시간 필드 + `ReloadSettingsFromDataTable` 복사 |
-| `EnemyAudioComponent.cpp` | `NotifyStateChanged` switch(349행), 호흡/루프 switch(507행) |
+| `EnemyAudioComponent.cpp` | `NotifyStateChanged` switch. 호흡은 v1.21부터 `EnemyBreathingComponent.cpp`의 `FEnemyBreathStateLoads::Get`(§12.26) |
 | `EnemyAnimInstance` / ABP | 상태 enum → 자세(낮은 자세, 정지 관찰 등) 매핑 (에디터 작업) |
 | `EnemyBaseAIController.cpp` | `ApplyGasFilteredSight`의 상태 예외 목록, `HandleHearingStimulus`의 "조사 전환 허용 상태" 목록 |
 | `SM::NotifyProjectileImpactHeard` / `NotifyDamageReceived` | 상태별 예외 분기에 신규 State 포함 여부 결정 |
@@ -619,7 +619,7 @@ $$A = \left(1 - \frac{d}{R}\right) \times \begin{cases}1 & \text{가려지지 �
 4. 10m(`ImpactReactionRadius`)보다 멀면, 총성 기억이 있는 Idle·Patrol·TrackBlood에서만 Investigate로 전환한다.
 5. 10m 이내면 EvadeImpact로 전환해 착탄 지점에서 멀어진다. 회피 후 최근 총성 추정이 착탄 지점에서 5.6m 이상 떨어져 있으면 그곳을 조사한다.
 
-섬광에 맞아 멈춘 동안에도 소리는 듣고 상태도 바뀔 수 있지만, 움직이는 것은 멈춤이 끝난 뒤다(v1.12, §12.18). 가스 분사에 당황한 동안도 같다(v1.16, §12.21). 불길에서 빠져나오는 동안에는 착탄과 투척물 작동 소리를 무시한다(v1.14, §12.19). EvadeImpact의 회피 지점에서는 플레어의 빛 안도 제외한다(v1.17, §12.22).
+섬광에 맞아 멈춘 동안에도 소리는 듣고 상태도 바뀔 수 있지만, 움직이는 것은 멈춤이 끝난 뒤다(v1.12, §12.18). 가스 분사에 당황한 동안도 같다(v1.16, §12.21). 조준을 피하는 동안에도 소리는 듣지만, EvadeImpact로 바뀌면 조준 회피는 바로 끝난다(v1.22, §12.27). 불길에서 빠져나오는 동안에는 착탄과 투척물 작동 소리를 무시한다(v1.14, §12.19). EvadeImpact의 회피 지점에서는 플레어의 빛 안도 제외한다(v1.17, §12.22).
 
 #### 3.4.5. 조사(Investigate)와 기억
 
@@ -1375,7 +1375,7 @@ Phase 0~3(MVP)의 코드 작업을 마쳤다. 모두 `bEnableStrategicAI == fals
 | 3-4 Intent·Sight 위임 | 완료 | `SubmitIntent`, `OnPlanFinished`, `HandleSightAcquired`, 0.5초 안전장치. 전략 모드에서 `CanStartChaseFromMemory`는 강제 교전 조건이나 DirectEngage 계획일 때만 참 |
 | 3-5 ~ 3-7 State 13~16 | 완료 | Observe, Stalk, Relocate, AmbushWait. 예약 해제는 계획 종료·사망 시 Decision이 담당 |
 | 3-8 내부 상태값 | 완료 | Confidence / Suspicion / Frustration (이벤트 + 초당 0.02 감쇠) |
-| 3-9 표현 연결 | 일부 | 오디오 switch만 반영(전략 State는 보컬 정지, Stalk·AmbushWait는 호흡 끔, 매복 예고는 기존 `Alert` 이벤트 재사용). `StalkBreath`·`AmbushAlert` 신규 이벤트와 ABP 자세 매핑은 에셋 작업 (E) |
+| 3-9 표현 연결 | 일부 | 오디오 switch만 반영(전략 State는 보컬 정지, Stalk·AmbushWait는 호흡 끔(v1.21에서 실제 숨소리로 구현, §12.26), 매복 예고는 기존 `Alert` 이벤트 재사용). `StalkBreath`·`AmbushAlert` 신규 이벤트와 ABP 자세 매핑은 에셋 작업 (E) |
 | 3-10 전략 디버그 | 완료 | `ai.Enemy.LogDecisions 1`(선택·상위 3개 점수·제외 사유·Context), `ai.Enemy.Debug 1`(머리 위 전략/State/PlanId/점수/내부 상태), `ai.Enemy.DrawMemory 1`(Belief), `ai.Enemy.DrawRoomGraph 1`, `ai.Enemy.DrawTacticalPoints 1` |
 | 3-11 MVP 검증 | 미완 | PIE P01·P02·P04·P10·P12, 정보 공정성, 1/4/8마리 프로파일 |
 
@@ -1964,6 +1964,88 @@ flowchart LR
 
 **검증:** `FPS.Temperature.Enemy`와 `FPS.Temperature.Model`에서 -60℃의 위험도 0, 55℃의 위험도 0.6, -60℃ 방에 20초 있어도 체력이 줄지 않는 것을 확인했다. 뜨거운 방을 실제로 피해 다니는 모습은 자동 테스트나 PIE로 확인하지 않았다.
 
+### 12.25. 수리 소음 (2026-12-30, v1.20)
+
+플레이어가 오브젝트를 수리하는 동안 1.5초마다 소음이 난다. 수리 시스템 전체 설명은 [DestructibleRepair_Design.md](DestructibleRepair_Design.md)에 있다.
+
+- **소음:** `UAISense_Hearing::ReportNoiseEvent`, 태그 `Repair`, 원인은 플레이어, 위치는 플레이어의 발밑. 범위는 오브젝트의 `RepairSettings.NoiseRange`(기본 1200cm)이고 0이면 나지 않는다.
+- **반응:** 발소리와 같은 일반 소음으로 처리한다. `Repair` 전용 코드는 없다. 들린 위치를 단서로 기억하고 조사하러 가며, 매복이나 미행 중이면 다음 판단에 반영한다. 이미 플레이어를 쫓거나 공격하는 중이면 무시한다.
+- 키를 떼면 소음도 멈춘다. Enemy는 마지막으로 들린 위치를 조사한다.
+- Enemy는 오브젝트를 수리하지 않는다. 플레이어가 고친 문과 조명은 다시 부술 수 있다.
+
+**검증:** `FPS.Repair.Noise`에서 청각을 가진 AI가 10m에서 듣고 15m에서 듣지 못하는 것을 확인했다. Enemy가 실제로 찾아오는 모습은 확인하지 않았다.
+
+### 12.26. Enemy 숨소리 (2026-12-30, v1.21)
+
+Enemy가 들숨과 날숨 소리를 낸다. 전체 설명과 조정 방법은 [EnemyBreathing_System.md](EnemyBreathing_System.md)에 있다.
+
+- **구조:** `UEnemyBreathingComponent`가 플레이어 숨소리의 계산(`FPlayerBreathState`)을 다시 쓴다. State, 이동 속도, 스태미나, 체력을 읽기만 하고 AI의 판단에는 영향을 주지 않는다.
+- **은밀 상태:** Stalk과 AmbushWait에서는 숨을 참는다(`SneakVolume` 0). Observe는 가장 약하게 숨 쉰다.
+- **공포 단서:** 추격이나 도주가 끝나도 한동안 헐떡이므로, 플레이어는 지치거나 다친 Enemy를 소리로 알아챌 수 있다.
+- **청각:** `ReportNoiseEvent`를 부르지 않으므로 다른 Enemy가 듣지 않는다.
+- **새 State를 추가할 때:** `FEnemyBreathStateLoads::Get`에 넣지 않으면 쉬는 상태와 같은 부하 0을 쓴다. 숨을 참아야 하면 `FEnemyBreathingSettings::IsSneaking`에도 추가한다.
+
+**검증:** `FPS.EnemyAI.Breathing.Settings`, `.States`, `.Assets`가 통과했고, `LV_Boranaga_5`에서 숨소리가 재생되는 것을 화면 없이 확인했다. 음색과 크기는 귀로 확인하지 않았다.
+
+### 12.27. 조준 회피 (2026-12-30, v1.22)
+
+**요구:** 플레이어가 총으로 조준하고 있다는 것을 Enemy가 알아차리면 조준 방향에서 벗어나는 회피 이동을 한다. 세부 규칙은 사용자가 골랐다.
+
+기존 회피(EvadeImpact, 지그재그)는 총소리나 착탄이 있어야 시작한다. 이 회피는 쏘기 전, 조준 단계에서 시작한다.
+
+**규칙:**
+
+| 항목 | 동작 |
+| --- | --- |
+| 알아차리는 조건 | Enemy가 플레이어를 직접 보고 있고, 플레이어가 쏠 수 있는 총을 들고 있으며, 조준선이 몸(캡슐)에서 50cm 이내를 지나고, 사이가 막히지 않음. 거리는 3m~30m |
+| 반응 시간 | 조준이 유지된 시간으로 센다. 정조준(ADS) 0.25초, 일반 조준 0.5초. 조준선이 벗어나면 쌓인 만큼 같은 속도로 줄어든다 |
+| 조준으로 보지 않는 경우 | 장전 중, 무기 교체 중, 정조준 없이 달리는 중, 메뉴·오브젝트 운반 등으로 총을 쓸 수 없을 때, 투척 무기나 손전등만 든 경우 |
+| 이동 | 조준선의 옆으로 2~4m, 최고 800cm/s. 후보는 좌우 각각 세 방향(바로 옆, 플레이어 쪽 30도, 반대쪽 30도)과 세 거리, 모두 18곳 |
+| 후보 선택 | 플레이어에게 가려지는 자리가 있으면 먼저 고른다. 없으면 이미 치우쳐 있는 쪽을 고르고, 조준선이 몸 한가운데면 좌우를 무작위로 고른다. 닫힌 문, 불길, 플레어의 빛을 지나는 곳은 제외 |
+| 끝난 뒤 | 하던 State를 이어서 한다. Observe에서 관찰 지점에 서 있었다면 돌아가지 않고 새 자리에서 계속 관찰한다 |
+| 재발동 | 회피가 끝난 뒤 2초 동안 다시 피하지 않는다. 그 뒤 다시 반응 시간만큼 조준되어야 한다 |
+| 피하지 않는 State | Attack, Flee, Hide, Recover, Dead, EvadeImpact, BreachDoor, 이미 시작한 환경 행동 |
+| 그 밖의 제외 | 공격 범위 안 또는 3m 이내, 공격 동작 중, ControlPanel로 문을 여는 중, 지그재그 이동 중(이미 옆으로 움직이고 있음), 공중, 섬광·불길·가스·플레어 빛에 반응하는 중 |
+
+**구현:**
+
+| 파일 | 변경 |
+| --- | --- |
+| `EnemyStateMachineComponent_AimDodge.cpp` (신규) | 조준 판정(`GetPlayerAimLine`, `IsAimedAtByPlayer`), `UpdateAimDodge`, 피할 곳 찾기(`FindAimDodgeGoal`) |
+| `EnemyStateMachineComponent.h/.cpp` | 설정값. `TickComponent`에서 섬광, 불길, 가스, 플레어 다음에 검사. 회피 중 이동 속도. `SetState`에서 피하지 않는 State가 되면 회피를 끝냄 |
+| `EnemyStateMachineComponent_Flash.cpp`, `_Gas.cpp` | 섬광이나 가스에 맞으면 회피를 끝낸다 |
+| `EnemyDebugPanelSubsystem.cpp` | 디버그 패널(N 키)에 `Aim noticed N%` / `Aim dodging` 표시 |
+| `Tests/EnemyAimDodgeTests.cpp` (신규) | 아래 검증 |
+
+- 새 State가 아니라 가스 당황(§12.21)처럼 현재 State를 잠시 멈추는 단계다. 회피 중 소리나 피해로 다른 State가 되면, 피할 수 있는 State에서는 회피를 마저 하고 나머지에서는 바로 끝낸다.
+- 조준선은 총알과 같은 카메라의 위치와 정면이다. 기울이기, 앉기, 엎드리기가 그대로 반영된다. 탄 퍼짐은 반영하지 않는다.
+- **정보 공정성:** `bTargetCurrentlyVisible`이 아니면 조준을 검사하지 않는다. 등 뒤나 벽 너머의 조준은 알 수 없다.
+- 회피 중에는 플레이어를 바라보며, 가려져서 시야를 잃어도 기억 시간 3초를 쓰지 않는다.
+- 추격 중 맞으면 피격 감속이 회피 속도에도 적용된다.
+
+**설정:** Enemy 블루프린트의 StateMachine 컴포넌트 > `Enemy|Aim Dodge`
+
+| 값 | 기본값 | 설명 |
+| --- | --- | --- |
+| `bDodgePlayerAim` | 켜짐 | 끄면 이 회피를 쓰지 않는다 |
+| `AimDodgeSightsNoticeTime` | 0.25초 | 정조준에 반응하는 시간 |
+| `AimDodgeHipNoticeTime` | 0.5초 | 일반 조준에 반응하는 시간 |
+| `AimDodgeCooldown` | 2초 | 회피가 끝난 뒤 다시 피하기까지의 시간. 늘리면 맞히기 쉬워진다 |
+| `AimDodgeLineMargin` | 50cm | 조준선이 몸에서 이만큼 벗어나도 조준으로 본다 |
+| `AimDodgeMinimumDistance` | 300cm | 이보다 가까우면 피하지 않는다 |
+| `AimDodgeMaximumDistance` | 3000cm | 이보다 멀면 알아차리지 못한다 |
+| `AimDodgeMinimumStep`, `AimDodgeMaximumStep` | 200cm, 400cm | 피하는 거리 |
+| `AimDodgeMovementSpeed` | 800cm/s | 피하는 속도 |
+| `AimDodgeMaximumDuration` | 1.2초 | 이 시간이 지나면 도착하지 못해도 끝낸다 |
+| `AimDodgeMontage` | 비어 있음 | 회피할 때 재생할 애니메이션 |
+
+**검증:** `FPS.EnemyAI.AimDodge.Step`(정조준 0.25초, 일반 조준 0.5초에 반응, 조준선에서 1.5m 이상 이탈, 2초 이상 간격, 추격 재개), `Rules`(몸에서 먼 조준, 보지 못함, 벽, 총 없음, 근거리, 끔, 먼 거리, 도주, 총을 쓸 수 없음에서는 반응 없음. Observe와 Investigate에서는 반응), `Cover`(기둥이 있는 쪽으로 피함), `Interrupt`(섬광, 도주, 사망으로 끝남), `Senses`(`BP_EnemyMonster_B`의 실제 감지로 앞에서는 피하고 등 뒤의 조준에는 반응하지 않음). 실제 레벨에서의 모습과 난이도는 아직 PIE로 확인하지 않았다.
+
+**남은 점:**
+
+- 전용 애니메이션이 없어 지금은 빠른 옆 이동으로만 보인다.
+- 피할 곳을 찾지 못하면(좁은 통로 등) 0.5초 뒤부터 다시 시도하고, 그동안 하던 행동을 계속한다.
+
 ## 13. 검증 계획 및 수용 기준
 
 ### 13.1. 자동화 테스트 (수학/전환/수명주기)
@@ -2008,6 +2090,7 @@ flowchart LR
 | P12 | 기존 Chase/Attack/Flee/Hide/Recover와 신규 시스템 비교 | 피격 반응/지그재그/근접 추격/혈흔/문 등 기존 규칙 유지 |
 | P13 | ControlPanel이 있는 닫힌 문이 진로를 막음 | 패널 앞으로 가서 OPEN을 누르고, 열린 뒤 같은 State와 목표로 이동 |
 | P14 | 비상 잠금된 문이 진로를 막음 | 패널을 쓰지 않음. 내구도 50% 이하면 BreachDoor, 아니면 다른 경로 |
+| P15 | 플레이어가 멀리서 Enemy를 정조준 | 약 0.25초 뒤 옆으로 피하고 하던 행동을 계속함. 회피가 끝난 뒤 2초 이상 다시 피하지 않아 쏠 틈이 있음 |
 
 ### 13.3. 플레이테스트 지표 (초기 목표)
 
@@ -2128,3 +2211,6 @@ v1.1 문서 작업에서 정적 분석으로 끝낸 항목은 체크했다. 나�
 | 1.17 | 2026-12-29 | 플레어의 빛: §12.22 추가(우회와 대기, 빛에서 물러남, 막다른 곳에서 반격, 빛 안의 플레이어에 대한 전략 제한), 전환 이유 `LightHazard` 추가, §3.4.4 갱신 |
 | 1.18 | 2026-12-29 | 케미라이트 조사: §12.23 추가(처음 본 스틱만 조사, 30초 제한, 떨어지는 소리), 증거 종류 `MarkerSeen` 추가, §3.1 갱신 |
 | 1.19 | 2026-12-30 | 방 온도: §12.24 추가(추위 무시, 55℃부터 후보에서 제외, 온도 피해 없음), Room 위험도에 고온 항 추가 |
+| 1.20 | 2026-12-30 | 수리 소음: §12.25 추가(태그 `Repair`, 일반 소음으로 조사) |
+| 1.21 | 2026-12-30 | Enemy 숨소리: §12.26 추가(상태, 속도, 스태미나, 부상에 따른 호흡, 은밀 상태는 무음), `FPS.EnemyAI.Breathing` 테스트 3개, §2.5.5 갱신 |
+| 1.22 | 2026-12-30 | 조준 회피: §12.27 추가(조준을 알아차리는 조건, 옆으로 이탈, 엄폐 자리 우선, 재발동 제한), `FPS.EnemyAI.AimDodge` 테스트 5개, §3.4.4와 §13.2 갱신 |

@@ -81,6 +81,7 @@ DataTable 행이나 블루프린트 기본값으로 켠다. DataTable 행이 지
 | [EnemyStateMachineComponent_Door.cpp:164](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Door.cpp#L164) | ControlPanel로 문 열기 | Verbose | `goes to the panel of X`. 문 열기 시작 | 사건마다 |
 | [EnemyStateMachineComponent_Door.cpp:260](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Door.cpp#L260) | ControlPanel로 문 열기 | Log | `opens X with its panel`. OPEN 버튼을 누름 | 사건마다 |
 | [EnemyStateMachineComponent_Door.cpp:287](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Door.cpp#L287) | ControlPanel로 문 열기 | Log | `could not open X`. 잠김 또는 8초 초과로 실패 | 사건마다 |
+| [EnemyStateMachineComponent_AimDodge.cpp:138](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_AimDodge.cpp#L138) | 조준 회피 | Verbose | `Dodges the aim of the player`. 조준을 알아차리고 회피를 시작 | 사건마다 |
 
 ### 2.2 전략 결정
 
@@ -135,6 +136,7 @@ DataTable 행이나 블루프린트 기본값으로 켠다. DataTable 행이 지
 | 이름 | Enemy 이름과 플레이어와의 거리 |
 | State | 현재 상태와 유지 시간 |
 | From | 이전 상태와 전환 이유 |
+| Aim | 조준을 알아차린 정도(`noticed N%`) 또는 회피 중(`dodging`). 해당할 때만 표시(EnemyAI_Design §12.27) |
 | HP / ST | 체력과 스태미나 |
 | Strategy | 실행 중인 전략과 계획 번호. 전략 AI가 꺼진 Enemy는 `off` |
 | Last pick | 마지막 전략 평가의 상위 3개 점수 |

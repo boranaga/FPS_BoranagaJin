@@ -56,7 +56,16 @@ bool FGameSettingsValuesTest::RunTest(const FString& Parameters)
 	Settings->MouseYScale = 2.f;
 	TestTrue(TEXT("조준 배율, 확대 비율, 반전"), Settings->GetLookScale(0.5f, 1.f).Equals(FVector2D(0.25f, -0.5f)));
 	TestTrue(TEXT("조준 배율은 조준할 때만"), Settings->GetLookScale(1.f, 0.f).Equals(FVector2D(1.f, -2.f)));
+	Settings->Scope2xSensitivityMultiplier = 0.8f;
+	Settings->Scope4xSensitivityMultiplier = 1.f;
+	Settings->Scope8xSensitivityMultiplier = 2.f;
+	TestTrue(TEXT("레드도트는 일반 조준 배율"), Settings->GetLookScale(1.f, 1.f, 1.f).Equals(FVector2D(0.5f, -1.f)));
+	TestTrue(TEXT("2배율"), Settings->GetLookScale(1.f, 1.f, 2.f).Equals(FVector2D(0.4f, -0.8f)));
+	TestTrue(TEXT("4배율"), Settings->GetLookScale(1.f, 1.f, 4.f).Equals(FVector2D(0.25f, -0.5f)));
+	TestTrue(TEXT("8배율"), Settings->GetLookScale(1.f, 1.f, 8.f).Equals(FVector2D(0.25f, -0.5f)));
+	TestTrue(TEXT("조준경 배율도 조준할 때만"), Settings->GetLookScale(1.f, 0.f, 8.f).Equals(FVector2D(1.f, -2.f)));
 	Settings->bAdsFovCompensation = false;
+	TestTrue(TEXT("보정을 꺼도 조준경 배율은 적용"), Settings->GetLookScale(1.f, 1.f, 8.f).Equals(FVector2D(2.f, -4.f)));
 	TestTrue(TEXT("보정 끔"), Settings->GetLookScale(0.5f, 0.f).Equals(FVector2D(1.f, -2.f)));
 
 	TestEqual(TEXT("음량 0"), UFPSGameUserSettings::VolumeToGain(0.f), 0.f);

@@ -466,6 +466,11 @@ public:
 	bool IsGasBlind() const;
 	bool IsGasPanicking() const { return bGasPanicking; }
 
+	/** Steps out of the line of the player's gun (EnemyStateMachineComponent_AimDodge.cpp). */
+	bool IsAimDodging() const { return bAimDodging; }
+	/** 0: does not feel aimed at. 1: dodges. */
+	float GetAimNotice() const { return AimNotice; }
+
 	/** The body caught fire (EnemyStateMachineComponent_Fire.cpp): leave the fire, then flee. */
 	void NotifyCaughtFire(AActor* Fire);
 	bool IsEvadingFire() const { return bEvadingFire; }
@@ -941,6 +946,56 @@ private:
 	uint32 GasPanicMoveID = 0;
 	FVector GasPanicExit = FVector::ZeroVector;
 	FGasJet GasPanicJet;
+
+	// <Aim Dodge>
+	/** Steps aside when it sees that the player points a gun at it. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge")
+	bool bDodgePlayerAim = true;
+	/** Has to be aimed at for this long before it reacts: aiming down sights, and from the hip. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge", meta = (ClampMin = "0.0", Units = "s"))
+	float AimDodgeSightsNoticeTime = 0.25f;
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge", meta = (ClampMin = "0.0", Units = "s"))
+	float AimDodgeHipNoticeTime = 0.5f;
+	/** No new dodge for this long, counted from the end of the last one. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge", meta = (ClampMin = "0.0", Units = "s"))
+	float AimDodgeCooldown = 2.f;
+	/** The aim line may miss the body by this much and still count. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge", meta = (ClampMin = "0.0", Units = "cm"))
+	float AimDodgeLineMargin = 50.f;
+	/** Closer than this it attacks instead. The attack range always counts as close. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge", meta = (ClampMin = "0.0", Units = "cm"))
+	float AimDodgeMinimumDistance = 300.f;
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge", meta = (ClampMin = "0.0", Units = "cm"))
+	float AimDodgeMaximumDistance = 3000.f;
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge", meta = (ClampMin = "100.0", Units = "cm"))
+	float AimDodgeMinimumStep = 200.f;
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge", meta = (ClampMin = "100.0", Units = "cm"))
+	float AimDodgeMaximumStep = 400.f;
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float AimDodgeMovementSpeed = 800.f;
+	/** Gives up the dodge after this long. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge", meta = (ClampMin = "0.1", Units = "s"))
+	float AimDodgeMaximumDuration = 1.2f;
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge")
+	TObjectPtr<UAnimMontage> AimDodgeMontage;
+	/** true while dodging: the state does not run. */
+	bool UpdateAimDodge(float DeltaTime);
+	void StopAimDodge();
+	bool CanAimDodgeInState() const;
+	bool CanStartAimDodge() const;
+	/** false: the player holds no gun that is ready to shoot. */
+	bool GetPlayerAimLine(FVector& OutOrigin, FVector& OutDirection, bool& bOutAimingDownSights) const;
+	bool IsAimedAtByPlayer(bool& bOutAimingDownSights) const;
+	bool IsHiddenFromAim(const FVector& Origin, const FVector& Point) const;
+	bool FindAimDodgeGoal(FVector& OutLocation) const;
+	bool bAimDodging = false;
+	/** It stood at its observation point when the dodge began. */
+	bool bAimDodgeLeavesPost = false;
+	float AimNotice = 0.f;
+	float AimDodgeStartedAt = 0.f;
+	float AimDodgeReadyAt = -BIG_NUMBER;
+	uint32 AimDodgeMoveID = 0;
+	FVector AimDodgeGoal = FVector::ZeroVector;
 
 	// <Fire>
 	/** An Enemy waits this far from a fire that lies on its way. */

@@ -38,6 +38,7 @@ namespace
 
 ADestructibleCabinet::ADestructibleCabinet()
 {
+	bRepairable = false;
 	CabinetMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CabinetMesh"));
 	CabinetMesh->SetupAttachment(SceneRoot);
 	CabinetMesh->SetMobility(EComponentMobility::Movable);

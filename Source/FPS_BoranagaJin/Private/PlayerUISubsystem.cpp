@@ -648,6 +648,7 @@ void UPlayerUISubsystem::ReleaseWidgetsOfType(EUIType UIType)
             Display->OnHeadgearSlotTransferRequested.RemoveAll(this);
             Display->OnWeaponAttachmentTransferRequested.RemoveAll(this);
             Display->OnWeaponAttachmentMoveRequested.RemoveAll(this);
+            Display->OnWeaponAttachmentDropRequested.RemoveAll(this);
             auto UnbindInventory = [this](auto Inventory)
                 {
                     if (!Inventory) { return; }
@@ -1002,6 +1003,7 @@ void UPlayerUISubsystem::InitInventoryUI(TSubclassOf<UPlayerDisplayWidget> Widge
     InventoryWidget->OnHeadgearSlotTransferRequested.AddUObject(this, &UPlayerUISubsystem::RequestHeadgearSlotTransfer);
     InventoryWidget->OnWeaponAttachmentTransferRequested.AddUObject(this, &UPlayerUISubsystem::RequestWeaponAttachmentTransfer);
     InventoryWidget->OnWeaponAttachmentMoveRequested.AddUObject(this, &UPlayerUISubsystem::RequestWeaponAttachmentMove);
+    InventoryWidget->OnWeaponAttachmentDropRequested.AddUObject(this, &UPlayerUISubsystem::RequestWeaponAttachmentDrop);
 
     CharacterPlayer->OnInventoryCreatedDelegate.AddUObject(InventoryWidget, &UPlayerDisplayWidget::CreateItemInventorySlots);
     CharacterPlayer->OnInventoryUpdatedDelegate.AddUObject(InventoryWidget, &UPlayerDisplayWidget::UpdateItemInventorySlots);
@@ -1593,6 +1595,17 @@ void UPlayerUISubsystem::RequestWeaponAttachmentMove(FName FromInventoryName, in
     if (UInventorySystemComponent* Inventory = CharacterPlayer->GetInventorySystemComponent())
     {
         const bool bSucceeded = Inventory->TryMoveWeaponAttachment(FromInventoryName, FromIndex, FromSlot, ToInventoryName, ToIndex, ToSlot);
+        PlayUISound(bSucceeded ? ESoundID::UI_DropSuccess : ESoundID::UI_Error);
+    }
+}
+
+void UPlayerUISubsystem::RequestWeaponAttachmentDrop(FName WeaponInventoryName, int32 WeaponIndex, EWeaponAttachmentSlot SlotType)
+{
+    const UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory));
+    if (!IsValid(CharacterPlayer) || !IsValid(Display) || !Display->IsInventoryOpen()) return;
+    if (UInventorySystemComponent* Inventory = CharacterPlayer->GetInventorySystemComponent())
+    {
+        const bool bSucceeded = Inventory->TryDropWeaponAttachment(WeaponInventoryName, WeaponIndex, SlotType);
         PlayUISound(bSucceeded ? ESoundID::UI_DropSuccess : ESoundID::UI_Error);
     }
 }

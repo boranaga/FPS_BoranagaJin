@@ -9,6 +9,9 @@
 
 ACCTVCamera::ACCTVCamera()
 {
+	bRepairable = true;
+	RepairSettings = FRepairSettings(3.f, 1, 5.f, 1);
+	RepairSettings.Reach = 350.f;
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Body(TEXT("/Engine/BasicShapes/Cube"));
 	IntactMesh->SetStaticMesh(Body.Object);
 	IntactMesh->SetRelativeScale3D(FVector(0.32, 0.16, 0.16));

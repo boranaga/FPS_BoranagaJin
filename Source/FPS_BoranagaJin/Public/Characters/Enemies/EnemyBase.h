@@ -12,6 +12,7 @@ class UStaminaComponent;
 class UBloodTrailComponent;
 class UEnemyAudioComponent;
 class UFootstepComponent;
+class UEnemyBreathingComponent;
 class UEnemyStateMachineComponent;
 class UEnemyMemoryComponent;
 class UEnemyDecisionComponent;
@@ -46,6 +47,8 @@ protected:
 	TObjectPtr<UEnemyAudioComponent> EnemyAudioComponent;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Enemy|Audio", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UFootstepComponent> FootstepComponent;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Enemy|Audio", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UEnemyBreathingComponent> BreathingComponent;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Enemy|AI")
 	UEnemyStateMachineComponent* StateMachineComponent;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Enemy|AI")
@@ -60,6 +63,7 @@ public:
 	UStaminaComponent* GetStaminaComponent() const { return StaminaComponent; }
 	UEnemyAudioComponent* GetAudioComponent() const { return EnemyAudioComponent; }
 	UFootstepComponent* GetFootstepComponent() const { return FootstepComponent; }
+	UEnemyBreathingComponent* GetBreathingComponent() const { return BreathingComponent; }
 	UEnemyStateMachineComponent* GetStateMachineComponent() const { return StateMachineComponent; };
 	UEnemyMemoryComponent* GetMemoryComponent() const { return MemoryComponent; }
 	UEnemyDecisionComponent* GetDecisionComponent() const { return DecisionComponent; }

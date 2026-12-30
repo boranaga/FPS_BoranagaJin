@@ -2,6 +2,7 @@
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/PickupMotionComponent.h"
 #include "Characters/Player/PlayerMovementComponent.h"
+#include "Characters/Player/PlayerRepairComponent.h"
 #include "PlayerUISubsystem.h"
 #include "Items/InventorySystemComponent.h"
 #include "Items/ItemPickUp.h"
@@ -291,7 +292,8 @@ void UInteractionComponent::UpdateInteractionTarget()
         return;
     }
 
-    if (IsWorldInteractionBlocked())
+    const UPlayerRepairComponent* Repair = OwnerCharacter->GetRepairComponent();
+    if (IsWorldInteractionBlocked() || (Repair && Repair->IsRepairing()))
     {
         SetControlPanel(nullptr);
         ClearInteractionTarget();

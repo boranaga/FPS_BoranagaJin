@@ -2502,6 +2502,23 @@ bool UInventorySystemComponent::TryMoveWeaponAttachment(FName FromInventoryName,
 	return bMoved;
 }
 
+bool UInventorySystemComponent::TryDropWeaponAttachment(FName WeaponInventoryName, int32 WeaponIndex, EWeaponAttachmentSlot SlotType)
+{
+	if (bEquipmentTransactionInProgress || !IsValid(PlayerOwner) || !PlayerOwner->HasAuthority()) return false;
+
+	AWeapon* Weapon = FindWeaponInSlot(WeaponInventoryName, WeaponIndex);
+	AWeaponAttachmentItem* Item = Weapon ? Weapon->GetMountedAttachment(SlotType) : nullptr;
+	if (!Item) return false;
+
+	TGuardValue<bool> Guard(bEquipmentTransactionInProgress, true);
+	// The pickup must exist before the attachment comes off, so a failed drop changes nothing.
+	if (!Item->CreateDroppedItemPickUp()) return false;
+	Weapon->RemoveAttachment(SlotType);
+	Item->DeactivateItem();
+	NotifyWeaponInventoriesChanged();
+	return true;
+}
+
 bool UInventorySystemComponent::TryTransferWeaponAttachment(FName WeaponInventoryName, int32 WeaponIndex,
 	EWeaponAttachmentSlot SlotType, int32 ItemIndex, bool bAttach)
 {

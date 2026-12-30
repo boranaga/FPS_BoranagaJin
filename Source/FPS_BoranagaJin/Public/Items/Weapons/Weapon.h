@@ -30,6 +30,7 @@ class AProjectileShell;
 class AProjectile;
 class AWeaponAttachmentItem;
 class AWeaponSuppressorAttachmentItem;
+class AWeaponOpticAttachmentItem;
 class UWeaponInventorySlotWidget;
 
 class UAmmoCounterWidget;
@@ -106,6 +107,10 @@ public:
 
 	/** nullptr without a suppressor in the Muzzle slot. */
 	const AWeaponSuppressorAttachmentItem* GetMountedSuppressor() const;
+	/** nullptr without a sight or scope in the Optic slot. */
+	const AWeaponOpticAttachmentItem* GetMountedOptic() const;
+	/** The point to look through: the mounted optic, else the Aim socket. False = the weapon has neither. */
+	bool GetSightTransform(FTransform& OutTransform) const;
 
 	virtual bool WriteItemSaveData(FItemInstanceSaveData& OutSaveData) override;
 	virtual bool LoadItemSaveData(const FItemInstanceSaveData& SaveData) override;
@@ -118,10 +123,21 @@ private:
 	AWeaponAttachmentItem* RemoveAttachment(EWeaponAttachmentSlot SlotType);
 	void ReleaseAttachments();
 	void RefreshAttachmentPresentation();
+	/** The optic changes the sight, the zoom and what the right mouse button does. */
+	void HandleOpticChanged();
+	void RefreshBuiltInSight();
 
 	// Keys enable slots. None as a socket name mounts directly on WeaponMesh.
 	UPROPERTY(EditDefaultsOnly, Category = "Weapon|Attachments")
 	TMap<EWeaponAttachmentSlot, FName> AttachmentSockets;
+
+	/** Optics with a higher magnification do not fit on this weapon. 1 = red dot sight only. */
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon|Attachments", meta = (ClampMin = "1.0"))
+	float MaxOpticMagnification = 1.f;
+
+	/** Names of components that make room for an optic, like the built-in sight of the rifle. */
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon|Attachments")
+	TArray<FName> ComponentsHiddenByOptic;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Weapon|Attachments")
 	TSubclassOf<UWeaponInventorySlotWidget> InventorySlotWidgetOverride;

@@ -3,7 +3,7 @@
 > 프로젝트: FPS_BoranagaJin (Unreal Engine C++)  
 > 분석일: 2026-12-19 · Git 기준: `8af2420` + 현재 작업 트리  
 > 범위: BORANAGA의 C++ Enemy AI 구현. 소스 정적 분석이며, Blueprint 그래프·DataTable의 실제 Row 값 및 PIE 동작은 검증하지 않았다. 본문 수치는 별도 표시가 없으면 C++의 기본값이다. 거리와 속도의 단위는 각각 cm, cm/s, 시간은 s이다.  
-> 갱신: 2026-12-26 · Flee 고착 수정(§4.10–4.12, §5, §6 매개변수 표, 위험 목록, 검증 표)과 Patrol 정지 수정(§4.3, §6 매개변수 표, 위험 목록, 검증 표), ControlPanel로 문 열기(§2.2, §4.3, §4.4, §4.6, §4.7, §4.9, §5, §6.1, §7.2, §8, §10, §11) 반영. 2026-12-29 · 가스 분사에 당황하는 반응(§3.2, §8, §10, §11) 반영. 다른 절은 분석일 기준 그대로다.
+> 갱신: 2026-12-26 · Flee 고착 수정(§4.10–4.12, §5, §6 매개변수 표, 위험 목록, 검증 표)과 Patrol 정지 수정(§4.3, §6 매개변수 표, 위험 목록, 검증 표), ControlPanel로 문 열기(§2.2, §4.3, §4.4, §4.6, §4.7, §4.9, §5, §6.1, §7.2, §8, §10, §11) 반영. 2026-12-29 · 가스 분사에 당황하는 반응(§3.2, §8, §10, §11) 반영. 2026-12-30 · 조준 회피(§6.6, §7.2, §10, §11) 반영. 다른 절은 분석일 기준 그대로다.
 
 ## 목차
 
@@ -674,6 +674,17 @@ HealAmount = min(8 × DeltaTime, RecoveryHealthCap - HP)
 
 예: MaxHP=100, 피해 후 25이면 목표 65, 완전히 가려진 상태에서 Hide 3초 후 Recover에 진입한다. 기본 최대 은신 시간 8초는 Recover 진입 시각이 아니라 HideStartTime부터 계산되므로 최대 약 5초의 회복 기회가 있다.
 
+### 6.6 조준 회피 (2026-12-30 추가)
+
+총소리나 착탄이 없어도, 플레이어가 총으로 조준하는 것을 보면 옆으로 피한다. State가 아니라 현재 State를 잠시 멈추는 단계이며, `TickComponent`에서 섬광·불길·가스·플레어 반응 다음, `UpdateState` 앞에서 실행된다.
+
+- 판정: 카메라 정면 선과 캡슐 중심축의 거리가 캡슐 반지름 + 50cm 이하이고, 3~30m이며, 시야가 확인되고 막힌 것이 없음.
+- 누적: n ← max(0, n ± Δt / T). T는 정조준 0.25초, 일반 조준 0.5초. n이 1이 되면 회피한다.
+- 이동: 조준선의 수직 방향 기준 0도, ±30도로 200·300·400cm 후보 18곳. 플레이어에게 가려지는 곳을 먼저 고른다. 속도 800, 최대 1.2초.
+- 끝나면 `ResumeStateAfterPause`로 하던 State의 이동을 다시 요청하고, 2초 동안 다시 피하지 않는다.
+- Attack·방어 상태·Dead·EvadeImpact·BreachDoor, 지그재그 이동 중, 공격 범위 안에서는 피하지 않는다.
+- 전체 규칙과 설정은 [EnemyAI_Design.md](EnemyAI_Design.md) §12.27에 있다.
+
 ## 7. DataTable과 설정
 
 ### 7.1 에디터 자산과 우선순위
@@ -706,6 +717,7 @@ HealAmount = min(8 × DeltaTime, RecoveryHealthCap - HP)
 | 총성 기억 | GunshotMemoryDuration / EstimateError Min·Max | 10 / 120·800 |
 | 위험 회피 | ImpactReactionRadius / ImpactSafeDistance / ImpactEvadeMaximumTime | 1500 / 1650 / 6 |
 | 지그재그 | DirectChaseOverrideDistance / CombatDodgeThreatMemory / HazardRadius | 600 / 2.8 / 620 |
+| 조준 회피 (컴포넌트) | AimDodgeSightsNoticeTime / HipNoticeTime / Cooldown / MovementSpeed | 0.25 / 0.5 / 2 / 800 |
 | 문 파괴 | DoorBreachDetectionRadius / DetourRatio / MaximumDuration / FailureCooldown | 750 / 1.85 / 12 / 5 |
 | 문 열기 | bEnableDoorOpen / DoorOpenTriggerDistance / Reach / PressDelay / MaximumDuration / FailureCooldown | true / 350 / 150 / 0.4 / 8 / 10 |
 | 방어 | FleeHealthThresholdPercent / BurstDamageThreshold / BurstDamageWindow | 0.3 / 35 / 1.5 |
@@ -724,7 +736,8 @@ HealAmount = min(8 × DeltaTime, RecoveryHealthCap - HP)
 | DamageableInterface | Enemy의 근접 공격 및 문 공격에 공통 사용. 문 자체의 CanBeDamagedByAI / CanEnemyBreachDoor 정책이 선행 |
 | BloodTrail | Health에서 출혈 시작 조건을 평가하고 BloodTrailComponent가 혈흔을 생성. Enemy는 활성 ABloodStainActor의 Owner 및 SequenceIndex로 플레이어 혈흔만 추적 |
 | Animation | EnemyAnimInstance.NativeUpdateAnimation에서 수평 GroundSpeed, IsFalling, bIsDead, FSM 현재 Enum을 읽음. AttackMontage 실행은 AEnemyBase |
-| Audio | SetState → NotifyStateChanged → 상태별 Vocal/Breathing, 공격 NotifyAttack, 피해 NotifyDamage, Dead NotifyDeath. ChaseStart가 EnterState와 HandleStateAudio 양쪽에 있어 점검 필요 |
+| Audio | SetState → NotifyStateChanged → 상태별 Vocal, 공격 NotifyAttack, 피해 NotifyDamage, Dead NotifyDeath. ChaseStart가 EnterState와 HandleStateAudio 양쪽에 있어 점검 필요 |
+| Breathing | `UEnemyBreathingComponent`가 매 0.05초 현재 상태, 속도, 스태미나, 체력을 읽어 숨소리를 재생. Stalk·AmbushWait는 무음, Vocal 재생 중에는 멈춤. FSM에는 영향 없음 ([EnemyBreathing_System.md](EnemyBreathing_System.md)) |
 | Footstep | EnemyBase가 발소리 Mesh 지정. FootstepComponent의 Hearing 보고는 일반 소음이며 Enemy 태그 소리는 기본 무시 |
 | Weapon/Projectile | Weapon.cpp의 총성 보고와 일반 소리, Projectile.cpp 충돌 보고, ThrowableWeaponProjectile.cpp 충돌/페이로드 보고 |
 | Flashlight/장착형 조명 | FlashlightItem 및 WeaponLightAttachmentItem이 EnemyLightSourceSubsystem에 SpotLight 등록/해제 |
@@ -777,6 +790,7 @@ PIE에서는 실제 Row 값을 확인한 뒤 Enemy 위 디버그 상태 표시, 
 | 8 | 시야 경로에 가스 농도 증가/감소 | 차단 → 기억 Chase, 가스 감소 후 Raw Sight가 아직 유효하면 회복 |
 | 8-1 | Chase 중인 Enemy 옆의 GasPipe를 쏴 분사에 맞힘 | 0.5초 멈춤 → 분사 밖으로 물러남 → 1.5초 뒤 행동 재개, 3초 뒤 시야 회복. 8초 안에 다시 맞히면 당황하지 않음 |
 | 9 | Chase 중 충분히 먼 가시 타깃의 전투 소음 | 조건 충족 시 지그재그 waypoint 및 520 속도 |
+| 9-1 | 멀리서 Enemy를 보며 쏘지 않고 조준만 유지 | 정조준 0.25초, 일반 조준 0.5초 뒤 옆으로 2~4m 회피 후 행동 재개. 끝난 뒤 2초 동안 다시 피하지 않음. 등 뒤에서 조준하면 반응 없음 |
 | 10 | 현재 가시 타깃이 600 이내로 진입 | 직접 Chase 또는 Attack 우선 |
 | 11 | 시야 미확인 상태에서 가까운 충돌음 | EvadeImpact → 조건에 따라 Investigate/평상시 |
 | 12 | 정상 Chase 상태에서 소량 허용 피해 | 순간 속도 감소 및 0.75초 내 복귀, 기존 경로 유지 |
@@ -815,7 +829,8 @@ PIE에서는 실제 Row 값을 확인한 뒤 Enemy 위 디버그 상태 표시, 
 | [HealthComponent.cpp](../Source/FPS_BoranagaJin/Private/Characters/HealthComponent.cpp) / [StaminaComponent.cpp](../Source/FPS_BoranagaJin/Private/Characters/StaminaComponent.cpp) | 실제 피해량, 사망 이벤트, 회복 및 소비 |
 | [BloodTrailComponent.cpp](../Source/FPS_BoranagaJin/Private/Characters/BloodTrailComponent.cpp) / [BloodStainActor.h](../Source/FPS_BoranagaJin/Public/Characters/BloodStainActor.h) | 혈흔 정보 |
 | [EnemyAnimInstance.cpp](../Source/FPS_BoranagaJin/Private/Animations/EnemyAnimInstance.cpp) | 애니메이션 상태 데이터 동기화 |
-| [EnemyAudioComponent.cpp](../Source/FPS_BoranagaJin/Private/SoundSystem/EnemyAudioComponent.cpp) | 341–432 상태/피해/공격/사망 오디오, 509–545 호흡 |
+| [EnemyAudioComponent.cpp](../Source/FPS_BoranagaJin/Private/SoundSystem/EnemyAudioComponent.cpp) | 상태/피해/공격/사망 오디오 |
+| [EnemyBreathingComponent.cpp](../Source/FPS_BoranagaJin/Private/SoundSystem/EnemyBreathingComponent.cpp) | 숨소리: 상태별 부하, 박자, 재생 |
 | [FootstepComponent.cpp](../Source/FPS_BoranagaJin/Private/SoundSystem/FootstepComponent.cpp) | 일반 Hearing 발소리 보고 |
 | [Weapon.cpp](../Source/FPS_BoranagaJin/Private/Items/Weapons/Weapon.cpp) | 1953, 1980 주변 소음 보고 |
 | [Projectile.cpp](../Source/FPS_BoranagaJin/Private/Items/Projectile/Projectile.cpp) | 충돌음 보고 |
@@ -823,6 +838,7 @@ PIE에서는 실제 Row 값을 확인한 뒤 Enemy 위 디버그 상태 표시, 
 | [EnemyStateMachineComponent_Door.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Door.cpp) | ControlPanel로 문 열기 |
 | [DoorNavLinkComponent.cpp](../Source/FPS_BoranagaJin/Private/Objects/DoorNavLinkComponent.cpp) | 닫힌 문의 NavMesh 링크와 통과 허용 판단 |
 | [EnemyStateMachineComponent_Gas.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Gas.cpp) | 가스 분사에 당황, 시야 방해, 물러날 곳 찾기 |
+| [EnemyStateMachineComponent_AimDodge.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_AimDodge.cpp) | 조준 감지와 옆으로 피하는 이동 |
 | [GasSystemSubsystem.cpp](../Source/FPS_BoranagaJin/Private/Objects/Gas/GasSystemSubsystem.cpp) | 시야 광학 차단 |
 
 ---

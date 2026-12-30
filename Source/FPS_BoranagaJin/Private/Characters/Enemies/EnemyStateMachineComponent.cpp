@@ -324,6 +324,11 @@ void UEnemyStateMachineComponent::TickComponent(
 		ApplyStateMovementSpeed(DeltaTime, true);
 		return;
 	}
+	if (UpdateAimDodge(DeltaTime))
+	{
+		ApplyStateMovementSpeed(DeltaTime, true);
+		return;
+	}
 	UpdateChaseExhaustion();
 	RefreshThreatFromSight();
 	UpdateState(DeltaTime);
@@ -412,6 +417,7 @@ float UEnemyStateMachineComponent::GetDesiredStateMovementSpeed() const
 {
 	if (bFlashStunned) { return 0.f; }
 	if (bGasPanicking) { return GetGasPanicSpeed(); }
+	if (bAimDodging) { return AimDodgeMovementSpeed * GetChaseHitSpeedMultiplier(); }
 	// Preserve the old behavior if per-state movement is disabled, but still
 	// allow a short hit reaction when ordinary Chase is active.
 	const float BaseSpeed = bEnableStateMovementSpeed
@@ -1232,6 +1238,7 @@ void UEnemyStateMachineComponent::SetState(EEnemyStateType NewState)
 	CancelDoorOpen();
 	ExitState(CurrentState);
 	CurrentState = NewState;
+	if (!CanAimDodgeInState()) { StopAimDodge(); }
 
 	// Transition effects belong to the state lifecycle; no AI-priority policy here.
 	ApplyStateMovementSpeed(0.f);

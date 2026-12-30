@@ -22,6 +22,9 @@ namespace
 
 ADestructibleLadder::ADestructibleLadder()
 {
+	bRepairable = true;
+	RepairSettings = FRepairSettings(3.f, 1, 6.f, 2);
+	RepairSettings.bCanRepairDamaged = false;
 	// Metal: hard to break, does not burn. Turn bIsDestructible off for a ladder that is the only way.
 	MaxHealth = 300.f;
 	CurrentHealth = MaxHealth;
@@ -240,6 +243,12 @@ void ADestructibleLadder::RestoreDestructibleObject()
 	Super::RestoreDestructibleObject();
 	ClearDebris();
 	RefreshLadderVisibility();
+}
+
+FVector ADestructibleLadder::GetRepairPoint(const FVector& ViewLocation) const
+{
+	// The ladder is made of instances and has no intact mesh. In front of the chest.
+	return GetPromptLocation(ViewLocation - FVector(0.0, 0.0, 170.0));
 }
 
 void ADestructibleLadder::ClearDebris()

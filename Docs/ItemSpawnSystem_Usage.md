@@ -136,6 +136,7 @@
 ## 8. 현재 에셋 상태
 
 - 랜덤 후보 14개: Bandage, Battery, Flashlight, GasMask, NightVision, WeaponLight, Suppressor, Pistol, Rifle, RocketLauncher, ShotGun, Grenade, SmokeGrenade, Flashbang
+- 2026-12-30 조준경 4종 추가: RedDotSight, Scope2x(Uncommon), Scope4x(Rare), Scope8x(Epic). 현재 후보는 모두 22개다.
 - `Can Random Spawn`을 끈 아이템: KeyCard, Fuse, Chip, ExitDoorBattery, Dummy, Dummy_2
 - 필수 아이템의 배터리는 탈출용(`BP_ExitDoorBatteryItem`)이다. 랜덤 후보의 Battery는 손전등용이다.
 - `Item Pick Up Class`를 바로잡은 아이템

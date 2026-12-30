@@ -155,6 +155,7 @@ private:
         int32 ItemIndex, bool bAttach);
     void RequestWeaponAttachmentMove(FName FromInventoryName, int32 FromIndex, EWeaponAttachmentSlot FromSlot,
         FName ToInventoryName, int32 ToIndex, EWeaponAttachmentSlot ToSlot);
+    void RequestWeaponAttachmentDrop(FName WeaponInventoryName, int32 WeaponIndex, EWeaponAttachmentSlot SlotType);
 
     TWeakObjectPtr<UHealthComponent> BoundHealthComponent;
     TWeakObjectPtr<UStaminaComponent> BoundStaminaComponent;

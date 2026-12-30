@@ -21,6 +21,8 @@
 
 ADestructibleDoor::ADestructibleDoor()
 {
+	bRepairable = true;
+	RepairSettings = FRepairSettings(3.f, 1, 8.f, 2);
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.bStartWithTickEnabled = false;
 
@@ -696,6 +698,12 @@ void ADestructibleDoor::OnAfterLoad()
 void ADestructibleDoor::RestoreDestructibleObject()
 {
 	Super::RestoreDestructibleObject();
+	// A door that broke on its way comes back at the end of it.
+	if (HasActorBegunPlay() && IsValid(DoorPivot))
+	{
+		if (DoorOpenType == EDoorOpenType::Slide) { DoorPivot->SetRelativeLocation(GetTargetLocation()); }
+		else { DoorPivot->SetRelativeRotation(GetTargetRotation()); }
+	}
 	if (bClearBrokenDoorPath && IsValid(IntactMesh))
 		IntactMesh->SetCanEverAffectNavigation(bInitialIntactNavigationRelevant);
 	if (IsValid(BrokenMesh)) BrokenMesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
