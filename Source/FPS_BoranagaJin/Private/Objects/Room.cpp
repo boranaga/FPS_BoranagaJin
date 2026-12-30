@@ -7,6 +7,9 @@
 #include "Objects/DestructibleLight.h"
 #include "Objects/EmergencyLight.h"
 #include "Objects/Siren.h"
+#include "Objects/TemperatureRegulator.h"
+#include "Objects/Atmosphere/RoomTemperatureModel.h"
+#include "Objects/Atmosphere/TemperatureSettings.h"
 #include "Components/BoxComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "NiagaraComponent.h"
@@ -46,6 +49,7 @@ ARoom::ARoom()
 void ARoom::BeginPlay()
 {
     Super::BeginPlay();
+    if (!bRestoredTemperature) SetTemperature(InitialTemperature);
     if (HasAuthority())
     {
         for (ADestructibleDoor* Door : Doors)
@@ -82,6 +86,7 @@ void ARoom::EndPlay(const EEndPlayReason::Type Reason)
 void ARoom::OnBeforeSave()
 {
     Super::OnBeforeSave();
+    bHasTemperatureData = true;
     // Flush pending input without advancing damage or time.
     Concentration = FMath::Clamp(Concentration + PendingGas / GetRoomVolume(), 0.f, 1.f);
     PendingGas = 0.f;
@@ -91,6 +96,8 @@ void ARoom::OnAfterLoad()
     Super::OnAfterLoad();
     GasOverflow = 0.0;
     bGasReadyToSpread = false;
+    SetTemperature(bHasTemperatureData ? Temperature : InitialTemperature);
+    bRestoredTemperature = true;
     SetSirenRequests(false);
     PendingGas = 0.f;
     Concentration = FMath::Clamp(Concentration, 0.f, 1.f);
@@ -295,6 +302,48 @@ void ARoom::IntegrateGas(float Dt)
     if (Concentration < 0.0001f && Input <= 0.0) Concentration = 0.f;
     bGasReadyToSpread = Concentration > 0.f &&
         (bWasReadyToSpread || Concentration >= PropagationThreshold || GasOverflow > 0.0);
+}
+
+void ARoom::SetTemperature(float NewTemperature)
+{
+    if (FMath::IsFinite(NewTemperature)) Temperature = FMath::Clamp(NewTemperature, -273.f, GetDefault<UTemperatureSettings>()->MaxTemperature);
+}
+
+bool ARoom::IsTemperatureEnabled() const
+{
+    return bEnableTemperature && GetDefault<UTemperatureSettings>()->bEnableTemperature;
+}
+
+bool ARoom::IsTemperatureControlled() const
+{
+    if (!bHasRegulator) return true;
+    for (const auto& Entry : TemperatureControls)
+        if (Entry.Value && Entry.Key.IsValid()) return true;
+    return false;
+}
+
+void ARoom::SetTemperatureControl(ATemperatureRegulator* Source, bool bOperating)
+{
+    if (!IsValid(Source)) return;
+    bHasRegulator = true;
+    TemperatureControls.Add(Source, bOperating);
+}
+
+void ARoom::RemoveTemperatureControl(const ATemperatureRegulator* Source)
+{
+    TemperatureControls.Remove(Source);
+}
+
+void ARoom::IntegrateTemperature(float Dt, double Flames)
+{
+    FRoomTemperatureInputs Inputs;
+    Inputs.bControlled = IsTemperatureControlled();
+    Inputs.SetPoint = SetPoint;
+    Inputs.HeatLossScale = HeatLossScale;
+    Inputs.VolumeM3 = GetRoomVolume();
+    Inputs.WindowLeak = GetWindowLeakConductance();
+    Inputs.Flames = Flames;
+    Temperature = RoomTemperature::Integrate(Temperature, Inputs, *GetDefault<UTemperatureSettings>(), Dt);
 }
 
 void ARoom::FinishGasStep(float Dt)

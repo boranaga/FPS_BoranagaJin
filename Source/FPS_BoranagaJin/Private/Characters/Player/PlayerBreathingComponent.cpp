@@ -6,6 +6,7 @@
 #include "Characters/HealthComponent.h"
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/PlayerMovementComponent.h"
+#include "Characters/Player/PlayerThermalComponent.h"
 #include "Characters/StaminaComponent.h"
 #include "Components/AudioComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -250,6 +251,9 @@ void UPlayerBreathingComponent::HandleBreathStep(bool bInhale)
 		bBreathInjured = BreathTier != EPlayerBreathTier::Heavy && (IsDowned() || State.Injury >= Settings.InjuredTimbreThreshold);
 		const UInventorySystemComponent* Inventory = Player->GetInventorySystemComponent();
 		bBreathMask = IsValid(Inventory) && Inventory->IsHeadgearActuallyEquipped() && Cast<AGasMaskItem>(Inventory->GetEquippedHeadgear());
+		const UPlayerThermalComponent* Thermal = Player->GetThermalComponent();
+		// Panting drowns the shivering.
+		BreathShiver = !bBreathMask && BreathTier != EPlayerBreathTier::Heavy && IsValid(Thermal) ? Thermal->GetShiver01() : 0.f;
 		bBreathStarted = true;
 	}
 	else if (!bBreathStarted) { return; }
@@ -259,7 +263,11 @@ void UPlayerBreathingComponent::HandleBreathStep(bool bInhale)
 	Event.Tier = BreathTier;
 	Event.SoundID = GetBreathSound(bInhale);
 	Event.Load = State.Load;
-	Event.Volume = State.GetVolume(Settings, GetStealthScale()) * (bInhale ? Settings.InhaleVolume : Settings.ExhaleVolume);
+	const float Stealth = GetStealthScale();
+	float Volume = State.GetVolume(Settings, Stealth);
+	// Teeth chatter at rest too, where the breath is silent otherwise.
+	if (BreathShiver > 0.f) { Volume = FMath::Max(Volume, Settings.ColdVolume * FMath::Lerp(0.4f, 1.f, BreathShiver) * Stealth); }
+	Event.Volume = Volume * (bInhale ? Settings.InhaleVolume : Settings.ExhaleVolume);
 	if (Settings.bEnableSound && Event.Volume > 0.01f)
 	{
 		const float Pitch = bBreathMask ? FMath::Lerp(Settings.MaskPitch.X, Settings.MaskPitch.Y, State.Load) : 1.f;
@@ -273,6 +281,7 @@ void UPlayerBreathingComponent::HandleBreathStep(bool bInhale)
 ESoundID UPlayerBreathingComponent::GetBreathSound(bool bInhale) const
 {
 	if (bBreathMask) { return bInhale ? ESoundID::Player_Breath_Mask_In : ESoundID::Player_Breath_Mask_Out; }
+	if (BreathShiver > 0.f) { return bInhale ? ESoundID::Player_Breath_Cold_In : ESoundID::Player_Breath_Cold_Out; }
 	if (bBreathInjured) { return bInhale ? ESoundID::Player_Breath_Injured_In : ESoundID::Player_Breath_Injured_Out; }
 	switch (BreathTier)
 	{

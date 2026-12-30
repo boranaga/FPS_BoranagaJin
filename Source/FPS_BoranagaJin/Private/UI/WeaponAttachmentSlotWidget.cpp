@@ -94,7 +94,8 @@ bool UWeaponAttachmentSlotWidget::NativeOnDrop(const FGeometry& Geometry, const 
 {
     auto* InventoryDrag = Cast<UInventoryDragDropOperation>(Operation);
     if (!InventoryDrag) return Super::NativeOnDrop(Geometry, Event, Operation);
-    if (!InventoryDrag->IsAttachmentDrag() && CanInteract() &&
+    // Back on the slot it came from: nothing to do.
+    if (!InventoryDrag->IsFromAttachmentSlot(this) && CanInteract() &&
         Event.GetEffectingButton() == EKeys::LeftMouseButton && InventoryDrag->TryConsume())
     {
         UInventoryUIWidget* WeaponInventory = OwnerWeaponSlot->GetOwnerInventoryWidget();
@@ -102,8 +103,16 @@ bool UWeaponAttachmentSlotWidget::NativeOnDrop(const FGeometry& Geometry, const 
         {
             if (UInventoryUIWidget* Source = InventoryDrag->GetSourceInventory())
             {
-                Display->RequestWeaponAttachmentTransfer(*WeaponInventory, OwnerWeaponSlot->GetIndex(),
-                    SlotType, *Source, InventoryDrag->FromIndex, true);
+                if (InventoryDrag->IsAttachmentDrag())
+                {
+                    Display->RequestWeaponAttachmentMove(*Source, InventoryDrag->FromIndex, InventoryDrag->GetSourceAttachmentSlot(),
+                        *WeaponInventory, OwnerWeaponSlot->GetIndex(), SlotType);
+                }
+                else
+                {
+                    Display->RequestWeaponAttachmentTransfer(*WeaponInventory, OwnerWeaponSlot->GetIndex(),
+                        SlotType, *Source, InventoryDrag->FromIndex, true);
+                }
             }
         }
     }

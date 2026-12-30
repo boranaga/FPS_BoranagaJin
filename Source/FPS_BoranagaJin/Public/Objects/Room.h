@@ -10,6 +10,7 @@ class ADestructibleLight;
 class AEmergencyLight;
 class AGasPipe;
 class ASiren;
+class ATemperatureRegulator;
 class UGasSystemSubsystem;
 class UBoxComponent;
 class UNiagaraComponent;
@@ -87,6 +88,20 @@ public:
     void AddGas(float Amount);
     float GetRoomVolume() const;
     float GetOpticalDepth(const FVector& Start, const FVector& End) const;
+
+    /** Degrees Celsius, the same everywhere in the room. See Docs/RoomTemperature_Design.md. */
+    UFUNCTION(BlueprintPure, Category="Room|Temperature")
+    float GetTemperature() const { return Temperature; }
+    UFUNCTION(BlueprintCallable, Category="Room|Temperature")
+    void SetTemperature(float NewTemperature);
+    UFUNCTION(BlueprintPure, Category="Room|Temperature")
+    bool IsTemperatureEnabled() const;
+    /** A regulator works, or the room never had one. */
+    UFUNCTION(BlueprintPure, Category="Room|Temperature")
+    bool IsTemperatureControlled() const;
+    /** Called by ATemperatureRegulator for each of its rooms. */
+    void SetTemperatureControl(ATemperatureRegulator* Source, bool bOperating);
+    void RemoveTemperatureControl(const ATemperatureRegulator* Source);
 protected:
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -167,6 +182,20 @@ protected:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Room|Atmosphere", meta=(ClampMin="0.0"))
     float BreachGasClearanceMultiplier = 3.f;
 
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Room|Temperature")
+    bool bEnableTemperature = true;
+    /** What a working temperature regulator keeps, in degrees Celsius. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Room|Temperature", meta=(EditCondition="bEnableTemperature"))
+    float SetPoint = 21.f;
+    /** Start below SetPoint for a room whose regulator stopped long ago. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Room|Temperature", meta=(EditCondition="bEnableTemperature"))
+    float InitialTemperature = 21.f;
+    /** Above 1 the room loses heat faster while no regulator works. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Room|Temperature", meta=(ClampMin="0.0", EditCondition="bEnableTemperature"))
+    float HeatLossScale = 1.f;
+    UPROPERTY(VisibleInstanceOnly, SaveGame, BlueprintReadOnly, Category="Room|Temperature")
+    float Temperature = 21.f;
+
 private:
     friend class UGasSystemSubsystem;
     UPROPERTY(SaveGame)
@@ -187,6 +216,15 @@ private:
     UPROPERTY(SaveGame)
     TMap<FString, float> ExposureSeconds;
     float PendingGas = 0.f;
+    /** False in saves from before rooms had a temperature. */
+    UPROPERTY(SaveGame)
+    bool bHasTemperatureData = false;
+    /** Stays true when the regulator is gone, or the room would count as one that never had any. */
+    UPROPERTY(SaveGame)
+    bool bHasRegulator = false;
+    bool bRestoredTemperature = false;
+    TMap<TWeakObjectPtr<const ATemperatureRegulator>, bool> TemperatureControls;
+    void IntegrateTemperature(float DeltaSeconds, double Flames);
     void UpdateVisuals();
     void UpdateExposure(float DeltaSeconds);
     FString GetVictimKey(const APawn* Pawn) const;

@@ -9,6 +9,7 @@ class ADestructibleLight;
 class ADestructibleElevator;
 class AEmergencyLight;
 class ARoom;
+class ATemperatureRegulator;
 class UAudioComponent;
 class USoundBase;
 
@@ -21,7 +22,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnGeneratorPowerChanged,
  * Supplies power to the assigned ADestructibleLights. When the generator fails
  * (for now: only when it is destroyed), those lights lose external power and go
  * dark without being destroyed, and the assigned AEmergencyLights switch on
- * in the same call. The assigned ADestructibleElevators stop where they are.
+ * in the same call. The assigned ADestructibleElevators stop where they are, and
+ * the assigned ATemperatureRegulators stop keeping their rooms warm.
  *
  * Lights can also be assigned per room: every ARoom in PoweredRooms adds its
  * RoomLights to PoweredLights and its EmergencyLights to EmergencyLights.
@@ -43,7 +45,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Generator")
 	bool IsGeneratorPowered() const { return bIsPowered; }
 
-	/** Re-send the current power state to every assigned light and elevator. */
+	bool PowersTemperatureRegulator(const ATemperatureRegulator* Regulator) const;
+
+	/** Re-send the current power state to every assigned actor. */
 	UFUNCTION(BlueprintCallable, Category = "Generator")
 	void ApplyPowerStateToLinkedActors();
 
@@ -97,6 +101,13 @@ protected:
 	/** Elevators powered by this generator. They stop where they are on failure. */
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Generator|Links")
 	TArray<TObjectPtr<ADestructibleElevator>> PoweredElevators;
+
+	/**
+	 * Temperature regulators powered by this generator. List each regulator in one generator only.
+	 * PoweredRooms has no effect on temperature: a regulator has its own list of rooms.
+	 */
+	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Generator|Links")
+	TArray<TObjectPtr<ATemperatureRegulator>> PoweredTemperatureRegulators;
 
 	/** Emergency lights switched on when this generator fails. */
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Generator|Links")

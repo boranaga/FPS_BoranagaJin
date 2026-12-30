@@ -7,6 +7,7 @@
 #include "Items/ItemPickUp.h"
 #include "Items/Weapons/Weapon.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
+#include "Objects/DestructibleContainer.h"
 #include "Objects/DestructibleLadder.h"
 #include "Objects/ExitDoor.h"
 #include "Objects/Monitor.h"
@@ -669,7 +670,8 @@ TArray<AItemPickUp*> UInteractionComponent::FindPickupsInRange() const
     {
         AItemPickUp* Pickup = Cast<AItemPickUp>(Candidate);
         if (IsValid(Pickup) && !Pickup->IsDead() &&
-            FVector::DistSquared(OwnerCharacter->GetActorLocation(), Pickup->GetActorLocation()) <= FMath::Square(SearchItemRadius))
+            FVector::DistSquared(OwnerCharacter->GetActorLocation(), Pickup->GetActorLocation()) <= FMath::Square(SearchItemRadius) &&
+            !ADestructibleContainer::IsSealed(*Pickup))
         {
             Pickups.Add(Pickup);
         }
@@ -1017,7 +1019,7 @@ bool UInteractionComponent::CanInteractWithActor(AActor* TargetActor) const
 {
     if (AItemPickUp* Pickup = Cast<AItemPickUp>(TargetActor))
     {
-        return IsPickupAvailable(Pickup);
+        return IsPickupAvailable(Pickup) && !ADestructibleContainer::IsSealed(*Pickup);
     }
     return IsActorInteractable(TargetActor) &&
         IInteractableInterface::Execute_CanInteract(TargetActor, GetOwner());

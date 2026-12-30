@@ -297,7 +297,7 @@ void UPlayerMovementComponent::UpdateWeaponMovementSpeedMultiplier(float DeltaTi
 
 float UPlayerMovementComponent::GetVoluntarySpeedMultiplier() const
 {
-	// Strongest weapon effect, multiplied by independent injury penalty.
+	// Strongest weapon effect, multiplied by independent injury and cold penalties.
 	const bool bSlow = GetWorld() && GetMovementTime() < DamageRuntime.DamageSlowUntil;
-	return WeaponMovementSpeedMultiplier * (bSlow ? DamageSlowDebuffMultiplier : 1.f);
+	return WeaponMovementSpeedMultiplier * ThermalSpeedMultiplier * (bSlow ? DamageSlowDebuffMultiplier : 1.f);
 }

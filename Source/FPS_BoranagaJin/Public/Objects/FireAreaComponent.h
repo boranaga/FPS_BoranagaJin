@@ -62,6 +62,10 @@ public:
 	bool ReachesFloorPoint(const FVector& Point, float Margin) const;
 	/** Middle of the fire, a little above the floor. */
 	FVector GetFireCenter() const;
+	/** Heat for the room, as a number of floor flames. */
+	double GetHeatInFlames() const;
+	/** 1 at the fire, 0 from Radius on or behind a wall. */
+	float GetWarmth01(const FVector& Point, float Radius) const;
 
 	virtual void GetNavigationData(FNavigationRelevantData& Data) const override;
 	virtual bool IsNavigationRelevant() const override;

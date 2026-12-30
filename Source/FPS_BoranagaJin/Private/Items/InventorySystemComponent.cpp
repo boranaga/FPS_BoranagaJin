@@ -2461,21 +2461,55 @@ bool UInventorySystemComponent::OwnsInventoryItem(const AItem* Item) const
 	return false;
 }
 
+AWeapon* UInventorySystemComponent::FindWeaponInSlot(FName WeaponInventoryName, int32 WeaponIndex)
+{
+	EInventoryName InventoryType;
+	if (!ResolveInventoryName(WeaponInventoryName, InventoryType) ||
+		(InventoryType != EInventoryName::PrimaryWeapon && InventoryType != EInventoryName::SecondaryWeapon))
+	{
+		return nullptr;
+	}
+	const TArray<FInventorySlot>* Weapons = GetInventoryConst(InventoryType);
+	AWeapon* Weapon = Weapons && Weapons->IsValidIndex(WeaponIndex) ? Cast<AWeapon>((*Weapons)[WeaponIndex].GetItem()) : nullptr;
+	return IsValid(Weapon) ? Weapon : nullptr;
+}
+
+bool UInventorySystemComponent::TryMoveWeaponAttachment(FName FromInventoryName, int32 FromIndex, EWeaponAttachmentSlot FromSlot,
+	FName ToInventoryName, int32 ToIndex, EWeaponAttachmentSlot ToSlot)
+{
+	if (bEquipmentTransactionInProgress || !IsValid(PlayerOwner) || !PlayerOwner->HasAuthority() || FromSlot != ToSlot) return false;
+
+	AWeapon* From = FindWeaponInSlot(FromInventoryName, FromIndex);
+	AWeapon* To = FindWeaponInSlot(ToInventoryName, ToIndex);
+	if (!From || !To || From == To) return false;
+
+	AWeaponAttachmentItem* Moved = From->GetMountedAttachment(FromSlot);
+	AWeaponAttachmentItem* Previous = To->GetMountedAttachment(ToSlot);
+	// Checked before anything comes off, so a refused move changes nothing.
+	if (!To->CanMountAttachment(ToSlot, Moved) || (Previous && !From->CanMountAttachment(FromSlot, Previous))) return false;
+
+	TGuardValue<bool> Guard(bEquipmentTransactionInProgress, true);
+	From->RemoveAttachment(FromSlot);
+	To->RemoveAttachment(ToSlot);
+	const bool bMoved = To->TryMountAttachment(ToSlot, Moved) && (!Previous || From->TryMountAttachment(FromSlot, Previous));
+	if (!bMoved)
+	{
+		To->RemoveAttachment(ToSlot);
+		From->TryMountAttachment(FromSlot, Moved);
+		if (Previous) To->TryMountAttachment(ToSlot, Previous);
+	}
+	NotifyWeaponInventoriesChanged();
+	return bMoved;
+}
+
 bool UInventorySystemComponent::TryTransferWeaponAttachment(FName WeaponInventoryName, int32 WeaponIndex,
 	EWeaponAttachmentSlot SlotType, int32 ItemIndex, bool bAttach)
 {
-	EInventoryName InventoryType;
 	if (bEquipmentTransactionInProgress || !IsValid(PlayerOwner) || !PlayerOwner->HasAuthority() ||
-		!ItemInventory.IsValidIndex(ItemIndex) || !ResolveInventoryName(WeaponInventoryName, InventoryType) ||
-		(InventoryType != EInventoryName::PrimaryWeapon && InventoryType != EInventoryName::SecondaryWeapon))
-	{
-		return false;
-	}
+		!ItemInventory.IsValidIndex(ItemIndex)) return false;
 
-	const TArray<FInventorySlot>* Weapons = GetInventoryConst(InventoryType);
-	if (!Weapons || !Weapons->IsValidIndex(WeaponIndex)) return false;
-	AWeapon* Weapon = Cast<AWeapon>((*Weapons)[WeaponIndex].GetItem());
-	if (!IsValid(Weapon) || !Weapon->IsAttachmentSlotEnabled(SlotType)) return false;
+	AWeapon* Weapon = FindWeaponInSlot(WeaponInventoryName, WeaponIndex);
+	if (!Weapon || !Weapon->IsAttachmentSlotEnabled(SlotType)) return false;
 
 	TGuardValue<bool> Guard(bEquipmentTransactionInProgress, true);
 	FInventorySlot& BagSlot = ItemInventory[ItemIndex];

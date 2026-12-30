@@ -72,6 +72,7 @@ void UFPSGameUserSettings::ResetFPSValues()
 	CameraShakeScale = 1.f;
 	HeadBobScale = 1.f;
 	bReduceFlashes = false;
+	GasMaskFogScale = 1.f;
 	ColorVisionMode = 0;
 	ColorVisionSeverity = 1.f;
 }
@@ -103,7 +104,7 @@ void UFPSGameUserSettings::SanitizeFPSValues()
 	MonitorSensitivityMultiplier = FPSSettingRanges::MonitorSensitivity.Clamp(MonitorSensitivityMultiplier, DefaultMonitorSensitivity);
 	MusicVolume = FPSSettingRanges::Unit.Clamp(MusicVolume, 0.8f);
 	for (float* Value : { &MasterVolume, &SFXVolume, &EnemyVolume, &AmbienceVolume, &UIVolume,
-		&CameraShakeScale, &HeadBobScale, &ColorVisionSeverity })
+		&CameraShakeScale, &HeadBobScale, &GasMaskFogScale, &ColorVisionSeverity })
 	{
 		*Value = FPSSettingRanges::Unit.Clamp(*Value, 1.f);
 	}

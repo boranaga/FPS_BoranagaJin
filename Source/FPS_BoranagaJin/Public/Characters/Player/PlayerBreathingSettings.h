@@ -165,6 +165,9 @@ struct FPS_BORANAGAJIN_API FPlayerBreathingSettings
 	float ProneVolume = 0.5f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing|Volume", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float AdsVolume = 0.7f;
+	/** Volume of the shivering breath in the worst cold, also at rest. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing|Volume", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float ColdVolume = 0.5f;
 	/** Pitch of the gas mask breath at load 0 (X) and 1 (Y). It has no tiers of its own. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing|Volume")
 	FVector2f MaskPitch = FVector2f(0.95f, 1.12f);

@@ -302,6 +302,10 @@ TArray<FSettingRow> USettingsMenuWidget::BuildRows(ESettingsTab Tab)
 		Rows.Add(ShakeRow());
 		Rows.Add(Percent(LOCTEXT("Bob", "화면 보빙"), &FSettings::HeadBobScale, LOCTEXT("BobDesc", "걷거나 달릴 때 화면이 위아래로 움직이는 정도입니다.")));
 		Rows.Add(FlashRow());
+		Rows.Add(Choice(LOCTEXT("GasMaskFog", "방독면 김 서림"), { LOCTEXT("Off", "끔"), LOCTEXT("Weak", "약하게"), LOCTEXT("Normal", "보통") },
+			LOCTEXT("GasMaskFogDesc", "방독면을 썼을 때 숨에 맞춰 유리창 가장자리에 서리는 김의 진하기입니다."),
+			[](const FSettings& Settings) { return FMath::RoundToInt(Settings.GasMaskFogScale * 2.f); },
+			[](FSettings& Settings, int32 Index) { Settings.GasMaskFogScale = Index * 0.5f; }));
 		Rows.Add(Choice(LOCTEXT("ColorVision", "색각 보정"),
 			{ LOCTEXT("Off", "끔"), LOCTEXT("Deuteranope", "녹색약"), LOCTEXT("Protanope", "적색약"), LOCTEXT("Tritanope", "청색약") },
 			LOCTEXT("ColorVisionDesc", "구분하기 어려운 색을 다른 색으로 옮깁니다."),

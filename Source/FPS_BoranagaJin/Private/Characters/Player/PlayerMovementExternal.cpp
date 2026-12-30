@@ -83,7 +83,8 @@ void UPlayerMovementComponent::UpdateDecompressionVelocity(float DeltaTime)
 bool UPlayerMovementComponent::IsEnvironmentalDamage(EGameDamageType Type)
 {
 	return Type == EGameDamageType::Gas || Type == EGameDamageType::Suffocation ||
-		Type == EGameDamageType::Fire || Type == EGameDamageType::Poison;
+		Type == EGameDamageType::Fire || Type == EGameDamageType::Poison ||
+		Type == EGameDamageType::Cold || Type == EGameDamageType::Heat;
 }
 
 bool UPlayerMovementComponent::GetIsInvincible() const

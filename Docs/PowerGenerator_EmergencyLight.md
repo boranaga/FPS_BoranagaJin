@@ -51,6 +51,7 @@ ADestructibleObject
 | Generator\|Links | `PoweredRooms` (인스턴스 전용) | 이 발전기가 전력을 공급하는 `ARoom` 목록. 등록하면 각 Room의 `RoomLights`가 `PoweredLights`에, `EmergencyLights`가 이 발전기의 `EmergencyLights`에 바로 들어간다. 아래 "Room 단위 지정" 참고 |
 | Generator\|Links | `PoweredLights` (인스턴스 전용) | 이 발전기가 전력을 공급하는 `ADestructibleLight` 목록. 레벨에서 스포이드로 지정 |
 | Generator\|Links | `PoweredElevators` (인스턴스 전용) | 이 발전기가 전력을 공급하는 `ADestructibleElevator` 목록. 정전되면 그 자리에 멈춘다. [DestructibleElevator.md](DestructibleElevator.md) 참고 |
+| Generator\|Links | `PoweredTemperatureRegulators` (인스턴스 전용) | 이 발전기가 전력을 공급하는 `ATemperatureRegulator` 목록. 정전되면 장치가 멈추고 장치가 맡은 방들이 식는다. `PoweredRooms`는 온도에 영향을 주지 않는다. [TemperatureRegulator_Design.md](TemperatureRegulator_Design.md) 참고 |
 | Generator\|Links | `EmergencyLights` (인스턴스 전용) | 고장 시 켜질 `AEmergencyLight` 목록 |
 | Generator | `bStartsPowered` (기본 true) | false면 레벨 시작부터 정전 상태(조명 꺼짐, 비상등 켜짐) |
 | Generator | `bIsPowered` (읽기 전용, SaveGame) | 현재 전력 상태 |

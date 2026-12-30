@@ -1,9 +1,16 @@
 #include "Objects/Gas/GasSystemSubsystem.h"
 #include "Objects/Room.h"
 #include "Objects/Gas/GasPipe.h"
+#include "Objects/Fire/FireSubsystem.h"
+#include "Objects/FireAreaComponent.h"
 #include "Interface/DamageInterface.h"
 #include "GameFramework/Pawn.h"
 #include "Engine/World.h"
+#include "DrawDebugHelpers.h"
+#include "HAL/IConsoleManager.h"
+
+static TAutoConsoleVariable<int32> CVarTemperatureDebug(TEXT("fps.Temperature.Debug"), 0,
+    TEXT("1: temperature around the player and of the body on the screen. 2: also the temperature of every room."), ECVF_Cheat);
 
 bool UGasSystemSubsystem::DoesSupportWorldType(EWorldType::Type Type) const
 {
@@ -49,18 +56,41 @@ void UGasSystemSubsystem::Tick(float DeltaTime)
         for (const auto& Entry : PipeSnapshot) if (AGasPipe* Pipe = Entry.Get()) Pipe->Simulate(Step);
         const auto RoomSnapshot = Rooms.Array();
         for (const auto& Entry : RoomSnapshot) if (ARoom* Room = Entry.Get()) Room->IntegrateGas(Step);
+        UpdateTemperatures(RoomSnapshot);
         PropagateBetweenRooms(Step);
         for (const auto& Entry : RoomSnapshot) if (ARoom* Room = Entry.Get()) Room->FinishGasStep(Step);
     }
 }
-ARoom* UGasSystemSubsystem::FindRoomAt(const FVector& Point) const
+void UGasSystemSubsystem::UpdateTemperatures(const TArray<TWeakObjectPtr<ARoom>>& RoomSnapshot)
+{
+    TMap<const ARoom*, double> Flames;
+    if (const UFireSubsystem* Fires = GetWorld()->GetSubsystem<UFireSubsystem>())
+        Fires->ForEachFire([&](const UFireAreaComponent& Fire)
+        {
+            if (const ARoom* Room = FindTemperatureRoomAt(Fire.GetFireCenter())) Flames.FindOrAdd(Room) += Fire.GetHeatInFlames();
+        });
+    for (const auto& Entry : RoomSnapshot)
+    {
+        ARoom* Room = Entry.Get();
+        if (!Room || !Room->IsTemperatureEnabled()) continue;
+        Room->IntegrateTemperature(Step, Flames.FindRef(Room));
+#if ENABLE_DRAW_DEBUG
+        if (CVarTemperatureDebug.GetValueOnGameThread() >= 2)
+            DrawDebugString(GetWorld(), Room->GetRoomBox().GetCenter(), FString::Printf(TEXT("%s  %.1f C%s"), *Room->GetName(),
+                Room->GetTemperature(), Room->IsTemperatureControlled() ? TEXT("") : TEXT("  no regulator")), nullptr, FColor::Cyan, Step * 1.5f);
+#endif
+    }
+}
+ARoom* UGasSystemSubsystem::FindRoomAt(const FVector& Point) const { return FindRoom(Point, false); }
+ARoom* UGasSystemSubsystem::FindTemperatureRoomAt(const FVector& Point) const { return FindRoom(Point, true); }
+ARoom* UGasSystemSubsystem::FindRoom(const FVector& Point, bool bWithTemperature) const
 {
     ARoom* Best = nullptr;
     float BestSize = TNumericLimits<float>::Max();
     for (const auto& Entry : Rooms)
     {
         ARoom* Room = Entry.Get();
-        if (IsValid(Room) && Room->ContainsPoint(Point) &&
+        if (IsValid(Room) && (!bWithTemperature || Room->IsTemperatureEnabled()) && Room->ContainsPoint(Point) &&
             (!Best || Room->GetRoomVolume() < BestSize ||
                 (Room->GetRoomVolume() == BestSize && Room->GetPathName().Compare(Best->GetPathName()) < 0)))
         { Best = Room; BestSize = Room->GetRoomVolume(); }

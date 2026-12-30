@@ -15,6 +15,8 @@ struct FInventorySlot;
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnHeadgearSlotTransferRequested, int32 ItemSlotIndex, bool bEquip);
 DECLARE_MULTICAST_DELEGATE_FiveParams(FOnWeaponAttachmentTransferRequested, FName WeaponInventoryName,
     int32 WeaponIndex, EWeaponAttachmentSlot SlotType, int32 ItemIndex, bool bAttach);
+DECLARE_MULTICAST_DELEGATE_SixParams(FOnWeaponAttachmentMoveRequested, FName FromInventoryName, int32 FromIndex,
+    EWeaponAttachmentSlot FromSlot, FName ToInventoryName, int32 ToIndex, EWeaponAttachmentSlot ToSlot);
 
 UCLASS()
 class FPS_BORANAGAJIN_API UPlayerDisplayWidget : public UBaseUIWidget
@@ -36,6 +38,10 @@ public:
 	FOnWeaponAttachmentTransferRequested OnWeaponAttachmentTransferRequested;
 	void RequestWeaponAttachmentTransfer(const UInventoryUIWidget& WeaponInventory, int32 WeaponIndex,
 		EWeaponAttachmentSlot SlotType, const UInventoryUIWidget& Bag, int32 ItemIndex, bool bAttach);
+	/** From an attachment slot of one weapon straight to one of another weapon. */
+	FOnWeaponAttachmentMoveRequested OnWeaponAttachmentMoveRequested;
+	void RequestWeaponAttachmentMove(const UInventoryUIWidget& From, int32 FromIndex, EWeaponAttachmentSlot FromSlot,
+		const UInventoryUIWidget& To, int32 ToIndex, EWeaponAttachmentSlot ToSlot);
 	void RequestInventorySlotTransfer(const UInventoryUIWidget& Source, int32 FromIndex,
 		const UInventoryUIWidget& Destination, int32 ToIndex);
 public:

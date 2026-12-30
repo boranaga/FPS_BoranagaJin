@@ -12,6 +12,7 @@
 #include "Characters/Player/PlayerBreathingComponent.h"
 #include "Characters/BurnStatusComponent.h"
 #include "Characters/Player/PlayerHeartbeatComponent.h"
+#include "Characters/Player/PlayerThermalComponent.h"
 #include "Characters/InteractionComponent.h"
 #include "Objects/Monitor.h"
 #include "Characters/Enemies/EnemyBase.h"
@@ -118,6 +119,7 @@ ACharacterPlayer::ACharacterPlayer()
 	BreathingComponent = CreateDefaultSubobject<UPlayerBreathingComponent>(TEXT("BreathingComponent"));
 	HeartbeatComponent = CreateDefaultSubobject<UPlayerHeartbeatComponent>(TEXT("HeartbeatComponent"));
 	BurnStatusComponent = CreateDefaultSubobject<UBurnStatusComponent>(TEXT("BurnStatusComponent"));
+	ThermalComponent = CreateDefaultSubobject<UPlayerThermalComponent>(TEXT("ThermalComponent"));
 
 	// <InteractionComponent>
 	InteractionComponent = CreateDefaultSubobject<UInteractionComponent>(TEXT("InteractionComponent"));
@@ -447,6 +449,7 @@ void ACharacterPlayer::WritePlayerSaveData(FPlayerSaveData& OutSaveData) const
 	// Never retain a previous equipment snapshot when writing into reused save data.
 	OutSaveData.HeadgearInventorySlots.Reset();
 	OutSaveData.PlayerTransform = GetActorTransform();
+	OutSaveData.ThermalLoad = IsValid(ThermalComponent) ? ThermalComponent->GetThermalLoad() : 0.f;
 	OutSaveData.LadderID.Invalidate();
 	OutSaveData.LadderRung = 0;
 	if (IsValid(MovementComponent) && MovementComponent->IsOnLadder() && IsValid(MovementComponent->GetLadder()))
@@ -500,6 +503,7 @@ void ACharacterPlayer::LoadPlayerSaveData(const FPlayerSaveData& SaveData)
 
 	SetActorTransform(SaveData.PlayerTransform, false, nullptr, ETeleportType::TeleportPhysics);
 	ResetPlayerMovementAfterTeleport();
+	if (IsValid(ThermalComponent)) ThermalComponent->SetThermalLoad(SaveData.ThermalLoad);
 	// An invalid id also cancels a restore that is still waiting.
 	if (IsValid(MovementComponent)) MovementComponent->RequestLadderRestore(SaveData.LadderID, SaveData.LadderRung);
 	if (InventorySystem)

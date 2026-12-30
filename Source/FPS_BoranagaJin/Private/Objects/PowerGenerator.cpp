@@ -3,6 +3,7 @@
 #include "Objects/DestructibleLight.h"
 #include "Objects/EmergencyLight.h"
 #include "Objects/Room.h"
+#include "Objects/TemperatureRegulator.h"
 #include "Components/AudioComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
@@ -103,6 +104,11 @@ void APowerGenerator::ApplyPowerStateToLinkedActors()
 		if (IsValid(Elevator)) Elevator->SetExternalPowerAvailable(bIsPowered);
 	}
 
+	for (ATemperatureRegulator* Regulator : PoweredTemperatureRegulators)
+	{
+		if (IsValid(Regulator)) Regulator->SetExternalPowerAvailable(bIsPowered);
+	}
+
 	for (AEmergencyLight* EmergencyLight : EmergencyLights)
 	{
 		if (!IsValid(EmergencyLight))
@@ -118,6 +124,11 @@ void APowerGenerator::ApplyPowerStateToLinkedActors()
 			EmergencyLight->ActivateEmergencyLight();
 		}
 	}
+}
+
+bool APowerGenerator::PowersTemperatureRegulator(const ATemperatureRegulator* Regulator) const
+{
+	return PoweredTemperatureRegulators.Contains(Regulator);
 }
 
 void APowerGenerator::UpdateRunningSound()

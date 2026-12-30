@@ -179,6 +179,7 @@
 | 카메라 흔들림 | 0~100%, 기본 100% | P0 | 게임 | 5.4절 |
 | 화면 보빙 | 0~100%, 기본 100% | P0 | 게임 | 5.4절 |
 | 섬광 완화 | 끔 / 켬. 기본: 끔 | P1 | 게임 | 5.5절 |
+| 방독면 김 서림 | 끔 / 약하게 / 보통. 기본: 보통 | P1 | 게임 | `GasMaskFogScale`, [GasMask_Design.md](GasMask_Design.md) 4.3절 |
 | 색각 보정 | 끔 / 적색약 / 녹색약 / 청색약, 강도 0~100% | P1 | 공통 | `UWidgetBlueprintLibrary::SetColorVisionDeficiencyType` |
 | 몬스터·중요 소리 자막 | 끔 / 켬, 방향 표시 | P2 | 게임 | `UEnemyAudioComponent`, 사이렌 이벤트 |
 | 자막 크기·배경 | 작게 / 보통 / 크게, 배경 불투명도 | P2 | 공통 | 위 자막 UI |

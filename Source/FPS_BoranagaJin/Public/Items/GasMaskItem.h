@@ -2,8 +2,10 @@
 
 #include "CoreMinimal.h"
 #include "Items/HeadgearItem.h"
+#include "Items/GasMaskViewSettings.h"
 #include "GasMaskItem.generated.h"
 
+/** Gas mask: filter and the settings of its view. UGasMaskCameraModifier draws the view. See Docs/GasMask_Design.md. */
 UCLASS(Blueprintable)
 class FPS_BORANAGAJIN_API AGasMaskItem : public AHeadgearItem
 {
@@ -11,6 +13,11 @@ class FPS_BORANAGAJIN_API AGasMaskItem : public AHeadgearItem
 
 public:
     AGasMaskItem();
+
+    virtual void Tick(float DeltaTime) override;
+    virtual void Equip(ACharacterPlayer* TargetCharacter) override;
+
+    const FGasMaskViewSettings& GetViewSettings() const { return ViewSettings; }
 
     UFUNCTION(BlueprintPure, Category = "Gas Mask|Filter")
     float GetFilterDurability() const { return FilterDurability; }
@@ -27,6 +34,9 @@ public:
     virtual void OnItemStateRestored() override;
 
 private:
+    UPROPERTY(EditDefaultsOnly, Category = "Gas Mask|View")
+    FGasMaskViewSettings ViewSettings;
+
     UPROPERTY(EditDefaultsOnly, Category = "Gas Mask|Filter", meta = (ClampMin = "1.0"))
     float MaxFilterDurability = 100.f;
 

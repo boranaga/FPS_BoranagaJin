@@ -321,6 +321,8 @@ public:
 
 	bool GetIsInvincible() const;
 	static bool IsEnvironmentalDamage(EGameDamageType Type);
+	/** Slower in the cold. Set by UPlayerThermalComponent. */
+	void SetThermalSpeedMultiplier(float Multiplier) { ThermalSpeedMultiplier = FMath::Clamp(Multiplier, 0.05f, 1.f); }
 	bool CanReceiveDamage(const FDamageParams& DamageInfo) const;
 	bool IsGameplayActionBlocked() const;
 	// Dead, downed, or about to be. Unlike IsGameplayActionBlocked, excludes scripted movement.
@@ -1059,6 +1061,7 @@ private:
 	FMovementSpeedBlend ReloadSpeedBlend;
 	FMovementSpeedBlend FiringSpeedBlend;
 	float WeaponMovementSpeedMultiplier = 1.f;
+	float ThermalSpeedMultiplier = 1.f;
 
 protected:
 	void TickMove(float DeltaTime);

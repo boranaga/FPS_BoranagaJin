@@ -176,7 +176,8 @@ B로 구현했다. 각 SoundID에는 변주를 무작위로 고르는 Sound Cue�
 | 다운(`EMS_Downed`) | 첫 0.4초는 숨이 막힌 듯 정지, 이후 Injured 음색. 스태미나가 가득해도 들리도록 활동 값을 0.70으로 둠 |
 | 텔레포트, 로드, 빙의 | `GetMovementResetRevision()`이 바뀌면 재생 중인 숨을 멈추고 B를 0, E를 현재 F로 맞춤 |
 | 캐비닛, 엘리베이터 | 이동 연출 중에는 스태미나가 회복되지 않으므로 숨이 잠시 유지됨. 의도된 동작으로 둠 |
-| 방독면(`AGasMaskItem`) | 방독면 녹음으로 만든 전용 소리를 씀. 단계별 음색은 없고, 부하에 따라 피치가 0.95에서 1.12로 올라감 |
+| 방독면(`AGasMaskItem`) | 방독면 녹음으로 만든 전용 소리를 씀. 단계별 음색은 없고, 부하에 따라 피치가 0.95에서 1.12로 올라감. 유리창의 김도 같은 호흡 상태(`GetWave()`, `Load`)를 읽어 날숨에 커지고 들숨에 작아짐 ([GasMask_Design.md](GasMask_Design.md) 4장) |
+| 추위(체온 부하 -0.5 이하) | 떨리는 숨소리 `Player_Breath_Cold_In/Out`을 씀. Heavy 단계와 방독면에서는 기존 소리 유지. 쉬고 있어도 들리도록 최소 크기를 `ColdVolume`(0.5)으로 정함 ([RoomTemperature_Design.md](RoomTemperature_Design.md)) |
 | 로컬 플레이어가 아님 | 재생하지 않음 |
 
 ## 5. 시뮬레이션 결과
@@ -357,4 +358,4 @@ UnrealEditor-Cmd <프로젝트.uproject> /Game/LevelS/Boranaga/LV_Boranaga_4 -ga
 - `Source/FPS_BoranagaJin/Private/Characters/Player/PlayerMovementLocomotion.cpp` (`SyncStaminaActivity`), `CharacterPlayer.cpp` (`ReceiveDamage`)
 - `Source/FPS_BoranagaJin/Private/Animations/PlayerCharacterAnimInstance.cpp` (`UpdateAdsSway`, `ApplySwayToRightHand`)
 - `Source/FPS_BoranagaJin/Private/SoundSystem/GameAudioSubsystem.cpp`, `Public/SoundSystem/SoundID.h`
-- [PlayerFootstep_System.md](PlayerFootstep_System.md), [SoundSystem_Analysis.md](SoundSystem_Analysis.md), [ADS_AimSystem.md](ADS_AimSystem.md), [Prone_System.md](Prone_System.md)
+- [GasMask_Design.md](GasMask_Design.md), [PlayerFootstep_System.md](PlayerFootstep_System.md), [SoundSystem_Analysis.md](SoundSystem_Analysis.md), [ADS_AimSystem.md](ADS_AimSystem.md), [Prone_System.md](Prone_System.md)

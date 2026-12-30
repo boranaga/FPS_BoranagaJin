@@ -54,7 +54,8 @@ void AWeaponLightAttachmentItem::OnMountPresentationChanged()
     {
         Carrier = Weapon->GetAttachParentActor();
     }
-    if (const USceneComponent* CarriedBy = CarrierComponent.Get()) Carrier = CarriedBy->GetOwner();
+    // Taken off the weapon it goes out, also while it is carried.
+    if (const USceneComponent* CarriedBy = CarrierComponent.Get(); CarriedBy && IsValid(Weapon)) Carrier = CarriedBy->GetOwner();
 
     bLightOn = bLightOn && IsValid(Carrier);
     WeaponSpotLight->SetVisibility(bLightOn);

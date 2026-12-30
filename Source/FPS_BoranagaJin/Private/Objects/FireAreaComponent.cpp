@@ -7,6 +7,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "Interface/DamageInterface.h"
+#include "Objects/Atmosphere/TemperatureSettings.h"
 #include "Objects/DestructibleObject.h"
 #include "Objects/Fire/BlastLibrary.h"
 #include "Objects/Fire/FireSettings.h"
@@ -118,6 +119,34 @@ FVector UFireAreaComponent::GetFireCenter() const
 {
 	if (bUseFlames && !Flames.IsEmpty()) { return Flames[0].Location + FVector(0.f, 0.f, 50.f); }
 	return GetOwner() ? Blast::GetTargetPoint(GetOwner()) : GetComponentLocation();
+}
+
+double UFireAreaComponent::GetHeatInFlames() const
+{
+	if (!bFireActive) { return 0.0; }
+	if (!bUseFlames) { return GetDefault<UTemperatureSettings>()->FlamesPerObject; }
+	int32 Burning = 0;
+	for (const FFlame& Flame : Flames) { Burning += Flame.bBurning ? 1 : 0; }
+	return Burning;
+}
+
+float UFireAreaComponent::GetWarmth01(const FVector& Point, float Radius) const
+{
+	if (!bFireActive || !(Radius > 0.f)) { return 0.f; }
+	FVector Source = GetFireCenter();
+	double Best = bUseFlames ? TNumericLimits<double>::Max() : FVector::DistSquared(Point, Source);
+	if (bUseFlames)
+	{
+		for (const FFlame& Flame : Flames)
+		{
+			const FVector Middle = Flame.Location + FVector(0.f, 0.f, 50.f);
+			const double Distance = FVector::DistSquared(Point, Middle);
+			if (Flame.bBurning && Distance < Best) { Best = Distance; Source = Middle; }
+		}
+	}
+	FHitResult Hit;
+	if (Best >= FMath::Square(static_cast<double>(Radius)) || AFireZone::TraceStructure(GetWorld(), Source, Point, Hit, GetOwner())) { return 0.f; }
+	return 1.f - static_cast<float>(FMath::Sqrt(Best)) / Radius;
 }
 
 bool UFireAreaComponent::Touches(const FBox& Box, FVector& OutSource) const

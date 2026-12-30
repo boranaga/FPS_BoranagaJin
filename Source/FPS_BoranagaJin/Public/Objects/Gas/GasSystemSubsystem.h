@@ -25,6 +25,8 @@ public:
     void RegisterPipe(AGasPipe* Pipe);
     void UnregisterPipe(AGasPipe* Pipe);
     ARoom* FindRoomAt(const FVector& Point) const;
+    /** The same, but only rooms that have a temperature: an old gas volume inside a room must not hide it. */
+    ARoom* FindTemperatureRoomAt(const FVector& Point) const;
     float GetOpticalDepth(const FVector& Start, const FVector& End) const;
     /** Smoke of a grenade: it only blocks sight. It expires by itself after Duration + FadeTime. */
     void AddSmoke(const FVector& Center, float Radius, float ExtinctionPerMeter, float GrowTime, float Duration, float FadeTime);
@@ -54,6 +56,8 @@ private:
     };
     float GetSmokeOpticalDepth(const FVector& Start, const FVector& End) const;
     TArray<FSmokeVolume> SmokeVolumes;
+    ARoom* FindRoom(const FVector& Point, bool bWithTemperature) const;
+    void UpdateTemperatures(const TArray<TWeakObjectPtr<ARoom>>& RoomSnapshot);
     void RebuildRoomLinks();
     void PropagateBetweenRooms(float DeltaSeconds);
     TArray<FRoomLink> RoomLinks;

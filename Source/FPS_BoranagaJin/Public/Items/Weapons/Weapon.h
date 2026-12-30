@@ -112,6 +112,8 @@ public:
 
 private:
 	friend class UInventorySystemComponent;
+	/** The slot, the item type and the socket fit. Does not look at what is mounted now. */
+	bool CanMountAttachment(EWeaponAttachmentSlot SlotType, const AWeaponAttachmentItem* Item) const;
 	bool TryMountAttachment(EWeaponAttachmentSlot SlotType, AWeaponAttachmentItem* Item);
 	AWeaponAttachmentItem* RemoveAttachment(EWeaponAttachmentSlot SlotType);
 	void ReleaseAttachments();

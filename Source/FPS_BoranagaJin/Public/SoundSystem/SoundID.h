@@ -103,5 +103,9 @@ enum class ESoundID : uint8
     // Night vision goggles, heard by the player only (append only).
     NightVision_On,
     NightVision_Off,
-    NightVision_Empty
+    NightVision_Empty,
+
+    // Shivering breath of a player who is freezing (append only).
+    Player_Breath_Cold_In,
+    Player_Breath_Cold_Out
 };

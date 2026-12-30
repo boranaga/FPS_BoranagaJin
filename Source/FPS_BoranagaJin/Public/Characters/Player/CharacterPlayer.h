@@ -36,6 +36,7 @@ class UPickupMotionComponent;
 class UPlayerBreathingComponent;
 class UPlayerHeartbeatComponent;
 class UBurnStatusComponent;
+class UPlayerThermalComponent;
 class UPlayerSound_DataAsset;
 class UCustomGameInstance;
 struct FPlayerSoundData;
@@ -148,6 +149,7 @@ public:
 	UPlayerBreathingComponent* GetBreathingComponent() const { return BreathingComponent; }
 	UPlayerHeartbeatComponent* GetHeartbeatComponent() const { return HeartbeatComponent; }
 	UBurnStatusComponent* GetBurnStatusComponent() const { return BurnStatusComponent; }
+	UPlayerThermalComponent* GetThermalComponent() const { return ThermalComponent; }
 
 	// for damage system comp and interactions with enemies
 	//UACDamageSystem* GetDamageSystemComponent() const { return DamageSystemComponent; }
@@ -266,6 +268,10 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "Components")
 	TObjectPtr<UBurnStatusComponent> BurnStatusComponent;
+
+	/** Cold and heat of the body (Docs/RoomTemperature_Design.md). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UPlayerThermalComponent> ThermalComponent;
 
 
 	// This actor component is for handling camera shakes and state-based movement

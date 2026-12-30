@@ -57,8 +57,13 @@ public:
 	void RefreshMovementInputBlock();
 	bool TryTransferWeaponAttachment(FName WeaponInventoryName, int32 WeaponIndex,
 		EWeaponAttachmentSlot SlotType, int32 ItemIndex, bool bAttach);
+	/** Moves an attachment straight to the same slot of another weapon. A mounted one there comes back in exchange. */
+	bool TryMoveWeaponAttachment(FName FromInventoryName, int32 FromIndex, EWeaponAttachmentSlot FromSlot,
+		FName ToInventoryName, int32 ToIndex, EWeaponAttachmentSlot ToSlot);
 
 private:
+	/** nullptr unless the name is a weapon inventory and the index holds a weapon. */
+	AWeapon* FindWeaponInSlot(FName WeaponInventoryName, int32 WeaponIndex);
 	bool bGameplayItemInputBlockedByUI = false;
 	bool bGameplayItemInputBlockedByMovement = false;
 	bool bGameplayItemInputBlockedByCarry = false;

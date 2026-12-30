@@ -153,6 +153,8 @@ private:
     void RequestHeadgearSlotTransfer(int32 ItemSlotIndex, bool bEquip);
     void RequestWeaponAttachmentTransfer(FName WeaponInventoryName, int32 WeaponIndex, EWeaponAttachmentSlot SlotType,
         int32 ItemIndex, bool bAttach);
+    void RequestWeaponAttachmentMove(FName FromInventoryName, int32 FromIndex, EWeaponAttachmentSlot FromSlot,
+        FName ToInventoryName, int32 ToIndex, EWeaponAttachmentSlot ToSlot);
 
     TWeakObjectPtr<UHealthComponent> BoundHealthComponent;
     TWeakObjectPtr<UStaminaComponent> BoundStaminaComponent;

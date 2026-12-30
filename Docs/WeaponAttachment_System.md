@@ -1,8 +1,8 @@
 # 무기 부착물 시스템 (AWeaponAttachmentItem)
 
 - 작성일: 2026-12-28
-- 기준: 커밋 `139ad222` (브랜치 `Boranaga`)를 분석한 뒤 소음기를 추가했다. 소음기 변경은 아직 커밋되지 않았다.
-- 상태: **장착, 교체, 해제, 저장, 버리기, 무기 라이트, 소음기까지 구현되어 있다. 실제로 쓰는 슬롯은 `Light`와 `Muzzle`이고, `Optic`과 `Underbarrel`은 이름만 있다.**
+- 기준: 커밋 `139ad222` (브랜치 `Boranaga`)를 분석한 뒤 소음기를 추가했다(커밋 `8dc0b9c9`). 2026-12-30에 무기 간 부착물 이동을 추가했고, 이 변경은 아직 커밋되지 않았다.
+- 상태: **장착, 교체, 해제, 무기 간 이동, 저장, 버리기, 무기 라이트, 소음기까지 구현되어 있다. 실제로 쓰는 슬롯은 `Light`와 `Muzzle`이고, `Optic`과 `Underbarrel`은 이름만 있다.**
 - 확인 방법: 소음기는 빌드, 자동 테스트, 렌더링 이미지, 출력 소리 측정으로 확인했다(6장). 나머지는 C++ 코드와 에셋 값을 읽고 정리했다. PIE로 플레이해 보지는 않았고, 9장의 문제점도 재현해 보지는 않았다.
 
 함께 볼 문서: [손전등 시스템](Flashlight_System.md), [인벤토리 분석](InventorySystem_Analysis.md), [적 상태머신 분석](EnemyStateMachine_Analysis.md), [사다리](Ladder_Design.md), [아이템 스폰 사용법](ItemSpawnSystem_Usage.md)
@@ -36,7 +36,8 @@ AItem
 | `Items/Weapons/WeaponAttachmentItem` | 부착물 기본 클래스 |
 | `Items/Weapons/WeaponLightAttachmentItem` | 무기 라이트 |
 | `Items/Weapons/WeaponSuppressorAttachmentItem` | 소음기 |
-| `Items/Weapons/WeaponSuppressorTests.cpp` | 소음기 자동 테스트 (`FPS.WeaponAttachment`) |
+| `Items/Weapons/WeaponSuppressorTests.cpp` | 소음기 자동 테스트. 커밋 `0e9acb7c`부터 전체가 주석 처리되어 실행되지 않는다 |
+| `Items/Weapons/WeaponAttachmentMoveTests.cpp` | 무기 간 이동 자동 테스트 (`FPS.WeaponAttachment.Move*`, `FPS.WeaponAttachmentRuntime.Drag`) |
 | `Items/Weapons/WeaponAttachmentSlot.h` | 슬롯 enum, 저장 구조체 |
 | `Items/Weapons/Weapon.h` | 슬롯 설정과 장착 목록 선언 |
 | `Items/Weapons/WeaponAttachments.cpp` | `AWeapon` 중 부착물 관련 함수의 구현 |
@@ -171,6 +172,12 @@ AItem
  → UPlayerUISubsystem::RequestWeaponAttachmentTransfer
  → UInventorySystemComponent::TryTransferWeaponAttachment
  → AWeapon::TryMountAttachment / RemoveAttachment
+
+부착물 칸 → 다른 무기의 부착물 칸
+ → UWeaponAttachmentSlotWidget::NativeOnDrop
+ → UPlayerDisplayWidget::RequestWeaponAttachmentMove
+ → UPlayerUISubsystem::RequestWeaponAttachmentMove
+ → UInventorySystemComponent::TryMoveWeaponAttachment
 ```
 
 | 조작 | 조건 | 결과 |
@@ -179,7 +186,10 @@ AItem
 | 가방 → 찬 부착물 칸 | 슬롯 종류가 같음 | 서로 바뀐다. 기존 부착물이 같은 가방 칸으로 간다 |
 | 부착물 칸 → 빈 가방 칸 | 칸이 비어 있음 | 떨어져서 그 칸으로 간다 |
 | 부착물 칸 → 찬 가방 칸 | | 실패 |
-| 부착물 칸 → 다른 무기의 부착물 칸 | | 아무 일도 없다 |
+| 부착물 칸 → 다른 무기의 빈 부착물 칸 | 슬롯 종류가 같음 | 그 무기로 옮겨 붙는다 |
+| 부착물 칸 → 다른 무기의 찬 부착물 칸 | 슬롯 종류가 같음 | 두 부착물이 서로 바뀐다 |
+| 부착물 칸 → 종류가 다른 부착물 칸 | | 실패. 원래 자리에 그대로 있다 |
+| 부착물 칸 → 원래 있던 칸 | | 아무 일도 없다 |
 | 부착물 칸 → 인벤토리 바깥 | | 아무 일도 없다. 버리려면 먼저 가방으로 옮긴다 |
 
 `TryTransferWeaponAttachment`는 다음을 지킨다.
@@ -188,6 +198,13 @@ AItem
 - 가방 칸의 새 내용을 임시 슬롯에 먼저 만들고, 장착까지 성공하면 실제 칸에 옮긴다. 도중에 실패해도 부착물이 사라지거나 복제되지 않는다.
 - `bEquipmentTransactionInProgress`로 처리 중의 재진입을 막는다.
 - 무기를 손에 들고 있을 필요는 없다.
+
+`TryMoveWeaponAttachment`(무기 간 이동)는 여기에 더해 다음을 지킨다.
+
+- 가방을 거치지 않는다. 가방이 가득 차 있어도 된다.
+- 떼기 전에 `AWeapon::CanMountAttachment`로 양쪽 무기의 슬롯, 종류, 소켓을 검사한다. 거부된 이동은 아무것도 바꾸지 않는다(켜진 라이트도 그대로 켜져 있다).
+- 검사를 통과한 뒤 붙이기에 실패하면 두 부착물을 원래 무기에 다시 붙인다.
+- 켜진 라이트는 꺼진 상태로 옮겨진다. 떼는 순간 꺼지기 때문이다.
 
 성공하면 `UI_DropSuccess`, 실패하면 `UI_Error` 소리가 난다.
 
@@ -235,7 +252,7 @@ AItem
 `OnMountPresentationChanged`가 매번 다시 판단한다.
 
 - 무기에 붙어 있고, 무기 액터가 숨겨지지 않았고, 무기 메시가 보이고, 무기가 누군가에게 붙어 있다.
-- 또는 `CarrierComponent`가 지정되어 있다(5.4절).
+- 또는 무기에 붙어 있고 `CarrierComponent`가 지정되어 있다(5.4절).
 
 조건이 깨지면 빛만 가리는 것이 아니라 **전원(`bLightOn`) 자체를 끈다.** 그래서 무기를 집어넣으면 꺼지고, 다시 꺼내도 꺼진 상태다. 커밋 `5922b19b`의 설명에도 나온 의도한 동작이다.
 
@@ -327,7 +344,7 @@ R = min(5000, FiringSoundRange 3000 × FiringSoundLoudness 2.0 × 0.25) = 1500cm
 
 ### 6.5 확인한 것
 
-- 자동 테스트 `FPS.WeaponAttachment` 4개: 슬롯 제한과 라이트 동시 장착, 발사 한 번의 총성 세기·볼륨·필터·화염 크기와 위치(라이플, 피스톨), 저장 후 복원, 인벤토리 칸과 아이콘.
+- 자동 테스트 `FPS.WeaponAttachment` 4개: 슬롯 제한과 라이트 동시 장착, 발사 한 번의 총성 세기·볼륨·필터·화염 크기와 위치(라이플, 피스톨), 저장 후 복원, 인벤토리 칸과 아이콘. 2026-12-28에 통과했고, 지금은 테스트 파일이 주석 처리되어 실행되지 않는다.
 - 실제 출력 소리를 녹음해 비교했다(라이플, 3발씩). 전체 크기는 약 9dB, 4~8kHz는 약 17dB, 8kHz 위는 약 20dB 줄었다.
 - 위치와 크기는 위 이미지로 확인했다. 조준 자세, 달리기 자세, 어두운 곳에서의 화염은 보지 않았다.
 
@@ -337,6 +354,7 @@ R = min(5000, FiringSoundRange 3000 × FiringSoundLoudness 2.0 × 0.25) = 1500cm
 - `UWeaponInventorySlotWidget`은 자기 `WidgetTree`에서 `UWeaponAttachmentSlotWidget`을 모두 찾아 갱신한다. 칸을 늘릴 때 C++ 수정은 필요 없다.
 - 부착물 칸은 무기가 그 슬롯을 지원할 때만 보인다. 부착물이 없으면 아이콘만 숨긴다.
 - 부착물 칸 위에서 누르면 무기 슬롯은 입력을 처리하지 않는다. 그래서 무기가 아니라 부착물이 끌린다.
+- `FPS.WeaponAttachmentRuntime.Drag`는 게임 화면에서 마우스 입력을 넣어 무기 간 드래그를 확인한다. 실행 방법은 `WeaponAttachmentMoveTests.cpp` 맨 위에 있다.
 - 드래그하는 동안 내용이 바뀌는 경우는 `Revision`과 `InstanceID`로 걸러낸다. 드래그를 시작한 때와 다르면 놓아도 무시한다.
 
 ## 8. 저장과 복원
@@ -355,25 +373,25 @@ R = min(5000, FiringSoundRange 3000 × FiringSoundLoudness 2.0 × 0.25) = 1500cm
 
 ## 9. 발견한 문제점
 
-코드를 읽어 찾은 것이며, 1~4번은 아직 고치지 않았다.
+코드를 읽어 찾은 것이며, 1, 3, 4번은 아직 고치지 않았다.
 
 | # | 중요도 | 문제 |
 |---|---|---|
 | 1 | 중간 | 부착물 복원에 실패하면 무기까지 잃는다 |
-| 2 | 낮음 | 사다리에서 켜진 라이트를 떼면, 보이지 않는 빛을 적이 감지한다 |
+| 2 | 낮음 | 사다리에서 켜진 라이트를 떼면, 보이지 않는 빛을 적이 감지한다 (해결) |
 | 3 | 낮음 | 같은 무기를 가지고 있으면 바닥에 있는 무기의 부착물을 얻을 수 없다 |
 | 4 | 낮음 | 인벤토리 메뉴의 "사용"이 부착물에서는 항상 실패한다 |
 | 5 | 낮음 | 부착물 자동 테스트가 부족하다 (일부 해결) |
 
 **1. 복원 실패가 무기까지 번진다.** `LoadItemSaveData`가 `false`를 반환하면 `CreateRuntimeItemFromSaveData`가 무기를 버리고, `RestoreInventoryFromSaveData`는 해당 무기 인벤토리 전체의 복원을 중단한다. 버린 무기의 픽업은 주울 수 없게 된다. 평소에는 생기지 않지만, 무기 BP에서 `Light` 슬롯을 지우거나 소켓 이름을 바꾸거나 부착물 BP를 옮긴 뒤 예전 저장을 불러오면 생긴다. 무기는 살리고 붙이지 못한 부착물만 버리면서 경고를 남기는 편이 안전하다.
 
-**2. 사다리에서 떼기.** `OnMountPresentationChanged`는 Carrier가 있으면 무기에 붙어 있는지 보지 않는다. 사다리에서 인벤토리를 열어 켜진 라이트를 떼면 `bLightOn`과 적 감지 등록이 그대로 남는다. 한편 액터는 숨겨지므로 엔진은 빛을 그리지 않는다. 적의 검사는 `USceneComponent::IsVisible()`을 쓰는데, 이 함수는 액터의 숨김을 보지 않는다. 결국 화면에는 빛이 없는데 적은 볼 수 있다. 무기를 다시 다 꺼낼 때(`StopCarriedLights`)까지 이어진다. `GetMountedWeapon()`이 없으면 Carrier를 무시하면 해결된다.
+**2. 사다리에서 떼기.** `OnMountPresentationChanged`는 Carrier가 있으면 무기에 붙어 있는지 보지 않는다. 사다리에서 인벤토리를 열어 켜진 라이트를 떼면 `bLightOn`과 적 감지 등록이 그대로 남는다. 한편 액터는 숨겨지므로 엔진은 빛을 그리지 않는다. 적의 검사는 `USceneComponent::IsVisible()`을 쓰는데, 이 함수는 액터의 숨김을 보지 않는다. 결국 화면에는 빛이 없는데 적은 볼 수 있다. 무기를 다시 다 꺼낼 때(`StopCarriedLights`)까지 이어진다. 무기 간 이동을 추가하면서 고쳤다. 이제 `GetMountedWeapon()`이 없으면 Carrier를 무시하므로 떼는 순간 꺼진다.
 
 **3. 같은 무기의 부착물.** 이미 가진 무기와 같은 무기를 주우면 탄약만 옮기고 총은 바닥에 남는다. 그 총에 붙은 라이트를 떼어 올 방법이 없다. 의도한 규칙인지 정할 필요가 있다.
 
 **4. "사용" 버튼.** 부착물은 `UseItem`을 재정의하지 않아 기본값 `false`가 나오고 오류 소리만 난다. 버튼을 숨기거나, 들고 있는 무기에 붙이는 동작으로 쓸 수 있다.
 
-**5. 테스트.** 소음기를 추가하면서 붙이기, 떼기, 저장 후 복원은 `FPS.WeaponAttachment` 테스트로 확인한다. 찬 칸에서 교체할 때 가방 칸이 유지되는지, 무기를 버렸다 주워도 부착물이 남는지는 아직 테스트가 없다.
+**5. 테스트.** 무기 간 이동은 `FPS.WeaponAttachment.Move*`로 확인한다. 붙이기, 떼기, 저장 후 복원을 보는 `WeaponSuppressorTests.cpp`는 주석 처리되어 있어 지금은 실행되지 않는다. 파일 안의 `FScope`, `FTestBase`가 `ThrowableTests`의 이름과 겹쳐 빌드가 깨질 수 있으므로, 되살리려면 두 이름을 바꿔야 한다(복사본에서 바꿔 실행했을 때 4개 모두 통과했다). 가방에서 찬 칸으로 교체할 때 가방 칸이 유지되는지, 무기를 버렸다 주워도 부착물이 남는지는 아직 테스트가 없다.
 
 ## 10. 새 부착물 추가하기
 
@@ -402,6 +420,8 @@ R = min(5000, FiringSoundRange 3000 × FiringSoundLoudness 2.0 × 0.25) = 1500cm
 ## 11. PIE에서 확인할 것
 
 - [ ] 라이플과 피스톨에 소음기를 끌어다 붙일 수 있고, 샷건에는 칸이 없다
+- [ ] 라이플과 샷건 사이에 라이트를, 라이플과 피스톨 사이에 소음기를 직접 끌어 옮길 수 있다
+- [ ] 두 무기에 모두 부착물이 있으면 서로 바뀐다
 - [ ] 조준할 때 소음기가 조준점을 가리지 않는다
 - [ ] 소음기를 붙인 발사음이 자연스럽다. 아니면 6.2절의 볼륨과 필터를 조절한다
 - [ ] 약 14m 밖의 적이 소음기 총성에 반응하지 않는다
@@ -412,4 +432,4 @@ R = min(5000, FiringSoundRange 3000 × FiringSoundLoudness 2.0 × 0.25) = 1500cm
 - [ ] 라이트가 붙은 무기를 버렸다 주워도 붙어 있다
 - [ ] 저장하고 불러와도 붙어 있다
 - [ ] 사다리를 타는 동안 빛이 유지되고, 내려오면 무기로 돌아온다
-- [ ] 사다리에서 라이트를 떼면 9장 2번 문제가 재현되는지
+- [ ] 사다리에서 켜진 라이트를 떼거나 다른 무기로 옮기면 바로 꺼진다

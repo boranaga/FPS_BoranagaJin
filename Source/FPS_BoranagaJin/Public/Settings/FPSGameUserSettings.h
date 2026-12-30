@@ -144,6 +144,8 @@ public:
 	UPROPERTY(Config) float CameraShakeScale;
 	UPROPERTY(Config) float HeadBobScale;
 	UPROPERTY(Config) bool bReduceFlashes;
+	/** 방독면 유리창에 서리는 김의 진하기. 0 = 끔 */
+	UPROPERTY(Config) float GasMaskFogScale;
 	/** EColorVisionDeficiency 값. 0 = 끔 */
 	UPROPERTY(Config) int32 ColorVisionMode;
 	UPROPERTY(Config) float ColorVisionSeverity;

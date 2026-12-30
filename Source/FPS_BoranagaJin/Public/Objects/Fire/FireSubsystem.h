@@ -17,6 +17,9 @@ public:
 	void AddFire(UFireAreaComponent* Fire);
 	void RemoveFire(UFireAreaComponent* Fire);
 	bool HasFires() const { return !Fires.IsEmpty(); }
+	void ForEachFire(TFunctionRef<void(const UFireAreaComponent&)> Do) const;
+	/** 1 next to a fire, 0 from Radius on or behind a wall. The nearest fire counts. */
+	float GetWarmth01(const FVector& Point, float Radius) const;
 
 	/** The fire at this point on the floor, if any. */
 	UFireAreaComponent* FindFireAt(const FVector& Point, float Margin = 0.f) const;

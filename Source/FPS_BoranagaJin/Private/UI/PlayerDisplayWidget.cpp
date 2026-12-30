@@ -205,6 +205,19 @@ void UPlayerDisplayWidget::RequestWeaponAttachmentTransfer(const UInventoryUIWid
     }
 }
 
+void UPlayerDisplayWidget::RequestWeaponAttachmentMove(const UInventoryUIWidget& From, int32 FromIndex, EWeaponAttachmentSlot FromSlot,
+    const UInventoryUIWidget& To, int32 ToIndex, EWeaponAttachmentSlot ToSlot)
+{
+    const auto IsWeaponInventory = [this](const UInventoryUIWidget& Inventory)
+    {
+        return &Inventory == PrimaryWeaponInventoryUIWidget || &Inventory == SecondaryWeaponInventoryUIWidget;
+    };
+    if (IsInventoryOpen() && IsWeaponInventory(From) && IsWeaponInventory(To))
+    {
+        OnWeaponAttachmentMoveRequested.Broadcast(From.InventoryName, FromIndex, FromSlot, To.InventoryName, ToIndex, ToSlot);
+    }
+}
+
 void UPlayerDisplayWidget::RequestInventorySlotTransfer(const UInventoryUIWidget& Source, int32 FromIndex,
     const UInventoryUIWidget& Destination, int32 ToIndex)
 {

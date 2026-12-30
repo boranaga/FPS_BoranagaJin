@@ -72,6 +72,8 @@ private:
 	EPlayerBreathTier BreathTier = EPlayerBreathTier::Calm;
 	bool bBreathInjured = false;
 	bool bBreathMask = false;
+	/** 0..1, above 0 the breath shivers with cold. */
+	float BreathShiver = 0.f;
 	/** An exhale is only heard after its inhale. */
 	bool bBreathStarted = false;
 

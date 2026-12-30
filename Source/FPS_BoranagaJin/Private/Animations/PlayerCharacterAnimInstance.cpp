@@ -5,6 +5,7 @@
 #include "Characters/Player/PlayerCameraComponent.h"
 #include "Characters/Player/PlayerBreathingComponent.h"
 #include "Characters/Player/PlayerMovementComponent.h"
+#include "Characters/Player/PlayerThermalComponent.h"
 
 #include "Items/InventorySystemComponent.h"
 #include "Items/FlashlightItem.h"
@@ -1097,6 +1098,13 @@ void UPlayerCharacterAnimInstance::ApplySwayToRightHand(AWeapon* Weapon, const F
 {
 	FRotator SwayRotation = AdsSwayRotation;
 	SwayRotation.Pitch += GetBreathSwayPitch(Settings);
+	const UPlayerThermalComponent* Thermal = PlayerCharacter ? PlayerCharacter->GetThermalComponent() : nullptr;
+	if (Settings.bEnableSway && IsValid(Thermal))
+	{
+		const FVector2f Shiver = Thermal->GetWeaponShiver();
+		SwayRotation.Pitch += Shiver.X;
+		SwayRotation.Yaw += Shiver.Y;
+	}
 	if (SwayRotation.IsNearlyZero(KINDA_SMALL_NUMBER) && AdsSwayLocation.IsNearlyZero(KINDA_SMALL_NUMBER)) { return; }
 	if (!PlayerCharacter || !IsValid(Weapon) || !IsValid(Weapon->GetWeaponMesh())) { return; }
 

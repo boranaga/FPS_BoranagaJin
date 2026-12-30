@@ -16,6 +16,22 @@
 void UFireSubsystem::AddFire(UFireAreaComponent* Fire) { Fires.AddUnique(Fire); }
 void UFireSubsystem::RemoveFire(UFireAreaComponent* Fire) { Fires.Remove(Fire); }
 
+void UFireSubsystem::ForEachFire(TFunctionRef<void(const UFireAreaComponent&)> Do) const
+{
+	for (const TWeakObjectPtr<UFireAreaComponent>& Entry : Fires)
+	{
+		const UFireAreaComponent* Fire = Entry.Get();
+		if (Fire && Fire->IsFireActive()) { Do(*Fire); }
+	}
+}
+
+float UFireSubsystem::GetWarmth01(const FVector& Point, float Radius) const
+{
+	float Warmth = 0.f;
+	ForEachFire([&](const UFireAreaComponent& Fire) { Warmth = FMath::Max(Warmth, Fire.GetWarmth01(Point, Radius)); });
+	return Warmth;
+}
+
 UFireAreaComponent* UFireSubsystem::FindFireAt(const FVector& Point, float Margin) const
 {
 	for (const TWeakObjectPtr<UFireAreaComponent>& Entry : Fires)

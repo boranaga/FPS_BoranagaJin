@@ -3,6 +3,7 @@
 #include "Items/Weapons/WeaponLightAttachmentItem.h"
 #include "Items/Weapons/WeaponSuppressorAttachmentItem.h"
 #include "Characters/Player/CharacterPlayer.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Items/InventorySystemComponent.h"
 #include "UI/WeaponInventorySlotWidget.h"
 
@@ -44,6 +45,14 @@ const AWeaponSuppressorAttachmentItem* AWeapon::GetMountedSuppressor() const
 TSubclassOf<UWeaponInventorySlotWidget> AWeapon::GetInventorySlotWidgetOverride() const
 {
     return InventorySlotWidgetOverride;
+}
+
+bool AWeapon::CanMountAttachment(EWeaponAttachmentSlot SlotType, const AWeaponAttachmentItem* Item) const
+{
+    if (!IsAttachmentSlotEnabled(SlotType) || !IsValid(Item) || Item->GetAttachmentSlotType() != SlotType) return false;
+    const USkeletalMeshComponent* Mesh = WeaponMesh;
+    const FName SocketName = AttachmentSockets.FindChecked(SlotType);
+    return IsValid(Mesh) && Mesh->IsRegistered() && (SocketName.IsNone() || Mesh->DoesSocketExist(SocketName));
 }
 
 bool AWeapon::TryMountAttachment(EWeaponAttachmentSlot SlotType, AWeaponAttachmentItem* Item)

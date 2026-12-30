@@ -6,6 +6,8 @@
 #include "Characters/Enemies/EnemyStateMachineComponent.h"
 #include "Characters/Enemies/Environment/EnemyEnvironmentAdapter.h"
 #include "Objects/DestructibleDoor.h"
+#include "Objects/Atmosphere/RoomTemperatureModel.h"
+#include "Objects/Atmosphere/TemperatureSettings.h"
 #include "Objects/Room.h"
 #include "Characters/Enemies/Tactics/EnemyTacticalPoint.h"
 #include "Characters/Enemies/Tactics/EnemyTacticalSubsystem.h"
@@ -751,6 +753,8 @@ float UEnemyDecisionComponent::ComputeRoomHazard01(const ARoom* Room)
 	case ERoomEmergencyPhase::AlarmOnly:    Hazard = FMath::Max(Hazard, 0.2f); break;
 	default: break;
 	}
+	// Only heat. Cold does nothing to an Enemy, so a frozen room is no safe place for the player.
+	if (Room->IsTemperatureEnabled()) { Hazard = FMath::Max(Hazard, RoomTemperature::GetEnemyHazard01(Room->GetTemperature(), *GetDefault<UTemperatureSettings>())); }
 	return Hazard;
 }
 

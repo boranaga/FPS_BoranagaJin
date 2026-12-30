@@ -50,6 +50,7 @@ private:
     // Runtime activity is not a second stamina pool and does not belong in the DT.
     bool bContinuousRunningDrain = false;
     bool bRecoveryEnabled = true;
+    float RecoveryScale = 1.f;
 
     float LastConsumeTime = -999.f;
     bool bSettingsInitialized = false;
@@ -74,6 +75,8 @@ public:
     void SetMovementActivity(bool bRunningDrain, bool bAllowRecovery);
     void SetRunningDrainEnabled(bool bEnabled);
     void SetRecoveryEnabled(bool bEnabled);
+    /** Slower recovery in cold and heat. Set by UPlayerThermalComponent. */
+    void SetRecoveryScale(float Scale) { RecoveryScale = FMath::Clamp(Scale, 0.f, 1.f); }
 
     UFUNCTION(BlueprintPure, Category = "Stamina - Dash")
     float GetDashStaminaCost() const { return DashStaminaCost; }
