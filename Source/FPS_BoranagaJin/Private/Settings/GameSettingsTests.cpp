@@ -37,6 +37,7 @@ bool FGameSettingsValuesTest::RunTest(const FString& Parameters)
 	Settings->CrosshairColor = 99;
 	Settings->ColorVisionMode = -1;
 	Settings->AimMode = static_cast<EHoldToggleMode>(7);
+	Settings->ThrowableWheelInput = static_cast<EThrowableWheelInputMode>(7);
 	Settings->ValidateSettings();
 	TestEqual(TEXT("FOV 최댓값"), Settings->FieldOfView, 110.f);
 	TestEqual(TEXT("NaN 감도는 기본값"), Settings->MouseSensitivity, 1.f);
@@ -45,6 +46,7 @@ bool FGameSettingsValuesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("조준점 색상 범위"), Settings->CrosshairColor, UFPSGameUserSettings::GetCrosshairColors().Num());
 	TestEqual(TEXT("색각 보정 범위"), Settings->ColorVisionMode, 0);
 	TestTrue(TEXT("알 수 없는 조준 방식은 누르고 있기"), Settings->AimMode == EHoldToggleMode::Hold);
+	TestTrue(TEXT("알 수 없는 휠 선택 방식은 마우스 방향"), Settings->ThrowableWheelInput == EThrowableWheelInputMode::MouseDirection);
 
 	// 감도
 	Settings->SetToDefaults();

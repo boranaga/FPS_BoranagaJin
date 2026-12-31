@@ -854,6 +854,17 @@ PIE에서는 실제 Row 값을 확인한 뒤 Enemy 위 디버그 상태 표시, 
 | [EnemyStateMachineComponent_Gas.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Gas.cpp) | 가스 분사에 당황, 시야 방해, 물러날 곳 찾기 |
 | [EnemyStateMachineComponent_AimDodge.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_AimDodge.cpp) | 조준 감지와 옆으로 피하는 이동 |
 | [EnemyStateMachineComponent_HitReaction.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_HitReaction.cpp) | 부위별 피격 반응 |
+| [EnemyStateMachineComponent_Traversal.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Traversal.cpp) | 사다리 앞에서 기다리기, 추격 방식, 매달린 동안의 전환 보류와 재개 |
+| [EnemyTraversalComponent.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Traversal/EnemyTraversalComponent.cpp) | 사다리, 벽 넘기, 점프의 진행, 막힘, 추락 |
+| [EnemyCrouch.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Traversal/EnemyCrouch.cpp) | 낮은 천장 앞에서 웅크리고 일어서기 |
+| [EnemySurfacePlan.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Traversal/EnemySurfacePlan.cpp) | 벽을 오르내리는 길, 벽에서의 캡슐과 메시, `ai.Enemy.ClimbWall` |
+| [EnemyStateMachineComponent_Passage.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Passage.cpp) | 환풍구를 쓸 수 있는 State, 안에서의 공격, 통로에 숨은 플레이어 추격 |
+| [EnemyCrawlPlan.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Traversal/EnemyCrawlPlan.cpp) | 환풍구를 지나는 길, 뒤로 기어 나오기, 안에서의 피격과 당황 |
+| [EnemyCrawlPassage.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Traversal/EnemyCrawlPassage.cpp) | 환풍구 통로(맵에 놓는 액터) |
+| [EnemyStateMachineComponent_Ceiling.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Ceiling.cpp) | 천장 매복, 은밀한 이동, 추격 중 천장의 시작 조건, 떨어지기 전 신호(`AnnounceDrop`), 떨어져서 추격으로 이어지기 |
+| [EnemyFreeCrawlPlan.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Traversal/EnemyFreeCrawlPlan.cpp), [EnemySurfaceGraphSubsystem.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Traversal/EnemySurfaceGraphSubsystem.cpp) | `FreeCrawl`: 방마다 벽과 천장의 그래프, 그 위에서 길 찾기, 추격 중 길 바꾸기 |
+| [EnemyCeilingPlan.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Traversal/EnemyCeilingPlan.cpp) | 천장 길 찾기, 떨어질 곳, `ai.Enemy.ClimbCeiling` |
+| [EnemyTraversalLink.cpp](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Traversal/EnemyTraversalLink.cpp) | 벽 넘기와 점프 자리(맵에 놓는 액터) |
 | [GasSystemSubsystem.cpp](../Source/FPS_BoranagaJin/Private/Objects/Gas/GasSystemSubsystem.cpp) | 시야 광학 차단 |
 
 ---
@@ -861,4 +872,3 @@ PIE에서는 실제 Row 값을 확인한 뒤 Enemy 위 디버그 상태 표시, 
 ### 결론
 
 현재 Enemy AI의 핵심은 **확인한 플레이어의 위치로 추적하고, 확인하지 못한 위치는 조사하며, 위험과 체력 상태에 따라 이동 방식·상태를 변경한다**는 정보 권한 기반 FSM이다. 시야 기억, 소리·빛 단서, 혈흔, 피격/회피의 데이터를 구분하는 구조가 중요한 특징이다. 다만 상태 진입/복귀 시 컨텍스트 정리, 스태미나와 사망 처리 연결, 경로 요청 빈도 등은 다음 개발 단계에서 우선 검증할 가치가 있다.
-

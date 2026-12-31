@@ -18,13 +18,15 @@ class UEnemyStateMachineComponent;
 class UEnemyMemoryComponent;
 class UEnemyDecisionComponent;
 class UBurnStatusComponent;
+class UCapsuleComponent;
+class UEnemyTraversalComponent;
 
 UCLASS()
 class FPS_BORANAGAJIN_API AEnemyBase : public ACharacter, public IDamageableInterface, public ICharacterComponentSettingsSource
 {
 	GENERATED_BODY()
 public:
-	AEnemyBase();
+	AEnemyBase(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 
 	// Shared table used by all owned Health/Stamina/BloodTrail components.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy - Component Settings",
@@ -38,6 +40,7 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaTime) override;
+	virtual void Landed(const FHitResult& Hit) override;
 	UPROPERTY(VisibleAnywhere, Category = "Enemy|Components")
 	TObjectPtr<UHealthComponent> HealthComponent;
 	UPROPERTY(VisibleAnywhere, Category = "Enemy|Components")
@@ -58,6 +61,12 @@ protected:
 	TObjectPtr<UEnemyDecisionComponent> DecisionComponent;
 	UPROPERTY(VisibleAnywhere, Category = "Enemy|Components")
 	TObjectPtr<UBurnStatusComponent> BurnStatusComponent;
+	UPROPERTY(VisibleAnywhere, Category = "Enemy|Components")
+	TObjectPtr<UEnemyTraversalComponent> TraversalComponent;
+
+	/** Takes the bullets while the Enemy crawls on a wall. */
+	UPROPERTY(VisibleAnywhere, Category = "Enemy|Components")
+	TObjectPtr<UCapsuleComponent> SurfaceHitBody;
 
 public:
 	UHealthComponent* GetHealthComponent() const { return HealthComponent; }
@@ -69,6 +78,12 @@ public:
 	UEnemyMemoryComponent* GetMemoryComponent() const { return MemoryComponent; }
 	UEnemyDecisionComponent* GetDecisionComponent() const { return DecisionComponent; }
 	UBurnStatusComponent* GetBurnStatusComponent() const { return BurnStatusComponent; }
+	/** Leads the body over ladders. */
+	UEnemyTraversalComponent* GetTraversalComponent() const { return TraversalComponent; }
+	UCapsuleComponent* GetSurfaceHitBody() const { return SurfaceHitBody; }
+	/** On a wall the eyes are where the head is. */
+	virtual FVector GetPawnViewLocation() const override;
+	virtual FRotator GetViewRotation() const override;
 	float GetCurrentHealth() const;
 	float GetMaxHealth() const;
 public:
@@ -130,6 +145,9 @@ protected:
 	void Die();
 
 	void DisableEnemyCollision();
+	/** Died on a ladder or in the air: the body falls first. */
+	void FallAfterDeath();
+	bool bFallsAfterDeath = false;
 	void StartRagdoll();
 #pragma endregion
 };

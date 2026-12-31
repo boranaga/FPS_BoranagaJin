@@ -3,6 +3,7 @@
 #include "Characters/Enemies/EnemyStateMachineComponent.h"
 #include "Characters/HealthComponent.h"
 
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -244,6 +245,8 @@ bool FEnemyDeathPathTest::RunTest(const FString& Parameters)
 	FTransitionScope Scope;
 	if (!TestNotNull(TEXT("Enemy"), Scope.StateMachine)) return false;
 
+	// This world has no floor. In the air the body would fall first (FPS.EnemyAI.Traversal.Fall).
+	Scope.Enemy->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 	// Lethal damage through the Health component must run the whole Die() path (B2).
 	UHealthComponent* Health = Scope.Enemy->GetHealthComponent();
 	Health->ApplyDamage(Health->GetMaxHealth() + 1000.f);

@@ -351,6 +351,7 @@ protected:
 public:
 	/** 플레이어 감도·반전·조준 배율. 시점 회전과 반동 회복이 같은 값을 쓴다. */
 	FVector2D GetLookInputScale();
+	bool IsThrowableWheelOpen() const;
 protected:
 	void StartJumpInput();
 	void StopJumpInput();

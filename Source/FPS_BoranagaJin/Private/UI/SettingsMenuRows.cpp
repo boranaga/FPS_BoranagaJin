@@ -252,6 +252,11 @@ TArray<FSettingRow> USettingsMenuWidget::BuildRows(ESettingsTab Tab)
 			LOCTEXT("PanelInputDesc", "엘리베이터 같은 조작 패널에서 조준한 버튼을 누르는 방법입니다. 마우스 클릭을 고르면 패널을 보는 동안 왼쪽 버튼으로 사격하지 않습니다."),
 			[](const FSettings& Settings) { return static_cast<int32>(Settings.ControlPanelInput); },
 			[](FSettings& Settings, int32 Index) { Settings.ControlPanelInput = static_cast<EControlPanelInputMode>(Index); }));
+		Rows.Add(Header(LOCTEXT("WheelHeader", "투척 무기 휠")));
+		Rows.Add(Choice(LOCTEXT("WheelInput", "무기 선택 방식"), { LOCTEXT("WheelDirection", "마우스 방향"), LOCTEXT("WheelCursor", "커서 위치") },
+			LOCTEXT("WheelInputDesc", "마우스 방향은 커서 없이 마우스를 움직인 쪽의 무기를 고릅니다. 커서 위치는 화면에 보이는 커서로 무기를 가리킵니다."),
+			[](const FSettings& Settings) { return static_cast<int32>(Settings.ThrowableWheelInput); },
+			[](FSettings& Settings, int32 Index) { Settings.ThrowableWheelInput = static_cast<EThrowableWheelInputMode>(Index); }));
 		break;
 
 	case ESettingsTab::Keys:

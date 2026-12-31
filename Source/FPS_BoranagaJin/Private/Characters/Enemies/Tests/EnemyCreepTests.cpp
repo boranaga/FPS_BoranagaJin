@@ -205,6 +205,7 @@ bool FEnemyCreepFreezeTest::RunTest(const FString& Parameters)
 		const FVector Stopped = Test.Enemy->GetActorLocation();
 		Test.Run(2.f);
 		TestTrue(TEXT("Stands still while it is watched"), FVector::Dist2D(Stopped, Test.Enemy->GetActorLocation()) < 3.f);
+		TestTrue(TEXT("Keeps low"), Test.Enemy->bIsCrouched);
 		TestEqual(TEXT("Frozen"), Test.State->DescribeCreep(), FString(TEXT("freeze")));
 		TestTrue(TEXT("Faces the player"), FVector::DotProduct(Test.Enemy->GetActorForwardVector(), (Test.Scope.Player->GetActorLocation() - Stopped).GetSafeNormal2D()) > 0.98f);
 		Test.Look = 180.f;

@@ -112,6 +112,10 @@ namespace EnemyAIConsole
 	/** ai.Enemy.DrawOverhead: State / HP / ST text and hide-location search shapes (M key). */
 	FPS_BORANAGAJIN_API bool ShouldDrawOverhead();
 	FPS_BORANAGAJIN_API void ToggleInfoPanel();
+	/** -1: the settings of the Enemy decide. Otherwise the value of EEnemyLadderPursuit / EEnemySurfacePathMode. */
+	FPS_BORANAGAJIN_API int32 GetLadderPursuitOverride();
+	FPS_BORANAGAJIN_API int32 GetSurfacePathModeOverride();
+	FPS_BORANAGAJIN_API bool ShouldDrawTraversal();
 	/** Turning it off also clears the search shapes that are still on screen. */
 	FPS_BORANAGAJIN_API void ToggleOverhead(const UWorld* World);
 }

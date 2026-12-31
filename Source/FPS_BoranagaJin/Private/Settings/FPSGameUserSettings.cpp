@@ -61,6 +61,7 @@ void UFPSGameUserSettings::ResetFPSValues()
 	bInvertY = false;
 	AimMode = CrouchMode = SprintMode = LeanMode = EHoldToggleMode::Hold;
 	ControlPanelInput = EControlPanelInputMode::MouseClick;
+	ThrowableWheelInput = EThrowableWheelInputMode::MouseDirection;
 
 	MasterVolume = SFXVolume = EnemyVolume = AmbienceVolume = UIVolume = 1.f;
 	MusicVolume = 0.8f;
@@ -122,6 +123,7 @@ void UFPSGameUserSettings::SanitizeFPSValues()
 		if (*Mode != EHoldToggleMode::Toggle) { *Mode = EHoldToggleMode::Hold; }
 	}
 	if (ControlPanelInput != EControlPanelInputMode::InteractKey) { ControlPanelInput = EControlPanelInputMode::MouseClick; }
+	if (ThrowableWheelInput != EThrowableWheelInputMode::Cursor) { ThrowableWheelInput = EThrowableWheelInputMode::MouseDirection; }
 	// 항목의 의미가 바뀌면 여기서 버전별로 이전한다. 전체 초기화는 하지 않는다.
 	FPSSettingsVersion = CurrentVersion;
 }

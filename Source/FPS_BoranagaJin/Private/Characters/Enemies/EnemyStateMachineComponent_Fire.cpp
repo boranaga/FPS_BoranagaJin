@@ -22,6 +22,7 @@ namespace
 void UEnemyStateMachineComponent::NotifyCaughtFire(AActor* Fire)
 {
 	bFleeFromFire = true;
+	StartleOffLadder();
 }
 
 bool UEnemyStateMachineComponent::IsFireOnPath(const FNavigationPath& Path) const

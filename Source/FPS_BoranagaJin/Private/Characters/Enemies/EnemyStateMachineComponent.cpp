@@ -2,6 +2,7 @@
 #include "Characters/Enemies/EnemyStateMachineSettings.h"
 #include "Objects/Fire/FireSubsystem.h"
 #include "Characters/Enemies/EnemyBase.h"
+#include "Characters/Enemies/Traversal/EnemyTraversalComponent.h"
 #include "Characters/Enemies/AIControllers/EnemyBaseAIController.h"
 #include "Characters/Enemies/EnemyPatrolPoint.h"
 #include "Characters/Enemies/Cognition/EnemyMemoryComponent.h"
@@ -191,6 +192,8 @@ bool UEnemyStateMachineComponent::ReloadSettingsFromDataTable()
 	MaximumTrackableBloodAge = Row->MaximumTrackableBloodAge;
 	BloodSearchInterval = Row->BloodSearchInterval;
 	BloodTrailLostWaitTime = Row->BloodTrailLostWaitTime;
+	Traversal = Row->Traversal;
+	Traversal.Validate();
 
 	if (!bEnableChaseHitReaction)
 	{
@@ -305,7 +308,20 @@ void UEnemyStateMachineComponent::TickComponent(
 		AIController = Cast<AEnemyBaseAIController>(Enemy->GetController());
 	}
 	UpdateGaze(DeltaTime);
+	if (UEnemyTraversalComponent* Mover = Enemy ? Enemy->GetTraversalComponent() : nullptr) { Mover->UpdateCrouch(IsSneaking()); }
+	// First: on a ladder it cannot stop for anything else.
+	if (UpdateTraversal(DeltaTime))
+	{
+		ApplyStateMovementSpeed(DeltaTime, true);
+		return;
+	}
 	if (UpdateFlashStun(DeltaTime))
+	{
+		ApplyStateMovementSpeed(DeltaTime, true);
+		return;
+	}
+	// Before it stops in front of a fire or a light.
+	if (TryCeilingChase(DeltaTime))
 	{
 		ApplyStateMovementSpeed(DeltaTime, true);
 		return;
@@ -326,6 +342,11 @@ void UEnemyStateMachineComponent::TickComponent(
 		return;
 	}
 	if (UpdateFlareLight(DeltaTime))
+	{
+		ApplyStateMovementSpeed(DeltaTime, true);
+		return;
+	}
+	if (UpdateLadderApproach(DeltaTime))
 	{
 		ApplyStateMovementSpeed(DeltaTime, true);
 		return;
@@ -1137,8 +1158,11 @@ bool UEnemyStateMachineComponent::RequestStateTransition(
 	// Out of the fire first, whatever else happens.
 	const bool bFireHolds = From == EEnemyStateType::EvadeImpact && bEvadingFire && Priority > EEnemyTransitionPriority::Emergency;
 	const bool bLightHolds = From == EEnemyStateType::EvadeImpact && bEvadingLight && Priority > EEnemyTransitionPriority::Survival;
+	// Hanging on a ladder. Taken up again on the floor.
+	const bool bTraversalHolds = IsTraversing() && Priority > EEnemyTransitionPriority::Death && IsTransitionAllowed(From, NewState, Priority);
 	const bool bAccepted = IsTransitionAllowed(From, NewState, Priority) &&
-		(!bStrategyOnly || IsStrategicModeActive()) && !bCommitHolds && !bFireHolds && !bLightHolds;
+		(!bStrategyOnly || IsStrategicModeActive()) && !bCommitHolds && !bFireHolds && !bLightHolds && !bTraversalHolds;
+	if (bTraversalHolds && (!bStrategyOnly || IsStrategicModeActive())) { HoldTransition(NewState, Reason, Priority); }
 
 	FEnemyTransitionRecord Record;
 	Record.Time = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
@@ -1245,6 +1269,7 @@ void UEnemyStateMachineComponent::SetState(EEnemyStateType NewState)
 	if (CurrentState == NewState) return;
 
 	CancelDoorOpen();
+	CancelLadderWait();
 	ExitState(CurrentState);
 	CurrentState = NewState;
 	if (!CanAimDodgeInState()) { StopAimDodge(); }
@@ -3418,6 +3443,7 @@ void UEnemyStateMachineComponent::NotifyDamageReceived(
 	}
 
 	if (DamageAmount <= 0.f) { return; }
+	Enemy->GetTraversalComponent()->NotifyDamage(DamageAmount, HealthComponent->GetMaxHealth());
 	// A DamageCauser/Instigator pointer is NOT visual confirmation. Do not
 	// make the shooter a Chase target merely because the Enemy took damage.
 	// Only OnTargetFound (Sight) grants that authority.
@@ -4344,6 +4370,7 @@ void UEnemyStateMachineComponent::DrawDebug() const
 		: TEXT("Unknown");
 
 	const FVector BaseLocation = Enemy->GetActorLocation() + FVector(0.f, 0.f, 140.f);
+	if (EnemyAIConsole::ShouldDrawTraversal()) { Enemy->GetTraversalComponent()->DrawDebug(); }
 
 	if (EnemyAIConsole::ShouldDrawOverhead())
 	{

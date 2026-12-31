@@ -1,0 +1,258 @@
+[
+ {
+  "name": "EnemyLink_Table_1F_05_A",
+  "type": "MANTLE",
+  "a": [
+   11590.0,
+   6700.0,
+   -58110.0
+  ],
+  "b": [
+   11590.0,
+   6850.0,
+   -58030.0
+  ],
+  "back": true,
+  "floor": 1
+ },
+ {
+  "name": "EnemyLink_Table_1F_05_B",
+  "type": "MANTLE",
+  "a": [
+   11590.0,
+   7000.0,
+   -58110.0
+  ],
+  "b": [
+   11590.0,
+   6850.0,
+   -58030.0
+  ],
+  "back": true,
+  "floor": 1
+ },
+ {
+  "name": "EnemyLink_Table_1F_06_A",
+  "type": "MANTLE",
+  "a": [
+   11640.0,
+   10200.0,
+   -58110.0
+  ],
+  "b": [
+   11640.0,
+   10050.0,
+   -58030.0
+  ],
+  "back": true,
+  "floor": 1
+ },
+ {
+  "name": "EnemyLink_Table_1F_06_B",
+  "type": "MANTLE",
+  "a": [
+   11590.0,
+   9850.0,
+   -58110.0
+  ],
+  "b": [
+   11590.0,
+   10000.0,
+   -58030.0
+  ],
+  "back": true,
+  "floor": 1
+ },
+ {
+  "name": "EnemyLink_Table_1F_02_A",
+  "type": "MANTLE",
+  "a": [
+   11640.0,
+   1800.0,
+   -58110.0
+  ],
+  "b": [
+   11790.0,
+   1800.0,
+   -58030.0
+  ],
+  "back": true,
+  "floor": 1
+ },
+ {
+  "name": "EnemyLink_Table_1F_02_B",
+  "type": "MANTLE",
+  "a": [
+   11940.0,
+   1800.0,
+   -58116.0
+  ],
+  "b": [
+   11790.0,
+   1800.0,
+   -58030.0
+  ],
+  "back": true,
+  "floor": 1
+ },
+ {
+  "name": "EnemyLink_Table_2F_02_A",
+  "type": "MANTLE",
+  "a": [
+   7240.0,
+   6850.0,
+   -57515.0
+  ],
+  "b": [
+   7240.0,
+   7000.0,
+   -57430.0
+  ],
+  "back": true,
+  "floor": 2
+ },
+ {
+  "name": "EnemyLink_Table_2F_02_B",
+  "type": "MANTLE",
+  "a": [
+   7240.0,
+   7150.0,
+   -57510.0
+  ],
+  "b": [
+   7240.0,
+   7000.0,
+   -57430.0
+  ],
+  "back": true,
+  "floor": 2
+ },
+ {
+  "name": "EnemyLink_Table_2F_05_A",
+  "type": "MANTLE",
+  "a": [
+   12640.0,
+   4400.0,
+   -57510.0
+  ],
+  "b": [
+   12640.0,
+   4550.0,
+   -57430.0
+  ],
+  "back": true,
+  "floor": 2
+ },
+ {
+  "name": "EnemyLink_Table_2F_05_B",
+  "type": "MANTLE",
+  "a": [
+   12640.0,
+   4700.0,
+   -57510.0
+  ],
+  "b": [
+   12640.0,
+   4550.0,
+   -57430.0
+  ],
+  "back": true,
+  "floor": 2
+ },
+ {
+  "name": "EnemyLink_Table_2F_06_A",
+  "type": "MANTLE",
+  "a": [
+   14840.0,
+   3850.0,
+   -57510.0
+  ],
+  "b": [
+   14840.0,
+   4000.0,
+   -57430.0
+  ],
+  "back": true,
+  "floor": 2
+ },
+ {
+  "name": "EnemyLink_Table_2F_06_B",
+  "type": "MANTLE",
+  "a": [
+   14840.0,
+   4150.0,
+   -57510.0
+  ],
+  "b": [
+   14840.0,
+   4000.0,
+   -57430.0
+  ],
+  "back": true,
+  "floor": 2
+ },
+ {
+  "name": "EnemyLink_Shelf_1F_A",
+  "type": "MANTLE",
+  "a": [
+   12240,
+   1950,
+   -58104
+  ],
+  "b": [
+   12240,
+   2250,
+   -58110
+  ],
+  "back": true,
+  "floor": 1
+ },
+ {
+  "name": "EnemyLink_Locker_2F_A",
+  "type": "MANTLE",
+  "a": [
+   7640,
+   7000,
+   -57510
+  ],
+  "b": [
+   7640,
+   6750,
+   -57510
+  ],
+  "back": true,
+  "floor": 2
+ },
+ {
+  "name": "EnemyLink_StairB_Drop",
+  "type": "JUMP",
+  "a": [
+   11540,
+   9750,
+   -57510
+  ],
+  "b": [
+   11840,
+   9750,
+   -57808
+  ],
+  "back": false,
+  "floor": 2
+ },
+ {
+  "name": "EnemyLink_CoreA_Drop",
+  "type": "JUMP",
+  "a": [
+   11890,
+   8050,
+   -57510
+  ],
+  "b": [
+   11640,
+   8050,
+   -57806
+  ],
+  "back": false,
+  "floor": 2
+ }
+]

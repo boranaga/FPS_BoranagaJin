@@ -203,3 +203,21 @@ PIE 확인: 스폰 지점 192개 모두 아이템 생성, 사물함 41개 모두
 - 게임 모드에서 문을 모두 열었을 때 순찰·전술 지점 370개까지 경로가 모두 연결된다.
 - 여섯 곳에서 전깃줄을 보일 때와 숨길 때의 프레임 시간 차이는 0~0.6ms였다(편집기 플레이, 온전한 줄).
 - 끝점 가까이에서 끊어진 줄은 짧게 매달려 절단면이 높은 곳에 남을 수 있다.
+
+## 12. Enemy 벽 넘기와 점프 자리 (2026-12-31)
+
+`EnemyTraversalLink` 16개를 놓았다. 테이블 6개에 12개, 1층 선반과 2층 사물함에 1개씩, 계단실 난간 2곳에 1개씩이다. 아웃라이너의 `EnemyTraversalLinks` 폴더에 있다. 자리, 확인 결과, 다시 놓는 방법은 [EnemyTraversal_Design.md](EnemyTraversal_Design.md) 12.6에 있다.
+
+가구를 옮기면 그 자리의 링크도 함께 옮긴다.
+
+## 13. Enemy 환풍구와 천장 매복 지점 (2026-12-31)
+
+**환풍구 5개**(`EnemyVents` 폴더): Room19와 Room8, Room33과 Room17, Room4와 Room25, StairB와 Room43, 2층 V2_34와 D33을 잇는다.
+
+- 벽 메시 19개를 구멍 낸 복사본(`Content/BORANAGA/Objects/EnemyVents`)으로 바꿨다. 원본 메시는 그대로다.
+- 벽 장식 `Hall_Vent_A_37`을 지웠고, 파이프 손잡이 4개와 전깃줄 `BP_DestructibleElectricWire_Room25_4`를 125cm 올렸다.
+- 입구 앞 175cm는 비워 둔다. 가구를 놓으면 Enemy가 그 환풍구를 쓰지 못한다.
+
+**천장 매복 지점 27개**(`EnemyCeilingPoints` 폴더): 1층 19개, 2층 8개다. 천장, 조명, 큰 가구를 옮기면 그 방의 지점을 다시 확인한다.
+
+자리, 확인 결과, 다시 놓는 방법은 [EnemyTraversal_Design.md](EnemyTraversal_Design.md) 15.8과 16.9에 있다.

@@ -136,6 +136,7 @@ private:
 	FTimerHandle UrgentTimerHandle;
 	EEnemyTransitionReason PendingReason = EEnemyTransitionReason::PlanIntent;
 	TWeakObjectPtr<AEnemyTacticalPoint> ReservedPoint;
+	bool bLastAmbushOnCeiling = false;
 	int32 NextPlanId = 1;
 	int32 ActivePlanId = INDEX_NONE;
 	float LastInternalUpdateTime = -1.f;

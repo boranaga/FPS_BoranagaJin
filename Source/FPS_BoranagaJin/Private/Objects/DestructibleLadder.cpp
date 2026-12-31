@@ -1,5 +1,6 @@
 ﻿#include "Objects/DestructibleLadder.h"
 
+#include "Characters/Enemies/Traversal/TraversalLinkComponent.h"
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/PlayerMovementComponent.h"
 #include "Components/BoxComponent.h"
@@ -78,6 +79,30 @@ void ADestructibleLadder::OnConstruction(const FTransform& Transform)
 	Super::OnConstruction(Transform);
 	BuildLadder();
 	RefreshLadderVisibility();
+}
+
+void ADestructibleLadder::BeginPlay()
+{
+	Super::BeginPlay();
+	if (!bHasTopExit) { return; }
+	// Where a body with a radius of 45 cm stands in front of the ladder and behind it.
+	const FTransform Transform = GetLadderTransform();
+	NavLink = NewObject<UTraversalLinkComponent>(this, NAME_None, RF_Transient);
+	NavLink->Setup(GetActorTransform(), Transform.TransformPosition(FVector(-75.0, 0.0, 0.0)),
+		Transform.TransformPosition(FVector(FMath::Max(TopExitDistance, 60.f) + 15.0, 0.0, GetGeometry().GetTopHeight())));
+	NavLink->RegisterComponent();
+}
+
+bool ADestructibleLadder::ReserveClimb(AActor* InClimber)
+{
+	if (Climber.IsValid() && Climber != InClimber) { return false; }
+	Climber = InClimber;
+	return true;
+}
+
+void ADestructibleLadder::ReleaseClimb(const AActor* InClimber)
+{
+	if (Climber == InClimber) { Climber.Reset(); }
 }
 
 void ADestructibleLadder::EndPlay(const EEndPlayReason::Type EndPlayReason)

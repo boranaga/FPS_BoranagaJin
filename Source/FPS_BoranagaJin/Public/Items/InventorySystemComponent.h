@@ -54,6 +54,8 @@ public:
 	void SetGameplayItemInputBlockedByUI(bool bBlocked);
 	/** While a pickup is moved by hand: no firing, reloading or switching. Held movement keys keep working. */
 	void SetGameplayItemInputBlockedByCarry(bool bBlocked);
+	/** Call right after a UI that takes no keyboard input is closed: keys that are still held, such as movement, keep working. */
+	void KeepPressedKeysAfterUI();
 	void RefreshMovementInputBlock();
 	bool TryTransferWeaponAttachment(FName WeaponInventoryName, int32 WeaponIndex,
 		EWeaponAttachmentSlot SlotType, int32 ItemIndex, bool bAttach);
@@ -73,6 +75,7 @@ private:
 	void HandleCombinedInputBlockChange(bool bWasBlocked);
 	bool bWaitingForGameplayInputRelease = false;
 	bool bGameplayInputFlushed = false;
+	bool bKeepPressedKeys = false;
 	uint64 GameplayInputTransitionFrame = 0;
 	void UpdateGameplayItemInputRelease();
 	void NotifyEquippedItemInputBlockChanged(bool bBlocked);

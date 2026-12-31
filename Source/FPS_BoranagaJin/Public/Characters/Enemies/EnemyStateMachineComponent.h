@@ -11,6 +11,7 @@
 #include "Navigation/PathFollowingComponent.h" // FAIRequestID, EPathFollowingResult
 #include "Characters/Enemies/EnemyGazeTracker.h"
 #include "Characters/Enemies/EnemyHitReactionTypes.h"
+#include "Characters/Enemies/Traversal/EnemyTraversalSettings.h"
 #include "Objects/Gas/GasJet.h"
 #include "EnemyStateMachineComponent.generated.h"
 
@@ -36,6 +37,10 @@ class AEnemyTacticalPoint;
 class UEnemyTacticalSubsystem;
 class ADestructibleDoor;
 class ADoorControlPanel;
+class ADestructibleLadder;
+class AEnemyCrawlPassage;
+class AEnemyTraversalLink;
+class ACharacterPlayer;
 struct FEnemyStateMachineSettings;
 
 enum class EEnemyIdleLookPhase : uint8
@@ -420,6 +425,32 @@ public:
 	bool IsOpeningDoor() const { return DoorOpenStep != EEnemyDoorOpenStep::None; }
 	/** One line for the debug displays, empty when no door is being opened. */
 	FString DescribeDoorOpen() const;
+
+	// ---- Ladders (EnemyStateMachineComponent_Traversal.cpp) ----
+	/** Asked by the NavMesh link of the ladder: paths of this Enemy may lead over it now. */
+	bool CanUseLadder(const ADestructibleLadder* Ladder) const;
+	/** The same for a wall or a gap. */
+	bool CanUseLink(const AEnemyTraversalLink* Link) const;
+	/** The same for a vent (EnemyStateMachineComponent_Passage.cpp). */
+	bool CanUsePassage(const AEnemyCrawlPassage* Passage) const;
+	/** On a ladder or falling off it. The state is paused, and every change except death waits for the floor. */
+	bool IsTraversing() const;
+	/** Behaves so that it keeps low: stalks or creeps up. */
+	bool IsSneaking() const;
+	/** May the state climb walls now? */
+	bool CanUseSurface() const;
+	/** Pauses the state, climbs the wall in this direction and comes down again. bInAnyState: for tests. */
+	bool StartWallClimb(const FVector& Direction, float Height, float HoldTime, bool bInAnyState = false);
+	bool IsWaitingAtLadder() const { return bWaitingAtLadder; }
+	/** To the ceiling (EnemyStateMachineComponent_Ceiling.cpp). HoldTime > 0: waits above Goal, 0: comes down near it. nullptr: on the way, otherwise why not. */
+	const TCHAR* StartCeiling(const FVector& Goal, float HoldTime, bool bInAnyState = false);
+	bool CanUseCeiling() const;
+	/** While it sneaks and sees the player: where the player looks. */
+	bool GetSightToAvoid(FVector& OutEyes, FVector& OutLook) const;
+	const FEnemyTraversalSettings& GetTraversalSettings() const { return Traversal; }
+	EEnemyLadderPursuit GetLadderPursuit() const;
+	/** One line for the debug displays, empty on the floor. */
+	FString DescribeTraversal() const;
 	bool IsSightDecisionPending() const { return bSightDecisionPending; }
 	/** A sound or other clue arrived while a strategy state runs: let Decision rethink. */
 	void RequestStrategyEvaluation(EEnemyTransitionReason Reason);
@@ -983,6 +1014,112 @@ private:
 	uint32 GasPanicMoveID = 0;
 	FVector GasPanicExit = FVector::ZeroVector;
 	FGasJet GasPanicJet;
+
+	// <Traversal>
+	UPROPERTY(EditAnywhere, Category = "Enemy|Traversal")
+	FEnemyTraversalSettings Traversal;
+	struct FEnemyHeldTransition
+	{
+		bool bValid = false;
+		EEnemyStateType State = EEnemyStateType::Idle;
+		EEnemyTransitionReason Reason = EEnemyTransitionReason::Debug;
+		EEnemyTransitionPriority Priority = EEnemyTransitionPriority::Strategy;
+		float Time = 0.f;
+	};
+	/** Asked for while it could not stop. */
+	FEnemyHeldTransition HeldTransition;
+	/** From the first rung until it stands on a floor again. */
+	bool bTraversing = false;
+	/** Climbs behind the player (FollowAndAttack). */
+	bool bFollowingClimber = false;
+	bool bWaitingAtLadder = false;
+	bool bLadderUp = true;
+	bool bLadderHadPlayer = false;
+	/** The place in front of the ladder it was sent to. */
+	float LadderPlaceX = 0.f;
+	/** Of the player: waiting only counts while they do not move. */
+	int32 LadderPlayerRung = INDEX_NONE;
+	float LadderWaited = 0.f;
+	float LadderFreeFor = 0.f;
+	float TraversalStartedAt = 0.f;
+	float TraversalFallStartedAt = -1.f;
+	TWeakObjectPtr<ADestructibleLadder> LadderToClimb;
+	static bool CanClimbInState(EEnemyStateType State);
+	/** Both return true while the state has to wait. The first one comes before all reactions, the second one after them. */
+	bool UpdateTraversal(float DeltaTime);
+	bool UpdateLadderApproach(float DeltaTime);
+	bool UpdateLadderWait(float DeltaTime);
+	void CancelLadderWait();
+	/** true: stands there. X in ladder space, negative = on the lower floor. */
+	bool GoToLadderPlace(float X, float Tolerance);
+	/** The path leads over a ladder that another Enemy is on, close ahead. */
+	ADestructibleLadder* FindOccupiedLadderAhead(bool& bOutUp) const;
+	void EndLadderWait(bool bBlock);
+	bool StartLadderClimb(bool bFollow);
+	bool StartTraversalLink(AEnemyTraversalLink* Link, bool bForward);
+	bool CanTraverseNow(const AActor* Way) const;
+	bool StartPassage(AEnemyCrawlPassage* Passage, bool bForward);
+	/** Strikes at a player right ahead in the vent. */
+	void UpdatePassageCrawl();
+	/** The chased player hides in a vent: goes to the opening it saw the player at, and in. true: on the way there. */
+	bool UpdatePassagePursuit(float DeltaTime);
+	void EndPassagePursuit(bool bBlock);
+	TWeakObjectPtr<AEnemyCrawlPassage> PursuedPassage;
+	bool bPursuedPassageForward = true;
+	float PassagePursuitTime = 0.f;
+	void UpdateLadderClimb();
+	void HoldTransition(EEnemyStateType NewState, EEnemyTransitionReason Reason, EEnemyTransitionPriority Priority);
+	void FinishTraversal();
+	void BeginSurfaceTraversal();
+
+	// ---- Ceilings (EnemyStateMachineComponent_Ceiling.cpp) ----
+	enum class EEnemyCeilingUse : uint8 { None, Ambush, Travel, Chase };
+	EEnemyCeilingUse CeilingUse = EEnemyCeilingUse::None;
+	bool TryCeilingAmbush();
+	bool TryCeilingTravel(const FVector& Goal);
+	void UpdateCeiling(float DeltaTime);
+	/** true: an ambush that waited to the end. */
+	bool FinishCeiling();
+	/** Behind the player, if it knows where that is. */
+	void DropFromCeiling(EEnemyPlanResult Result);
+	ACharacterPlayer* FindPlayerBelow(float Radius) const;
+	void NotePlayerBelow(ACharacterPlayer* Player);
+	bool IsCeilingRoomBlocked(const FName& Room) const;
+	void BlockCeilingRoom(const FName& Room);
+	/** No way was found there: not looked for again until then. */
+	TMap<FName, float> CeilingBlockedRooms;
+	float NextCeilingTryAt = -BIG_NUMBER;
+	float CeilingDropAt = -1.f;
+	/** The player below: for how long, and the nearest so far. */
+	float CeilingPlayerNear = 0.f;
+	float CeilingPlayerDistance = BIG_NUMBER;
+
+	/** While chasing, over fire, light, a long detour or out of the line of a gun. true: on the way up. */
+	bool TryCeilingChase(float DeltaTime);
+	/** Why the floor will not do. nullptr: it will. */
+	const TCHAR* FindCeilingChaseReason() const;
+	void UpdateCeilingChase(float DeltaTime);
+	/** A place on the floor beside the player to come down at. InOutTry: the next side to look at. */
+	bool FindChaseGoal(int32& InOutTry, FVector& OutGoal) const;
+	FVector CeilingChaseGoal = FVector::ZeroVector;
+	float NextCeilingRepathAt = 0.f;
+	/** The warning sound, and a moment later the drop. */
+	void AnnounceDrop();
+	/** Lands a few steps from the player it sees, or else right below. */
+	void DropInChase();
+	float NextCeilingChaseAt = -BIG_NUMBER;
+	/** Aimed at for this long. */
+	float CeilingAimedTime = 0.f;
+	float CeilingChaseTime = 0.f;
+	float CeilingChaseFloor = 0.f;
+	int32 CeilingChaseTries = 0;
+	/** Flash, gas or fire: lets go. */
+	void StartleOffLadder();
+	bool TryLadderAttack(ACharacterPlayer* Player);
+	ACharacterPlayer* FindPlayerOnLadder(const ADestructibleLadder* Ladder) const;
+	bool CanSeeClimber(ACharacterPlayer* Player) const;
+	/** The ladder the chased player is on, when the Enemy stands at one end of it. */
+	ADestructibleLadder* FindPursuedLadder(bool& bOutUp) const;
 
 	// <Hit Reaction>
 	UPROPERTY(EditAnywhere, Category = "Enemy|Hit Reaction")

@@ -9,6 +9,8 @@
 #include "Characters/Enemies/Cognition/EnemyMemoryComponent.h"
 #include "Characters/Enemies/Decision/EnemyDecisionComponent.h"
 #include "Characters/Enemies/Tactics/EnemyTacticalSubsystem.h"
+#include "Characters/Enemies/Traversal/EnemyMovementComponent.h"
+#include "Characters/Enemies/Traversal/EnemyTraversalComponent.h"
 #include "Characters/GameDamageType.h"
 
 #include "SoundSystem/EnemyAudioComponent.h"
@@ -22,7 +24,8 @@
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/DamageType.h"
 
-AEnemyBase::AEnemyBase()
+AEnemyBase::AEnemyBase(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer.SetDefaultSubobjectClass<UEnemyMovementComponent>(ACharacter::CharacterMovementComponentName))
 {
 	PrimaryActorTick.bCanEverTick = true;
 
@@ -41,7 +44,15 @@ AEnemyBase::AEnemyBase()
 	MemoryComponent = CreateDefaultSubobject<UEnemyMemoryComponent>(TEXT("MemoryComponent"));
 	DecisionComponent = CreateDefaultSubobject<UEnemyDecisionComponent>(TEXT("DecisionComponent"));
 	BurnStatusComponent = CreateDefaultSubobject<UBurnStatusComponent>(TEXT("BurnStatusComponent"));
+	TraversalComponent = CreateDefaultSubobject<UEnemyTraversalComponent>(TEXT("TraversalComponent"));
 
+	// On a wall the body lies along it and is longer than the capsule, which is then only a ball.
+	SurfaceHitBody = CreateDefaultSubobject<UCapsuleComponent>(TEXT("SurfaceHitBody"));
+	SurfaceHitBody->SetupAttachment(GetMesh());
+	SurfaceHitBody->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	SurfaceHitBody->SetCanEverAffectNavigation(false);
+
+	CrouchedEyeHeight = 45.f;
 	Tags.AddUnique(TEXT("Enemy"));
 }
 
@@ -82,6 +93,27 @@ void AEnemyBase::Tick(float DeltaTime)
 	}
 
 #endif
+}
+
+FVector AEnemyBase::GetPawnViewLocation() const
+{
+	const FVector Upright = Super::GetPawnViewLocation();
+	const float Crawl = TraversalComponent ? TraversalComponent->GetCrawl() : 0.f;
+	if (Crawl <= 0.f) { return Upright; }
+	const FQuat& Frame = TraversalComponent->GetSurfaceFrame();
+	return FMath::Lerp(Upright, GetActorLocation() + Frame.GetForwardVector() * 55.0 + Frame.GetUpVector() * 20.0, Crawl);
+}
+
+FRotator AEnemyBase::GetViewRotation() const
+{
+	const FRotator Upright = Super::GetViewRotation();
+	const float Crawl = TraversalComponent ? TraversalComponent->GetCrawl() : 0.f;
+	if (Crawl <= 0.f) { return Upright; }
+	// On a wall it looks over its shoulder into the room, on a ceiling ahead and down.
+	const FQuat& Frame = TraversalComponent->GetSurfaceFrame();
+	const FVector Out = Frame.GetUpVector();
+	const FVector Look = Frame.GetForwardVector() * FMath::Abs(Out.Z) + Out * (1.0 - FMath::Max(0.0, Out.Z));
+	return FQuat::Slerp(Upright.Quaternion(), Look.ToOrientationQuat(), Crawl).Rotator();
 }
 
 float AEnemyBase::GetCurrentHealth() const
@@ -269,6 +301,9 @@ void AEnemyBase::Die()
 {
 	if (bDeathHandled) { return; }
 	bDeathHandled = true;
+	const UEnemyMovementComponent* EnemyMovement = Cast<UEnemyMovementComponent>(GetCharacterMovement());
+	bFallsAfterDeath = !bUseRagdollOnDeath && EnemyMovement && (EnemyMovement->IsTraversing() || EnemyMovement->IsFalling());
+	TraversalComponent->Shutdown();
 
 	UEnemyStateMachineComponent* StateMachine = GetStateMachineComponent();
 	if (StateMachine)
@@ -298,9 +333,15 @@ void AEnemyBase::Die()
 		EnemyAIController->DisablePerception();
 	}
 
-	GetCharacterMovement()->DisableMovement();
-
-	DisableEnemyCollision();
+	if (bFallsAfterDeath)
+	{
+		FallAfterDeath();
+	}
+	else
+	{
+		GetCharacterMovement()->DisableMovement();
+		DisableEnemyCollision();
+	}
 
 	if (bUseRagdollOnDeath)
 	{
@@ -325,6 +366,26 @@ void AEnemyBase::Die()
 	//	false
 	//);
 
+}
+
+void AEnemyBase::FallAfterDeath()
+{
+	// Only the level stops the body: no bullets, no one stands on it.
+	GetCapsuleComponent()->SetCollisionResponseToAllChannels(ECR_Ignore);
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Block);
+	GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	GetCharacterMovement()->bRunPhysicsWithNoController = true;
+	GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+}
+
+void AEnemyBase::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+	if (!bFallsAfterDeath) { return; }
+	bFallsAfterDeath = false;
+	GetCharacterMovement()->DisableMovement();
+	DisableEnemyCollision();
 }
 
 void AEnemyBase::DisableEnemyCollision()

@@ -249,7 +249,10 @@ private:
     void HandleThrowableWeaponEquipRequested(int32 SlotIndex);
 public:
     void OpenThrowableWeaponInventory();
-    void CloseThrowableWeaponInventory();
+    /** bEquipSelection: 휠에서 고른 무기를 장착하고 닫는다. 다른 UI 때문에 닫힐 때는 장착하지 않는다. */
+    void CloseThrowableWeaponInventory(bool bEquipSelection = false);
+    /** 휠이 마우스 이동을 쓰는 동안에는 시점을 돌리지 않는다. */
+    bool IsThrowableWeaponInventoryOpen() const;
 
     // <Interaction>
 public:

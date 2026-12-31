@@ -40,6 +40,62 @@ struct FEnemyHitStagger
 	float GetWeight() const { return Animation ? FMath::Min(FMath::Clamp(Age / BlendIn, 0.f, 1.f), FMath::Clamp((Duration + BlendOut - Age) / BlendOut, 0.f, 1.f)) : 0.f; }
 };
 
+/** Where hands and feet hold a ladder, in the space of the mesh. */
+struct FEnemyClimbPose
+{
+	struct FLimb
+	{
+		/** Bones of the limb: upper, lower, end. */
+		FName Bones[3];
+		FVector Target = FVector::ZeroVector;
+		/** The elbow or the knee points there. */
+		FVector Pole = FVector::ForwardVector;
+		float Weight = 0.f;
+	};
+	FLimb Limbs[4];
+	float Weight = 0.f;
+	/** The hips go down this far (cm), the feet stay. */
+	float Squat = 0.f;
+	/** Crouched walk: 0..1. Low hips, the back almost level. */
+	float Crouch = 0.f;
+
+	static constexpr float BlendTime = 0.15f;
+	static constexpr float CrouchTime = 0.25f;
+};
+
+/** On hands and feet along a surface, in the space of the mesh: ahead is +Y, the surface is Z = 0. */
+struct FEnemyCrawlPose
+{
+	struct FLimb
+	{
+		/** Where the hand or foot is (world space). It stays there until its next step. */
+		FVector Planted = FVector::ZeroVector;
+		FVector Normal = FVector::UpVector;
+		FVector From = FVector::ZeroVector;
+		FVector FromNormal = FVector::UpVector;
+		/** Its place beside the body now, and how fast that moves. */
+		FVector Home = FVector::ZeroVector;
+		FVector HomeVelocity = FVector::ZeroVector;
+		/** 1: planted. */
+		float Step = 1.f;
+
+		/** For the pose: wrist or ankle, and out of the surface. */
+		FVector Target = FVector::ZeroVector;
+		FVector TargetNormal = FVector::UpVector;
+	};
+	/** Left hand, right hand, left foot, right foot. */
+	FLimb Limbs[4];
+	float Weight = 0.f;
+	/** The back bends sideways towards the hand that reaches ahead (degrees). */
+	float Sway = 0.f;
+	/** Lies on its belly, dead: 0..1. */
+	float Limp = 0.f;
+	/** Keeps its limbs close to the body, in a vent: 0..1. */
+	float Narrow = 0.f;
+
+	static constexpr float LeaveTime = 0.25f;
+};
+
 UCLASS()
 class FPS_BORANAGAJIN_API UEnemyAnimInstance : public UAnimInstance
 {
@@ -53,6 +109,9 @@ public:
 	void PlayHitStagger(UAnimSequence* Animation, float Duration);
 	const TArray<FEnemyHitFlinch>& GetHitFlinches() const { return HitFlinches; }
 	const FEnemyHitStagger& GetHitStagger() const { return HitStagger; }
+	const FEnemyClimbPose& GetClimbPose() const { return ClimbPose; }
+	const FEnemyCrawlPose& GetCrawlPose() const { return CrawlPose; }
+	float GetJumpWeight() const { return JumpWeight; }
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
@@ -60,6 +119,18 @@ protected:
 private:
 	TArray<FEnemyHitFlinch> HitFlinches;
 	FEnemyHitStagger HitStagger;
+	void UpdateClimbPose(float DeltaSeconds);
+	FEnemyClimbPose ClimbPose;
+	void UpdateCrawlPose(float DeltaSeconds);
+	/** The next place on the surface for a limb whose own place is Home. */
+	void FindCrawlHold(const FVector& Home, FVector& OutPlace, FVector& OutNormal) const;
+	FEnemyCrawlPose CrawlPose;
+	/** Over the pose of the blueprint while it jumps. */
+	void UpdateJumpPose(float DeltaSeconds, bool bInAir);
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> JumpAnimation;
+	float JumpAge = 0.f;
+	float JumpWeight = 0.f;
 	/** Keeps the animation of HitStagger loaded. */
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> StaggerAnimation;

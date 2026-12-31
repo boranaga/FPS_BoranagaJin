@@ -755,6 +755,13 @@ FAIRequestID AEnemyBaseAIController::MoveToLocationPoint_Upgrade(
     return Result.Code == EPathFollowingRequestResult::Failed ? FAIRequestID::InvalidRequest : Result.MoveId;
 }
 
+FPathFollowingRequestResult AEnemyBaseAIController::MoveTo(const FAIMoveRequest& MoveRequest, FNavPathSharedPtr* OutPath)
+{
+    const AEnemyBase* EnemyCharacter = GetEnemyCharacter();
+    if (EnemyCharacter && EnemyCharacter->GetStateMachineComponent() && EnemyCharacter->GetStateMachineComponent()->IsTraversing()) { return FPathFollowingRequestResult(); }
+    return Super::MoveTo(MoveRequest, OutPath);
+}
+
 void AEnemyBaseAIController::StopAIMovement()
 {
     ResetChaseMoveCache();

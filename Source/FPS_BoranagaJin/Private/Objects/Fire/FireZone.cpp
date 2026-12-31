@@ -101,6 +101,7 @@ void AFireZone::Burn(const FFireZoneParams& Params)
 	}
 
 	SecondsLeft = Params.Duration;
+	LightScale = Params.LightScale;
 	bBurning = true;
 	FireArea->SetFlames(FlameLocations, Params.Radius, Params.Damage);
 	FireArea->ActivateFireArea(this);
@@ -157,7 +158,7 @@ void AFireZone::Tick(float DeltaTime)
 	Brightness = FMath::FInterpConstantTo(Brightness, Goal, DeltaTime, bBurning ? 2.f : 1.f / FadeTime);
 	const UFPSGameUserSettings* Settings = UFPSGameUserSettings::Get();
 	const float Flicker = Settings && Settings->bReduceFlashes ? 1.f : 1.f + 0.18f * FMath::PerlinNoise1D(Age * 7.f) + 0.1f * FMath::PerlinNoise1D(Age * 17.f + 50.f);
-	Light->SetIntensity(4500.f * Brightness * Flicker);
+	Light->SetIntensity(4500.f * LightScale * Brightness * Flicker);
 }
 
 void AFireZone::GoOut()

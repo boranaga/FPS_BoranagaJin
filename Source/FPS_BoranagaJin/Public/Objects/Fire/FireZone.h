@@ -18,6 +18,7 @@ struct FPS_BORANAGAJIN_API FFireZoneParams
 	float SpreadTime = 1.f;
 	FFireDamageProfile Damage;
 	USoundBase* LoopSound = nullptr;
+	float LightScale = 1.f;
 };
 
 /** Fire on the floor. It spreads from the middle and does not pass walls or closed doors. Not saved. */
@@ -46,6 +47,9 @@ public:
 	const TArray<FVector>& GetFlameLocations() const { return FlameLocations; }
 	UFireAreaComponent* GetFireArea() const { return FireArea; }
 	float GetSecondsLeft() const { return SecondsLeft; }
+	/** Burns for at least this long from now on. Does not light a fire that is out. */
+	void KeepBurning(float Seconds) { SecondsLeft = FMath::Max(SecondsLeft, Seconds); }
+	void GoOut();
 
 	static constexpr float FlameSpacing = 150.f;
 	static constexpr float MaxStepHeight = 45.f;
@@ -57,7 +61,6 @@ protected:
 private:
 	void Burn(const FFireZoneParams& Params);
 	void LightFlame(int32 Index);
-	void GoOut();
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UFireAreaComponent> FireArea;
@@ -76,4 +79,5 @@ private:
 	float SecondsLeft = 0.f;
 	float FadeLeft = 0.f;
 	float Brightness = 0.f;
+	float LightScale = 1.f;
 };

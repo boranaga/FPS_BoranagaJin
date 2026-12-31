@@ -20,6 +20,16 @@ enum class EControlPanelInputMode : uint8
 	InteractKey
 };
 
+/** 투척 무기 휠에서 칸을 고르는 방법 */
+UENUM(BlueprintType)
+enum class EThrowableWheelInputMode : uint8
+{
+	/** 커서 없이 마우스를 움직인 방향 */
+	MouseDirection,
+	/** 화면에 보이는 커서의 위치 */
+	Cursor
+};
+
 struct FFPSSettingRange
 {
 	float Min;
@@ -129,6 +139,7 @@ public:
 	UPROPERTY(Config) EHoldToggleMode SprintMode;
 	UPROPERTY(Config) EHoldToggleMode LeanMode;
 	UPROPERTY(Config) EControlPanelInputMode ControlPanelInput;
+	UPROPERTY(Config) EThrowableWheelInputMode ThrowableWheelInput;
 
 	// ---- 오디오 ----
 	UPROPERTY(Config) float MasterVolume;

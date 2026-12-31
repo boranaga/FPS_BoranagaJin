@@ -355,7 +355,7 @@ bool UEnemyStateMachineComponent::IsStrategyOwnedState(EEnemyStateType State)
 
 bool UEnemyStateMachineComponent::SubmitIntent(const FEnemyActionIntent& Intent)
 {
-	if (!IsStrategicModeActive() || CurrentState == EEnemyStateType::Dead || !Intent.IsValid()) { return false; }
+	if (!IsStrategicModeActive() || CurrentState == EEnemyStateType::Dead || !Intent.IsValid() || IsTraversing()) { return false; }
 	// Plan ids only grow: an older or repeated id is a stale request (S03).
 	if (Intent.PlanId <= HighestPlanId) { return false; }
 
@@ -757,6 +757,7 @@ void UEnemyStateMachineComponent::UpdateStalk(float DeltaTime)
 				bHasStalkGoal = IssueStrategicMove(Goal, 80.f);
 			}
 		}
+		if (bHasStalkGoal && TryCeilingTravel(StalkGoal)) { return; }
 	}
 	else
 	{
@@ -772,6 +773,7 @@ void UEnemyStateMachineComponent::UpdateStalk(float DeltaTime)
 			StalkGoal = LastSeenTargetLocation;
 			bHasStalkGoal = IssueStrategicMove(StalkGoal, 80.f);
 		}
+		if (bHasStalkGoal && TryCeilingTravel(StalkGoal)) { return; }
 		if (HasStrategicArrived(StalkGoal, 150.f))
 		{
 			FinishActivePlan(EEnemyPlanResult::Succeeded);
@@ -806,6 +808,8 @@ void UEnemyStateMachineComponent::UpdateRelocate(float DeltaTime)
 		FinishActivePlan(EEnemyPlanResult::Unreachable);
 		return;
 	}
+
+	if (TryCeilingTravel(ActiveIntent.GoalLocation)) { return; }
 
 	if (HasStrategicArrived(ActiveIntent.GoalLocation, 100.f))
 	{
@@ -853,6 +857,7 @@ void UEnemyStateMachineComponent::UpdateAmbushWait(float DeltaTime)
 		CheckStrategyForcedEngage();
 		return;
 	}
+	if (AmbushAlertStartTime < 0.f && TryCeilingAmbush()) { return; }
 
 	if (bVisible)
 	{

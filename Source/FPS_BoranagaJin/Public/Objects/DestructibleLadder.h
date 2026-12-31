@@ -10,6 +10,7 @@ class UBoxComponent;
 class UInstancedStaticMeshComponent;
 class UMaterialInterface;
 class UStaticMesh;
+class UTraversalLinkComponent;
 
 /** How a player at a given place would get on. */
 struct FLadderGrabSpot
@@ -43,6 +44,11 @@ public:
 	bool HasTopExit() const { return bHasTopExit; }
 	float GetTopExitDistance() const { return TopExitDistance; }
 
+	/** Only one Enemy at a time. False: another one is on it. */
+	bool ReserveClimb(AActor* InClimber);
+	void ReleaseClimb(const AActor* InClimber);
+	AActor* GetClimber() const { return Climber.Get(); }
+
 	/** Can feet at this place looking in this direction get on? Only geometry, no collision and no movement state. */
 	bool FindGrabSpot(const FVector& FeetLocation, const FVector& ViewDirection, const FPlayerLadderSettings& Settings, FLadderGrabSpot& OutSpot) const;
 	/** The place for the prompt: on the ladder, a little below the eyes. */
@@ -60,6 +66,7 @@ public:
 	virtual FVector GetRepairPoint(const FVector& ViewLocation) const override;
 
 protected:
+	virtual void BeginPlay() override;
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BreakObject(const FVector& HitLocation, const FVector& HitDirection) override;
 	virtual void HideBrokenMesh() override;
@@ -148,4 +155,9 @@ protected:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> Debris;
+
+	/** The way of Enemies over the ladder, made at runtime (Docs/EnemyTraversal_Design.md 4.4). */
+	UPROPERTY(Transient)
+	TObjectPtr<UTraversalLinkComponent> NavLink;
+	TWeakObjectPtr<AActor> Climber;
 };

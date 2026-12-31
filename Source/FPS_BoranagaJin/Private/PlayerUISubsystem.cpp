@@ -1663,31 +1663,55 @@ void UPlayerUISubsystem::OpenThrowableWeaponInventory()
     }
     CharacterPlayer->OnThrowableWeaponInventoryUpdateRequestedDelegate.Broadcast();
 
+    const UInventorySystemComponent* Inventory = CharacterPlayer->GetInventorySystemComponent();
+    const int32 QuickSlotIndex = IsValid(Inventory) ? Inventory->GetCurrentQuickSlotIndex() : INDEX_NONE;
+    const bool bHasSelection = QuickSlotIndex != INDEX_NONE && Inventory->GetQuickSlotInventory().IsValidIndex(QuickSlotIndex);
+    const UFPSGameUserSettings* Settings = UFPSGameUserSettings::Get();
+    const bool bUseCursor = Settings && Settings->ThrowableWheelInput == EThrowableWheelInputMode::Cursor;
+    ThrowableWeaponInventoryWidget->BeginSelection(bHasSelection ? Inventory->GetQuickSlotInventory()[QuickSlotIndex].GetItem() : nullptr, bUseCursor);
+
     const bool bWasOpen = ThrowableWeaponInventoryWidget->IsVisible();
     ShowUI(EUIType::ThrowableWeaponInventory);
-    if (!bWasOpen && ThrowableWeaponInventoryWidget->IsVisible()) PlayUISound(ESoundID::UI_Open);
+    // 커서로 고를 때도 클릭은 받지 않는다. 휠이 커서 위치나 마우스 이동량을 직접 읽는다.
+    ThrowableWeaponInventoryWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
+    if (!bWasOpen) PlayUISound(ESoundID::UI_Open);
 
-    PlayerController->SetShowMouseCursor(true);
-
-    FInputModeGameAndUI InputMode;
-    //FInputModeUIOnly InputMode;
-    InputMode.SetWidgetToFocus(ThrowableWeaponInventoryWidget->TakeWidget());
-    //InputMode.SetHideCursorDuringCapture(false);
-
-    PlayerController->SetInputMode(InputMode);
-
-    //---------------
-    //if (!ThrowableWeaponInventoryWidget) return;
-    //ThrowableWeaponInventoryWidget->OpenUI();
+    PlayerController->SetShowMouseCursor(bUseCursor);
+    if (bUseCursor)
+    {
+        FInputModeGameAndUI InputMode;
+        InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways);
+        InputMode.SetHideCursorDuringCapture(false);
+        PlayerController->SetInputMode(InputMode);
+        return;
+    }
+    // 인벤토리를 닫고 열 때 게임 화면이 포커스를 얻으면서 누르고 있는 키가 떼어지지 않게 한다. 키가 떼어지면 휠이 바로 닫힌다.
+    struct FInputModeWheel : public FInputModeGameOnly
+    {
+        virtual bool ShouldFlushInputOnViewportFocus() const override { return false; }
+    };
+    PlayerController->SetInputMode(FInputModeWheel());
 }
 
-void UPlayerUISubsystem::CloseThrowableWeaponInventory()
+bool UPlayerUISubsystem::IsThrowableWeaponInventoryOpen() const
+{
+    const UBaseUIWidget* Widget = GetUIWidget(EUIType::ThrowableWeaponInventory);
+    return IsValid(Widget) && Widget->IsInViewport() && Widget->IsVisible();
+}
+
+void UPlayerUISubsystem::CloseThrowableWeaponInventory(bool bEquipSelection)
 {
     APlayerController* PlayerController = GetCustomPlayerController();
     if (!IsValid(PlayerController)) { return; }
-    UBaseUIWidget* Widget = GetUIWidget(EUIType::ThrowableWeaponInventory);
+    UThrowableWeaponInventoryWidget* Widget = Cast<UThrowableWeaponInventoryWidget>(GetUIWidget(EUIType::ThrowableWeaponInventory));
     if (!IsValid(Widget) || !Widget->IsVisible()) return;
+    if (bEquipSelection) Widget->ConfirmSelection();
     HideUI(EUIType::ThrowableWeaponInventory);
+    // 휠은 키 입력을 가져가지 않으므로 누르고 있는 이동 키를 떼지 않는다.
+    if (UInventorySystemComponent* Inventory = IsValid(CharacterPlayer) ? CharacterPlayer->GetInventorySystemComponent() : nullptr)
+    {
+        Inventory->KeepPressedKeysAfterUI();
+    }
     PlayUISound(ESoundID::UI_Close);
 
     PlayerController->SetShowMouseCursor(false);
@@ -1695,10 +1719,6 @@ void UPlayerUISubsystem::CloseThrowableWeaponInventory()
     FInputModeGameOnly InputMode;
     PlayerController->SetInputMode(InputMode);
 
-    //-----------
-
-    //if (!ThrowableWeaponInventoryWidget) return;
-    //ThrowableWeaponInventoryWidget->CloseUI();
     // Restore the proximity UI cursor if the exit is still active.
     if (AExitDoor* Door = ActiveExitDoor.Get())
     {

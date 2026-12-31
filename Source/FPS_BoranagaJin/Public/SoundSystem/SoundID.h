@@ -117,5 +117,12 @@ enum class ESoundID : uint8
     Enemy_Breath_Heavy_In,
     Enemy_Breath_Heavy_Out,
     Enemy_Breath_Injured_In,
-    Enemy_Breath_Injured_Out
+    Enemy_Breath_Injured_Out,
+
+    // Special movement of an Enemy: a hand or foot on a wall or ceiling, one in a vent, the grate of a vent falling off,
+    // the warning before it lets go of the ceiling (append only).
+    Enemy_Climb,
+    Enemy_VentCrawl,
+    Enemy_VentCover,
+    Enemy_CeilingDrop
 };

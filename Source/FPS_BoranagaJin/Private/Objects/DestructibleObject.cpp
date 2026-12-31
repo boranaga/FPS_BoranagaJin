@@ -1,4 +1,5 @@
 #include "Objects/DestructibleObject.h"
+#include "Characters/Enemies/Traversal/EnemySurfaceGraphSubsystem.h"
 #include "Objects/FireVisualLibrary.h"
 #include "Objects/FireAreaComponent.h"
 #include "Objects/Fire/FireSubsystem.h"
@@ -521,6 +522,8 @@ void ADestructibleObject::BreakObject(const FVector& HitLocation, const FVector&
 	RepairProgress = 0.f;
 	CurrentHealth = 0.f;
 	CurrentDurability = 0.f;
+	// There may be room to crawl now where it was.
+	if (UEnemySurfaceGraphSubsystem* Surfaces = GetWorld()->GetSubsystem<UEnemySurfaceGraphSubsystem>()) { Surfaces->NotifyChanged(GetComponentsBoundingBox()); }
 
 	if (BreakEffect)
 	{

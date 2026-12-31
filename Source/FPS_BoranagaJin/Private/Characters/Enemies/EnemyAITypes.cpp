@@ -50,6 +50,21 @@ namespace
 		TEXT("ai.Enemy.DrawOverhead"), 1,
 		TEXT("1: draw State / HP / ST above Enemies and the hide-location search shapes (M key)."),
 		ECVF_Cheat);
+
+	TAutoConsoleVariable<int32> CVarEnemyLadderPursuit(
+		TEXT("ai.Enemy.LadderPursuit"), -1,
+		TEXT("When the chased player is on a ladder. -1: setting of the Enemy. 0: wait for the player. 1: climb behind and attack."),
+		ECVF_Cheat);
+
+	TAutoConsoleVariable<int32> CVarEnemySurfacePathMode(
+		TEXT("ai.Enemy.SurfacePathMode"), -1,
+		TEXT("Ways over walls and ceilings (not built yet). -1: setting of the Enemy. 0: planned. 1: free crawl."),
+		ECVF_Cheat);
+
+	TAutoConsoleVariable<int32> CVarEnemyDrawTraversal(
+		TEXT("ai.Enemy.DrawTraversal"), 0,
+		TEXT("1: draw the planned way of an Enemy over a ladder."),
+		ECVF_Cheat);
 }
 
 void FEnemyTransitionLog::Add(const FEnemyTransitionRecord& Record)
@@ -83,6 +98,10 @@ namespace EnemyAIConsole
 	bool ShouldDrawTacticalPoints() { return CVarEnemyDrawTacticalPoints.GetValueOnGameThread() != 0; }
 	bool ShouldDrawInfoPanel() { return CVarEnemyInfoPanel.GetValueOnGameThread() != 0; }
 	bool ShouldDrawOverhead() { return CVarEnemyDrawOverhead.GetValueOnGameThread() != 0; }
+
+	int32 GetLadderPursuitOverride() { return FMath::Clamp(CVarEnemyLadderPursuit.GetValueOnGameThread(), -1, 1); }
+	int32 GetSurfacePathModeOverride() { return FMath::Clamp(CVarEnemySurfacePathMode.GetValueOnGameThread(), -1, 1); }
+	bool ShouldDrawTraversal() { return CVarEnemyDrawTraversal.GetValueOnGameThread() != 0; }
 
 	void ToggleInfoPanel()
 	{

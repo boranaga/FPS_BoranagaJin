@@ -41,6 +41,10 @@ protected:
     virtual void OnUnPossess() override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
     virtual void OnMoveCompleted(FAIRequestID RequestID, const FPathFollowingResult& Result) override;
+public:
+    /** Fails while the Enemy is on a ladder: its state asks again on the floor. */
+    virtual FPathFollowingRequestResult MoveTo(const FAIMoveRequest& MoveRequest, FNavPathSharedPtr* OutPath = nullptr) override;
+protected:
 
 private:
     UPROPERTY(VisibleAnywhere, Category = "AI - Components")

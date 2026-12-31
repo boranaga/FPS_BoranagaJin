@@ -18,6 +18,7 @@
 #include "Objects/Monitor.h"
 #include "Characters/Enemies/EnemyBase.h"
 #include "SoundSystem/FootstepComponent.h"
+#include "PlayerUISubsystem.h"
 #include "Items/HeadgearItem.h"
 #include "Items/Weapons/ThrowableWeapon/FlashAfterimageCameraModifier.h"
 #include "Items/InventorySystemComponent.h"
@@ -35,6 +36,7 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "Engine/LocalPlayer.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "InputActionValue.h"
@@ -346,7 +348,7 @@ EWeaponStateType ACharacterPlayer::GetWeaponStateType() const
 
 void ACharacterPlayer::UpdateLookInputVector2D(const FInputActionValue& InputValue)
 {
-	PlayerLookInputVector2D = InputValue.Get<FVector2D>() * GetLookInputScale();
+	PlayerLookInputVector2D = IsThrowableWheelOpen() ? FVector2D::ZeroVector : InputValue.Get<FVector2D>() * GetLookInputScale();
 }
 
 void ACharacterPlayer::SetLookInputVector2DZero()
@@ -915,6 +917,9 @@ void ACharacterPlayer::HandleLookInput(const FInputActionValue& Value)
 		return;
 	}
 
+	// 투척 무기 휠은 마우스 이동으로 무기를 고른다.
+	if (IsThrowableWheelOpen()) { return; }
+
 	const FVector2D InputVector = Value.Get<FVector2D>() * GetLookInputScale() * UFPSGameUserSettings::BaseLookRate;
 	if (IsValid(InteractionComponent) && InteractionComponent->GetFocusedMonitor())
 	{
@@ -929,6 +934,14 @@ void ACharacterPlayer::HandleLookInput(const FInputActionValue& Value)
 	if (IsValid(RepairComponent) && RepairComponent->IsRepairing()) { return; }
 	AddControllerYawInput(LimitLadderLook(InputVector.X));
 	AddControllerPitchInput(InputVector.Y);
+}
+
+bool ACharacterPlayer::IsThrowableWheelOpen() const
+{
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	const ULocalPlayer* LocalPlayer = PC ? PC->GetLocalPlayer() : nullptr;
+	const UPlayerUISubsystem* UI = LocalPlayer ? LocalPlayer->GetSubsystem<UPlayerUISubsystem>() : nullptr;
+	return UI && UI->IsThrowableWeaponInventoryOpen();
 }
 
 FVector2D ACharacterPlayer::GetLookInputScale()

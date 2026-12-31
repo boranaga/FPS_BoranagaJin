@@ -271,5 +271,5 @@ void AFPSPlayerController::CloseThrowableWeaponInventory()
 	UPlayerUISubsystem* PlayerUISubsystem = LocalPlayer->GetSubsystem<UPlayerUISubsystem>();
 	if (!IsValid(PlayerUISubsystem)) { return; }
 
-	PlayerUISubsystem->CloseThrowableWeaponInventory();
+	PlayerUISubsystem->CloseThrowableWeaponInventory(true);
 }

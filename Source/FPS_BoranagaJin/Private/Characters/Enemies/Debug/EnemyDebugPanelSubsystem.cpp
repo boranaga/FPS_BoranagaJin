@@ -75,6 +75,7 @@ void UEnemyDebugPanelSubsystem::DescribeEnemy(const AEnemyBase& Enemy, TArray<FS
 		OutLines.Add(StateLine);
 	}
 
+	if (const FString Way = StateMachine->DescribeTraversal(); !Way.IsEmpty()) { OutLines.Add(TEXT("Climb     ") + Way); }
 	if (StateMachine->IsOpeningDoor()) { OutLines.Add(TEXT("Door      ") + StateMachine->DescribeDoorOpen()); }
 	if (StateMachine->IsGasBlind() || StateMachine->IsGasPanicking()) { OutLines.Add(StateMachine->IsGasPanicking() ? TEXT("Gas       panic") : TEXT("Gas       blind")); }
 	if (const FString Hurt = StateMachine->DescribeHitReaction(); !Hurt.IsEmpty()) { OutLines.Add(TEXT("Hit       ") + Hurt); }

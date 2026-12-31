@@ -20,6 +20,12 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 
+namespace
+{
+	/** Added to the expected encounter of an ambush place of the other kind (floor or ceiling) than last time. */
+	constexpr float AmbushChangeBonus = 0.05f;
+}
+
 UEnemyDecisionComponent::UEnemyDecisionComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
@@ -128,7 +134,7 @@ void UEnemyDecisionComponent::OnTimer()
 
 bool UEnemyDecisionComponent::ShouldArbitrate() const
 {
-	if (!StateMachine || !StateMachine->IsStrategicModeActive() || !StateMachine->HasEnteredInitialState()) { return false; }
+	if (!StateMachine || !StateMachine->IsStrategicModeActive() || !StateMachine->HasEnteredInitialState() || StateMachine->IsTraversing()) { return false; }
 
 	const EEnemyStateType State = StateMachine->GetCurrentState();
 	if (StateMachine->IsSightDecisionPending()) { return true; }
@@ -250,6 +256,7 @@ bool UEnemyDecisionComponent::SubmitStrategy(EEnemyStrategy Strategy, const FEne
 			return false;
 		}
 		ReservedPoint = Point;
+		bLastAmbushOnCeiling = Point->HasType(EEnemyTacticalPointType::CeilingAmbush);
 		Intent.ExecState = EEnemyStateType::Relocate;
 		Intent.TacticalPoint = Point;
 		Intent.GoalLocation = Point->GetActorLocation();
@@ -613,6 +620,12 @@ AEnemyTacticalPoint* UEnemyDecisionComponent::FindAmbushPoint(float* OutExpected
 
 	TArray<AEnemyTacticalPoint*> Points;
 	Tactics->FindTacticalPoints(NAME_None, EEnemyTacticalPointType::Ambush, Points);
+	if (StateMachine->GetTraversalSettings().bEnableSurface && StateMachine->GetTraversalSettings().bEnableCeiling)
+	{
+		TArray<AEnemyTacticalPoint*> Ceilings;
+		Tactics->FindTacticalPoints(NAME_None, EEnemyTacticalPointType::CeilingAmbush, Ceilings);
+		for (AEnemyTacticalPoint* Point : Ceilings) { Points.AddUnique(Point); }
+	}
 	if (Points.IsEmpty()) { return nullptr; }
 
 	// Where will the player be in a few seconds? Spread the belief forward in time.
@@ -633,7 +646,7 @@ AEnemyTacticalPoint* UEnemyDecisionComponent::FindAmbushPoint(float* OutExpected
 	const float MaxDistSq = FMath::Square(Settings.TacticalSearchRadius);
 
 	AEnemyTacticalPoint* Best = nullptr;
-	float BestScore = 0.f;
+	float BestScore = 0.f, BestRank = 0.f;
 	for (AEnemyTacticalPoint* Point : Points)
 	{
 		const FVector Location = Point->GetActorLocation();
@@ -648,8 +661,12 @@ AEnemyTacticalPoint* UEnemyDecisionComponent::FindAmbushPoint(float* OutExpected
 		// Remembered gas or alarms make a spot worse (Hazard term of 7.2).
 		const float Expected = FMath::Clamp(Predicted.FindRef(Point->GetNodeId()) / MaxPredicted + PursuitBonus -
 			0.25f * GetEffectiveHazard01(Point->GetNodeId()), 0.f, 1.f);
-		if (Expected > BestScore)
+		if (Expected <= 0.f) { continue; }
+		// Of two places in the same room it takes the other kind than last time, or the ceilings would never be used.
+		const float Rank = Expected + (Point->HasType(EEnemyTacticalPointType::CeilingAmbush) != bLastAmbushOnCeiling ? AmbushChangeBonus : 0.f);
+		if (Rank > BestRank)
 		{
+			BestRank = Rank;
 			BestScore = Expected;
 			Best = Point;
 		}

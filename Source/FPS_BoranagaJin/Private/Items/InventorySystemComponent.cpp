@@ -2824,6 +2824,12 @@ void UInventorySystemComponent::SetGameplayItemInputBlockedByUI(bool bBlocked)
 }
 
 
+void UInventorySystemComponent::KeepPressedKeysAfterUI()
+{
+	// Still waits for the mouse buttons, so a click in the UI cannot fire or throw. The next block resets this.
+	bKeepPressedKeys = bWaitingForGameplayInputRelease;
+}
+
 void UInventorySystemComponent::UpdateGameplayItemInputRelease()
 {
 	if (bGameplayItemInputBlockedByUI || bGameplayItemInputBlockedByMovement || IsMovementInputBlockedNow() || !bWaitingForGameplayInputRelease ||
@@ -2844,7 +2850,7 @@ void UInventorySystemComponent::UpdateGameplayItemInputRelease()
 	{
 		// Clear stale Enhanced Input state while the action gate is still closed.
 		APlayerController* PC = IsValid(PlayerOwner) ? Cast<APlayerController>(PlayerOwner->GetController()) : nullptr;
-		if (IsValid(PC) && PC->IsLocalController()) PC->FlushPressedKeys();
+		if (!bKeepPressedKeys && IsValid(PC) && PC->IsLocalController()) PC->FlushPressedKeys();
 		bGameplayInputFlushed = true;
 		GameplayInputTransitionFrame = GFrameCounter;
 		return;
@@ -2890,6 +2896,7 @@ void UInventorySystemComponent::HandleCombinedInputBlockChange(bool bWasBlocked)
 	if (bBlocked == bWasBlocked) return;
 	GameplayInputTransitionFrame = GFrameCounter;
 	bGameplayInputFlushed = false;
+	bKeepPressedKeys = false;
 	bWaitingForGameplayInputRelease = !bBlocked;
 	if (bBlocked) NotifyEquippedItemInputBlockChanged(true);
 }

@@ -25,6 +25,7 @@ public class FPS_BoranagaJin : ModuleRules
             "EngineCameras", //Added for CameraShake
 			"Niagara",        //Added for the use of ParticleSystem
             "AnimGraphRuntime", //Added for Animation
+            "AnimationCore", //Added for the hands and feet of an Enemy on a ladder
             "MotionWarping", // Added for Enemy motion warping
             "PhysicsCore", //Added for Animation
 			"DeveloperSettings", //Added for SoundSystem
