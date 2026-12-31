@@ -16,6 +16,7 @@ DECLARE_MULTICAST_DELEGATE(FOnToolReplaceBatteryRequested);
 class UItemActionWidget;
 
 class UBorder;
+class UTextBlock;
 
 UCLASS()
 class FPS_BORANAGAJIN_API UItemToolWidget : public UBaseUIWidget
@@ -46,6 +47,8 @@ public:
 	UPROPERTY(meta = (BindWidget))
 	UBorder* Border_ItemTool;
 	UPROPERTY(meta = (BindWidget))
+	UTextBlock* TxtItemName;
+	UPROPERTY(meta = (BindWidget))
 	UItemActionWidget* ItemAction_Use;
 	UPROPERTY(meta = (BindWidget))
 	UItemActionWidget* ItemAction_Drop;
@@ -53,6 +56,7 @@ public:
 	UPROPERTY(meta = (BindWidgetOptional))
 	UItemActionWidget* ItemAction_ReplaceBattery = nullptr;
 
+	void SetItemName(const FText& NewName);
 	/** bHasBattery false: the button is shown, but cannot be clicked. */
 	void SetReplaceBatteryAction(bool bShow, bool bHasBattery);
 protected:
@@ -62,11 +66,5 @@ public:
 	void ResetHoverState() { bMouseHovered = false; }
 	FVector2D GetToolDesiredSize() const;
 
-protected:
-	FName ItemName;
-	//int32 InventoryIndex = INDEX_NONE;
-public:
 	void SetItemToolPosition();
-protected:
-	void DisplayItemData();
 };

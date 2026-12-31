@@ -1,6 +1,6 @@
 # 아이템 보관 박스 (ADestructibleContainer)
 
-작성일: 2026-12-30
+작성일: 2026-12-30 (2026-12-31 철제 사물함 추가, 8장)
 
 ![왼쪽부터 부서진 박스, 열린 박스, 닫힌 박스](Images/DestructibleContainer_Result.jpg)
 
@@ -72,7 +72,7 @@ BP를 복제해서 아래를 바꾼다.
 |---|---|
 | `DestructibleContainer.h/.cpp` (신규) | 박스 |
 | `InteractionComponent.cpp` | 주변 아이템을 찾을 때와 줍기 대상을 확인할 때 `IsSealed` 검사 |
-| `DestructibleContainerTests.cpp` (신규) | `FPS.Container` 테스트 4개 |
+| `DestructibleContainerTests.cpp` (신규) | `FPS.Container` 테스트 5개 |
 | `Tools/Container/make_container.py` | 몸체, 뚜껑, 잔해 메시를 만드는 Blender 스크립트 |
 | `Tools/Container/import_container.py` | 메시를 가져오고 BP를 만드는 스크립트. 이미 있는 애셋은 건드리지 않는다 |
 
@@ -84,6 +84,7 @@ BP를 복제해서 아래를 바꾼다.
 | `FPS.Container.Contents` | 닫힌 박스의 아이템은 찾지 못함, 열면 찾음, 시선에 따른 줍기와 닫기 구분 | 통과 |
 | `FPS.Container.Break` | 몸체와 뚜껑이 사라짐, 아이템이 바닥에 놓임, 복구하면 뚜껑도 돌아옴 | 통과 |
 | `FPS.Container.Save` | 닫힘, 움직이는 중, 열림, 파괴 상태의 저장과 불러오기 | 통과 |
+| `FPS.Container.SteelLocker` (2026-12-31) | 문 두 짝의 여닫기와 시선 판정, 닫힌 사물함의 아이템, 파괴와 복구 | 통과 |
 
 전체 자동 테스트에서는 박스와 관계없는 2개가 실패했다. `FPS.Audio.UI.Assets`(UI 사운드 미지정, 이전부터 실패)와 `FPS.Temperature.Breath`(작업 중인 온도 시스템)다.
 
@@ -95,3 +96,21 @@ BP를 복제해서 아래를 바꾼다.
 - 소리는 임시로 철제 사물함과 문 파괴 소리를 쓴다.
 - 닫히는 뚜껑은 아이템이나 플레이어에 걸려 멈추지 않는다.
 - 넣지 않은 기능: 잠금과 열쇠, 여는 소리에 대한 Enemy 반응, 박스를 밀거나 옮기기.
+
+## 8. 철제 사물함 (`ASteelLocker`, 2026-12-31)
+
+`ASteelLocker`는 `ADestructibleContainer`를 상속한다. 왼쪽 문이 박스의 뚜껑(`LidPivot`, `LidMesh`)이고, 오른쪽 문(`RightDoor`)은 같은 값으로 함께 움직인다. BP는 `/Game/Fab/Furniture/BP_SteelLocker`이고 정면은 **+Y**다.
+
+| 이전 속성, 컴포넌트 | 지금 |
+|---|---|
+| `Body` (메시가 있는 루트) | `Body`는 메시가 없는 루트, 보이는 몸체는 `IntactMesh` |
+| `LeftDoor` | `LidMesh` (경첩은 `LidPivot`) |
+| `OpenDuration` | `LidMoveTime`. BP에 저장된 0.7초는 `DefaultEngine.ini`의 `CoreRedirects`가 옮긴다 |
+| `LeftOpenYaw` | `LidOpenRotation`의 Yaw (105도) |
+| `RightOpenYaw`, `bStartOpen`, `OpenSound`, `CloseSound` | 그대로 |
+
+**`Body`를 남긴 이유:** 이미 맵에 놓인 사물함의 위치는 맵 파일 안의 `Body` 컴포넌트에 저장되어 있다. 이름이나 타입을 바꾸면 그 사물함들이 원점으로 간다. 맵을 다시 저장하지 않아도 된다.
+
+**저장용 ID:** 예전 맵의 사물함에는 `InstanceID`가 없다. 불러올 때 액터 경로로 항상 같은 ID를 만든다. 맵을 저장하면 그 ID가 맵에 기록된다.
+
+사물함의 기본값은 `MaxHealth` 200, `bCanBurn` false다. 전용 잔해가 없어서 `SM_ContainerBroken`과 문 파괴 소리를 임시로 쓴다.

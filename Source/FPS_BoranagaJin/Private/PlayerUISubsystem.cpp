@@ -875,13 +875,20 @@ void UPlayerUISubsystem::InitStaminaUI(TSubclassOf<UStaminaWidget> WidgetClass)
     if (EnsureVitalWidget(WidgetClass, EUIType::Stamina)) { RefreshStaminaUI(); }
 }
 
+void UPlayerUISubsystem::ToggleVitalBars()
+{
+    bShowVitalBars = !bShowVitalBars;
+    RefreshHealthUI();
+    RefreshStaminaUI();
+}
+
 void UPlayerUISubsystem::RefreshHealthUI()
 {
     UHealthWidget* Widget = Cast<UHealthWidget>(GetUIWidget(EUIType::Health));
     if (!IsValid(Widget)) { return; }
     if (UHealthComponent* Health = BoundHealthComponent.Get())
     {
-        Widget->SetVisibility(ESlateVisibility::HitTestInvisible);
+        Widget->SetVisibility(bShowVitalBars ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
         HandleHealthChanged(Health->GetMaxHealth(), Health->GetCurrentHealth());
     }
     else { Widget->SetVisibility(ESlateVisibility::Collapsed); }
@@ -893,7 +900,7 @@ void UPlayerUISubsystem::RefreshStaminaUI()
     if (!IsValid(Widget)) { return; }
     if (UStaminaComponent* Stamina = BoundStaminaComponent.Get())
     {
-        Widget->SetVisibility(ESlateVisibility::HitTestInvisible);
+        Widget->SetVisibility(bShowVitalBars ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
         HandleStaminaChanged(Stamina->GetCurrentStamina(), Stamina->GetMaxStamina());
     }
     else { Widget->SetVisibility(ESlateVisibility::Collapsed); }

@@ -81,6 +81,11 @@ void UEnemyDebugPanelSubsystem::DescribeEnemy(const AEnemyBase& Enemy, TArray<FS
 	if (StateMachine->IsAimDodging()) { OutLines.Add(TEXT("Aim       dodging")); }
 	else if (StateMachine->GetAimNotice() > 0.f) { OutLines.Add(FString::Printf(TEXT("Aim       noticed %.0f%%"), StateMachine->GetAimNotice() * 100.f)); }
 
+	if (StateMachine->IsTargetCurrentlyVisible() && StateMachine->IsStrategicModeActive())
+	{
+		OutLines.Add(FString::Printf(TEXT("Gaze      %.0f deg  %s"), StateMachine->GetGaze().Angle, *StateMachine->DescribeCreep()));
+	}
+
 	const UHealthComponent* Health = Enemy.FindComponentByClass<UHealthComponent>();
 	const UStaminaComponent* Stamina = Enemy.FindComponentByClass<UStaminaComponent>();
 	if (Health && Stamina)

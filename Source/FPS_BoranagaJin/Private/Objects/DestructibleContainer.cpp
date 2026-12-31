@@ -80,6 +80,11 @@ void ADestructibleContainer::UpdateLid()
 	SetActorTickEnabled(bWhole && IsLidMoving());
 }
 
+bool ADestructibleContainer::IsLidComponent(const UPrimitiveComponent* Component) const
+{
+	return Component && Component == LidMesh;
+}
+
 void ADestructibleContainer::SetLidOpen(bool bNewOpen)
 {
 	if (bDestroyed || bOpen == bNewOpen) { return; }
@@ -164,7 +169,7 @@ bool ADestructibleContainer::CanInteract_Implementation(AActor* Interactor) cons
 	FHitResult Hit;
 	const FCollisionQueryParams Params(SCENE_QUERY_STAT(ContainerLidTrace), false, Interactor);
 	return GetWorld()->LineTraceSingleByChannel(Hit, ViewLocation, ViewLocation + ViewRotation.Vector() * 500.f, ECC_Visibility, Params) &&
-		Hit.GetComponent() == LidMesh;
+		IsLidComponent(Hit.GetComponent());
 }
 
 FText ADestructibleContainer::GetInteractionText_Implementation(AActor* Interactor) const

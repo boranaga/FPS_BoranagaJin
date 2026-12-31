@@ -114,6 +114,14 @@ void AItem::LoadItemData()
 	LowItemImage = ItemData->LowItemImage;
 }
 
+FText AItem::GetItemDisplayName() const
+{
+	const FText Name = StaticEnum<EItemName>()->GetDisplayNameTextByValue(static_cast<int64>(ItemName));
+	// Packaged builds have no DisplayName metadata and return the raw value name, such as ItemName_GasMask.
+	FString RawName = Name.ToString();
+	return RawName.RemoveFromStart(TEXT("ItemName_")) ? FText::FromString(FName::NameToDisplayString(RawName, false)) : Name;
+}
+
 UTexture2D* AItem::GetInventoryImage() const
 {
 	if (IsDepleted()) return DepletedItemImage.Get();

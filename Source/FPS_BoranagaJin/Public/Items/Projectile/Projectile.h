@@ -353,7 +353,7 @@ protected:
 	float ProjectileHitNoiseLoudness = 2.0f;
 
 	UPROPERTY(EditAnywhere, Category = "Noise")
-	float ProjectileHitNoiseRange = 3000.f;
+	float ProjectileHitNoiseRange = 2500.f;
 protected:
 	/** Reports a physical surface impact at the actual hit point (not projectile actor position). */
 	void ReportImpactNoiseToAI(const FVector& ImpactLocation, const FVector& IncomingTravelDirection);

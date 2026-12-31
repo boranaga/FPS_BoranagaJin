@@ -122,7 +122,7 @@ void UFireSubsystem::Explode(AActor* Causer, const FVector& Center, float Radius
 	UFireVisualLibrary::Blast(World, Center, nullptr, bLarge ? EFireVisualPreset::TankBlast : EFireVisualPreset::GrenadeBlast);
 	if (USoundBase* Sound = GetDefault<UFireSettings>()->GasExplosionSound.LoadSynchronous()) { UGameplayStatics::PlaySoundAtLocation(World, Sound, Center); }
 	// The fire is the source, not the player who lit it.
-	UEnemyCombatNoiseLibrary::ReportPayloadActivation(World, Center, Causer, 1.f, bLarge ? 6000.f : 4000.f);
+	UEnemyCombatNoiseLibrary::ReportPayloadActivation(World, Center, Causer, 1.f, bLarge ? 5000.f : 4000.f);
 
 	FBlastParams Params;
 	Params.Center = Center;

@@ -36,7 +36,7 @@ float FEnemyUtilityEvaluator::BaseUtility(EEnemyStrategy Strategy, const FEnemyD
 bool FEnemyUtilityEvaluator::IsStealthStrategy(EEnemyStrategy Strategy)
 {
 	return Strategy == EEnemyStrategy::Observe || Strategy == EEnemyStrategy::Stalk ||
-		Strategy == EEnemyStrategy::Ambush;
+		Strategy == EEnemyStrategy::Ambush || Strategy == EEnemyStrategy::Creep;
 }
 
 const TCHAR* FEnemyUtilityEvaluator::CheckRequirements(EEnemyStrategy Strategy,
@@ -75,6 +75,13 @@ const TCHAR* FEnemyUtilityEvaluator::CheckRequirements(EEnemyStrategy Strategy,
 
 	case EEnemyStrategy::Stalk:
 		if (!Context.bHasLastVisualMemory) { return TEXT("never seen"); }
+		return Context.SelfStamina01 < 0.2f ? TEXT("stamina") : nullptr;
+
+	case EEnemyStrategy::Creep:
+		if (!Settings.bEnableCreep) { return TEXT("creep off"); }
+		if (!Context.bSightConfirmed) { return TEXT("no contact"); }
+		if (Context.bPlayerInLight) { return TEXT("player in light"); }
+		if (Context.DistanceToTargetCm < Settings.CreepMinStartDistance || Context.DistanceToTargetCm > Settings.CreepMaxStartDistance) { return TEXT("distance"); }
 		return Context.SelfStamina01 < 0.2f ? TEXT("stamina") : nullptr;
 
 	case EEnemyStrategy::Ambush:
@@ -158,7 +165,7 @@ FEnemyDecisionResult FEnemyUtilityEvaluator::Evaluate(const FEnemyDecisionContex
 		FEnemyStrategyScore& Score = Result.Scores.AddDefaulted_GetRef();
 		Score.Strategy = Strategy;
 
-		if (!(CandidateMask & Bit(Strategy)))
+		if (!(CandidateMask & Bit(Strategy)) || Strategy == EEnemyStrategy::Creep)
 		{
 			Score.bExcluded = true;
 			Score.ExcludedReason = TEXT("not offered");

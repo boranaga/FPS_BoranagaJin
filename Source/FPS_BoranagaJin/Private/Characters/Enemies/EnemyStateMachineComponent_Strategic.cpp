@@ -593,8 +593,10 @@ void UEnemyStateMachineComponent::EnterStrategyState(EEnemyStateType State)
 		break;
 
 	case EEnemyStateType::Stalk:
-		StrategyStateDuration = Settings.StalkMaxSeconds;
+		StrategyStateDuration = IsCreeping() ? Settings.CreepMaxSeconds : Settings.StalkMaxSeconds;
 		Task_StopMovement();
+		CreepHideCount = 0;
+		SetCreepPhase(EEnemyCreepPhase::Approach);
 		break;
 
 	case EEnemyStateType::Relocate:
@@ -630,7 +632,7 @@ void UEnemyStateMachineComponent::ExitStrategyState(EEnemyStateType State)
 
 void UEnemyStateMachineComponent::UpdateObserve(float DeltaTime)
 {
-	if (!Enemy || !GetWorld() || CheckStrategyForcedEngage()) { return; }
+	if (!Enemy || !GetWorld() || CheckStrategyForcedEngage() || TryStartCreep()) { return; }
 
 	const float Now = GetWorld()->GetTimeSeconds();
 	const FEnemyStrategySettings& Settings = GetStrategySettings();
@@ -717,7 +719,10 @@ bool UEnemyStateMachineComponent::ChooseStalkGoal(FVector& OutGoal) const
 
 void UEnemyStateMachineComponent::UpdateStalk(float DeltaTime)
 {
-	if (!Enemy || !GetWorld() || CheckStrategyForcedEngage()) { return; }
+	if (!Enemy || !GetWorld()) { return; }
+	// Close behind the player is where a creeping Enemy wants to be, no reason to charge.
+	if (IsCreeping()) { UpdateCreep(DeltaTime); return; }
+	if (CheckStrategyForcedEngage() || TryStartCreep()) { return; }
 	if (!ActiveIntent.IsValid()) { Task_StopMovement(); return; }
 
 	const float Now = GetWorld()->GetTimeSeconds();

@@ -5,6 +5,7 @@
 #include "Components/Border.h"
 #include "Components/PanelWidget.h"
 #include "Components/CanvasPanelSlot.h"
+#include "Components/TextBlock.h"
 #include "Engine/World.h"
 
 bool UItemToolWidget::Initialize()
@@ -24,6 +25,11 @@ bool UItemToolWidget::Initialize()
         ItemAction_ReplaceBattery->SetActionText(NSLOCTEXT("ItemTool", "ReplaceBattery", "Swap Battery"));
     SetReplaceBatteryAction(false, false);
     return true;
+}
+
+void UItemToolWidget::SetItemName(const FText& NewName)
+{
+    if (TxtItemName) TxtItemName->SetText(NewName);
 }
 
 void UItemToolWidget::SetReplaceBatteryAction(bool bShow, bool bHasBattery)
@@ -98,5 +104,3 @@ void UItemToolWidget::SetItemToolPosition()
         if (UCanvasPanelSlot* slot = UWidgetLayoutLibrary::SlotAsCanvasSlot(Border_ItemTool))
             slot->SetPosition(UWidgetLayoutLibrary::GetMousePositionOnViewport(GetWorld()));
 }
-
-void UItemToolWidget::DisplayItemData() {}

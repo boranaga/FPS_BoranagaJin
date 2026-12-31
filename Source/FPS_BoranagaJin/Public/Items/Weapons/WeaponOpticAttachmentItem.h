@@ -58,7 +58,7 @@ protected:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Attachment|Optic", meta = (ClampMin = "0.1", Units = "cm"))
     float LensRadius = 1.6f;
 
-    /** Needs the parameters ScopeImage (texture), ImageAmount (0 = dark glass, 1 = picture) and ReticleLight (0 = black reticle). */
+    /** Needs the parameters ScopeImage (texture) and ImageAmount (0 = dark glass, 1 = picture). */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Attachment|Optic")
     TObjectPtr<UMaterialInterface> LensMaterial;
 

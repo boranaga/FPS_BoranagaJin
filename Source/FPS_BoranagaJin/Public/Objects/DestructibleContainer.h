@@ -54,6 +54,11 @@ protected:
 	virtual void BreakObject(const FVector& HitLocation, const FVector& HitDirection) override;
 	virtual bool ShouldSimulateBrokenStaticMesh() const override { return bSimulateBrokenMesh; }
 
+	/** Puts the lid where OpenAlpha says, and hides it together with the body. A container with more doors moves them here too. */
+	virtual void UpdateLid();
+	/** Looking at this component closes the open container. */
+	virtual bool IsLidComponent(const UPrimitiveComponent* Component) const;
+
 	/** The hinge. Its place in the Blueprint is the closed pose. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Container|Component")
 	TObjectPtr<USceneComponent> LidPivot;
@@ -108,8 +113,6 @@ protected:
 
 private:
 	bool Contains(const AItemPickUp& Pickup) const;
-	/** Puts the lid where OpenAlpha says, and hides it together with the body. */
-	void UpdateLid();
 
 	FTransform ClosedLid;
 };

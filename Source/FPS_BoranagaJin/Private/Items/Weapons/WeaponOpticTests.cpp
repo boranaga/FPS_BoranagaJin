@@ -441,6 +441,19 @@ bool FWeaponOpticLookTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Infrared light in the picture"), Optic->IsShowingImage() && Optic->GetImageCapture()->ViewLightingChannels.bViewChannel1);
 	}, 0.1f);
 	OpticShot(TEXT("2_NightVision_8x"));
+	OpticStep([this]
+	{
+		UInventorySystemComponent* Inventory = GetOpticPlayer()->GetInventorySystemComponent();
+		TestTrue(TEXT("4x attached"), AttachOptic(Inventory, OpticPrimary, 0, TEXT("Scope4x")));
+		Inventory->GetHeldWeapon()->ZoomIn();
+	}, 2.f);
+	OpticShot(TEXT("2_NightVision_4x"));
+	OpticStep([this]
+	{
+		UInventorySystemComponent* Inventory = GetOpticPlayer()->GetInventorySystemComponent();
+		TestTrue(TEXT("8x attached again"), AttachOptic(Inventory, OpticPrimary, 0, TEXT("Scope8x")));
+		Inventory->GetHeldWeapon()->ZoomIn();
+	}, 2.f);
 	OpticGpuTime(TEXT("Scope8x with night vision"));
 	OpticStep([this]
 	{

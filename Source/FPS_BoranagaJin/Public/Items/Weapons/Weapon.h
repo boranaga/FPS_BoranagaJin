@@ -509,7 +509,7 @@ protected:
 
 	/** Combat noise sent once per actual shot through EnemyCombatNoiseLibrary. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|AI|CombatNoise", meta = (ClampMin = "0.0"))
-	float FiringSoundLoudness = 2.0f;
+	float FiringSoundLoudness = 2.5f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|AI|CombatNoise", meta = (ClampMin = "0.0"))
 	float FiringSoundRange = 3000.f;

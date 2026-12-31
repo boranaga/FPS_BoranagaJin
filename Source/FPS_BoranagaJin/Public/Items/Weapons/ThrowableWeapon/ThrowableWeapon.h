@@ -271,7 +271,7 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Animation|Character") UAnimMontage* AM_Reload_Character = nullptr;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Animation|Character") UAnimMontage* AM_Equip_Character = nullptr;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Animation|Character") UAnimMontage* AM_Unequip_Character = nullptr;
-	UPROPERTY(EditAnywhere, Category = "Animation") float WeaponSwitchingRate = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Animation") float WeaponSwitchingRate = 0.4f;
 	FTimerHandle SwitchingTimer;
 
 	// Ammo and reload

@@ -85,6 +85,9 @@ public:
     /** 체력, 스태미나, 탄약, 퀵슬롯의 불투명도. 각 위젯의 Visibility와 별개라서 1로 되돌리면 원래 상태가 된다. */
     void SetHUDOpacity(float Opacity);
     float GetHUDOpacity() const { return HUDOpacity; }
+    /** 체력 바와 스태미나 바를 함께 켜고 끈다. 게임을 끌 때까지 맵이나 캐릭터가 바뀌어도 유지된다. */
+    void ToggleVitalBars();
+    bool AreVitalBarsShown() const { return bShowVitalBars; }
     /** 크로스헤어(WeaponAim)는 자기 불투명도를 직접 관리하므로 제외한다. */
     static bool IsHUDType(EUIType Type);
     // The active exit may update the shared widget returned by GetUIWidget(EUIType::ExitDoor).
@@ -130,6 +133,7 @@ private:
     void HandleModalVisibilityChanged(ESlateVisibility NewVisibility);
 
     float HUDOpacity = 1.f;
+    bool bShowVitalBars = false;
     double LastUIHoverRequestTime = -1.0;
     bool bSuppressUISounds = false;
     bool bAwaitingInventoryUIResult = false;

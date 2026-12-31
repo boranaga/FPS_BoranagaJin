@@ -235,6 +235,11 @@ bool UEnemyDecisionComponent::SubmitStrategy(EEnemyStrategy Strategy, const FEne
 		Intent.ExpireTime = Now + Settings.StalkMaxSeconds;
 		break;
 
+	case EEnemyStrategy::Creep:
+		Intent.ExecState = EEnemyStateType::Stalk;
+		Intent.ExpireTime = Now + Settings.CreepMaxSeconds;
+		break;
+
 	case EEnemyStrategy::Ambush:
 	{
 		AEnemyTacticalPoint* Point = FindAmbushPoint(nullptr);
@@ -349,6 +354,24 @@ bool UEnemyDecisionComponent::SubmitStrategy(EEnemyStrategy Strategy, const FEne
 	return true;
 }
 
+bool UEnemyDecisionComponent::StartCreep()
+{
+	if (bShutDown || !CacheComponents() || !GetWorld() || !StateMachine->IsStrategicModeActive()) { return false; }
+	if (GetWorld()->GetTimeSeconds() < History.CooldownUntil[static_cast<int32>(EEnemyStrategy::Creep)]) { return false; }
+
+	// Only what the requirements ask for: the full context searches the map.
+	FEnemyDecisionContext Context;
+	Context.bSightConfirmed = StateMachine->bTargetCurrentlyVisible && StateMachine->HasTarget();
+	Context.LocationConfidence01 = 1.f;
+	Context.bImmediateDanger = StateMachine->IsDefensiveState();
+	Context.bCanAttack = Context.bSightConfirmed && StateMachine->IsTargetInAttackRange();
+	Context.bPlayerInLight = StateMachine->IsKnownPlayerInLight();
+	const UStaminaComponent* Stamina = Enemy->GetStaminaComponent();
+	Context.SelfStamina01 = Stamina ? FMath::Clamp(Stamina->GetStaminaPercent(), 0.f, 1.f) : 1.f;
+	if (Context.bSightConfirmed) { Context.DistanceToTargetCm = FVector::Dist2D(Enemy->GetActorLocation(), StateMachine->TargetActor->GetActorLocation()); }
+	return !FEnemyUtilityEvaluator::CheckRequirements(EEnemyStrategy::Creep, Context, Settings) && SubmitStrategy(EEnemyStrategy::Creep, Context);
+}
+
 void UEnemyDecisionComponent::HandlePlanFinished(int32 PlanId, EEnemyPlanResult Result)
 {
 	// Reports for older plans are stale; they must not change the current one (S03).
@@ -369,6 +392,8 @@ void UEnemyDecisionComponent::HandlePlanFinished(int32 PlanId, EEnemyPlanResult 
 		if (Finished == EEnemyStrategy::Investigate) { Frustration = FMath::Min(1.f, Frustration + 0.15f); }
 		break;
 	}
+
+	if (Finished == EEnemyStrategy::Creep) { History.NoteCooldown(Finished, Now + Settings.CreepCooldown); }
 
 	// A refused or unreachable object is not asked again for a while (P03).
 	if (Finished == EEnemyStrategy::ManipulateEnvironment && Memory && Result != EEnemyPlanResult::Succeeded &&
@@ -729,7 +754,7 @@ AEnemyTacticalPoint* UEnemyDecisionComponent::FindRevealPoint() const
 
 bool UEnemyDecisionComponent::IsRunningScriptedPlan() const
 {
-	if (IsRunningDeception()) { return true; }
+	if (IsRunningDeception() || (StateMachine && StateMachine->IsCreeping())) { return true; }
 	return StateMachine && ActivePlanId != INDEX_NONE && History.Current == EEnemyStrategy::ManipulateEnvironment &&
 		StateMachine->GetActiveIntent().PlanId == ActivePlanId &&
 		StateMachine->GetCurrentState() == EEnemyStateType::InteractEnvironment;

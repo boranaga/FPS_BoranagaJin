@@ -9,6 +9,7 @@
 #include "Characters/Enemies/Environment/EnemyEnvironmentTypes.h"
 #include "Engine/DataTable.h"
 #include "Navigation/PathFollowingComponent.h" // FAIRequestID, EPathFollowingResult
+#include "Characters/Enemies/EnemyGazeTracker.h"
 #include "Characters/Enemies/EnemyHitReactionTypes.h"
 #include "Objects/Gas/GasJet.h"
 #include "EnemyStateMachineComponent.generated.h"
@@ -467,6 +468,12 @@ public:
 	bool IsGasBlind() const;
 	bool IsGasPanicking() const { return bGasPanicking; }
 
+	/** Sneaks up on a player who turned away (EnemyStateMachineComponent_Creep.cpp). */
+	bool IsCreeping() const;
+	/** One word for the debug displays, empty when it does not creep. */
+	FString DescribeCreep() const;
+	const FEnemyGazeTracker& GetGaze() const { return Gaze; }
+
 	/** Steps out of the line of the player's gun (EnemyStateMachineComponent_AimDodge.cpp). */
 	bool IsAimDodging() const { return bAimDodging; }
 	/** A bullet hit this bone while flying along Direction (EnemyStateMachineComponent_HitReaction.cpp). */
@@ -642,6 +649,26 @@ private:
 	void UpdateRelocate(float DeltaTime);
 	void UpdateAmbushWait(float DeltaTime);
 	bool ChooseStalkGoal(FVector& OutGoal) const;
+
+	// <Creep (12.29), EnemyStateMachineComponent_Creep.cpp>
+	enum class EEnemyCreepPhase : uint8 { Approach, Freeze, ToCover, Hide };
+	FEnemyGazeTracker Gaze;
+	EEnemyCreepPhase CreepPhase = EEnemyCreepPhase::Approach;
+	float CreepPhaseStartTime = 0.f;
+	float CreepHideDuration = 0.f;
+	int32 CreepHideCount = 0;
+	/** It has already chosen between freezing and cover for this look. */
+	bool bCreepReacted = false;
+	void UpdateGaze(float DeltaTime);
+	bool TryStartCreep();
+	void SetCreepPhase(EEnemyCreepPhase Phase);
+	void UpdateCreep(float DeltaTime);
+	void UpdateCreepMove(bool bVisible, float Now);
+	/** Right behind the player. */
+	FVector GetCreepGoal() const;
+	bool WantsCreepCover(float Distance) const;
+	/** Nearest place in a short walk that hides the whole body from the player. */
+	bool FindCreepCover(FVector& OutLocation) const;
 
 	// <Deceive (Phase 4)>
 	uint8 DeceivePhase = 0;

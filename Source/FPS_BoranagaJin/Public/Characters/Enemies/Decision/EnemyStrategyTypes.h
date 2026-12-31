@@ -24,6 +24,8 @@ enum class EEnemyStrategy : uint8
 	Reveal,
 	// Phase 5 (InteractEnvironment state)
 	ManipulateEnvironment,
+	/** Started by the player turning away, never by its score (12.29). */
+	Creep,
 	Count UMETA(Hidden)
 };
 

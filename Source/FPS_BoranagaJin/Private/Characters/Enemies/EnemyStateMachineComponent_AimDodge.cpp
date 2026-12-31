@@ -44,6 +44,8 @@ bool UEnemyStateMachineComponent::CanStartAimDodge() const
 	// The Enemy has to see the gun itself. A zigzag already keeps it moving across the line of fire.
 	if (!CanAimDodgeInState() || !bTargetCurrentlyVisible || !HasTarget() || IsOpeningDoor() || IsZigzagChaseMovementActive() ||
 		IsTargetInAttackRange() || FVector::Dist2D(Enemy->GetActorLocation(), TargetActor->GetActorLocation()) < AimDodgeMinimumDistance) { return false; }
+	// On its way behind cover it leaves the line of fire anyway.
+	if (IsCreeping() && CreepPhase == EEnemyCreepPhase::ToCover) { return false; }
 	const UCharacterMovementComponent* Movement = Enemy->GetCharacterMovement();
 	if (!Movement || !Movement->IsMovingOnGround()) { return false; }
 	const UAnimInstance* Anim = Enemy->GetMesh() ? Enemy->GetMesh()->GetAnimInstance() : nullptr;

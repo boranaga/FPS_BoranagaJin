@@ -101,6 +101,8 @@ protected:
 public:
 	EItemName GetItemName() const { return ItemName; }
 	FName GetItemID() const { return ItemID; }
+	/** Name shown to the player in the inventory. */
+	virtual FText GetItemDisplayName() const;
 	virtual int32 GetItemNum() const { return ItemNum; }
 	// GetItemNum may be overridden by a weapon to expose ammunition.
 	int32 GetStackItemNum() const { return ItemNum; }

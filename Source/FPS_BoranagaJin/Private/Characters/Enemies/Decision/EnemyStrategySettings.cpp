@@ -75,6 +75,31 @@ bool FEnemyStrategySettings::Validate()
 	Fix(StalkExposedSeconds, 0.1f, Big, 0.8f, bChanged);
 	Fix(StalkMaxSeconds, 1.f, Big, 20.f, bChanged);
 
+	Fix(CreepLookAngle, 0.0f, 180.0f, 25.f, bChanged);
+	Fix(CreepContactSeconds, 0.0f, Big, 0.5f, bChanged);
+	Fix(CreepContactMemory, 0.0f, Big, 10.f, bChanged);
+	Fix(CreepTurnAngle, 0.0f, 180.0f, 100.f, bChanged);
+	Fix(CreepTurnSeconds, 0.0f, Big, 0.4f, bChanged);
+	Fix(CreepFreezeAngle, 0.0f, 180.0f, 60.f, bChanged);
+	Fix(CreepResumeAngle, 0.0f, 180.0f, 75.f, bChanged);
+	FixRange(CreepFreezeAngle, CreepResumeAngle, bChanged);
+	Fix(CreepCaughtSeconds, 0.1f, Big, 1.5f, bChanged);
+	Fix(CreepReactSeconds, 0.0f, Big, 0.3f, bChanged);
+	Fix(CreepMinStartDistance, 0.0f, Big, 500.f, bChanged);
+	Fix(CreepMaxStartDistance, 0.0f, Big, 2000.f, bChanged);
+	FixRange(CreepMinStartDistance, CreepMaxStartDistance, bChanged);
+	Fix(CreepMaxDistance, 100.0f, Big, 2500.f, bChanged);
+	Fix(CreepSpeed, 1.0f, Big, 150.f, bChanged);
+	Fix(CreepRepathInterval, 0.1f, Big, 0.5f, bChanged);
+	Fix(CreepMaxSeconds, 1.0f, Big, 20.f, bChanged);
+	Fix(CreepCooldown, 0.0f, Big, 15.f, bChanged);
+	Fix(CreepHideDistance, 0.0f, Big, 900.f, bChanged);
+	Fix(CreepHideHealth, 0.0f, 1.0f, 0.5f, bChanged);
+	Fix(CreepHideMaxPath, 100.0f, Big, 700.f, bChanged);
+	Fix(CreepHideMinSeconds, 0.0f, Big, 2.f, bChanged);
+	Fix(CreepHideMaxSeconds, 0.0f, Big, 4.f, bChanged);
+	FixRange(CreepHideMinSeconds, CreepHideMaxSeconds, bChanged);
+
 	Fix(AmbushMinWait, 0.5f, Big, 4.f, bChanged);
 	Fix(AmbushMaxWait, 0.5f, Big, 12.f, bChanged);
 	FixRange(AmbushMinWait, AmbushMaxWait, bChanged);

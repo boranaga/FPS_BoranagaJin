@@ -24,6 +24,7 @@
 #include "UI/ItemToolWidget.h"
 #include "UI/PickupNoticeWidget.h"
 #include "Blueprint/WidgetTree.h"
+#include "Components/TextBlock.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -461,6 +462,35 @@ bool FInventoryBatteryButtonTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Enabled"), Tool->ItemAction_ReplaceBattery->GetIsEnabled());
 	Tool->ItemAction_ReplaceBattery->OnItemActionClicked.Broadcast();
 	TestEqual(TEXT("One request per click"), Requests, 1);
+	return true;
+}
+
+INVENTORY_TEST(FInventoryItemToolNameTest, "ItemToolShowsItemName")
+bool FInventoryItemToolNameTest::RunTest(const FString& Parameters)
+{
+	InventorySystemTests::FScope Scope;
+	UClass* ToolClass = LoadClass<UItemToolWidget>(nullptr, TEXT("/Game/BORANAGA/UI/WBP_ItemTool.WBP_ItemTool_C"));
+	UItemToolWidget* Tool = ToolClass ? CreateWidget<UItemToolWidget>(Scope.World, ToolClass) : nullptr;
+	if (!TestTrue(TEXT("Tool with a name text"), Tool && Tool->TxtItemName)) return false;
+	const TSharedRef<SWidget> Slate = Tool->TakeWidget();
+
+	const TPair<const TCHAR*, const TCHAR*> Expected[] =
+	{
+		{ TEXT("BP_GasMaskItem"), TEXT("Gas Mask") },
+		{ TEXT("BP_FlashlightItem"), TEXT("FlashLight") },
+		{ TEXT("BP_RedDotSightItem"), TEXT("Red Dot Sight") },
+		{ TEXT("BP_WeaponSuppressorAttachmentItem"), TEXT("Suppressor") },
+	};
+	for (const TPair<const TCHAR*, const TCHAR*>& Entry : Expected)
+	{
+		const UClass* ItemClass = LoadClass<AItem>(nullptr, *FString::Printf(TEXT("/Game/BORANAGA/Items/%s.%s_C"), Entry.Key, Entry.Key));
+		if (!TestNotNull(Entry.Key, ItemClass)) continue;
+		Tool->SetItemName(ItemClass->GetDefaultObject<AItem>()->GetItemDisplayName());
+		TestEqual(Entry.Key, Tool->TxtItemName->GetText().ToString(), FString(Entry.Value));
+		Tool->ForceLayoutPrepass();
+		TestTrue(TEXT("Name fits in the tool"), Tool->TxtItemName->GetDesiredSize().X > 0.f && Tool->TxtItemName->GetDesiredSize().X <= Tool->GetToolDesiredSize().X);
+		AddInfo(FString::Printf(TEXT("%s: text %s, tool %s"), Entry.Value, *Tool->TxtItemName->GetDesiredSize().ToString(), *Tool->GetToolDesiredSize().ToString()));
+	}
 	return true;
 }
 

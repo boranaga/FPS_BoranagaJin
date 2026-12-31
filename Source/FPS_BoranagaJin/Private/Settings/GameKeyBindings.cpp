@@ -43,6 +43,7 @@ const TArray<FGameKeyBindingRow>& GameKeyBindings::GetRows()
 			{ "ThrowableInventory", Item, LOCTEXT("ThrowableInventory", "투척 무기 선택"), { "ThrowableInventory" } },
 
 			{ "Inventory", UI, LOCTEXT("Inventory", "인벤토리"), { "Inventory" } },
+			{ "VitalBars", UI, LOCTEXT("VitalBars", "체력 / 스태미나 바 켜기 / 끄기"), { "VitalBars" } },
 		};
 	}();
 	return Rows;

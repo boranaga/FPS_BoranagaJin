@@ -3,6 +3,7 @@
 #include "Components/ControlPanelButtonComponent.h"
 #include "Components/ControlPanelComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -22,6 +23,16 @@ namespace
 	// Distance from the center of the group to a button, in button sizes.
 	constexpr double ButtonSpacing = 1.1;
 	constexpr double ButtonDepth = 1.0;
+	// Half the width of the plate, half the height of the arrow group, and the mode rows below it, in button sizes.
+	constexpr double GroupExtent = ButtonSpacing + 0.75;
+	constexpr double ModeRowHeight = 0.7;
+	constexpr double ModeButtonHeight = 0.6;
+	constexpr double ModeMargin = 0.15;
+
+	const ECCTVViewMode ViewModes[] = { ECCTVViewMode::Normal, ECCTVViewMode::NightVisionGreen, ECCTVViewMode::NightVisionMono };
+	const TCHAR* const ModeNames[] = { TEXT("Normal"), TEXT("NightGreen"), TEXT("NightMono") };
+	// The font of text components has no Korean letters.
+	const TCHAR* const ModeTexts[] = { TEXT("NORMAL"), TEXT("NIGHT GREEN"), TEXT("NIGHT B/W") };
 
 	void SetupControlMesh(UStaticMeshComponent& Mesh, UStaticMesh* Shape, UMaterialInterface* Material)
 	{
@@ -67,6 +78,38 @@ ACCTVMonitor::ACCTVMonitor()
 		Arrow->SetRelativeRotation(FRotator(0.0, 0.0, Direction.X != 0.0 ? -90.0 * Direction.X : (Direction.Y > 0.0 ? 0.0 : 180.0)));
 		ControlArrows.Add(Arrow);
 	}
+
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> TextMaterial(TEXT("/Engine/EngineMaterials/UnlitText"));
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(ViewModes); ++Index)
+	{
+		const FString Name = FString(TEXT("Mode")) + ModeNames[Index];
+		auto* Button = CreateDefaultSubobject<UControlPanelButtonComponent>(*(Name + TEXT("Button")));
+		Button->SetupAttachment(ControlPanel);
+		Button->ButtonId = *Name;
+		ModeButtons.Add(Button);
+
+		auto* Plate = CreateDefaultSubobject<UStaticMeshComponent>(*(Name + TEXT("Plate")));
+		Plate->SetupAttachment(Button);
+		SetupControlMesh(*Plate, Cube.Object, Display.Object);
+		ModePlates.Add(Plate);
+
+		auto* Label = CreateDefaultSubobject<UTextRenderComponent>(*(Name + TEXT("Label")));
+		Label->SetupAttachment(Button);
+		Label->SetText(FText::AsCultureInvariant(ModeTexts[Index]));
+		Label->SetTextMaterial(TextMaterial.Object);
+		Label->SetTextRenderColor(FLinearColor(0.15f, 0.15f, 0.15f).ToFColor(true));
+		Label->SetHorizontalAlignment(EHTA_Center);
+		Label->SetVerticalAlignment(EVRTA_TextCenter);
+		Label->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Label->SetGenerateOverlapEvents(false);
+		Label->SetCanEverAffectNavigation(false);
+		Label->SetCastShadow(false);
+		Label->SetHiddenInSceneCapture(true);
+		ModeLabels.Add(Label);
+	}
+
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> NightVision(TEXT("/Game/BORANAGA/Objects/CCTV/M_CCTVNightVision"));
+	NightVisionMaterial = NightVision.Object;
 }
 
 void ACCTVMonitor::UpdateScreenLayout()
@@ -81,22 +124,35 @@ void ACCTVMonitor::UpdateScreenLayout()
 	// Work in world cm and divide by the actor scale, so the buttons keep their shape on a stretched monitor.
 	const FVector2D WorldSize = ScreenSize * FVector2D(ActorScale.Y, ActorScale.Z);
 	const double Size = WorldSize.Y * ControlButtonSize;
-	const FVector Center(ButtonDepth, (0.5 - ControlAnchor.X) * WorldSize.X, (0.5 - ControlAnchor.Y) * WorldSize.Y);
+	// The mode rows make the panel longer at the bottom. The arrows stay at the anchor.
+	const double HalfModes = Size * (ModeRowHeight * ModeButtons.Num() + ModeMargin) * 0.5;
+	const FVector Center(ButtonDepth, (0.5 - ControlAnchor.X) * WorldSize.X, (0.5 - ControlAnchor.Y) * WorldSize.Y - HalfModes);
 	// Follow a screen that was moved or turned in a Blueprint.
 	const FQuat Turn = Screen->GetRelativeRotation().Quaternion() * FRotator(0, -90, 90).Quaternion().Inverse();
 	ControlPanel->SetRelativeLocationAndRotation(Screen->GetRelativeLocation() + Turn.RotateVector(Center / ActorScale), Turn);
-	const double PanelExtent = Size * (ButtonSpacing + 0.75);
-	ControlPanel->SetBoxExtent(FVector(ButtonDepth, PanelExtent, PanelExtent) / ActorScale);
+	const double PanelWidth = Size * GroupExtent;
+	const double PanelHeight = PanelWidth + HalfModes;
+	ControlPanel->SetBoxExtent(FVector(ButtonDepth, PanelWidth, PanelHeight) / ActorScale);
 
 	ControlPlate->SetRelativeLocation(FVector(-0.5 * ButtonDepth, 0.0, 0.0) / ActorScale);
-	ControlPlate->SetRelativeScale3D(FVector(0.1, PanelExtent * 2.0, PanelExtent * 2.0) / 100.0 / ActorScale);
+	ControlPlate->SetRelativeScale3D(FVector(0.1, PanelWidth * 2.0, PanelHeight * 2.0) / 100.0 / ActorScale);
 	for (int32 Index = 0; Index < ControlButtons.Num(); ++Index)
 	{
 		const FVector2D Offset = TurnDirections[Index] * Size * ButtonSpacing;
-		ControlButtons[Index]->SetRelativeLocation(FVector(0.0, -Offset.X, Offset.Y) / ActorScale);
+		ControlButtons[Index]->SetRelativeLocation(FVector(0.0, -Offset.X, Offset.Y + HalfModes) / ActorScale);
 		ControlButtons[Index]->SetBoxExtent(FVector(ButtonDepth, Size * 0.5, Size * 0.5) / ActorScale);
 		// The basic shapes are 100 cm.
 		ControlArrows[Index]->SetRelativeScale3D(FVector(0.2, Size, Size * 0.8) / 100.0 / ActorScale);
+	}
+	for (int32 Index = 0; Index < ModeButtons.Num(); ++Index)
+	{
+		const FVector Extent(ButtonDepth, PanelWidth - Size * ModeMargin, Size * ModeButtonHeight * 0.5);
+		ModeButtons[Index]->SetRelativeLocation(FVector(0.0, 0.0, HalfModes - PanelWidth - Size * ModeRowHeight * (Index + 0.5)) / ActorScale);
+		ModeButtons[Index]->SetBoxExtent(Extent / ActorScale);
+		ModePlates[Index]->SetRelativeScale3D(FVector(0.1, Extent.Y * 2.0, Extent.Z * 2.0) / 100.0 / ActorScale);
+		ModeLabels[Index]->SetRelativeLocation(FVector(0.2, 0.0, 0.0) / ActorScale);
+		ModeLabels[Index]->SetRelativeScale3D(FVector::OneVector / ActorScale);
+		ModeLabels[Index]->SetWorldSize(Size * ModeButtonHeight * 0.75);
 	}
 }
 
@@ -112,6 +168,12 @@ void ACCTVMonitor::BeginPlay()
 			return bControlsVisible && IsValid(TargetCamera) && TargetCamera->CanTurn(TurnDirections[Index]);
 		});
 		ControlMaterials.Add(MakePlainMaterial(*ControlArrows[Index]));
+	}
+	for (int32 Index = 0; Index < ModeButtons.Num(); ++Index)
+	{
+		ModeButtons[Index]->PressCheck.BindWeakLambda(this, [this](const AActor*) { return bControlsVisible && HasSignal(); });
+		ModeButtons[Index]->OnPressed.AddUniqueDynamic(this, &ACCTVMonitor::HandleModePressed);
+		ModeMaterials.Add(MakePlainMaterial(*ModePlates[Index]));
 	}
 	if (UMaterialInstanceDynamic* Plate = MakePlainMaterial(*ControlPlate))
 	{
@@ -182,6 +244,11 @@ void ACCTVMonitor::SetControlsVisible(bool bVisible)
 	{
 		Arrow->SetVisibility(bVisible);
 	}
+	for (int32 Index = 0; Index < ModeButtons.Num(); ++Index)
+	{
+		ModePlates[Index]->SetVisibility(bVisible);
+		ModeLabels[Index]->SetVisibility(bVisible);
+	}
 	if (bVisible)
 	{
 		UpdateControlColors();
@@ -198,6 +265,33 @@ void ACCTVMonitor::UpdateControlColors()
 				? ControlLimitColor : ControlButtons[Index]->IsAimed() ? ControlAimedColor : ControlColor);
 		}
 	}
+	for (int32 Index = 0; Index < ModeMaterials.Num(); ++Index)
+	{
+		if (ModeMaterials[Index])
+		{
+			ModeMaterials[Index]->SetVectorParameterValue(TEXT("TintColorAndOpacity"), TargetCamera->GetViewMode() == ViewModes[Index]
+				? ModeActiveColor : ModeButtons[Index]->IsAimed() ? ModeAimedColor : ModeInactiveColor);
+		}
+	}
+}
+
+void ACCTVMonitor::HandleModePressed(UControlPanelButtonComponent* Button, AActor* Presser)
+{
+	const int32 Index = ModeButtons.IndexOfByKey(Button);
+	if (Index != INDEX_NONE && HasSignal())
+	{
+		TargetCamera->SetViewMode(ViewModes[Index]);
+	}
+}
+
+void ACCTVMonitor::ShowViewMode(ECCTVViewMode Mode)
+{
+	const bool bNight = Mode != ECCTVViewMode::Normal && NightVisionDisplay;
+	if (bNight)
+	{
+		NightVisionDisplay->SetScalarParameterValue(TEXT("Mono"), Mode == ECCTVViewMode::NightVisionMono ? 1.f : 0.f);
+	}
+	Screen->SetMaterial(0, bNight ? NightVisionDisplay : DisplayMaterial);
 }
 
 void ACCTVMonitor::UpdateScreenVisibility()
@@ -294,6 +388,10 @@ void ACCTVMonitor::RefreshScreen()
 		{
 			DisplayMaterial->GetVectorParameterValue(FMaterialParameterInfo(TEXT("TintColorAndOpacity")), BaseTint);
 		}
+		if (NightVisionMaterial)
+		{
+			NightVisionDisplay = UMaterialInstanceDynamic::Create(NightVisionMaterial, this);
+		}
 	}
 
 	const float Brightness = GetDisplayBrightness();
@@ -309,6 +407,10 @@ void ACCTVMonitor::RefreshScreen()
 			FLinearColor Tint = BaseTint * Brightness;
 			Tint.A = BaseTint.A;
 			DisplayMaterial->SetVectorParameterValue(TEXT("TintColorAndOpacity"), Tint);
+		}
+		if (NightVisionDisplay)
+		{
+			NightVisionDisplay->SetScalarParameterValue(TEXT("Brightness"), Brightness);
 		}
 		AppliedBrightness = Brightness;
 	}
@@ -334,6 +436,10 @@ void ACCTVMonitor::RefreshScreen()
 		Video->ClearColor = FLinearColor::Black;
 		Video->InitAutoFormat(Size.X, Size.Y);
 		DisplayMaterial->SetTextureParameterValue(TEXT("SlateUI"), Video);
+		if (NightVisionDisplay)
+		{
+			NightVisionDisplay->SetTextureParameterValue(TEXT("SlateUI"), Video);
+		}
 	}
 	else if (Video->SizeX != Size.X || Video->SizeY != Size.Y)
 	{
@@ -341,5 +447,6 @@ void ACCTVMonitor::RefreshScreen()
 	}
 
 	TargetCamera->CaptureForMonitor(Video);
+	ShowViewMode(TargetCamera->GetViewMode());
 	Screen->SetVisibility(true);
 }

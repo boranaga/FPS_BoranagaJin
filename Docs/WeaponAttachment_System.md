@@ -317,7 +317,7 @@ AItem
 
 | 항목 | 소음기 없음 | 소음기 있음 |
 |---|---|---|
-| 적이 총성을 듣는 거리 | 약 47m (벽 너머 약 44.5m) | 약 14.1m (벽 너머 약 13.4m) |
+| 적이 총성을 듣는 거리 | 약 70.5m (벽 너머 약 66.8m) | 약 14.1m (벽 너머 약 13.4m) |
 | 발사음 | 원본 | 볼륨 0.45배, 1800Hz 위를 줄임 |
 | 총구 화염 | 원래 크기, 총구 | 0.3배, 소음기 앞쪽 끝 |
 | 탄환이 맞는 소리 | 그대로 | 그대로. 적이 47m까지 듣는다 |
@@ -328,7 +328,7 @@ AItem
 거리는 다음 식으로 정해진다(`EnemyAI_Design.md` 3.4.3절).
 
 ```
-R = min(5000, FiringSoundRange 3000 × FiringSoundLoudness 2.0 × 0.25) = 1500cm
+R = min(7500, FiringSoundRange 3000 × FiringSoundLoudness 2.5 × 0.2) = 1500cm
 (1 - d / R) × (벽이 있으면 0.55) ≥ 0.06 이면 들림
 ```
 
@@ -338,7 +338,7 @@ R = min(5000, FiringSoundRange 3000 × FiringSoundLoudness 2.0 × 0.25) = 1500cm
 
 | 값 | 기본값 | 의미 |
 |---|---|---|
-| `NoiseLoudnessMultiplier` | 0.25 | 적이 듣는 총성의 세기. 듣는 거리가 거의 같은 비율로 바뀐다. 0.83보다 크면 효과가 없다(원래 총성이 상한 5000에 걸려 있기 때문) |
+| `NoiseLoudnessMultiplier` | 0.2 | 적이 듣는 총성의 세기. 듣는 거리가 거의 같은 비율로 바뀐다. 1이면 효과가 없다 |
 | `FireSoundVolumeMultiplier` | 0.45 | 플레이어에게 들리는 발사음의 볼륨 |
 | `FireSoundLowPassFrequency` | 1800 | 이보다 높은 소리를 줄인다. 낮출수록 먹먹하다. 0이면 끈다 |
 | `MuzzleFlashScale` | 0.3 | 총구 화염 크기. 0이면 화염이 없다 |
@@ -399,7 +399,8 @@ R = min(5000, FiringSoundRange 3000 × FiringSoundLoudness 2.0 × 0.25) = 1500cm
 - 화각은 `GetImageFOV` = `2·atan((LensRadius·크기 / EyeDistance) / Magnification)`이다.
 - 해상도는 화면에서 렌즈가 차지하는 크기에 맞추고 `MaxImageSize`(1024)를 넘지 않는다. 조준을 풀면 렌더 타깃을 해제한다.
 - 렌즈 화면은 노출을 적용하지 않은 HDR 값이고 `M_ScopeLens`(Unlit)가 Emissive로 그린다. 노출, 색 보정, 야간투시의 녹색은 본 화면에서 한 번만 적용된다.
-- 야간투시를 켜면 렌즈 화면에도 적외선 조명이 보이고, 십자선은 밝은 녹색에 묻히지 않도록 검은색으로 바뀐다.
+- 야간투시를 켜면 렌즈 화면에도 적외선 조명이 보인다. **십자선은 야간투시 여부와 관계없이 항상 같게 그린다.** 야간투시의 녹색은 화면 전체에 똑같이 적용되므로 십자선도 녹색 계열로 보인다. 빛나는 부분에 검은 윤곽(`ReticleOutline`)을 둘러 밝은 배경과 야간투시에서도 구분되게 했다.
+- 십자선은 세 배율 모두 빨간색이다. 2배율은 원본 텍스처가 녹색이라 `MI_ScopeLens_Specter`의 `ReticleColor`로 바꿨다. 4배율과 8배율은 가운데만 빛나고 바깥쪽 선은 검은색이다. 재질은 `Tools/Optic/create_scope_lens.py`로 만든다.
 
 ### 7.3 조준 자세와 감도
 

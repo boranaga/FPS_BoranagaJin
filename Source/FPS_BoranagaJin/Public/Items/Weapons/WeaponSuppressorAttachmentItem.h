@@ -18,7 +18,7 @@ public:
 
     /** Multiplies the loudness enemies hear. Their hearing range shrinks by the same factor. */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Attachment|Suppressor", meta = (ClampMin = "0.0", ClampMax = "1.0"))
-    float NoiseLoudnessMultiplier = 0.25f;
+    float NoiseLoudnessMultiplier = 0.2f;
 
     /** Volume of the weapon's own fire sound for the player. */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon Attachment|Suppressor", meta = (ClampMin = "0.0", ClampMax = "1.0"))

@@ -104,10 +104,8 @@ void AWeaponOpticAttachmentItem::Tick(float DeltaTime)
     const UNightVisionCameraModifier* NightVision = CameraManager
         ? Cast<UNightVisionCameraModifier>(CameraManager->FindCameraModifierByClass(UNightVisionCameraModifier::StaticClass())) : nullptr;
     static_assert(UNightVisionCameraModifier::InfraredViewChannelMask == 1 << 1);
-    const bool bNightVision = NightVision && NightVision->IsOn();
-    ImageCapture->ViewLightingChannels.bViewChannel1 = bNightVision;
-    // A lit reticle disappears in the bright green picture, a black one does not.
-    LensInstance->SetScalarParameterValue(TEXT("ReticleLight"), bNightVision ? 0.f : 1.f);
+    // Only the light in the picture. The reticle stays as it is: the goggles tint it like the rest of the view.
+    ImageCapture->ViewLightingChannels.bViewChannel1 = NightVision && NightVision->IsOn();
 
     LensInstance->SetScalarParameterValue(TEXT("ImageAmount"), FMath::SmoothStep(ImageStartAlpha, ImageFullAlpha, AimAlpha));
 }

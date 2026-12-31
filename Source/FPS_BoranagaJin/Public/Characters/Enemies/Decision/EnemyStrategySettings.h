@@ -129,6 +129,72 @@ struct FPS_BORANAGAJIN_API FEnemyStrategySettings : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stalk", meta = (ClampMin = "1.0", Units = "s"))
 	float StalkMaxSeconds = 20.f;
 
+	// ---- Creep (12.29) ----
+	/** Off = never sneaks up on a player who turned away. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creep")
+	bool bEnableCreep = true;
+	/** The player looks at the Enemy within this angle. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creep", meta = (ClampMin = "0.0", Units = "deg"))
+	float CreepLookAngle = 25.f;
+	/** Looked at this long in total = they have met. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creep", meta = (ClampMin = "0.0", Units = "s"))
+	float CreepContactSeconds = 0.5f;
+	/** The meeting is forgotten this long after the last look. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creep", meta = (ClampMin = "0.0", Units = "s"))
+	float CreepContactMemory = 10.f;
+	/** The player has turned away beyond this angle... */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creep", meta = (ClampMin = "0.0", Units = "deg"))
+	float CreepTurnAngle = 100.f;
+	/** ...for this long: the Enemy starts. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creep", meta = (ClampMin = "0.0", Units = "s"))
+	float CreepTurnSeconds = 0.4f;
+	/** Creeping, the Enemy freezes inside this angle... */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creep", meta = (ClampMin = "0.0", Units = "deg"))
+	float CreepFreezeAngle = 60.f;
+	/** ...and goes on beyond this one. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creep", meta = (ClampMin = "0.0", Units = "deg"))
+	float CreepResumeAngle = 75.f;
+	/** Stared at this long: jumps at a close player, else hides or gives up. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creep", meta = (ClampMin = "0.1", Units = "s"))
+	float CreepCaughtSeconds = 1.5f;
+	/** Frozen this long, it decides once whether to slip behind cover. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creep", meta = (ClampMin = "0.0", Units = "s"))
+	float CreepReactSeconds = 0.3f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creep", meta = (ClampMin = "0.0", Units = "cm"))
+	float CreepMinStartDistance = 500.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creep", meta = (ClampMin = "0.0", Units = "cm"))
+	float CreepMaxStartDistance = 2000.f;
+	/** Gives up when the player is farther away. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creep", meta = (ClampMin = "100.0", Units = "cm"))
+	float CreepMaxDistance = 2500.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creep", meta = (ClampMin = "1.0", Units = "cm/s"))
+	float CreepSpeed = 150.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creep", meta = (ClampMin = "0.1", Units = "s"))
+	float CreepRepathInterval = 0.5f;
+	/** Without the time behind cover. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creep", meta = (ClampMin = "1.0", Units = "s"))
+	float CreepMaxSeconds = 20.f;
+	/** From the end of one approach to the next. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creep", meta = (ClampMin = "0.0", Units = "s"))
+	float CreepCooldown = 15.f;
+	/** Seen from at least this far, it prefers cover to freezing. Nearer only when aimed at or hurt. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creep", meta = (ClampMin = "0.0", Units = "cm"))
+	float CreepHideDistance = 900.f;
+	/** Share of health below which it prefers cover. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creep", meta = (ClampMin = "0.0"))
+	float CreepHideHealth = 0.5f;
+	/** Longest way to a cover. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creep", meta = (ClampMin = "100.0", Units = "cm"))
+	float CreepHideMaxPath = 700.f;
+	/** Time behind cover before it comes out again. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creep", meta = (ClampMin = "0.0", Units = "s"))
+	float CreepHideMinSeconds = 2.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creep", meta = (ClampMin = "0.0", Units = "s"))
+	float CreepHideMaxSeconds = 4.f;
+	/** Times it slips behind cover in one approach. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Creep", meta = (ClampMin = "0"))
+	int32 CreepMaxHides = 2;
+
 	// ---- Relocate / Ambush (6.3) ----
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ambush", meta = (ClampMin = "0.5", Units = "s"))
 	float AmbushMinWait = 4.f;

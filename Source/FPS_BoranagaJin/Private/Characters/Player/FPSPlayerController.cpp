@@ -162,6 +162,10 @@ void AFPSPlayerController::SetupInputComponent()
 	EnhancedInputComponent->BindAction(IA_Tab, ETriggerEvent::Started, this, &AFPSPlayerController::OnTabToggled);
 	EnhancedInputComponent->BindAction(IA_V, ETriggerEvent::Started, this, &AFPSPlayerController::OpenThrowableWeaponInventory);
 	EnhancedInputComponent->BindAction(IA_V, ETriggerEvent::Completed, this, &AFPSPlayerController::CloseThrowableWeaponInventory);
+	if (IsValid(IA_ToggleVitalBars))
+	{
+		EnhancedInputComponent->BindAction(IA_ToggleVitalBars, ETriggerEvent::Started, this, &AFPSPlayerController::ToggleVitalBars);
+	}
 
 }
 
@@ -241,6 +245,13 @@ void AFPSPlayerController::OnTabToggled()
 	const UPlayerUISubsystem* PlayerUISubsystem = IsValid(LocalPlayer) ? LocalPlayer->GetSubsystem<UPlayerUISubsystem>() : nullptr;
 	if (!IsValid(PlayerUISubsystem)) { return; }
 	PlayerUISubsystem->IsInventoryOpen() ? CloseInventory() : OpenInventory();
+}
+
+void AFPSPlayerController::ToggleVitalBars()
+{
+	const ULocalPlayer* LocalPlayer = GetLocalPlayer();
+	UPlayerUISubsystem* PlayerUISubsystem = IsValid(LocalPlayer) ? LocalPlayer->GetSubsystem<UPlayerUISubsystem>() : nullptr;
+	if (IsValid(PlayerUISubsystem)) { PlayerUISubsystem->ToggleVitalBars(); }
 }
 
 void AFPSPlayerController::OpenThrowableWeaponInventory()

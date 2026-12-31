@@ -36,6 +36,9 @@ public:
 	/** Runs one evaluation right away (tests, debug). Returns the chosen strategy. */
 	EEnemyStrategy EvaluateNow();
 
+	/** The player looked at the Enemy and turned away: replaces the current plan at once (12.29). */
+	bool StartCreep();
+
 	/** Stop timers and release reservations; called on death before the memory. */
 	void ShutdownAI();
 

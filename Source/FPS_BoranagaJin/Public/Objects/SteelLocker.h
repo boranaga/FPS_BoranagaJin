@@ -1,70 +1,39 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
-#include "Interface/InteractableInterface.h"
+#include "Objects/DestructibleContainer.h"
 #include "SteelLocker.generated.h"
 
-class UInteractionPointComponent;
-class UStaticMeshComponent;
-class USoundBase;
-
 /**
- * Two-door steel locker opened and closed with the player's interact key (IA_PlayerInteract).
- * Once open, only the doors react, so items placed inside can still be picked up.
+ * Two-door steel locker that holds pickups. A container (Docs/DestructibleContainer.md) whose lid is the left door:
+ * LidPivot is its hinge, LidMesh its mesh. The right door moves along with it.
  */
 UCLASS()
-class FPS_BORANAGAJIN_API ASteelLocker : public AActor, public IInteractableInterface
+class FPS_BORANAGAJIN_API ASteelLocker : public ADestructibleContainer
 {
 	GENERATED_BODY()
 
 public:
 	ASteelLocker();
 
-	virtual void Tick(float DeltaSeconds) override;
-
-	virtual void Interact_Implementation(AActor* Interactor) override;
-	virtual bool CanInteract_Implementation(AActor* Interactor) const override;
-	virtual FText GetInteractionText_Implementation(AActor* Interactor) const override;
+	virtual void Serialize(FArchive& Ar) override;
+	virtual void PostLoad() override;
 
 protected:
-	virtual void BeginPlay() override;
+	virtual void UpdateLid() override;
+	virtual bool IsLidComponent(const UPrimitiveComponent* Component) const override;
 
+	/**
+	 * The root, without a mesh. Lockers placed before this class was a container saved their place in the map in a
+	 * component of this name and type, so neither may change. The visible body is IntactMesh.
+	 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Locker")
 	TObjectPtr<UStaticMeshComponent> Body;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Locker")
-	TObjectPtr<UStaticMeshComponent> LeftDoor;
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Locker")
 	TObjectPtr<UStaticMeshComponent> RightDoor;
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Locker")
-	TObjectPtr<UInteractionPointComponent> InteractionPoint;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Locker")
-	bool bStartOpen = false;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Locker", meta = (Units = "deg"))
-	float LeftOpenYaw = 105.f;
-
+	/** The left door uses LidOpenRotation. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Locker", meta = (Units = "deg"))
 	float RightOpenYaw = -100.f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Locker", meta = (ClampMin = "0.05", Units = "s"))
-	float OpenDuration = 0.5f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Locker|Sound")
-	TObjectPtr<USoundBase> OpenSound;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Locker|Sound")
-	TObjectPtr<USoundBase> CloseSound;
-
-private:
-	void ApplyDoorRotation();
-
-	bool bOpen = false;
-
-	/** 0 = closed, 1 = fully open. */
-	float OpenAlpha = 0.f;
 };

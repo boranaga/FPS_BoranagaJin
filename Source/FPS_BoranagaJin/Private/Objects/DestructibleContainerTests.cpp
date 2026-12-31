@@ -20,6 +20,7 @@
 #include "Items/ItemPickUp.h"
 #include "ObjectPoolSubsystem.h"
 #include "Objects/DestructibleContainer.h"
+#include "Objects/SteelLocker.h"
 #include "SaveSystem/SaveGameArchive.h"
 #include "Serialization/MemoryReader.h"
 #include "Serialization/MemoryWriter.h"
@@ -47,7 +48,7 @@ namespace DestructibleContainerTests
 		ADestructibleContainer* Box = nullptr;
 		AItemPickUp* Item = nullptr;
 
-		FContainerScope()
+		explicit FContainerScope(const TCHAR* Class = TEXT("/Game/BORANAGA/Objects/Container/BP_DestructibleContainer.BP_DestructibleContainer_C"))
 		{
 			World = UWorld::CreateWorld(EWorldType::Game, false);
 			GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
@@ -61,7 +62,7 @@ namespace DestructibleContainerTests
 			Floor->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
 			Floor->FinishSpawning(FTransform(FRotator::ZeroRotator, FVector(0, 0, -50), FVector(100, 100, 1)));
 
-			Box = Spawn<ADestructibleContainer>(TEXT("/Game/BORANAGA/Objects/Container/BP_DestructibleContainer.BP_DestructibleContainer_C"), FVector::ZeroVector);
+			Box = Spawn<ADestructibleContainer>(Class, FVector::ZeroVector);
 			Item = SpawnItem(FVector(0, 0, 30));
 		}
 
@@ -254,6 +255,67 @@ bool FContainerSaveTest::RunTest(const FString& Parameters)
 	Load(Target.Box, Closed);
 	TestTrue(TEXT("Whole and closed again"), !Target.Box->IsDead() && Target.Mesh(TEXT("LidMesh"))->IsVisible() &&
 		Target.Mesh(TEXT("LidMesh"))->GetComponentTransform().Equals(ClosedPose, 0.01) && ADestructibleContainer::IsSealed(*Target.Item));
+	return true;
+}
+
+// ASteelLocker: the container with two doors. Front +Y.
+CONTAINER_TEST(FContainerLockerTest, "SteelLocker")
+bool FContainerLockerTest::RunTest(const FString& Parameters)
+{
+	const TCHAR* Class = TEXT("/Game/Fab/Furniture/BP_SteelLocker.BP_SteelLocker_C");
+	const FContainerScope Scope(Class);
+	if (!TestTrue(TEXT("Is a locker"), Cast<ASteelLocker>(Scope.Box) != nullptr)) { return false; }
+	const UStaticMeshComponent* Left = Scope.Mesh(TEXT("LidMesh"));
+	const UStaticMeshComponent* Right = Scope.Mesh(TEXT("RightDoor"));
+	const FTransform LeftClosed = Left->GetComponentTransform(), RightClosed = Right->GetComponentTransform();
+	const auto Value = [&](const TCHAR* Name) { return CastFieldChecked<FObjectPropertyBase>(Scope.Box->GetClass()->FindPropertyByName(Name))->GetObjectPropertyValue_InContainer(Scope.Box); };
+	const float MoveTime = CastFieldChecked<FFloatProperty>(Scope.Box->GetClass()->FindPropertyByName(TEXT("LidMoveTime")))->GetPropertyValue_InContainer(Scope.Box);
+	TestEqual(TEXT("The Blueprint keeps its OpenDuration"), MoveTime, 0.7f);
+	TestTrue(TEXT("and its sounds"), Value(TEXT("OpenSound")) && Value(TEXT("CloseSound")));
+	TestTrue(TEXT("Body and doors"), Scope.Mesh(TEXT("IntactMesh"))->GetStaticMesh() && Left->GetStaticMesh() && Right->GetStaticMesh() && Scope.Mesh(TEXT("BrokenMesh"))->GetStaticMesh());
+
+	TestTrue(TEXT("Closed doors seal the pickup"), Scope.Box->GetContents() == TArray<AItemPickUp*>{ Scope.Item } && ADestructibleContainer::IsSealed(*Scope.Item));
+	Scope.Box->SetLidOpen(true);
+	TestFalse(TEXT("Open doors do not"), ADestructibleContainer::IsSealed(*Scope.Item));
+	Scope.Tick(1.f);
+	TestTrue(TEXT("Both doors are open"), Left->GetRelativeRotation().IsNearlyZero() && FMath::IsNearlyEqual(Left->GetComponentRotation().Yaw, 105.0, 0.1) &&
+		FMath::IsNearlyEqual(Right->GetComponentRotation().Yaw, -100.0, 0.1) && Left->Bounds.Origin.Y > 30.0 && Right->Bounds.Origin.Y > 30.0);
+	TestTrue(TEXT("and stop"), !Scope.Box->IsActorTickEnabled());
+
+	// An open locker reacts to both doors, not to what is in it.
+	ACharacterPlayer* Player = Scope.Spawn<ACharacterPlayer>(TEXT("/Game/BORANAGA/Character/BP_PlayerCharacter.BP_PlayerCharacter_C"), FVector(0, 150, 100));
+	APlayerController* Controller = Scope.World->SpawnActor<APlayerController>();
+	Controller->Possess(Player);
+	const auto LookAt = [&](const FVector& Target)
+	{
+		FMinimalViewInfo View;
+		View.Location = FVector(0, 150, 160);
+		View.Rotation = (Target - View.Location).Rotation();
+		FCameraCacheEntry* Cache = FindFProperty<FStructProperty>(APlayerCameraManager::StaticClass(), TEXT("CameraCachePrivate"))
+			->ContainerPtrToValuePtr<FCameraCacheEntry>(Controller->PlayerCameraManager);
+		Cache->POV = View;
+		Cache->TimeStamp = 1.f;
+		return IInteractableInterface::Execute_CanInteract(Scope.Box, Player);
+	};
+	TestTrue(TEXT("Left door"), LookAt(Left->Bounds.Origin));
+	TestTrue(TEXT("Right door"), LookAt(Right->Bounds.Origin));
+	TestFalse(TEXT("Inside"), LookAt(FVector(20, 0, 60)));
+	Scope.Box->SetLidOpen(false);
+	Scope.Tick(1.f);
+	TestTrue(TEXT("Back in place"), Left->GetComponentTransform().Equals(LeftClosed, 0.01) && Right->GetComponentTransform().Equals(RightClosed, 0.01));
+
+	Scope.Break();
+	TestTrue(TEXT("Broken with both doors"), Scope.Box->IsDead() && !Scope.Mesh(TEXT("IntactMesh"))->IsVisible() && !Left->IsVisible() && !Right->IsVisible() &&
+		Right->GetCollisionEnabled() == ECollisionEnabled::NoCollision && Scope.Mesh(TEXT("BrokenMesh"))->IsVisible());
+	TestTrue(TEXT("The pickup is free"), Scope.Item->GetCarryBody() && !ADestructibleContainer::IsSealed(*Scope.Item));
+	Scope.Tick(4.f);
+	const double Bottom = Scope.Item->GetItemBox().TransformBy(Scope.Item->GetActorTransform()).Min.Z;
+	TestTrue(FString::Printf(TEXT("Lies on the floor (%.1f)"), Bottom), FMath::Abs(Bottom) < 3.0);
+	Scope.Box->RestoreDestructibleObject();
+	TestTrue(TEXT("Restored with both doors"), Left->IsVisible() && Right->IsVisible() && Right->GetCollisionEnabled() == ECollisionEnabled::QueryAndPhysics);
+
+	const ADestructibleContainer* Other = Scope.Spawn<ADestructibleContainer>(Class, FVector(500, 0, 0));
+	TestTrue(TEXT("Each has its own ID for the save game"), Other->GetInstanceID().IsValid() && Other->GetInstanceID() != Scope.Box->GetInstanceID());
 	return true;
 }
 

@@ -75,11 +75,12 @@ AThrowableTrajectoryIndicator → BP_ThrowableTrajectoryIndicator   조준 중 �
 | R | 던지는 방식 전환 (Upward ↔ Downward) | `ToggleFireMode()` |
 
 ```text
-Unequiped ─ Equip ─▶ Switching ─(1초)─▶ Idle ◀─ 우클릭 ─▶ Aiming ─ 좌클릭 ─▶ Firing ─(1.0초)─▶ Idle
+Unequiped ─ Equip ─▶ Switching ─(0.4초)─▶ Idle ◀─ 우클릭 ─▶ Aiming ─ 좌클릭 ─▶ Firing ─(1.0초)─▶ Idle
 ```
 
 - 입력은 장착이 끝난 뒤(`OnEquipEnded`)에 연결하고, 해제가 끝나면(`OnUnequipEnded`) 제거한다.
 - `Firing`과 `Charging`에서는 무기를 교체할 수 없다(`CanBeUnequipped`).
+- 장착과 해제에 걸리는 시간은 둘 다 `WeaponSwitchingRate`(0.4초)다. DataTable이 아니라 `ThrowableWeapon.h`의 기본값이고, BP마다 따로 덮어쓸 수 있다. 총에서 바꿀 때는 총을 넣는 시간(`AWeapon::WeaponSwitchingRate`, 1초)이 먼저 지난다.
 - 메뉴가 열려 입력이 막히면 `OnGameplayItemInputBlockChanged()`가 타이머를 지우고 Idle로 되돌린다. 발사 전이면 던져지지 않고 수량도 줄지 않는다.
 - `Reloading`, `Charging`, 점사, 히트스캔은 총에서 가져온 코드다. 현재 데이터는 쓰지 않는다. 점사와 차지도 단발과 같은 발사 함수를 거치므로 신관이 정상으로 시작한다.
 
@@ -210,7 +211,7 @@ SpawnFromPool → InitProjectile (데이터 적용, 충돌 설정)
 
 - 충돌: `ReportProjectileImpact`. 0.12초 안에 1m 이내에서 다시 난 충돌은 한 번으로 친다.
 - 효과 발동: `ReportPayloadActivation`. Enemy는 방향을 모르는 위험 신호로 처리한다.
-- 두 소음 모두 크기 2.0, 범위 3000cm다. 던지는 동작 자체의 소음(`ReportFiringSoundToAI`)은 주석 처리되어 있다.
+- 두 소음 모두 크기 2.0, 범위 2500cm다. 던지는 동작 자체의 소음(`ReportFiringSoundToAI`)은 주석 처리되어 있다.
 
 ## 7. 팔 모션과 손의 메시
 

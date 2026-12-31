@@ -304,6 +304,7 @@ void UEnemyStateMachineComponent::TickComponent(
 	{
 		AIController = Cast<AEnemyBaseAIController>(Enemy->GetController());
 	}
+	UpdateGaze(DeltaTime);
 	if (UpdateFlashStun(DeltaTime))
 	{
 		ApplyStateMovementSpeed(DeltaTime, true);
@@ -385,7 +386,9 @@ float UEnemyStateMachineComponent::SelectBaseMovementSpeed(EEnemyStateType State
 	case EEnemyStateType::Investigate: return InvestigateMovementSpeed;
 	case EEnemyStateType::Search:      return InvestigateMovementSpeed;
 	case EEnemyStateType::Observe:     return ObserveMovementSpeed;
-	case EEnemyStateType::Stalk:       return StalkMovementSpeed;
+	case EEnemyStateType::Stalk:
+		if (!IsCreeping()) { return StalkMovementSpeed; }
+		return CreepPhase == EEnemyCreepPhase::ToCover ? RelocateMovementSpeed : GetStrategySettings().CreepSpeed;
 	case EEnemyStateType::Relocate:    return RelocateMovementSpeed;
 	case EEnemyStateType::AmbushWait:  return 0.f;
 	case EEnemyStateType::Deceive:

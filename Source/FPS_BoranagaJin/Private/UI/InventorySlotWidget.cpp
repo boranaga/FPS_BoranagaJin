@@ -315,6 +315,8 @@ void UInventorySlotWidget::DisplayItemTool()
     if (!ItemToolWidget->IsInViewport()) ItemToolWidget->ResetHoverState();
     ItemToolWidget->SetVisibility(ESlateVisibility::Visible);
     if (!ItemToolWidget->IsInViewport() && !ItemToolWidget->AddToPlayerScreen(4)) { HideItemTool(); return; }
+    const AItem* Item = CurrentItem.Get();
+    ItemToolWidget->SetItemName(IsValid(Item) ? Item->GetItemDisplayName() : FText::GetEmpty());
     RefreshToolActions();
     ItemToolWidget->ForceLayoutPrepass();
 }

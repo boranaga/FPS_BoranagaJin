@@ -4,8 +4,8 @@
 | --- | --- |
 | 프로젝트 | Unreal Engine FPS (`FPS_BORANAGAJIN`) |
 | 목표 엔진 | Unreal Engine 5.7 / C++ 중심 |
-| 문서 버전 | 1.23 (신체 부위별 피격 반응) |
-| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황), 2026-12-22 (v1.3 Phase 4), 2026-12-22 (v1.4 Phase 5), 2026-12-26 (v1.5 Flee 수정), 2026-12-26 (v1.6 Patrol 수정), 2026-12-26 (v1.7 문 열기), 2026-12-26 (v1.8 Hearing 설명), 2026-12-26 (v1.9 도착 판정 수정), 2026-12-26 (v1.10 Flee 중 문 열기), 2026-12-27 (v1.11 문소리 반응), 2026-12-28 (v1.12 섬광탄과 연막탄), 2026-12-28 (v1.13 소음기 총성), 2026-12-28 (v1.14 화염병과 불길), 2026-12-29 (v1.15 자동문 통과), 2026-12-29 (v1.16 가스 분사에 당황), 2026-12-29 (v1.17 플레어의 빛), 2026-12-29 (v1.18 케미라이트 조사), 2026-12-30 (v1.19 방 온도), 2026-12-30 (v1.20 수리 소음), 2026-12-30 (v1.21 숨소리), 2026-12-30 (v1.22 조준 회피), 2026-12-31 (v1.23 부위별 피격 반응) |
+| 문서 버전 | 1.25 (뒤돌면 다가오기) |
+| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황), 2026-12-22 (v1.3 Phase 4), 2026-12-22 (v1.4 Phase 5), 2026-12-26 (v1.5 Flee 수정), 2026-12-26 (v1.6 Patrol 수정), 2026-12-26 (v1.7 문 열기), 2026-12-26 (v1.8 Hearing 설명), 2026-12-26 (v1.9 도착 판정 수정), 2026-12-26 (v1.10 Flee 중 문 열기), 2026-12-27 (v1.11 문소리 반응), 2026-12-28 (v1.12 섬광탄과 연막탄), 2026-12-28 (v1.13 소음기 총성), 2026-12-28 (v1.14 화염병과 불길), 2026-12-29 (v1.15 자동문 통과), 2026-12-29 (v1.16 가스 분사에 당황), 2026-12-29 (v1.17 플레어의 빛), 2026-12-29 (v1.18 케미라이트 조사), 2026-12-30 (v1.19 방 온도), 2026-12-30 (v1.20 수리 소음), 2026-12-30 (v1.21 숨소리), 2026-12-30 (v1.22 조준 회피), 2026-12-31 (v1.23 부위별 피격 반응), 2026-12-31 (v1.24 총성 거리) |
 | 코드 기준 | Git `c5a5159` (Enemy 관련 소스는 `8af2420` 이후 변경 없음) |
 | 대상 | 우주선 내부의 고지능 괴물 크리쳐 Enemy AI |
 | 권장 경로 | `Docs/EnemyAI_Design.md` |
@@ -552,11 +552,12 @@ $$d \le \min(\text{HearingRange},\ \text{MaxRange}) \times \text{Loudness}$$
 | 문 열기 | `Door` | 1.0 | 1200 | 12m |
 | 문 닫기 | `Door` | 1.2 | 1200 | 14.4m |
 | 캐비닛 문 열기 / 닫기 | `Door` | 1.0 / 1.2 | 400 | 4m / 4.8m |
-| 총성 | `CN_` (Gunshot) | 2.0 | 3000 | 60m, 이후 3.4.3의 2차 판정 |
+| 총성 (저격총 제외) | `CN_` (Gunshot) | 2.5 | 3000 | 75m, 이후 3.4.3의 2차 판정 |
+| 총성 (저격총) | `CN_` (Gunshot) | 3.0 | 6000 | 105m, 이후 3.4.3의 2차 판정으로 다른 총과 같음 |
 | 총성 (소음기) | `CN_` (Gunshot) | 0.5 | 3000 | 15m, 이후 3.4.3의 2차 판정으로 약 14.1m |
-| 탄환 착탄 | `CN_` (ProjectileImpact) | 2.0 | 3000 | 위와 같음 |
-| 투척물 충돌 | `CN_` (ProjectileImpact, 방향 추정 안 함) | 2.0 | 3000 | 위와 같음 |
-| 수류탄, 섬광탄, 연막탄 작동 | `CN_` (PayloadActivation) | 2.0 | 3000 | 위와 같음 |
+| 탄환 착탄 | `CN_` (ProjectileImpact) | 2.0 | 2500 | 50m, 이후 3.4.3의 2차 판정으로 약 47m |
+| 투척물 충돌 | `CN_` (ProjectileImpact, 방향 추정 안 함) | 2.0 | 2500 | 위와 같음 |
+| 수류탄, 섬광탄, 연막탄 작동 | `CN_` (PayloadActivation) | 2.0 | 2500 | 위와 같음 |
 | Enemy가 건드린 물리 소품 | `EnemyProp` | 1.0 | 1500 | Enemy 소리로 분류되어 무시됨 |
 
 - 발소리 값은 게이트 기준 속도로 움직일 때다. 더 느리게 걸으면 속도 비율만큼 줄어든다.
@@ -570,20 +571,21 @@ $$d \le \min(\text{HearingRange},\ \text{MaxRange}) \times \text{Loudness}$$
 
 전투 소음은 `TryHearCombatNoise`에서 한 번 더 판정한다. 귀 위치는 Enemy 중심에서 위로 75cm다.
 
-$$R = \min(\text{CombatHearingRange},\ \text{MaxRange} \times \text{Loudness}) = \min(5000,\ 6000) = 5000\text{cm}$$
+$$R = \min(\text{CombatHearingRange},\ \text{MaxRange} \times \text{Loudness}) = \min(7500,\ 7500) = 7500\text{cm}$$
 
 $$A = \left(1 - \frac{d}{R}\right) \times \begin{cases}1 & \text{가려지지 않음}\\ 0.55 & \text{사이에 벽이 있음}\end{cases}$$
 
-`A`가 `MinimumAudibility`(0.06) 이상이면 들은 것으로 본다. 벽은 `ECC_Visibility` 트레이스로 확인하고, 소리 위치 35cm 이내의 충돌은 벽으로 치지 않는다. 결과적으로 최대 거리는 트인 곳에서 약 47m, 벽 너머에서 약 44.5m다. 소음기를 붙인 총성은 `R`이 1500cm가 되어 각각 약 14.1m, 13.4m다. 착탄 소리는 소음기의 영향을 받지 않는다.
+`A`가 `MinimumAudibility`(0.06) 이상이면 들은 것으로 본다. 벽은 `ECC_Visibility` 트레이스로 확인하고, 소리 위치 35cm 이내의 충돌은 벽으로 치지 않는다. 결과적으로 총성의 최대 거리는 트인 곳에서 약 70.5m, 벽 너머에서 약 66.8m다(v1.24에서 확대. 전에는 약 47m, 44.5m). 소음기를 붙인 총성은 `R`이 1500cm가 되어 각각 약 14.1m, 13.4m다. 착탄과 투척물은 `R`이 5000cm라 약 47m, 44.5m다. 착탄 소리는 소음기의 영향을 받지 않는다.
 
 총성 위치는 `EstimateGunshotLocation`이 방향과 거리에 오차를 넣어 추정한다. 오차 반경은 `Lerp(800, 120, A)`cm다.
 
 | 거리 | 트인 곳 A / 오차 | 벽 너머 A / 오차 |
 | --- | --- | --- |
-| 10m | 0.80 / 2.6m | 0.44 / 5.0m |
-| 20m | 0.60 / 3.9m | 0.33 / 5.8m |
-| 30m | 0.40 / 5.3m | 0.22 / 6.5m |
-| 40m | 0.20 / 6.6m | 0.11 / 7.3m |
+| 10m | 0.87 / 2.1m | 0.48 / 4.8m |
+| 20m | 0.73 / 3.0m | 0.40 / 5.3m |
+| 30m | 0.60 / 3.9m | 0.33 / 5.8m |
+| 40m | 0.47 / 4.8m | 0.26 / 6.3m |
+| 60m | 0.20 / 6.6m | 0.11 / 7.3m |
 
 - **연사:** `GunshotMemoryDuration`(10초) 안에 다시 들으면 기존 추정에 새 추정을 35% 섞는다.
 - **착탄으로 보정:** 튕기지 않은 탄환의 진행 방향을 거꾸로 따라간 선 쪽으로 총성 추정을 25% 옮긴다. 보정 거리가 7m를 넘으면 쓰지 않는다.
@@ -650,7 +652,7 @@ $$A = \left(1 - \frac{d}{R}\right) \times \begin{cases}1 & \text{가려지지 �
 | 총성 | 무기 블루프린트 > `FiringSoundLoudness`, `FiringSoundRange`. 소음기는 `BP_WeaponSuppressorAttachmentItem` > `NoiseLoudnessMultiplier` ([무기 부착물](WeaponAttachment_System.md) 6장) |
 | 착탄과 투척물 | 발사체 블루프린트 > `ProjectileHitNoiseLoudness`, `ProjectileHitNoiseRange` |
 
-- 총성의 실제 상한은 `CombatHearingRange`(5000)다. `FiringSoundRange x FiringSoundLoudness`를 5000 아래로 낮춰야 무기별 차이가 생긴다. 지금은 확인한 무기 5종의 값이 모두 같아 권총과 로켓 런처가 같은 거리에서 들린다.
+- 전투 소음의 상한은 `CombatHearingRange`(7500)다. 총성을 더 멀리 들리게 하려면 이 값과 `FiringSoundLoudness`를 함께 올린다. 하나만 올리면 다른 쪽에 막힌다. 저격총(`BP_Weapon_SniperRifle`)만 자체 값(3.0, 6000)을 쓰지만 상한에 걸려 다른 총과 같은 거리에서 들린다.
 - 재장전 소리 값(`ReloadingSoundLoudness`, `ReloadingSoundRange`)은 `Weapon.h`에만 있고 에디터에 노출되어 있지 않다.
 - `ai.Enemy.DrawMemory 1`은 Hearing Evidence를 하늘색 구와 오차 원으로 표시한다. `ai.Enemy.LogTransitions 1`은 `HearingClue`, `CombatNoiseClue`, `ImpactHazard` 사유로 전환을 기록한다. 머리 위 디버그 표시를 켜면(M 키) 총성 추정 위치가 하늘색, 착탄 지점이 빨간색 구로 보인다.
 
@@ -2114,6 +2116,91 @@ Enemy가 들숨과 날숨 소리를 낸다. 전체 설명과 조정 방법은 [E
 - 절뚝거림은 속도로만 표현한다. 전용 걷기 애니메이션이 없다.
 - `AttackMontage`가 비어 있고 공격 피해가 시작과 동시에 들어가므로, 공격이 끊기는 효과는 지금은 다음 공격이 늦어지는 것으로만 나타난다.
 
+### 12.29. 뒤돌면 다가오기: Creep (2026-12-31, v1.25)
+
+플레이어와 마주쳐 서로 본 뒤 플레이어가 뒤돌면, Enemy가 소리를 죽이고 등 뒤로 천천히 다가온다. 다시 돌아보면 상황에 따라 멈추거나 엄폐물 뒤로 숨는다.
+
+**왜 따로 만들었나:** Stalk은 플레이어와 6~14m를 유지하고 6m 안으로는 다가가지 않는다. 플레이어가 보이면서 5m(`DirectChaseOverrideDistance`) 이내면 시선과 상관없이 바로 Chase가 된다. 그래서 등 뒤까지 몰래 다가오는 행동이 나올 수 없었다.
+
+**흐름:**
+
+| 단계 | 조건 | 동작 |
+| --- | --- | --- |
+| 1. 마주침 | Enemy가 플레이어를 보고 있고, 플레이어의 시선이 Enemy에서 25도 이내로 합계 0.5초 이상. 마지막으로 본 뒤 10초 동안 기억 | 기억만 한다. 하던 Observe나 Stalk을 계속한다 |
+| 2. 뒤돎 | 시선이 100도 이상 벗어난 채 0.4초 유지, 거리 5~20m, Observe나 Stalk 중 | 하던 계획을 바꿔 Creep 시작 |
+| 3. 접근 (`Approach`) | 시선이 60도 밖 | 150cm/s로 플레이어의 등 뒤 1m를 향해 이동 |
+| 4. 돌아봄 | 시선이 60도 이내로 돌아옴 | 일단 멈추고(`Freeze`) 0.3초 뒤 아래 표에 따라 한 번 고른다 |
+| 5. 도달 | 공격 거리 안 | 경고(Alert) 0.35초 뒤 Chase와 Attack |
+
+각도는 수평 방향만 본다. 위아래를 보는 것은 뒤돈 것이 아니다.
+
+**돌아봤을 때 멈출지 숨을지:**
+
+| 상황 | 행동 |
+| --- | --- |
+| 5m 이내 | 멈춘다. 1.5초 이상 똑바로(25도 이내) 바라보면 경고 뒤 덮친다 |
+| 5~9m | 멈춘다. 플레이어가 총으로 조준하고 있거나 Enemy 체력이 50% 이하면 숨는다 |
+| 9m 이상 | 숨는다 |
+| 숨어야 하는데 7m 안에 갈 수 있는 엄폐물이 없음 | 멈춘다 |
+| 5m보다 먼 곳에 멈춰 있는데 1.5초 이상 똑바로 바라봄 | 엄폐물이 있으면 숨고, 없으면 Creep을 끝내고 다른 전략을 고른다 |
+
+- 멈춘 동안 플레이어를 바라보고 서 있다. 시선이 75도 밖으로 벗어나면 다시 접근한다.
+- 엄폐물은 플레이어의 눈에서 몸 가운데, 머리, 양쪽이 모두 가려지는 가장 가까운 곳이다. 플레이어에게서 5m 이내, 닫힌 문, 불길, 플레어 빛을 지나는 곳은 제외한다. `RelocateMovementSpeed`(360)로 이동한다.
+- 엄폐물 뒤에서 2~4초 기다린 뒤 마지막으로 본 위치로 다시 다가간다. 한 번의 Creep에서 두 번까지만 숨는다. 그 뒤에는 멈추기만 한다.
+- 엄폐물 뒤에서 다시 눈에 띄었을 때 5m 이내면 경고 뒤 덮친다.
+
+**끝나거나 시작하지 않는 경우:**
+
+- 20초(숨는 시간 제외)가 지나거나 거리가 25m를 넘으면 끝낸다. 끝난 뒤 15초 동안 다시 시작하지 않는다.
+- 플레이어가 시야에서 사라지면 마지막으로 본 위치까지 가고, 없으면 끝내 Decision이 다음 전략을 고른다.
+- 최근 3초 안에 맞았으면 시작하지 않고, 도중에 맞으면 Chase가 된다. 도주, 섬광, 불길, 가스, 플레어, 조준 회피는 지금처럼 먼저 처리한다. 엄폐물로 가는 중에는 조준 회피를 하지 않는다.
+- 플레어 빛 안의 플레이어에게는 시작하지 않는다.
+- 전략 모드(`bEnableStrategicAI`)의 Enemy만 한다. 지금은 `BP_EnemyMonster_B`다.
+
+**정보 공정성:** 시선은 `bTargetCurrentlyVisible`일 때만 읽는다. 벽 너머에서 돌아선 것은 알 수 없다.
+
+**구현:**
+
+| 파일 | 변경 |
+| --- | --- |
+| `EnemyGazeTracker.h` (신규) | 시선 각도와 마주침, 뒤돎, 응시 시간. World 없이 테스트할 수 있는 구조체 |
+| `EnemyStateMachineComponent_Creep.cpp` (신규) | 시작, 접근, 멈춤, 엄폐물 찾기, 숨기, 덮치기 |
+| `EnemyStateMachineComponent.h/.cpp`, `_Strategic.cpp` | 매 Tick 시선 기록, Stalk State에서 Creep 실행, Creep 속도. Creep 중에는 5m 이내 즉시 Chase(D9)를 적용하지 않는다 |
+| `EnemyStateMachineComponent_AimDodge.cpp` | 엄폐물로 가는 중에는 회피하지 않음 |
+| `EnemyStrategyTypes.h`, `EnemyUtilityEvaluator.cpp`, `EnemyDecisionComponent.h/.cpp` | `EEnemyStrategy::Creep`, `StartCreep()`, 쿨다운. 점수 경쟁에는 들어가지 않고 뒤돎으로만 시작한다 |
+| `EnemyStrategySettings.h/.cpp` | `Creep` 설정값과 검증 |
+| `EnemyDebugPanelSubsystem.cpp` | 디버그 패널(N 키)에 `Gaze 134 deg  approach` 표시 |
+| `Tests/EnemyCreepTests.cpp` (신규) | 아래 검증 |
+
+새 State가 아니라 Stalk State에서 실행하는 별도 계획이다. 문 열기, 무음 음성, 작은 숨소리가 그대로 적용된다. 발소리는 느린 속도에 맞춰 작게(볼륨 0.45) 난다.
+
+**설정:** `DT_EnemyStrategy` > `Creep`
+
+| 값 | 기본값 | 설명 |
+| --- | --- | --- |
+| `bEnableCreep` | 켜짐 | 끄면 이 행동을 하지 않는다 |
+| `CreepLookAngle` / `CreepContactSeconds` / `CreepContactMemory` | 25도 / 0.5초 / 10초 | 마주침으로 보는 각도, 시간, 기억 시간 |
+| `CreepTurnAngle` / `CreepTurnSeconds` | 100도 / 0.4초 | 뒤돈 것으로 보는 각도와 시간 |
+| `CreepFreezeAngle` / `CreepResumeAngle` | 60도 / 75도 | 멈추는 각도와 다시 움직이는 각도 |
+| `CreepReactSeconds` / `CreepCaughtSeconds` | 0.3초 / 1.5초 | 멈출지 숨을지 고르는 시간, 들킨 것으로 보는 시간 |
+| `CreepMinStartDistance` / `CreepMaxStartDistance` / `CreepMaxDistance` | 500 / 2000 / 2500cm | 시작 거리와 포기 거리 |
+| `CreepSpeed` | 150cm/s | 접근 속도 |
+| `CreepRepathInterval` | 0.5초 | 목표 갱신 간격 |
+| `CreepMaxSeconds` / `CreepCooldown` | 20초 / 15초 | 최대 시간과 다시 시작하기까지의 시간 |
+| `CreepHideDistance` / `CreepHideHealth` | 900cm / 0.5 | 이 거리 이상이거나 체력 비율이 이 이하면 숨기를 고른다 |
+| `CreepHideMaxPath` | 700cm | 엄폐물까지의 최대 경로 |
+| `CreepHideMinSeconds` / `CreepHideMaxSeconds` / `CreepMaxHides` | 2초 / 4초 / 2회 | 숨어 있는 시간과 횟수 |
+
+**결정 (2026-12-31, 사용자):** 1 지켜보는 중에만 시작(A), 2 멈춤(A)과 숨기(C)를 상황에 따라 선택, 3 공격 거리까지 와서 공격(A), 4 작은 발소리와 숨소리 유지(A), 5 항상 시작하고 15초 쿨다운(A).
+
+**검증:** `FPS.EnemyAI.Creep` 8개 통과(Gaze, Approach, Rules, Freeze, Pounce, Cover, Interrupt, Senses). `Senses`는 실제 `BP_EnemyMonster_B`의 시각과 전략으로 12~18m에서 마주친 뒤 뒤도는 상황을 5번 돌리며, 확인한 실행에서는 5번 모두 접근을 시작했다. `FPS.EnemyAI` 전체 73개와 `FPS.Throwable`, `FPS.Weapon`, `FPS.Gas`, `FPS.Fire` 46개도 통과했다.
+
+**남은 점:**
+
+- PIE에서 느낌과 실제 맵의 엄폐물 선택을 확인하지 않았다.
+- Enemy의 `AudioDataAsset`이 비어 있으면 덮치기 전 경고 소리(Alert)가 들리지 않는다. 시간 0.35초는 그대로 적용된다.
+- 처음 마주친 거리가 5m 이내면 지금처럼 바로 Chase가 되므로 Creep이 나오지 않는다.
+
 ## 13. 검증 계획 및 수용 기준
 
 ### 13.1. 자동화 테스트 (수학/전환/수명주기)
@@ -2199,7 +2286,7 @@ Enemy가 들숨과 날숨 소리를 낸다. 전체 설명과 조정 방법은 [E
 - D6: 수치와 신규 클래스 이름은 구현·플레이테스트에서 확인할 출발점이며, 현재 소스의 확정 API가 아니다.
 - D7 (v1.1): 신규 State는 `EEnemyStateType` 끝에 append한다. 기존 12개 값과 순서는 바꾸지 않는다.
 - D8 (v1.1): 모든 상태 변경은 `RequestStateTransition`(사유·우선순위·PlanId)으로만 한다. `SetState`는 private 구현 세부로 내린다.
-- D9 (v1.1): 전략 모드에서도 근거리 발견·최근 피격·공격 범위는 즉시 Chase(P4)한다. 전략 계층은 "거리가 있고 안전한 발견"에서만 행동을 바꾼다.
+- D9 (v1.1): 전략 모드에서도 근거리 발견·최근 피격·공격 범위는 즉시 Chase(P4)한다. 전략 계층은 "거리가 있고 안전한 발견"에서만 행동을 바꾼다. 예외: Creep 중에는 거리만으로 Chase하지 않는다(v1.25, §12.29).
 - D10 (v1.1): 신규 State 구현은 같은 클래스의 별도 번역 단위(`EnemyStateMachineComponent_Strategic.cpp`)에 둔다. Action Handler 클래스 분리는 MVP 이후 필요할 때 검토한다.
 - D11 (v1.1): Room 그래프는 기존 `ARoom`(가스 전파용 Doors/Neighbors)을 읽어 만들고, Room이 없는 공간만 `AEnemySearchZone`으로 보완한다.
 
@@ -2284,3 +2371,5 @@ v1.1 문서 작업에서 정적 분석으로 끝낸 항목은 체크했다. 나�
 | 1.21 | 2026-12-30 | Enemy 숨소리: §12.26 추가(상태, 속도, 스태미나, 부상에 따른 호흡, 은밀 상태는 무음), `FPS.EnemyAI.Breathing` 테스트 3개, §2.5.5 갱신 |
 | 1.22 | 2026-12-30 | 조준 회피: §12.27 추가(조준을 알아차리는 조건, 옆으로 이탈, 엄폐 자리 우선, 재발동 제한), `FPS.EnemyAI.AimDodge` 테스트 5개, §3.4.4와 §13.2 갱신 |
 | 1.23 | 2026-12-31 | 신체 부위별 피격 반응: §12.28 추가(부위 판정, 부위별 반응, 헤드샷 피해가 적용되도록 수정), `FPS.EnemyAI.HitReaction` 테스트 5개, §13.2 갱신 |
+| 1.24 | 2026-12-31 | 총성 인지 거리 확대: 약 47m에서 70.5m(§3.4.2, §3.4.3, §3.4.6). 소음기, 착탄, 투척물, 폭발의 거리는 유지. `FPS.EnemyAI.Hearing.Gunshot` 테스트 추가 |
+| 1.25 | 2026-12-31 | 뒤돌면 다가오기: §12.29 추가(시선 기록, 등 뒤 접근, 멈춤과 숨기 선택, 덮치기), 전략 `Creep` 추가, `FPS.EnemyAI.Creep` 테스트 8개, D9 갱신 |

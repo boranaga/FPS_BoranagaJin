@@ -400,7 +400,7 @@ protected:
 	float ProjectileHitNoiseLoudness = 2.0f;
 
 	UPROPERTY(EditAnywhere, Category = "Noise")
-	float ProjectileHitNoiseRange = 3000.f;
+	float ProjectileHitNoiseRange = 2500.f;
 protected:
 	/** Legacy AI Perception cue ONLY for payload activation; not for impact collisions. */
 	void ReportNoiseToAI();
