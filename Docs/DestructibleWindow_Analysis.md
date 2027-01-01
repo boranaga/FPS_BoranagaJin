@@ -1264,6 +1264,8 @@ NS_GasJet(가스 파이프 분출, 2026-11-27 커밋)은 이미 필요한 뼈대
 
 모듈의 입출력 핀은 그대로 두고 HLSL만 바꿔 궤적과 모양을 새로 정의했다. 엔진 Python에는 Niagara 그래프 편집 API가 없어서 새 모듈을 붙이는 것보다 이 방법이 안전하다. 원본 NS_GasJet은 수정하지 않았다.
 
+> 2027-01-01: NS_GasJet은 에미터 2개(줄기, 구름)짜리 새 이펙트로 바뀌었다(`Tools/Gas/create_gas_jet.py`). 위 뼈대를 가진 이전 이펙트는 `NS_GasJet_Base`로 남아 있고, 복제하는 스크립트들은 이제 이것을 복제한다.
+
 ### 15.3 이펙트 원리
 
 ![Window air leak preview](Images/WindowAirLeak_Preview.png)

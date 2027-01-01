@@ -9,6 +9,49 @@
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Application/NavigationConfig.h"
+#include "Blueprint/WidgetTree.h"
+#include "Components/BackgroundBlur.h"
+#include "Components/BackgroundBlurSlot.h"
+#include "Components/Border.h"
+#include "Components/CanvasPanel.h"
+#include "Components/CanvasPanelSlot.h"
+
+bool UPlayerDisplayWidget::Initialize()
+{
+    if (!Super::Initialize()) return false;
+    UCanvasPanel* Root = WidgetTree ? Cast<UCanvasPanel>(WidgetTree->RootWidget) : nullptr;
+    if (IsDesignTime() || !Root) return true;
+
+    BackgroundBlur = WidgetTree->ConstructWidget<UBackgroundBlur>();
+    BackgroundShade = WidgetTree->ConstructWidget<UBorder>();
+    // Drops on the background still have to reach this widget.
+    BackgroundBlur->SetVisibility(ESlateVisibility::HitTestInvisible);
+    UBackgroundBlurSlot* ShadeSlot = Cast<UBackgroundBlurSlot>(BackgroundBlur->AddChild(BackgroundShade));
+    ShadeSlot->SetPadding(FMargin(0.f));
+    ShadeSlot->SetHorizontalAlignment(HAlign_Fill);
+    ShadeSlot->SetVerticalAlignment(VAlign_Fill);
+    UCanvasPanelSlot* BlurSlot = Root->AddChildToCanvas(BackgroundBlur);
+    BlurSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+    BlurSlot->SetOffsets(FMargin(0.f));
+    BlurSlot->SetZOrder(-1);
+    UpdateBackground();
+    return true;
+}
+
+void UPlayerDisplayWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+    Super::NativeTick(MyGeometry, InDeltaTime);
+    if (OpenTime >= BackgroundFadeTime) return;
+    OpenTime += InDeltaTime;
+    UpdateBackground();
+}
+
+void UPlayerDisplayWidget::UpdateBackground()
+{
+    const float Alpha = BackgroundFadeTime > 0.f ? FMath::Clamp(OpenTime / BackgroundFadeTime, 0.f, 1.f) : 1.f;
+    if (BackgroundBlur) BackgroundBlur->SetBlurStrength(BackgroundBlurStrength * Alpha);
+    if (BackgroundShade) BackgroundShade->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, BackgroundDarkness * Alpha));
+}
 
 void UPlayerDisplayWidget::NativePreConstruct()
 {
@@ -119,6 +162,8 @@ void UPlayerDisplayWidget::OpenInventory()
 {
     ConfigureInventories();
     bInventoryOpen = true;
+    OpenTime = 0.f;
+    UpdateBackground();
     DisableInventoryTabNavigation();
     SetInventoryInteractionEnabled(true);
     ShowMouseCursor();

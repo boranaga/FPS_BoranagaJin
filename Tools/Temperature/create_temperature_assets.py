@@ -88,7 +88,7 @@ GasColor = float4(1.0, 1.0, 1.0, 0.045 * in01 * (1.0 - t) * (1.0 - t));
 """
 NS = FX + "/NS_BreathVapor"
 if not E.does_asset_exist(NS):
-    assert E.duplicate_asset("/Game/BORANAGA/Effect/Gas/NS_GasJet", NS)
+    assert E.duplicate_asset("/Game/BORANAGA/Effect/Gas/NS_GasJet_Base", NS)
 base = NS + ".NS_BreathVapor"
 for module, code in (("GasJetSpawn", SPAWN), ("GasJetUpdate", UPDATE)):
     node = unreal.find_object(None, "%s:%s.NiagaraScriptSource_0.NiagaraGraph_0.NiagaraNodeCustomHlsl_0" % (load(NS) and base, module))

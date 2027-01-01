@@ -80,6 +80,8 @@ bool FEnemyHitReactionPartsTest::RunTest(const FString& Parameters)
 	for (const FCase& Case : Cases)
 	{
 		TestEqual(FString::Printf(TEXT("Part of %s"), Case.Bone), PartName(Enemy->GetBodyPart(Case.Bone)), PartName(Case.Part));
+		// Only SK_Monster_B has the small arms on the back.
+		if (FString(Case.Bone).StartsWith(TEXT("u_")) && !Enemy->GetMesh()->GetBodyInstance(Case.Bone)) { continue; }
 		int32 Right = 0;
 		FString Line = Case.Bone;
 		for (const TPair<const TCHAR*, FVector>& Direction : Directions)

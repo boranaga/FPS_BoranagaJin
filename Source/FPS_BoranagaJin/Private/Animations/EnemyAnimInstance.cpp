@@ -133,7 +133,33 @@ namespace
 				const FQuat Rotation = Leg.Foot.GetRotation();
 				SolveLimb(Space, Leg.Bones[0], Leg.Bones[1], Leg.Bones[2], Leg.Knee + FVector(0.0, 60.0, 0.0), Leg.Foot.GetLocation(), &Rotation);
 			}
+			LiftHands(Pose, Space);
 			FCSPose<FCompactPose>::ConvertComponentPosesToLocalPoses(Space, Pose);
+		}
+
+		/** Long arms reach the floor when the body goes down. The hands then rest on it, and the elbows bend out. */
+		static void LiftHands(const FCompactPose& Pose, FCSPose<FCompactPose>& Space)
+		{
+			for (const double Side : { 1.0, -1.0 })
+			{
+				const TCHAR* Letter = Side > 0.0 ? TEXT("l") : TEXT("r");
+				const FCompactPoseBoneIndex Upper = FindBone(Pose, *FString::Printf(TEXT("upperarm_%s"), Letter)), Lower = FindBone(Pose, *FString::Printf(TEXT("lowerarm_%s"), Letter)), End = FindBone(Pose, *FString::Printf(TEXT("hand_%s"), Letter));
+				if (!Pose.IsValidIndex(Upper) || !Pose.IsValidIndex(Lower) || !Pose.IsValidIndex(End)) { continue; }
+				const FTransform Hand = Space.GetComponentSpaceTransform(End);
+				double Lowest = Hand.GetLocation().Z;
+				for (const TCHAR* Finger : { TEXT("index"), TEXT("middle"), TEXT("ring"), TEXT("pinky"), TEXT("thumb") })
+				{
+					const FCompactPoseBoneIndex Before = FindBone(Pose, *FString::Printf(TEXT("%s_02_%s"), Finger, Letter)), Last = FindBone(Pose, *FString::Printf(TEXT("%s_03_%s"), Finger, Letter));
+					if (!Pose.IsValidIndex(Before) || !Pose.IsValidIndex(Last)) { continue; }
+					// The last bone is about as long as the one before it.
+					const double Z = Space.GetComponentSpaceTransform(Last).GetLocation().Z;
+					Lowest = FMath::Min(Lowest, Z + FMath::Min(0.0, Z - Space.GetComponentSpaceTransform(Before).GetLocation().Z));
+				}
+				if (Lowest >= 0.5) { continue; }
+				const FQuat Rotation = Hand.GetRotation();
+				const FVector Elbow = Space.GetComponentSpaceTransform(Lower).GetLocation() + FVector(Side * 25.0, -20.0, 15.0);
+				SolveLimb(Space, Upper, Lower, End, Elbow, Hand.GetLocation() + FVector(0.0, 0.0, 0.5 - Lowest), &Rotation);
+			}
 		}
 
 		void ApplyClimb(FCompactPose& Pose) const
@@ -313,7 +339,7 @@ void UEnemyAnimInstance::AddHitFlinch(EEnemyBodyPart Part, FName HitBone, const 
 	switch (Part)
 	{
 	case EEnemyBodyPart::Head:
-		// SK_Monster_B has no skin on the neck and the head, so the chest has to show it.
+		// The chest goes along: SK_Monster_B has no skin on the neck and the head.
 		Flinch.Bones[0] = TEXT("spine_03"); Flinch.Bones[1] = TEXT("neck_01");
 		Flinch.Angles[0] = 18.f; Flinch.Angles[1] = 20.f;
 		break;

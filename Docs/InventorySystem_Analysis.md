@@ -305,6 +305,10 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 - **수정 결과**
   - 캐릭터 앞으로 구체 스윕을 해서 벽 앞에서 멈춘 뒤 바닥에 놓는다 (`AItem::FindDropLocation`). 앞쪽에 바닥이 없으면 발밑을 확인하고, 거기에도 없으면(무중력, 공중) 높이를 유지한다.
   - 플레이어와 같은 충돌 채널을 쓰므로 플레이어가 지나갈 수 없는 곳 너머에는 놓이지 않는다. 다른 픽업은 감지 영역이 검사를 막기 때문에 제외한다.
+- **추가 수정 (2027-01-01): 버린 아이템끼리 겹치지 않는다**
+  - 정한 자리에 다른 픽업이 있으면 그 자리에서 가장 가까운 빈자리에 놓는다 (`AItem::FindFreeDropLocation`). 겹침은 두 아이템의 메시 상자를 회전까지 반영해 비교한다 (`AItemPickUp::WouldOverlapPickup`).
+  - 플레이어에게서 수평으로 150cm 안을 10cm 간격으로 찾는다. 벽 너머, 벽이나 가구와 겹치는 곳, 높이가 30cm 넘게 다른 바닥은 제외한다.
+  - 150cm 안에 빈자리가 없으면 원래 자리에 놓으므로 이때는 겹친다.
 
 ### P-11. 로드가 중간에 실패하면 일부만 복원된다 — 중간
 
@@ -399,6 +403,7 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 | `ThrowBlocksSwitching` | P-6 교체와 버리기, P-7 무기 상태 |
 | `RepossessKeepsSingleBinding` | P-9, 들고 있는 무기의 입력 포함 |
 | `DropStaysInFrontOfWall` | P-10 벽과 바닥 |
+| `DroppedItemsDoNotOverlap` | P-10 버린 아이템끼리 겹치지 않는지. 제자리, 돌아서며, 폭 140cm 복도에서 8개씩 버린다 |
 | `InvalidSaveIsRefusedBeforeRestore` | P-11 사전 검사, P-14 스택 최대치 |
 | `StackingFollowsItemSetting` | P-12 |
 | `RemainingThrowableIsRegistered` | P-14 퀵슬롯 등록 |

@@ -213,7 +213,8 @@ void AGasPipe::BreakObject(const FVector& Point, const FVector& Direction)
 }
 void AGasPipe::ClearEffects()
 {
-    for (auto& C:Jets) if (IsValid(C)) C->DestroyComponent();
+    // Gas that is already out drifts away by itself. At EndPlay it goes with the actor.
+    for (auto& C:Jets) if (IsValid(C)) { C->SetAutoDestroy(true); C->Deactivate(); }
     for (auto& C:Decals) if (IsValid(C)) C->DestroyComponent();
     for (auto& C:LeakSounds) if (IsValid(C)) { C->Stop(); C->DestroyComponent(); }
     Jets.Reset(); Decals.Reset(); LeakSounds.Reset();
@@ -240,7 +241,7 @@ void AGasPipe::RebuildEffects()
             J->SetupAttachment(SceneRoot); J->SetAbsolute(false,false,true); J->SetAutoActivate(false); J->SetAsset(JetEffect);
             J->RegisterComponent(); J->SetWorldLocationAndRotation(P,N.Rotation());
             J->SetVariableFloat(TEXT("User.JetSpeed"),JetSpeed);
-            J->SetVariableFloat(TEXT("User.JetLength"),JetLength);
+            J->SetVariableFloat(TEXT("User.JetLength"),GetJetReach(P,N));
             J->SetVariableFloat(TEXT("User.JetHalfAngle"),JetHalfAngle);
             J->SetVariableFloat(TEXT("User.HoleRadius"),HoleRadius);
             J->Activate(true); Jets.Add(J);
@@ -279,7 +280,12 @@ void AGasPipe::Simulate(float Dt)
     for (int32 I=0; I<Holes.Num(); ++I)
     {
         FVector P,N; GetWorldHole(Holes[I],P,N);
-        if (Jets.IsValidIndex(I) && IsValid(Jets[I])) Jets[I]->SetWorldLocationAndRotation(P,N.Rotation());
+        if (Jets.IsValidIndex(I) && IsValid(Jets[I])) 
+        {
+            Jets[I]->SetWorldLocationAndRotation(P,N.Rotation());
+            // The steam piles up where the jet hits something, also when a door closes in front of it.
+            Jets[I]->SetVariableFloat(TEXT("User.JetLength"),GetJetReach(P,N));
+        }
         if (LeakSounds.IsValidIndex(I) && IsValid(LeakSounds[I])) LeakSounds[I]->SetWorldLocation(P);
         const FVector Start=P+N*2.f;
         ARoom* Room = AssignedRoom.Get();
@@ -334,6 +340,14 @@ void AGasPipe::Simulate(float Dt)
     }
 }
 
+float AGasPipe::GetJetReach(const FVector& Point, const FVector& Normal) const
+{
+    const float Length=FMath::Max(1.f,JetLength);
+    FHitResult Block; FCollisionQueryParams Params(SCENE_QUERY_STAT(GasJetReach),false,this);
+    if (GetWorld()->LineTraceSingleByChannel(Block,Point+Normal*10.f,Point+Normal*Length,JetOcclusionChannel,Params) && !Cast<APawn>(Block.GetActor())) return 10.f+Block.Distance;
+    return Length;
+}
+
 bool AGasPipe::TakeBurningLeak(TFunctionRef<bool(const FVector&, float)> Burns, float CooldownSeconds, FVector& OutPoint)
 {
     if (!HasAuthority() || Holes.IsEmpty() || !bGasSupplyEnabled || !IntactMesh) return false;
@@ -347,9 +361,7 @@ bool AGasPipe::TakeBurningLeak(TFunctionRef<bool(const FVector&, float)> Burns, 
         const ARoom* Room=AssignedRoom.Get();
         if (!Room) Room=IsValid(TargetRoom)?TargetRoom.Get():GetWorld()->GetSubsystem<UGasSystemSubsystem>()->FindRoomAt(Start);
         if (Room && !Room->IsGasExplosionAllowed()) continue;
-        float Length=FMath::Max(1.f,JetLength);
-        FHitResult Block; FCollisionQueryParams Params(SCENE_QUERY_STAT(GasLeakFire),false,this);
-        if (GetWorld()->LineTraceSingleByChannel(Block,Start,P+N*Length,JetOcclusionChannel,Params) && !Cast<APawn>(Block.GetActor())) Length=10.f+Block.Distance;
+        const float Length=GetJetReach(P,N);
         for (float Along=0.f; Along<=Length; Along+=25.f)
         {
             if (!Burns(P+N*Along,HoleRadius+Along*Tan)) continue;

@@ -5,7 +5,11 @@
 #include "UI/ItemToolWidget.h"
 #include "UI/InventoryDragDropOperation.h"
 #include "Items/InventorySlot.h"
+#include "Items/InventorySystemComponent.h"
+#include "Items/QuickSlot.h"
+#include "Characters/Player/CharacterPlayer.h"
 #include "Data/ItemData.h"
+#include "Components/Border.h"
 #include "Components/Button.h"
 #include "Components/TextBlock.h"
 #include "Components/Image.h"
@@ -28,7 +32,53 @@ void UInventorySlotWidget::NativeConstruct()
 {
     Super::NativeConstruct();
     DefaultSlotColor = GetColorAndOpacity();
+    if (!SlotBackground && ButtonInventorySlot)
+    {
+        SlotBackground = Cast<UBorder>(ButtonInventorySlot->GetContent());
+        if (SlotBackground)
+        {
+            NormalBrush = SlotBackground->Background;
+            NormalColor = SlotBackground->GetBrushColor();
+        }
+    }
     RefreshSlotVisuals();
+}
+
+void UInventorySlotWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+    Super::NativeTick(MyGeometry, InDeltaTime);
+    RefreshSlotLook();
+}
+
+bool UInventorySlotWidget::IsInSelectedQuickSlot() const
+{
+    const AItem* Item = CurrentItem.Get();
+    const ACharacterPlayer* Player = Item ? Cast<ACharacterPlayer>(GetOwningPlayerPawn()) : nullptr;
+    const UInventorySystemComponent* Inventory = Player ? Player->GetInventorySystemComponent() : nullptr;
+    if (!Inventory) return false;
+    const TArray<FQuickSlot>& QuickSlots = Inventory->GetQuickSlotInventory();
+    const int32 Selected = Inventory->GetCurrentQuickSlotIndex();
+    return QuickSlots.IsValidIndex(Selected) && QuickSlots[Selected].GetItem() == Item;
+}
+
+void UInventorySlotWidget::RefreshSlotLook()
+{
+    if (!SlotBackground || bIsThrowableWeaponSlot) return;
+    const bool bHighlighted = CanInteract() && !UWidgetBlueprintLibrary::IsDragDropping() &&
+        (bMouseHoveredOnSlotWidget || (IsValid(ItemToolWidget) && ItemToolWidget->IsInViewport()));
+    const bool bEquipped = HasItem() && IsInSelectedQuickSlot();
+    if (bHighlighted == bShownHighlighted && bEquipped == bShownEquipped) return;
+    bShownHighlighted = bHighlighted;
+    bShownEquipped = bEquipped;
+
+    FSlateBrush Brush = NormalBrush;
+    if (bEquipped)
+    {
+        Brush.OutlineSettings.Color = EquippedColor;
+        Brush.OutlineSettings.Width = EquippedOutlineWidth;
+    }
+    SlotBackground->SetBrush(Brush);
+    SlotBackground->SetBrushColor(bHighlighted ? HighlightColor : NormalColor);
 }
 
 void UInventorySlotWidget::NativeDestruct()

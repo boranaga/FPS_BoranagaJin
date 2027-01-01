@@ -126,3 +126,21 @@ UnrealEditor-Cmd <프로젝트> /Game/LevelS/Boranaga/LV_Boranaga_5_2F -game -us
 5. 패키징한 빌드
 
 `InventorySlotWidget`의 투척 무기 슬롯 기능(`ConfigureAsThrowableWeaponSlot`)은 이제 쓰는 곳이 없다. 정리하지 않고 남겨 두었다.
+
+## 인벤토리 화면의 모양
+
+인벤토리(`WBP_PlayerDisplay`)도 휠과 같은 색을 쓴다. 배치와 조작은 바뀌지 않았다.
+
+![인벤토리](Images/Inventory_Look.jpg)
+
+| 요소 | 모양 | 바꾸는 곳 |
+|---|---|---|
+| 배경 | 0.2초 동안 흐려지고 어두워진다 | `WBP_PlayerDisplay`의 `Inventory > Look` |
+| 패널, 슬롯, 부착물 칸, 아이템 메뉴 | 휠의 어두운 색, 얇은 선, 둥근 모서리 | 각 WBP의 Border |
+| 마우스를 올린 슬롯 | 휠에서 고른 칸과 같은 파란색. 아이템 메뉴가 열려 있는 동안 유지된다 | 슬롯 WBP의 `HighlightColor` |
+| 선택된 퀵슬롯의 아이템 | 파란 테두리 | 슬롯 WBP의 `EquippedColor`, `EquippedOutlineWidth` |
+
+- 휠과 인벤토리가 함께 쓰는 기본값은 `UI/WheelStyle.h`에 있다. 휠은 색을 화면 값 그대로 그리므로, 브러시에 같은 색을 쓰려면 `WheelStyle::ToBrushColor`로 바꾼다.
+- 흰 배경이 있던 아이템 그림 11개는 배경을 없애고 같은 에셋에 다시 넣었다 (`Tools/Inventory/cut_out_item_icons.py`).
+- WBP의 모양은 `Tools/Inventory/restyle_inventory_widgets.py`로 적용했다. 다시 실행하면 디자이너에서 바꾼 색이 덮어써진다.
+- 테스트: `FPS.InventoryLookRuntime` (`-game`, `-InventoryShots=<폴더>`)

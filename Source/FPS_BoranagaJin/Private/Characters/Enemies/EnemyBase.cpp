@@ -71,6 +71,9 @@ void AEnemyBase::BeginPlay()
 		FootstepComponent->SetFootstepMesh(GetMesh());
 	}
 
+	// Only the capsule stops the player. A long arm or the head would hold a player who climbs a ladder next to the Enemy.
+	GetMesh()->SetCollisionResponseToChannel(ECC_GameTraceChannel2, ECR_Ignore); // Player
+
 	if (HealthComponent)
 	{
 		HealthComponent->OnDeath.AddUObject(this, &AEnemyBase::OnDeath);

@@ -170,7 +170,7 @@ GasColor = float4(1.0, 1.0, 1.0, 0.55 * fade);
 def effect(name, look, spawn, update):
     """NS_GasJet with other HLSL. Saving compiles it."""
     fresh(FX + "/" + name)
-    E.duplicate_asset("/Game/BORANAGA/Effect/Gas/NS_GasJet", FX + "/" + name)
+    E.duplicate_asset("/Game/BORANAGA/Effect/Gas/NS_GasJet_Base", FX + "/" + name)
     base = "%s/%s.%s" % (FX, name, name)
     for module, code in (("GasJetSpawn", spawn), ("GasJetUpdate", update)):
         node = unreal.find_object(None, "%s:%s.NiagaraScriptSource_0.NiagaraGraph_0.NiagaraNodeCustomHlsl_0" % (base, module))

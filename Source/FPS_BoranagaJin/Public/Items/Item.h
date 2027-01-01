@@ -170,6 +170,9 @@ public:
 	void DeactivateItem();
 private:
 	FVector FindDropLocation() const;
+
+	/** Closest place around DropLocation where the pickup lies next to the others. Returns DropLocation if there is none. */
+	FVector FindFreeDropLocation(const AItemPickUp& Pickup, const FVector& DropLocation) const;
 	UPROPERTY()
 	TObjectPtr<UObjectPoolSubsystem> OwningPool;
 	bool bIsActiveInPool = false;

@@ -55,6 +55,8 @@ public:
 #pragma region Carry
 	/** Box around the visible meshes in actor space, without the actor's rotation. */
 	FBox GetItemBox() const;
+	/** Whether this item at Location, with its current rotation, would lie in or directly on Other. */
+	bool WouldOverlapPickup(const FVector& Location, const AItemPickUp& Other) const;
 	/** The physics body, only while the item is carried or falls. */
 	UItemCarryBodyComponent* GetCarryBody() const;
 private:

@@ -113,7 +113,7 @@ GasColor = float4(glow * lerp(float3(0.7, 0.85, 1.0), float3(1.0, 0.45, 0.1), sa
 """
 NS = FX + "/NS_ElectricSpark"
 if not E.does_asset_exist(NS):
-    assert E.duplicate_asset("/Game/BORANAGA/Effect/Gas/NS_GasJet", NS)
+    assert E.duplicate_asset("/Game/BORANAGA/Effect/Gas/NS_GasJet_Base", NS)
 load(NS)
 base = NS + ".NS_ElectricSpark"
 for module, code in (("GasJetSpawn", SPAWN), ("GasJetUpdate", UPDATE)):

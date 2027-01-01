@@ -3,12 +3,15 @@
 #include "CoreMinimal.h"
 #include "BaseUIWidget.h"
 #include "Items/Weapons/WeaponAttachmentSlot.h"
+#include "UI/WheelStyle.h"
 #include "PlayerDisplayWidget.generated.h"
 
 class UInventoryUIWidget;
 class UInventorySlotWidget;
 class UDragDropOperation;
 class FNavigationConfig;
+class UBackgroundBlur;
+class UBorder;
 
 struct FInventorySlot;
 
@@ -25,9 +28,11 @@ class FPS_BORANAGAJIN_API UPlayerDisplayWidget : public UBaseUIWidget
 {
 	GENERATED_BODY()
 public:
+	virtual bool Initialize() override;
 	virtual void NativePreConstruct() override;
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 	virtual void BeginDestroy() override;
 	virtual bool NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation) override;
 	virtual EUIType GetUIType() const override { return EUIType::Inventory; }
@@ -58,7 +63,23 @@ public:
 	void CloseActiveItemTool();
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory|DragDrop")
 	bool bAllowDropOnInventoryBackground = true;
+
+	/** The game behind the inventory is blurred and darkened like behind the throwable weapon wheel. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory|Look", meta = (ClampMin = "0.0", ClampMax = "100.0"))
+	float BackgroundBlurStrength = WheelStyle::BlurStrength;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory|Look", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float BackgroundDarkness = WheelStyle::BackgroundDarkness;
+	/** 0 = at once. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory|Look", meta = (ClampMin = "0.0", Units = "s"))
+	float BackgroundFadeTime = WheelStyle::BackgroundFadeTime;
 private:
+	UPROPERTY(Transient)
+	TObjectPtr<UBackgroundBlur> BackgroundBlur;
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> BackgroundShade;
+	float OpenTime = 0.f;
+	void UpdateBackground();
+
 	bool bInventoryOpen = false;
 
 	// Borrow Slate's existing navigation configuration while the inventory is open.

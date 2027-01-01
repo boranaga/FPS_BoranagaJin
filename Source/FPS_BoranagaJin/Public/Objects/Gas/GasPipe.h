@@ -112,6 +112,8 @@ private:
     bool ResolvePuncture(const FDamageParams& Data, FVector& Point, FVector& Normal) const;
     bool AddHole(const FVector& Point, const FVector& Normal);
     void GetWorldHole(const FGasPipeHole& Hole, FVector& Point, FVector& Normal) const;
+    /** Distance from the hole to the first thing in the way of the jet, at most JetLength. Characters do not count. */
+    float GetJetReach(const FVector& Point, const FVector& Normal) const;
     void UpdateHoleMaterial();
     void RebuildEffects();
     void ClearEffects();

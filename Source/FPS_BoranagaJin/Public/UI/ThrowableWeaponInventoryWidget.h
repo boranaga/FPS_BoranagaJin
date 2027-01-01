@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "BaseUIWidget.h"
 #include "Styling/SlateBrush.h"
+#include "UI/WheelStyle.h"
 #include "ThrowableWeaponInventoryWidget.generated.h"
 
 class AItem;
@@ -119,20 +120,20 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wheel|Look")
 	FLinearColor RingColor = FLinearColor(0.035f, 0.04f, 0.048f, 0.78f);
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wheel|Look")
-	FLinearColor HighlightColor = FLinearColor(0.16f, 0.42f, 0.78f, 0.55f);
+	FLinearColor HighlightColor = WheelStyle::Highlight;
 	/** 칸 사이의 선. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wheel|Look")
 	FLinearColor DividerColor = FLinearColor(0.6f, 0.65f, 0.7f, 0.3f);
 	/** 지금 선택된 무기를 나타내는 바깥쪽 호. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wheel|Look")
-	FLinearColor EquippedColor = FLinearColor(0.24f, 0.56f, 0.95f, 1.f);
+	FLinearColor EquippedColor = WheelStyle::Equipped;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wheel|Look", meta = (ClampMin = "0.0", ClampMax = "100.0"))
-	float BackgroundBlurStrength = 8.f;
+	float BackgroundBlurStrength = WheelStyle::BlurStrength;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wheel|Look", meta = (ClampMin = "0.0", ClampMax = "1.0"))
-	float BackgroundDarkness = 0.35f;
+	float BackgroundDarkness = WheelStyle::BackgroundDarkness;
 	/** 배경이 흐려지는 시간. 0이면 바로 흐려진다. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wheel|Look", meta = (ClampMin = "0.0", Units = "s"))
-	float BackgroundFadeTime = 0.2f;
+	float BackgroundFadeTime = WheelStyle::BackgroundFadeTime;
 
 private:
 	struct FOwnedWeapon
