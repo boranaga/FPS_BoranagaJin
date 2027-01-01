@@ -42,9 +42,9 @@ ARoom::ARoom()
     GasPostProcess->BlendRadius = 0.f;
     GasPostProcess->BlendWeight = 0.f;
     GasPostProcess->Settings.bOverride_ColorSaturation = true;
-    GasPostProcess->Settings.ColorSaturation = FVector4(0.55,0.65,0.5,1.0);
+    GasPostProcess->Settings.ColorSaturation = FVector4(0.75,0.75,0.75,1.0);
     GasPostProcess->Settings.bOverride_ColorContrast = true;
-    GasPostProcess->Settings.ColorContrast = FVector4(0.65,0.65,0.65,1.0);
+    GasPostProcess->Settings.ColorContrast = FVector4(0.85,0.85,0.85,1.0);
 }
 void ARoom::BeginPlay()
 {
@@ -476,13 +476,29 @@ void ARoom::UpdateExposure(float Dt)
     }
     for (auto It=ExposureSeconds.CreateIterator(); It; ++It) if (!Present.Contains(It.Key())) It.RemoveCurrent();
 }
+bool ARoom::IsRoomFogVisible() const { return RoomFog->IsActive(); }
 void ARoom::UpdateVisuals()
 {
     if (GetNetMode()==NM_DedicatedServer) return;
     GasPostProcess->BlendWeight = FMath::Clamp(Concentration*MaxPostProcessWeight,0.f,1.f);
     if (!RoomFogSystem) return;
     RoomFog->SetVariableFloat(TEXT("User.GasConcentration"),Concentration);
-    RoomFog->SetVariableVec3(TEXT("User.RoomHalfExtent"),RoomBounds->GetScaledBoxExtent());
-    if (Concentration > 0.001f) { if (!RoomFog->IsActive()) RoomFog->Activate(); }
-    else if (RoomFog->IsActive()) RoomFog->Deactivate();
+    const FVector HalfExtent = RoomBounds->GetScaledBoxExtent();
+    RoomFog->SetVariableVec3(TEXT("User.RoomHalfExtent"),HalfExtent);
+    if (Concentration > 0.001f)
+    {
+        if (!RoomFog->IsActive())
+        {
+            // Number of puffs: the same formula is in ROOM_UPDATE of Tools/Gas/create_gas_jet.py. They live 9.5 seconds on average.
+            RoomFog->SetVariableFloat(TEXT("User.FogSpawnRate"),FMath::Clamp(GetRoomVolume()*0.12f,18.f,170.f)/9.5f);
+            // The bounds in the asset fit only a small room; the haze would vanish while its center is off screen.
+            RoomFog->SetSystemFixedBounds(FBox(-HalfExtent,HalfExtent));
+            RoomFog->Activate();
+            // A leak fills the room slowly, but after loading, or when gas pours in, the haze must be there at once.
+            // Niagara takes at most 0.125 seconds per step.
+            if (Concentration > 0.02f) RoomFog->AdvanceSimulation(96,0.125f);
+        }
+    }
+    // At once: a haze this thin is invisible, and a system that is still fading out would not spawn again at the next leak.
+    else if (RoomFog->IsActive()) RoomFog->DeactivateImmediate();
 }

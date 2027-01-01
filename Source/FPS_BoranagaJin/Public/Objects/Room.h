@@ -79,6 +79,7 @@ public:
     float GetGasConcentration() const { return Concentration; }
     UFUNCTION(BlueprintPure, Category="Gas|Room")
     bool IsGasExplosionAllowed() const { return bAllowGasExplosion; }
+    bool IsRoomFogVisible() const;
     void SetGasExplosionAllowed(bool bAllowed) { bAllowGasExplosion = bAllowed; }
     UFUNCTION(BlueprintCallable, Category="Gas|Room")
     void SetVentilationRate(float NewRate);

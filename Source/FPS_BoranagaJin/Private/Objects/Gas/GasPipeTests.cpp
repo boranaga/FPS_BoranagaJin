@@ -10,8 +10,13 @@
 #include "Engine/GameViewportClient.h"
 #include "Misc/CommandLine.h"
 #include "NiagaraComponent.h"
+#include "NiagaraEmitterInstance.h"
 #include "NiagaraSystem.h"
+#include "NiagaraSystemInstance.h"
+#include "NiagaraSystemInstanceController.h"
 #include "Objects/Gas/GasPipe.h"
+#include "Objects/Gas/GasSystemSubsystem.h"
+#include "Objects/Room.h"
 #include "RHI.h"
 #include "Tests/AutomationCommon.h"
 #include "UnrealClient.h"
@@ -208,6 +213,107 @@ bool FGasPipeLookTest::RunTest(const FString& Parameters)
 		MeasureGpu(Name + TEXT("eight holes"));
 		Step([] { if (View.Pipe.IsValid()) { View.Pipe->SetGasSupplyEnabled(false); } }, 0.8f);
 		Step([Name] { Shot(Name + TEXT("e_closed.png")); });
+	}
+	return true;
+}
+
+/** The haze of a whole room at several concentrations, and together with a leak. */
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FRoomFogLookTest, ThrowableTests::FTestBase, "FPS.RoomFogRuntime.Look",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+bool FRoomFogLookTest::RunTest(const FString& Parameters)
+{
+	using namespace GasPipeTests;
+	ADD_LATENT_AUTOMATION_COMMAND(FUntilCommand([] { return LocalController() && LocalController()->GetPawn() && LocalController()->GetPawn()->HasActorBegunPlay(); },
+		[this] { AddError(TEXT("Run on a map with a player.")); return true; }, 60.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(2.f));
+	for (int32 Place = 0; Place < 2; ++Place)
+	{
+		TSharedRef<TWeakObjectPtr<ARoom>> Room = MakeShared<TWeakObjectPtr<ARoom>>();
+		const FString Name = FString::Printf(TEXT("fog%d_"), Place);
+		Step([this, Place, Room]
+		{
+			View = FView();
+			UWorld* World = LocalController()->GetWorld();
+			if (!TestTrue(TEXT("A pipe to look at"), FindView(World, Place * 9))) { return; }
+			*Room = World->GetSubsystem<UGasSystemSubsystem>()->FindRoomAt(View.Eye);
+			if (!TestTrue(TEXT("The view is in a room"), Room->IsValid())) { return; }
+			APawn* Pawn = LocalController()->GetPawn();
+			Pawn->SetCanBeDamaged(false);
+			Pawn->TeleportTo(View.Eye - FVector(0.f, 0.f, 65.f), FRotator::ZeroRotator, false, true);
+			UE_LOG(LogTemp, Display, TEXT("RoomFog look at %s, %.0f m3"), *(*Room)->GetName(), (*Room)->GetRoomVolume());
+		}, 1.f);
+		Step([Place]
+		{
+			// First toward the leak, which is in the light; then along the longest free line.
+			FVector Eye; FRotator Unused;
+			LocalController()->GetPlayerViewPoint(Eye, Unused);
+			float Best = 0.f;
+			FRotator Look = FRotator::ZeroRotator;
+			for (int32 Yaw = 0; Yaw < 360; Yaw += 15)
+			{
+				FHitResult Hit;
+				const FRotator Try(-5.f, Yaw, 0.f);
+				FCollisionQueryParams Params(NAME_None, true, LocalController()->GetPawn());
+				const bool bHit = LocalController()->GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye + Try.Vector() * 3000.f, ECC_Visibility, Params);
+				const float Distance = bHit ? Hit.Distance : 3000.f;
+				if (Distance > Best) { Best = Distance; Look = Try; }
+			}
+			if (Place == 0) { Look = (View.Target - Eye).Rotation(); }
+			UE_LOG(LogTemp, Display, TEXT("RoomFog free line %.0f cm"), Best);
+			LocalController()->SetControlRotation(Look);
+		}, 1.f);
+		for (const int32 Percent : { 0, 5, 17, 40, 100 })
+		{
+			const FString Label = Name + FString::Printf(TEXT("%03d"), Percent);
+			Step([Room, Percent]
+			{
+				if (!Room->IsValid()) { return; }
+				(*Room)->PurgeGas();
+				(*Room)->AddGas((*Room)->GetRoomVolume() * Percent * 0.01f);
+			}, 1.2f);
+			Step([this, Room, Percent, Label]
+			{
+				if (!Room->IsValid()) { return; }
+				TestEqual(TEXT("Haze runs only with gas"), (*Room)->IsRoomFogVisible(), Percent > 0);
+				if (Percent > 0)
+				{
+					const int32 Wanted = FMath::RoundToInt(FMath::Clamp((*Room)->GetRoomVolume() * 0.12f, 18.f, 170.f));
+					int32 Puffs = 0;
+					TInlineComponentArray<UNiagaraComponent*> Effects(Room->Get());
+					for (const UNiagaraComponent* Effect : Effects)
+					{
+						const FNiagaraSystemInstanceControllerConstPtr Controller = Effect->GetSystemInstanceController();
+						const FNiagaraSystemInstance* Instance = Controller.IsValid() ? Controller->GetSystemInstance_Unsafe() : nullptr;
+						if (!Instance) { continue; }
+						for (const FNiagaraEmitterInstanceRef& Emitter : Instance->GetEmitters()) { Puffs += Emitter->GetNumParticles(); }
+					}
+					const double Start = FPlatformTime::Seconds();
+					for (UNiagaraComponent* Effect : Effects) { Effect->AdvanceSimulation(96, 0.125f); }
+					UE_LOG(LogTemp, Display, TEXT("RoomFog %s: gas %.3f, %d puffs, wanted %d, filling a room takes %.1f ms"), *Label, (*Room)->GetGasConcentration(), Puffs, Wanted, (FPlatformTime::Seconds() - Start) * 1000.0);
+					TestTrue(TEXT("Number of puffs follows the room size"), FMath::Abs(Puffs - Wanted) <= FMath::Max(8, Wanted / 3));
+				}
+				Shot(Label + TEXT(".png"));
+			});
+			MeasureGpu(Label);
+		}
+		// A leak in front of its own haze.
+		Step([Room]
+		{
+			if (!Room->IsValid() || !View.Pipe.IsValid()) { return; }
+			(*Room)->PurgeGas();
+			(*Room)->AddGas((*Room)->GetRoomVolume() * 0.2f);
+			Shoot(View.Pipe.Get(), View.Hit);
+			FVector Eye; FRotator Unused;
+			LocalController()->GetPlayerViewPoint(Eye, Unused);
+			LocalController()->SetControlRotation((View.Target - Eye).Rotation());
+		}, 4.f);
+		Step([Name] { Shot(Name + TEXT("leak.png")); });
+		MeasureGpu(Name + TEXT("leak"));
+		Step([Room]
+		{
+			if (View.Pipe.IsValid()) { View.Pipe->SetGasSupplyEnabled(false); }
+			if (Room->IsValid()) { (*Room)->PurgeGas(); }
+		});
 	}
 	return true;
 }
