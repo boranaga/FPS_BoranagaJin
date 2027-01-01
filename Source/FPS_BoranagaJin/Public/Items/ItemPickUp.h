@@ -117,6 +117,7 @@ public:
 	EItemName GetItemName() const { return DroppedItemState.IsValid() ? DroppedItemState.ItemName : ItemName; }
 	bool IsWeapon() const; // Firearms only.
 	bool IsThrowableWeapon() const;
+	bool IsMeleeWeapon() const;
 	bool IsMagazine() const { return bIsMagazine; }
 	bool IsStackable() const;
 	int32 GetAmmo() const { return NumAmmo; }

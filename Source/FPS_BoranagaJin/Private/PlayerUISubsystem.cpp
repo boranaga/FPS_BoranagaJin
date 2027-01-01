@@ -527,6 +527,10 @@ void UPlayerUISubsystem::BindCharacterDelegates()
         {
             Inventory->OnHeadgearSlotChanged.AddUObject(this, &ThisClass::HandleHeadgearSlotChanged);
         }
+        if (!Inventory->OnMeleeWeaponInventoryChanged.IsBoundToObject(this))
+        {
+            Inventory->OnMeleeWeaponInventoryChanged.AddUObject(this, &ThisClass::HandleMeleeWeaponInventoryChanged);
+        }
         if (!Inventory->OnItemDepletionChanged.IsBoundToObject(this))
         {
             Inventory->OnItemDepletionChanged.AddUObject(this, &ThisClass::HandleItemDepletionChanged);
@@ -591,6 +595,7 @@ void UPlayerUISubsystem::UnbindCharacterDelegates()
     {
         Inventory->OnHeadgearSlotChanged.RemoveAll(this);
         Inventory->OnItemDepletionChanged.RemoveAll(this);
+        Inventory->OnMeleeWeaponInventoryChanged.RemoveAll(this);
         Inventory->OnInventoryOperationResolved.RemoveAll(this);
     }
     CharacterPlayer->OnInteractionUIPopUpDelegate.RemoveAll(this);
@@ -661,6 +666,7 @@ void UPlayerUISubsystem::ReleaseWidgetsOfType(EUIType UIType)
             UnbindInventory(Display->GetPrimaryWeaponInventoryUIWidget());
             UnbindInventory(Display->GetSecondaryWeaponInventoryUIWidget());
             UnbindInventory(Display->GetHeadgearInventoryUIWidget());
+            UnbindInventory(Display->GetMeleeWeaponInventoryUIWidget());
         }
         Widget->OnVisibilityChanged.RemoveDynamic(this, &ThisClass::HandleModalVisibilityChanged);
         Widget->RemoveFromParent();
@@ -950,6 +956,7 @@ namespace
         if (const auto* Slots = Inventory->GetInventoryConst(EInventoryName::PrimaryWeapon)) Display->UpdatePrimaryWeaponInventorySlots(*Slots);
         if (const auto* Slots = Inventory->GetInventoryConst(EInventoryName::SecondaryWeapon)) Display->UpdateSecondaryWeaponInventorySlots(*Slots);
         Display->UpdateHeadgearInventorySlot(Inventory->GetHeadgearSlot());
+        if (const auto* Slots = Inventory->GetInventoryConst(EInventoryName::MeleeWeapon)) Display->UpdateMeleeWeaponInventorySlots(*Slots);
     }
 }
 
@@ -958,6 +965,14 @@ void UPlayerUISubsystem::HandleHeadgearSlotChanged(const FInventorySlot& Headgea
     if (UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory)))
     {
         Display->UpdateHeadgearInventorySlot(HeadgearSlot);
+    }
+}
+
+void UPlayerUISubsystem::HandleMeleeWeaponInventoryChanged(const TArray<FInventorySlot>& Slots)
+{
+    if (UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory)))
+    {
+        Display->UpdateMeleeWeaponInventorySlots(Slots);
     }
 }
 
@@ -1008,6 +1023,10 @@ void UPlayerUISubsystem::InitInventoryUI(TSubclassOf<UPlayerDisplayWidget> Widge
         HeadgearInventory->OnDropInventorySlotRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestDropInventorySlot);
         HeadgearInventory->OnUseInventorySlotRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestUseInventorySlot);
         HeadgearInventory->OnReplaceBatteryRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestReplaceBattery);
+    }
+    if (UInventoryUIWidget* MeleeInventory = InventoryWidget->GetMeleeWeaponInventoryUIWidget())
+    {
+        MeleeInventory->OnDropInventorySlotRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestDropInventorySlot);
     }
     InventoryWidget->OnHeadgearSlotTransferRequested.AddUObject(this, &UPlayerUISubsystem::RequestHeadgearSlotTransfer);
     InventoryWidget->OnWeaponAttachmentTransferRequested.AddUObject(this, &UPlayerUISubsystem::RequestWeaponAttachmentTransfer);

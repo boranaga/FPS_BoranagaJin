@@ -4,6 +4,7 @@
 #include "Characters/Player/FPSPlayerController.h"
 #include "Characters/Player/PlayerMovementComponent.h"
 #include "Characters/Player/PlayerRepairComponent.h"
+#include "Characters/Player/PlayerMeleeComponent.h"
 #include "Characters/HealthComponent.h"
 #include "Characters/StaminaComponent.h"
 #include "Characters/BloodTrailComponent.h"
@@ -131,6 +132,7 @@ ACharacterPlayer::ACharacterPlayer()
 	InteractionComponent = CreateDefaultSubobject<UInteractionComponent>(TEXT("InteractionComponent"));
 	PickupMotionComponent = CreateDefaultSubobject<UPickupMotionComponent>(TEXT("PickupMotionComponent"));
 	RepairComponent = CreateDefaultSubobject<UPlayerRepairComponent>(TEXT("RepairComponent"));
+	MeleeComponent = CreateDefaultSubobject<UPlayerMeleeComponent>(TEXT("MeleeComponent"));
 	// for damage interactions with enemies
 	//AttackTokensComponent = CreateDefaultSubobject<UACPlayerAttackTokens>(TEXT("Attack Tokens Component"));
 	//DamageSystemComponent = CreateDefaultSubobject<UACDamageSystem>(TEXT("Damage System Component"));
@@ -383,11 +385,13 @@ void ACharacterPlayer::ReactToGasJet(const FDamageParams& AppliedDamage)
 	if (IsValid(HeartbeatComponent)) HeartbeatComponent->NotifyShock(AppliedDamage.DamageAmount);
 }
 
-float ACharacterPlayer::ReceiveDamage(const FDamageParams& DamageInfo)
+float ACharacterPlayer::ReceiveDamage(const FDamageParams& IncomingDamage)
 {
 	if (!IsValid(HealthComponent) || HealthComponent->IsDead() ||
-		!FMath::IsFinite(DamageInfo.DamageAmount) || DamageInfo.DamageAmount <= 0.f) return 0.f;
-	if (IsValid(MovementComponent) && !MovementComponent->CanReceiveDamage(DamageInfo)) return 0.f;
+		!FMath::IsFinite(IncomingDamage.DamageAmount) || IncomingDamage.DamageAmount <= 0.f) return 0.f;
+	if (IsValid(MovementComponent) && !MovementComponent->CanReceiveDamage(IncomingDamage)) return 0.f;
+	FDamageParams DamageInfo = IncomingDamage;
+	if (IsValid(MeleeComponent)) MeleeComponent->ResolveGuard(DamageInfo);
 	const float RequestedDamage = DamageInfo.DamageAmount * (DamageInfo.bIsCritical ? 2.f : 1.f);
 	if (!FMath::IsFinite(RequestedDamage)) return 0.f;
 	const float AppliedDamage = HealthComponent->ApplyDamage(RequestedDamage);
@@ -402,7 +406,7 @@ float ACharacterPlayer::ReceiveDamage(const FDamageParams& DamageInfo)
 	if (IsValid(InventorySystem)) InventorySystem->RefreshMovementInputBlock();
 	if (IsValid(CameraMovementComponent) && DamageInfo.DamageType != EGameDamageType::Charge &&
 		!UPlayerMovementComponent::IsEnvironmentalDamage(DamageInfo.DamageType))
-		CameraMovementComponent->OnDamaged();
+		CameraMovementComponent->OnDamaged(DamageInfo.bBlocked && IsValid(MeleeComponent) ? MeleeComponent->GetBlockShakeScale() : 1.f);
 	return AppliedDamage;
 }
 
@@ -511,6 +515,7 @@ void ACharacterPlayer::WritePlayerSaveData(FPlayerSaveData& OutSaveData) const
 		const_cast<UInventorySystemComponent*>(InventorySystem.Get())->WriteInventorySaveData(OutSaveData.PrimaryWeaponInventorySlots, EInventoryName::PrimaryWeapon);
 		const_cast<UInventorySystemComponent*>(InventorySystem.Get())->WriteInventorySaveData(OutSaveData.SecondaryWeaponInventorySlots, EInventoryName::SecondaryWeapon);
 		const_cast<UInventorySystemComponent*>(InventorySystem.Get())->WriteInventorySaveData(OutSaveData.ThrowableWeaponInventorySlots, EInventoryName::ThrowableWeapon);
+		InventorySystem->WriteInventorySaveData(OutSaveData.MeleeWeaponInventorySlots, EInventoryName::MeleeWeapon);
 		if (!InventorySystem->WriteInventorySaveData(OutSaveData.HeadgearInventorySlots, EInventoryName::Headgear))
 		{
 			// The v5 snapshot validator rejects a missing Headgear array, even if the slot is empty.
@@ -541,6 +546,7 @@ void ACharacterPlayer::LoadPlayerSaveData(const FPlayerSaveData& SaveData)
 		InventorySystem->RestoreInventoryFromSaveData(SaveData.PrimaryWeaponInventorySlots, EInventoryName::PrimaryWeapon);
 		InventorySystem->RestoreInventoryFromSaveData(SaveData.SecondaryWeaponInventorySlots, EInventoryName::SecondaryWeapon);
 		InventorySystem->RestoreInventoryFromSaveData(SaveData.ThrowableWeaponInventorySlots, EInventoryName::ThrowableWeapon);
+		InventorySystem->RestoreInventoryFromSaveData(SaveData.MeleeWeaponInventorySlots, EInventoryName::MeleeWeapon);
 
 		if (!InventorySystem->WasInventoryRestoreSuccessful()) return;
 

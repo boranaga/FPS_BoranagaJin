@@ -21,6 +21,7 @@
 #include "UI/InventorySlotWidget.h"
 #include "UI/InventoryUIWidget.h"
 #include "UI/PlayerDisplayWidget.h"
+#include "Components/ScrollBox.h"
 #include "Components/WrapBox.h"
 #include "Widgets/SViewport.h"
 
@@ -100,6 +101,23 @@ bool FInventoryLookTest::RunTest(const FString& Parameters)
 			for (int32 Index = 0; Index < Panel->WrapBoxInventory->GetChildrenCount(); ++Index) { Equipped += SlotAt(Panel, Index)->IsShownEquipped(); }
 		}
 		TestEqual(TEXT("선택된 무기 하나만 표시한다"), Equipped, Player()->GetInventorySystemComponent()->GetCurrentQuickSlotIndex() == INDEX_NONE ? 0 : 1);
+		for (UInventoryUIWidget* Panel : { Display()->GetItemInventoryUIWidget(), Display()->GetPrimaryWeaponInventoryUIWidget(), Display()->GetSecondaryWeaponInventoryUIWidget(),
+			Display()->GetHeadgearInventoryUIWidget(), Display()->GetMeleeWeaponInventoryUIWidget() })
+		{
+			const UScrollBox* Scroll = Panel ? Cast<UScrollBox>(Panel->WrapBoxInventory->GetParent()) : nullptr;
+			if (!TestNotNull(TEXT("스크롤 상자"), Scroll)) { continue; }
+			const FSlateRect Area = Scroll->GetCachedGeometry().GetLayoutBoundingRect().ExtendBy(FMargin(1.f));
+			const int32 Count = Panel->WrapBoxInventory->GetChildrenCount();
+			TestTrue(Panel->GetName() + TEXT(": 슬롯이 있다"), Count > 0);
+			int32 Shown = 0;
+			for (int32 Index = 0; Index < Count; ++Index)
+			{
+				Shown += FSlateRect::IsRectangleContained(Area, SlotAt(Panel, Index)->GetCachedGeometry().GetLayoutBoundingRect());
+			}
+			TestEqual(Panel->GetName() + TEXT(": 스크롤 없이 모든 슬롯이 보인다"), Shown, Count);
+			UE_LOG(LogTemp, Display, TEXT("LOOK %s slots %d shown %d area %.0f content %.0f"), *Panel->GetName(), Count, Shown,
+				Scroll->GetCachedGeometry().GetLocalSize().Y, Panel->WrapBoxInventory->GetDesiredSize().Y);
+		}
 		Shot(TEXT("1_open.png"));
 	});
 	Step([] { Hover(SlotAt(Display()->GetItemInventoryUIWidget(), 0)); }, 1.f);

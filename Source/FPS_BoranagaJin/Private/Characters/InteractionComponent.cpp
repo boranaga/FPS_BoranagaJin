@@ -236,6 +236,9 @@ void UInteractionComponent::ShowPickupNotice(EPickupResult Result) const
     case EPickupResult::WeaponSlotsFull:
         Message = NSLOCTEXT("Pickup", "WeaponSlotsFull", "무기 슬롯이 가득 찼습니다.");
         break;
+    case EPickupResult::MeleeSlotFull:
+        Message = NSLOCTEXT("Pickup", "MeleeSlotFull", "근접 무기 슬롯이 가득 찼습니다.");
+        break;
     case EPickupResult::ThrowableSlotsFull:
         Message = NSLOCTEXT("Pickup", "ThrowableSlotsFull", "투척 무기 슬롯이 가득 찼습니다.");
         break;

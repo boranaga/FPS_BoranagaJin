@@ -137,7 +137,11 @@ float AEnemyBase::ReceiveDamage(const FDamageParams& DamageInfo)
 	{
 		ActualDamage *= 2.f; //TODO: Set Critical Damage as Variable
 	}
-	const float AppliedDamage = HealthComponent->ApplyDamage(ActualDamage);
+	if (DamageInfo.bMeleeWeapon && StateMachineComponent)
+	{
+		ActualDamage = IsImmuneToMelee() ? 0.f : ActualDamage * StateMachineComponent->GetMeleeSettings().DamageScale;
+	}
+	const float AppliedDamage = ActualDamage > 0.f ? HealthComponent->ApplyDamage(ActualDamage) : 0.f;
 
 	//------------------------------------------------
 
@@ -182,15 +186,26 @@ float AEnemyBase::ReceiveDamage(const FDamageParams& DamageInfo)
 	{
 		// Only bullets tell where they came from. Before the reaction to the damage, which may already be flight.
 		const bool bBullet = DamageInfo.DamageType == EGameDamageType::Bullet || DamageInfo.DamageType == EGameDamageType::Melee;
-		if (bBullet && AppliedDamage > 0.f && !DamageInfo.HitDirection.IsNearlyZero())
+		if (DamageInfo.bMeleeWeapon) { StateMachineComponent->NotifyMeleeHit(DamageInfo); }
+		else if (bBullet && AppliedDamage > 0.f && !DamageInfo.HitDirection.IsNearlyZero())
 		{
 			StateMachineComponent->NotifyBodyPartHit(FindHitBone(DamageInfo.ImpactPoint, DamageInfo.HitDirection, DamageInfo.HitBoneName), DamageInfo.HitDirection);
 		}
-		StateMachineComponent->NotifyDamageReceived(AppliedDamage, DamageInstigator, DamageInfo.DamageType);
+		StateMachineComponent->NotifyDamageReceived(AppliedDamage, DamageInstigator, DamageInfo.DamageType, DamageInfo.bMeleeWeapon);
 	}
 
 	//------------------------------------------------
 	return AppliedDamage;
+}
+
+bool AEnemyBase::IsImmuneToMelee() const
+{
+	return StateMachineComponent && StateMachineComponent->IsImmuneToMelee();
+}
+
+bool AEnemyBase::CanAttackBeBlocked() const
+{
+	return !StateMachineComponent || StateMachineComponent->GetMeleeSettings().bAttackCanBeBlocked;
 }
 
 FName AEnemyBase::FindHitBone(const FVector& ImpactPoint, const FVector& Direction, FName GivenBone) const

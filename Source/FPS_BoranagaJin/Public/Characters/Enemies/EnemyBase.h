@@ -115,6 +115,10 @@ public:
 	FName FindHitBone(const FVector& ImpactPoint, const FVector& Direction, FName GivenBone = NAME_None) const;
 	EEnemyBodyPart GetBodyPart(FName Bone) const;
 
+	/** Melee weapons bounce off. */
+	bool IsImmuneToMelee() const;
+	bool CanAttackBeBlocked() const;
+
 protected:
 	/** The physics asset has no body for the head: a ball around the head bone stands in for it. In front of the bone along the neck. */
 	UPROPERTY(EditAnywhere, Category = "Enemy|Combat", meta = (ClampMin = "0.0", Units = "cm"))

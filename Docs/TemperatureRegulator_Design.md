@@ -37,7 +37,7 @@ flowchart LR
 
 ### 3.1 작동 조건
 
-**전력이 있고 부서지지 않았으면 작동한다.** 별도의 스위치는 1차에 넣지 않는다.
+**스위치가 켜져 있고, 전력이 있고, 부서지지 않았으면 작동한다.** 스위치는 2027-01-02에 추가했고, 플레이어가 장치의 `ON` / `OFF` 패널로 조작한다([PowerSwitchPanel.md](PowerSwitchPanel.md)). 아래 표는 스위치가 켜진 경우다. 꺼진 장치는 전력이 돌아와도 작동하지 않는다.
 
 | 전력 | 장치 | 결과 |
 |---|---|---|
@@ -169,6 +169,7 @@ bool IsTemperatureControlled() const;
 |---|---|
 | 체력, 파손, 불타는 상태 | `ADestructibleObject` (기존) |
 | `bHasExternalPower` | 장치. 로드 후 발전기가 다시 보낸 값이 우선 |
+| `bSwitchedOn` | 장치 (2027-01-02 추가) |
 | 방 온도, `bHasRegulator` | `ARoom` |
 | `ControlledRooms`, 발전기 매핑 | 저장하지 않음. 맵에 배치된 값 사용 |
 
@@ -211,7 +212,7 @@ bool IsTemperatureControlled() const;
 ## 10. 1차에서 제외
 
 - 장치 용량, 맡은 방의 수에 따른 성능 저하
-- 플레이어가 켜고 끄거나 유지 온도를 바꾸는 조작
+- 플레이어가 유지 온도를 바꾸는 조작 (켜고 끄는 조작은 2027-01-02에 추가)
 - 수리 상호작용
 - Enemy가 장치를 노리고 부수는 행동
 

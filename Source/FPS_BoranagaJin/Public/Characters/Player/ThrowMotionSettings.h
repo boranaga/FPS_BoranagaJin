@@ -71,6 +71,15 @@ struct FThrowArmPose
 	FVector Elbow = FVector::ZeroVector;
 };
 
+namespace ThrowMotion
+{
+	/**
+	 * Hermite curve through the keys, which are in the order of their times. Stays at the first and the last key outside of them.
+	 * @param VelocityKey the curve goes through this key with Velocity. Otherwise it does not run past its keys.
+	 */
+	FPS_BORANAGAJIN_API FThrowArmPose EvaluateKeys(TConstArrayView<FThrowPoseKey> Keys, float KeyTime, int32 VelocityKey = INDEX_NONE, const FVector& Velocity = FVector::ZeroVector);
+}
+
 USTRUCT(BlueprintType)
 struct FPS_BORANAGAJIN_API FThrowMotionSettings
 {

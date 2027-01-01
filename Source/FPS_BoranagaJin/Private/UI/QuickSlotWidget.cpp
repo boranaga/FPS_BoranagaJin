@@ -71,6 +71,9 @@ FText UQuickSlotWidget::GetSlotTypeText(int32 SlotIndex) const
     case 4:
         return FText::FromString(TEXT("UTILITY"));
 
+    case 5:
+        return FText::FromString(TEXT("MELEE"));
+
     default:
         return FText::GetEmpty();
     }
@@ -212,18 +215,19 @@ void UQuickSlotWidget::RefreshQuickSlots()
 
 void UQuickSlotWidget::UpdateQuickSlots(const TArray<FQuickSlot>& QuickSlots, int32 CurrIdx)
 {
-    UQuickSlotEntryWidget* Entries[5] =
+    UQuickSlotEntryWidget* Entries[] =
     {
         QuickSlot1,
         QuickSlot2,
         QuickSlot3,
         QuickSlot4,
-        QuickSlot5
+        QuickSlot5,
+        QuickSlot6
     };
 
     if (QuickSlots.IsEmpty())
     {
-        for (int32 Index = 0; Index < 5; ++Index)
+        for (int32 Index = 0; Index < UE_ARRAY_COUNT(Entries); ++Index)
         {
             if (!IsValid(Entries[Index]))
             {
@@ -244,7 +248,7 @@ void UQuickSlotWidget::UpdateQuickSlots(const TArray<FQuickSlot>& QuickSlots, in
         return;
     }
 
-    for (int32 Index = 0; Index < 5; ++Index)
+    for (int32 Index = 0; Index < UE_ARRAY_COUNT(Entries); ++Index)
     {
         UQuickSlotEntryWidget* Entry = Entries[Index];
 

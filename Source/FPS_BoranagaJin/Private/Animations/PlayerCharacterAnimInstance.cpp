@@ -2,6 +2,7 @@
 
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/PickupMotionComponent.h"
+#include "Characters/Player/PlayerMeleeComponent.h"
 #include "Characters/Player/PlayerCameraComponent.h"
 #include "Characters/Player/PlayerBreathingComponent.h"
 #include "Characters/Player/PlayerMovementComponent.h"
@@ -9,6 +10,7 @@
 
 #include "Items/InventorySystemComponent.h"
 #include "Items/FlashlightItem.h"
+#include "Items/Weapons/Melee/MeleeWeapon.h"
 #include "Items/Weapons/Weapon.h"
 #include "Items/Weapons/WeaponOpticAttachmentItem.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
@@ -1459,7 +1461,11 @@ void UPlayerCharacterAnimInstance::UpdateThrowPose(float DeltaTime)
 	const FThrowMotionSettings& Settings = AnimSettings.ThrowSettings;
 
 	const AThrowableWeapon* Throwable = Inventory->GetHeldThrowableWeapon();
-	const bool bWantThrow = Settings.bEnable && Throwable && !Throwable->IsHandEmpty()
+	// A melee weapon is held with the same layer. It has no montages to fall back to.
+	const AMeleeWeapon* Melee = Inventory->GetHeldMeleeWeapon();
+	if (Melee && Melee->GetState() == EMeleeWeaponState::Unequipped) { Melee = nullptr; }
+	if (Melee) { ReleaseHeldUnequipMontage(); }
+	const bool bWantThrow = (Melee || (Settings.bEnable && Throwable && !Throwable->IsHandEmpty()))
 		&& MovementState != EMovementState::EMS_Downed && MovementState != EMovementState::EMS_Dead;
 	if (ThrowAlpha <= 0.f) { ThrowPoseId = INDEX_NONE; }
 	UpdateLayerAlpha(ThrowAlpha, ThrowAlphaVelocity, bWantThrow, Settings.EnterHalfLife, Settings.ExitHalfLife, DeltaTime);
@@ -1479,6 +1485,15 @@ void UPlayerCharacterAnimInstance::UpdateThrowPose(float DeltaTime)
 		ThrowLeftTarget = Settings.EvaluateLeft(KeyTime);
 		ThrowGripAlpha = ThrowPoseId == INDEX_NONE ? 1.f
 			: FMath::FInterpConstantTo(ThrowGripAlpha, Throwable->IsHandMeshShown() ? 1.f : 0.f, DeltaTime, 1.f / Settings.GripOpenTime);
+	}
+	else if (Melee)
+	{
+		bFree = Melee->IsPoseFree();
+		bThrowing = Melee->IsPoseFixed();
+		ThrowRightTarget = Melee->EvaluatePose(AnimSettings.MeleeSettings, PoseId);
+		PoseId += MeleePoseIdOffset;
+		ThrowLeftTarget = Settings.EvaluateLeft(1.f);
+		ThrowGripAlpha = 1.f;
 	}
 	if (ThrowPoseId == INDEX_NONE)
 	{
@@ -1513,7 +1528,7 @@ void UPlayerCharacterAnimInstance::UpdateThrowPose(float DeltaTime)
 		const FBareHandArmPose SprintRight = Settings.SprintMotion.EvaluateRightArm(Arms, Phase, SprintWeight);
 		Right.Hand = FMath::Lerp(Right.Hand, SprintRight.Hand, ThrowSprintAlpha);
 		Right.Elbow = FMath::Lerp(Right.Elbow, SprintRight.ElbowTarget, ThrowSprintAlpha);
-		Right.Rotation = FQuat::Slerp(Right.Rotation, SprintRight.Wrist.Quaternion() * Settings.RightHold.Rotation.Quaternion(), ThrowSprintAlpha);
+		Right.Rotation = FQuat::Slerp(Right.Rotation, SprintRight.Wrist.Quaternion() * (Melee ? AnimSettings.MeleeSettings.Ready : Settings.RightHold).Rotation.Quaternion(), ThrowSprintAlpha);
 		Left.Hand = FMath::Lerp(Left.Hand, SprintLeft.Hand, ThrowSprintAlpha);
 		Left.Elbow = FMath::Lerp(Left.Elbow, SprintLeft.ElbowTarget, ThrowSprintAlpha);
 	}
@@ -1636,16 +1651,53 @@ void UPlayerCharacterAnimInstance::UpdatePickupPose(float DeltaTime)
 	PickupLeftGripAlpha = bPickupWithFlashlight ? 0.f : PickupLeftArm.Alpha * PickupLeftArm.Grip;
 	PickupRightGripAlpha = PickupRightArm.Alpha * PickupRightArm.Grip;
 	PickupLeftRotationAlpha = bPickupWithFlashlight ? 0.f : PickupLeftAlpha;
+	UpdateQuickMeleeArm(DeltaTime);
 	if (PickupLeftAlpha <= 0.f && PickupRightAlpha <= 0.f) { return; }
 
 	FTransform ToComponent;
 	if (!GetCameraToArmMesh(AnimSettings.BareHandSettings.CameraBobFollow, ToComponent)) { return; }
-	PickupLeftLocation = ToComponent.TransformPosition(PickupLeftArm.Blend.Shown.Hand);
-	PickupLeftRotation = (ToComponent.GetRotation() * PickupLeftArm.Blend.Shown.Rotation).Rotator();
-	PickupLeftElbow = ToComponent.TransformPosition(PickupLeftArm.Blend.Shown.Elbow);
+	const FThrowArmPose& LeftShown = QuickMeleeArm.Alpha > 0.f ? QuickMeleeArm.Blend.Shown : PickupLeftArm.Blend.Shown;
+	PickupLeftLocation = ToComponent.TransformPosition(LeftShown.Hand);
+	PickupLeftRotation = (ToComponent.GetRotation() * LeftShown.Rotation).Rotator();
+	PickupLeftElbow = ToComponent.TransformPosition(LeftShown.Elbow);
 	PickupRightLocation = ToComponent.TransformPosition(PickupRightArm.Blend.Shown.Hand);
 	PickupRightRotation = (ToComponent.GetRotation() * PickupRightArm.Blend.Shown.Rotation).Rotator();
 	PickupRightElbow = ToComponent.TransformPosition(PickupRightArm.Blend.Shown.Elbow);
+}
+
+void UPlayerCharacterAnimInstance::UpdateQuickMeleeArm(float DeltaTime)
+{
+	const UPlayerMeleeComponent* Component = PlayerCharacter->GetMeleeComponent();
+	const AMeleeWeapon* Weapon = Component ? Component->GetQuickWeapon() : nullptr;
+	const FMeleeMotionSettings& Settings = AnimSettings.MeleeSettings;
+	if (Weapon)
+	{
+		int32 PoseId = 0;
+		QuickMeleeArm.Target = FMeleeMotionSettings::Mirror(Weapon->EvaluatePose(Settings, PoseId));
+		if (QuickMeleeArm.Alpha <= 0.f)
+		{
+			QuickMeleeArm.Blend = FThrowArmBlend();
+			QuickMeleeArm.Blend.Shown = QuickMeleeArm.Target;
+			QuickMeleePoseId = PoseId;
+		}
+		BlendThrowArm(QuickMeleeArm.Blend, QuickMeleeArm.Target, PoseId != QuickMeleePoseId, DeltaTime);
+		QuickMeleePoseId = PoseId;
+	}
+	else if (QuickMeleeArm.Alpha > 0.f) { BlendThrowArm(QuickMeleeArm.Blend, QuickMeleeArm.Target, false, DeltaTime); }
+	UpdateLayerAlpha(QuickMeleeArm.Alpha, QuickMeleeArm.AlphaVelocity, Weapon != nullptr, Settings.QuickHalfLife, Settings.QuickHalfLife, DeltaTime);
+	if (QuickMeleeArm.Alpha <= 0.f) { return; }
+
+	PickupLeftAlpha = FMath::Max(PickupLeftAlpha, QuickMeleeArm.Alpha);
+	PickupLeftRotationAlpha = PickupLeftAlpha;
+	PickupLeftGripAlpha = PickupLeftAlpha;
+	// The gun makes room. It is the last one to move the right hand, so this adds to everything else.
+	if (const FWeaponSprintSettings* Sprint = GetSprintSettings())
+	{
+		const FTransform Moved = OffsetHandInCameraAxes(FTransform(ConvertedCurrentRecoil_Rot, ConvertedCurrentRecoil_Vec), Sprint->PivotOffset,
+			Settings.GunLowerLocation * QuickMeleeArm.Alpha, Settings.GunLowerRotation * QuickMeleeArm.Alpha);
+		ConvertedCurrentRecoil_Rot = Moved.Rotator();
+		ConvertedCurrentRecoil_Vec = Moved.GetLocation();
+	}
 }
 #pragma endregion
 
@@ -1663,11 +1715,12 @@ void UPlayerCharacterAnimInstance::UpdateProneCrawl(float DeltaTime)
 	const bool bThrewLast = Throwable && AnimSettings.ThrowSettings.bEnable && Throwable->IsHandEmpty();
 	const bool bBare = Inventory->IsBareHanded() || bThrewLast;
 	// The throw layer drives the right arm while a throwable is in the hand. Without it the throwable has its montages.
-	const bool bThrowableArm = Throwable && !bThrewLast && AnimSettings.ThrowSettings.bEnable;
+	const AMeleeWeapon* Melee = Inventory->GetHeldMeleeWeapon();
+	const bool bThrowableArm = Melee || (Throwable && !bThrewLast && AnimSettings.ThrowSettings.bEnable);
 	bool bBusy = false;
 	if (bThrowableArm)
 	{
-		bBusy = Throwable->IsAiming() || Throwable->IsFiring();
+		bBusy = Melee ? !Melee->IsPoseFree() : Throwable->IsAiming() || Throwable->IsFiring();
 	}
 	else if (!bBare)
 	{

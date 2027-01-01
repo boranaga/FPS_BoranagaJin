@@ -115,6 +115,7 @@ void UEnemyStateMachineComponent::StopHitStagger()
 	if (!bHitStaggering) { return; }
 	bHitStaggering = false;
 	HitStaggerUntil = -BIG_NUMBER;
+	StopMeleePush();
 	GetWorld()->GetTimerManager().UnPauseTimer(TargetDurationTimerHandle);
 }
 

@@ -8,6 +8,7 @@
 #include "Characters/Player/PlayerBreathingSettings.h"
 #include "Characters/Player/ProneCrawlSettings.h"
 #include "Characters/Player/ThrowMotionSettings.h"
+#include "Characters/Player/MeleeMotionSettings.h"
 #include "Items/Weapons/WeaponSprintSettings.h"
 #include "PlayerAnimationData.generated.h"
 
@@ -232,6 +233,10 @@ struct FPS_BORANAGAJIN_API FPlayerAnimationData : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Throw")
 	FThrowMotionSettings ThrowSettings;
 
+	/** Hold, swing and block motion of every melee weapon. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Melee")
+	FMeleeMotionSettings MeleeSettings;
+
 	//--------------------------------------------------------------
 	// Item pick-up
 
@@ -283,6 +288,7 @@ struct FPS_BORANAGAJIN_API FPlayerAnimationData : public FTableRowBase
 		SprintAlphaMax = FMath::Max(SprintAlphaMax, 1.f);
 		HarriesSettings.Sanitize();
 		ThrowSettings.Sanitize();
+		MeleeSettings.Sanitize();
 		PickupSettings.Sanitize();
 		ProneSettings.Sanitize();
 		LadderSettings.Sanitize();

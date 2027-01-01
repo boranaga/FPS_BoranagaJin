@@ -9,6 +9,8 @@
 #include "Items/Weapons/WeaponAttachmentItem.h"
 #include "Items/Weapons/WeaponLightAttachmentItem.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
+#include "Items/Weapons/Melee/MeleeWeapon.h"
+#include "Characters/Player/PlayerMeleeComponent.h"
 #include "Items/BatteryItem.h"
 #include "Items/FlashlightItem.h"
 #include "Animations/PlayerCharacterAnimInstance.h"
@@ -112,9 +114,18 @@ void UInventorySystemComponent::BindPlayerInput(APlayerController* NewController
 		InputBindingHandles.Add(Input->BindActionValueLambda(NightVisionAction, ETriggerEvent::Started,
 			[this](const FInputActionValue&) { HandleNightVisionAction(); }).GetHandle());
 	}
-	const UInputAction* SlotActions[] = { QuickSlot1Action, QuickSlot2Action, QuickSlot3Action, QuickSlot4Action, QuickSlot5Action };
+	if (QuickMeleeAction)
+	{
+		InputBindingHandles.Add(Input->BindActionValueLambda(QuickMeleeAction, ETriggerEvent::Started, [this](const FInputActionValue&)
+			{
+				if (UPlayerMeleeComponent* Melee = IsValid(PlayerOwner) ? PlayerOwner->GetMeleeComponent() : nullptr) Melee->HandleQuickMeleePressed();
+			}).GetHandle());
+	}
+	const UInputAction* SlotActions[] = { QuickSlot1Action, QuickSlot2Action, QuickSlot3Action, QuickSlot4Action, QuickSlot5Action, QuickSlot6Action };
+	static_assert(UE_ARRAY_COUNT(SlotActions) == QuickSlotCount);
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(SlotActions); ++Index)
 	{
+		if (!SlotActions[Index]) continue;
 		InputBindingHandles.Add(Input->BindActionValueLambda(SlotActions[Index], ETriggerEvent::Started,
 			[this, Index](const FInputActionValue&)
 			{
@@ -234,6 +245,7 @@ bool UInventorySystemComponent::ResolveInventorySaveData(const TArray<FInventory
 			return false;
 		}
 		const bool bThrowable = Defaults->IsA(AThrowableWeapon::StaticClass());
+		const bool bMelee = Defaults->IsA(AMeleeWeapon::StaticClass());
 		const AWeapon* Weapon = Cast<AWeapon>(Defaults);
 		bool bCategoryMatches = false;
 		switch (InventoryName)
@@ -241,8 +253,9 @@ bool UInventorySystemComponent::ResolveInventorySaveData(const TArray<FInventory
 		case EInventoryName::PrimaryWeapon:   bCategoryMatches = Weapon && Weapon->GetQuickSlotType() == EQuickSlotType::PrimaryWeapon; break;
 		case EInventoryName::SecondaryWeapon: bCategoryMatches = Weapon && Weapon->GetQuickSlotType() == EQuickSlotType::SecondaryWeapon; break;
 		case EInventoryName::ThrowableWeapon: bCategoryMatches = bThrowable; break;
+		case EInventoryName::MeleeWeapon:     bCategoryMatches = bMelee; break;
 		case EInventoryName::Headgear:        bCategoryMatches = Defaults->IsA(AHeadgearItem::StaticClass()) && ItemData.ItemNum == 1; break;
-		default:                              bCategoryMatches = !Weapon && !bThrowable; break;
+		default:                              bCategoryMatches = !Weapon && !bThrowable && !bMelee; break;
 		}
 		if (!bCategoryMatches)
 		{
@@ -280,6 +293,7 @@ bool UInventorySystemComponent::RestoreInventoryFromSaveData(const TArray<FInven
 		? FMath::Max(MaxPrimaryWeaponSlotsCount, 2)
 		: InventoryName == EInventoryName::SecondaryWeapon ? FMath::Max(MaxSecondaryWeaponSlotsCount, 1)
 		: InventoryName == EInventoryName::Item ? FMath::Max(MaxItemSlotsCount, 0)
+		: InventoryName == EInventoryName::MeleeWeapon ? MeleeWeaponSlotCount
 		: bHeadgearCategory ? HeadgearSlotCount : FMath::Max(MaxThrowableWeaponSlotsCount, 0);
 	TArray<FInventorySlot> StagedInventory;
 	StagedInventory.SetNum(FMath::Max(SaveData.Num(), RequiredSlots));
@@ -356,6 +370,7 @@ bool UInventorySystemComponent::RestoreInventoryFromSaveData(const TArray<FInven
 		if (InventoryName == EInventoryName::PrimaryWeapon) SlotType = EQuickSlotType::PrimaryWeapon;
 		else if (InventoryName == EInventoryName::SecondaryWeapon) SlotType = EQuickSlotType::SecondaryWeapon;
 		else if (InventoryName == EInventoryName::ThrowableWeapon) SlotType = EQuickSlotType::ThrowableWeapon;
+		else if (InventoryName == EInventoryName::MeleeWeapon) SlotType = EQuickSlotType::MeleeWeapon;
 		else if (AFlashlightItem* Light = Cast<AFlashlightItem>(Item))
 		{
 			if (IsValid(CurrFlashLightItem)) continue;
@@ -541,6 +556,7 @@ void UInventorySystemComponent::NotifyWeaponInventoriesChanged()
 		PlayerOwner->OnPrimaryWeaponInventoryUpdated.Broadcast(PrimaryWeaponInventory);
 		PlayerOwner->OnSecondaryWeaponInventoryUpdated.Broadcast(SecondaryWeaponInventory);
 	}
+	OnMeleeWeaponInventoryChanged.Broadcast(MeleeWeaponInventory);
 }
 
 bool UInventorySystemComponent::FindOwnedWeapon(
@@ -575,6 +591,7 @@ bool UInventorySystemComponent::ResolveInventoryName(FName Name, EInventoryName&
 	if (Name == TEXT("PrimaryWeaponInventory")) { OutType = EInventoryName::PrimaryWeapon; return true; }
 	if (Name == TEXT("SecondaryWeaponInventory")) { OutType = EInventoryName::SecondaryWeapon; return true; }
 	if (Name == TEXT("ThrowableWeaponInventory")) { OutType = EInventoryName::ThrowableWeapon; return true; }
+	if (Name == TEXT("MeleeWeaponInventory")) { OutType = EInventoryName::MeleeWeapon; return true; }
 	if (Name == TEXT("HeadgearInventory")) { OutType = EInventoryName::Headgear; return true; }
 	return false;
 }
@@ -606,6 +623,7 @@ const TArray<FInventorySlot>* UInventorySystemComponent::GetInventoryConst(EInve
 {
 	switch (InventoryName)
 	{
+	case EInventoryName::MeleeWeapon:     return &MeleeWeaponInventory;
 	case EInventoryName::Item:            return &ItemInventory;
 	case EInventoryName::PrimaryWeapon:   return &PrimaryWeaponInventory;
 	case EInventoryName::SecondaryWeapon: return &SecondaryWeaponInventory;
@@ -620,6 +638,7 @@ TArray<FInventorySlot>* UInventorySystemComponent::GetInventory(EInventoryName I
 {
 	switch (InventoryName)
 	{
+	case EInventoryName::MeleeWeapon:     return &MeleeWeaponInventory;
 	case EInventoryName::Item:            return &ItemInventory;
 	case EInventoryName::PrimaryWeapon:   return &PrimaryWeaponInventory;
 	case EInventoryName::SecondaryWeapon: return &SecondaryWeaponInventory;
@@ -683,6 +702,7 @@ void UInventorySystemComponent::InitInventory()
 	PrimaryWeaponInventory.SetNum(FMath::Max(MaxPrimaryWeaponSlotsCount, 2));
 	SecondaryWeaponInventory.SetNum(FMath::Max(MaxSecondaryWeaponSlotsCount, 1));
 	ThrowableWeaponInventory.SetNum(FMath::Max(MaxThrowableWeaponSlotsCount, 0));
+	MeleeWeaponInventory.SetNum(MeleeWeaponSlotCount);
 	HeadgearInventory.SetNum(HeadgearSlotCount);
 	HeadgearInventory[0].ClearSlot();
 	HeadgearInventory[0].MaxStackCount = 1;
@@ -691,6 +711,7 @@ void UInventorySystemComponent::InitInventory()
 	for (FInventorySlot& Slot : PrimaryWeaponInventory) { Slot.ClearSlot(); }
 	for (FInventorySlot& Slot : SecondaryWeaponInventory) { Slot.ClearSlot(); }
 	for (FInventorySlot& Slot : ThrowableWeaponInventory) { Slot.ClearSlot(); }
+	for (FInventorySlot& Slot : MeleeWeaponInventory) { Slot.ClearSlot(); }
 
 	CurrWeaponIdx = INDEX_NONE;
 	CurrWeaponInventory = EInventoryName::PrimaryWeapon;
@@ -735,7 +756,7 @@ EPickupResult UInventorySystemComponent::AddItemFromPickUp(AItemPickUp* Pickup, 
 	if (!IsValid(Pickup) || !IsValid(PlayerOwner) || Pickup->GetItemName() == EItemName::ItemName_None || AddCount <= 0) return EPickupResult::Failed;
 	const TSubclassOf<AItem> ItemClass = Pickup->GetItemClass();
 	const AItem* Defaults = ItemClass ? ItemClass.GetDefaultObject() : nullptr;
-	if (!IsValid(Defaults) || Defaults->IsA(AWeapon::StaticClass()) || Defaults->IsA(AThrowableWeapon::StaticClass())) return EPickupResult::Failed;
+	if (!IsValid(Defaults) || Defaults->IsA(AWeapon::StaticClass()) || Defaults->IsA(AThrowableWeapon::StaticClass()) || Defaults->IsA(AMeleeWeapon::StaticClass())) return EPickupResult::Failed;
 	const bool bStackable = Pickup->IsStackable();
 	if (bStackable)
 	{
@@ -879,6 +900,23 @@ EPickupResult UInventorySystemComponent::AddThrowableWeaponFromPickUp(AItemPickU
 	const int32 QuickIndex = FindEmptyQuickSlot(EQuickSlotType::ThrowableWeapon);
 	if (QuickIndex != INDEX_NONE && RegisterQuickSlot(QuickIndex, EInventoryName::ThrowableWeapon, FreeIndex))
 		AutoEquipPickup(QuickIndex);
+	return EPickupResult::Stored;
+}
+
+EPickupResult UInventorySystemComponent::AddMeleeWeaponFromPickUp(AItemPickUp* Pickup, int32 AddCount)
+{
+	if (!IsValid(Pickup) || !IsValid(PlayerOwner) || Pickup->GetItemName() == EItemName::ItemName_None || AddCount != 1) return EPickupResult::Failed;
+	if (FindMatchingSlot(MeleeWeaponInventory, *Pickup) != INDEX_NONE) return EPickupResult::AlreadyOwnedWeapon;
+	const int32 FreeIndex = FindEmptySlot(MeleeWeaponInventory);
+	if (FreeIndex == INDEX_NONE) return EPickupResult::MeleeSlotFull;
+	AItem* SpawnedItem = Pickup->SpawnItem(PlayerOwner);
+	if (!IsValid(SpawnedItem) || !SpawnedItem->IsA(AMeleeWeapon::StaticClass()) || !MeleeWeaponInventory[FreeIndex].AddItem(SpawnedItem, 1))
+	{
+		if (IsValid(SpawnedItem)) SpawnedItem->DeactivateItem();
+		return EPickupResult::Failed;
+	}
+	const int32 QuickIndex = FindEmptyQuickSlot(EQuickSlotType::MeleeWeapon);
+	if (QuickIndex != INDEX_NONE && RegisterQuickSlot(QuickIndex, EInventoryName::MeleeWeapon, FreeIndex)) AutoEquipPickup(QuickIndex);
 	return EPickupResult::Stored;
 }
 
@@ -1473,6 +1511,13 @@ EPickupResult UInventorySystemComponent::TryStorePickup(AItemPickUp* Pickup, flo
 		SynchronizeQuickSlots();
 		PlayerOwner->OnThrowableWeaponInventoryUpdatedDelegate.Broadcast(ThrowableWeaponInventory);
 	}
+	else if (Pickup->IsMeleeWeapon())
+	{
+		Result = AddMeleeWeaponFromPickUp(Pickup, Pickup->GetItemNum());
+		if (Result != EPickupResult::Stored) { return Result; }
+		SynchronizeQuickSlots();
+		NotifyWeaponInventoriesChanged();
+	}
 	else
 	{
 		Result = AddItemFromPickUp(Pickup, Pickup->GetItemNum());
@@ -1530,6 +1575,16 @@ AWeapon* UInventorySystemComponent::GetHeldWeapon() const
 AThrowableWeapon* UInventorySystemComponent::GetHeldThrowableWeapon() const
 {
 	return IsValid(CurrThrowableWeapon) && CurrItem == CurrThrowableWeapon ? CurrThrowableWeapon : nullptr;
+}
+
+AMeleeWeapon* UInventorySystemComponent::GetHeldMeleeWeapon() const
+{
+	return IsValid(CurrItem) ? Cast<AMeleeWeapon>(CurrItem) : nullptr;
+}
+
+AMeleeWeapon* UInventorySystemComponent::GetOwnedMeleeWeapon() const
+{
+	return MeleeWeaponInventory.IsEmpty() ? nullptr : Cast<AMeleeWeapon>(MeleeWeaponInventory[0].GetItem());
 }
 
 #pragma region Aiming
@@ -1603,7 +1658,9 @@ float UInventorySystemComponent::GetReloadMovementSpeedMultiplier() const
 float UInventorySystemComponent::GetFiringMovementSpeedMultiplier() const
 {
 	const AWeapon* Weapon = GetHeldWeapon();
-	return Weapon ? Weapon->GetFiringMovementSpeedMultiplier() : 1.f;
+	if (Weapon) return Weapon->GetFiringMovementSpeedMultiplier();
+	const AMeleeWeapon* Melee = GetHeldMeleeWeapon();
+	return Melee ? Melee->GetMovementSpeedMultiplier() : 1.f;
 }
 
 void UInventorySystemComponent::HandleItemUnequipped(AItem* Item)
@@ -2027,6 +2084,8 @@ void UInventorySystemComponent::InitQuickSlotInventory()
 	QuickSlotInventory[3].SourceInventory = EInventoryName::ThrowableWeapon;
 	QuickSlotInventory[4].SlotType = EQuickSlotType::Flashlight;
 	QuickSlotInventory[4].SourceInventory = EInventoryName::Item;
+	QuickSlotInventory[MeleeQuickSlotIndex].SlotType = EQuickSlotType::MeleeWeapon;
+	QuickSlotInventory[MeleeQuickSlotIndex].SourceInventory = EInventoryName::MeleeWeapon;
 
 	for (FQuickSlot& Slot : QuickSlotInventory) { Slot.Clear(); }
 	CurrentQuickSlotIndex = INDEX_NONE;
@@ -2103,6 +2162,8 @@ bool UInventorySystemComponent::IsQuickSlotCompatible(
 		return SourceInventory == EInventoryName::ThrowableWeapon && Item->IsA(AThrowableWeapon::StaticClass());
 	case EQuickSlotType::Flashlight:
 		return SourceInventory == EInventoryName::Item && Item->IsA(AFlashlightItem::StaticClass());
+	case EQuickSlotType::MeleeWeapon:
+		return SourceInventory == EInventoryName::MeleeWeapon && Item->IsA(AMeleeWeapon::StaticClass());
 	default:
 		return false;
 	}
@@ -2702,8 +2763,20 @@ bool UInventorySystemComponent::TryDropEquippedHeadgear()
 
 bool UInventorySystemComponent::IsGameplayItemInputBlocked() const
 {
+	return bGameplayItemInputBlockedByQuickMelee || IsInputBlockedBesidesQuickMelee();
+}
+
+bool UInventorySystemComponent::IsInputBlockedBesidesQuickMelee() const
+{
 	return bGameplayItemInputBlockedByUI || bGameplayItemInputBlockedByMovement ||
 		IsMovementInputBlockedNow() || bWaitingForGameplayInputRelease || bHandsStowed || bGameplayItemInputBlockedByCarry;
+}
+
+void UInventorySystemComponent::SetGameplayItemInputBlockedByQuickMelee(bool bBlocked)
+{
+	if (bGameplayItemInputBlockedByQuickMelee == bBlocked) return;
+	bGameplayItemInputBlockedByQuickMelee = bBlocked;
+	if (bBlocked || !IsGameplayItemInputBlocked()) NotifyEquippedItemInputBlockChanged(bBlocked);
 }
 
 void UInventorySystemComponent::SetGameplayItemInputBlockedByCarry(bool bBlocked)

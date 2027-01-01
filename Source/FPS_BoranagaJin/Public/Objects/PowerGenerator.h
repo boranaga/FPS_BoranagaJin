@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
+#include "Interface/PowerSwitchInterface.h"
 #include "Objects/DestructibleObject.h"
 #include "PowerGenerator.generated.h"
 
@@ -12,6 +13,7 @@ class AEmergencyLight;
 class ARoom;
 class ATemperatureRegulator;
 class UAudioComponent;
+class UChildActorComponent;
 class USoundBase;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnGeneratorPowerChanged,
@@ -29,9 +31,11 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnGeneratorPowerChanged,
  *
  * Lights can also be assigned per room: every ARoom in PoweredRooms adds its
  * RoomLights to PoweredLights and its EmergencyLights to EmergencyLights.
+ *
+ * The player turns it on and off with the buttons of its ControlPanel (Docs/PowerSwitchPanel.md).
  */
 UCLASS()
-class FPS_BORANAGAJIN_API APowerGenerator : public ADestructibleObject
+class FPS_BORANAGAJIN_API APowerGenerator : public ADestructibleObject, public IPowerSwitchInterface
 {
 	GENERATED_BODY()
 public:
@@ -39,7 +43,7 @@ public:
 
 	/**
 	 * Change the generator output. Powering on is refused while destroyed.
-	 * Kept public so other failure causes (switch, fuel, event) can reuse it.
+	 * Used by the control panel. Kept public so other failure causes (fuel, event) can reuse it.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Generator")
 	void SetGeneratorPowered(bool bPowered);
@@ -63,6 +67,12 @@ public:
 	 */
 	UFUNCTION(CallInEditor, Category = "Generator|Links")
 	void AssignLightsFromRooms();
+
+#pragma region PowerSwitchInterface
+	virtual EPowerSwitchState GetPowerSwitchState() const override;
+	virtual void SetSwitchedOn(bool bOn) override { SetGeneratorPowered(bOn); }
+	virtual FSimpleMulticastDelegate& OnPowerSwitchStateChanged() override { return PowerSwitchStateChanged; }
+#pragma endregion
 
 #pragma region SaveableActorInterface
 	virtual void OnAfterLoad() override;
@@ -89,6 +99,13 @@ protected:
 #endif
 
 protected:
+	/**
+	 * The ON / OFF panel. Move this component to place the panel, in the Blueprint or on one placed machine.
+	 * Child Actor Class: an APowerSwitchPanel Blueprint for another look, or None for a machine without a panel.
+	 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Component")
+	TObjectPtr<UChildActorComponent> ControlPanel;
+
 	/**
 	 * Rooms powered by this generator. Their RoomLights go to PoweredLights and their
 	 * EmergencyLights go to EmergencyLights, both when this list is edited and at BeginPlay.
@@ -150,4 +167,7 @@ protected:
 	TObjectPtr<UAudioComponent> ActiveRunningSound;
 
 	FTimerHandle DeferredSyncTimerHandle;
+
+private:
+	FSimpleMulticastDelegate PowerSwitchStateChanged;
 };

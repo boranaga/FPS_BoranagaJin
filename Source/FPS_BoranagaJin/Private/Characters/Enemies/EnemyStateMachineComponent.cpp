@@ -3485,7 +3485,7 @@ void UEnemyStateMachineComponent::OnInvestigateWaitFinished()
 }
 
 void UEnemyStateMachineComponent::NotifyDamageReceived(
-	float DamageAmount, AActor* DamageInstigator, EGameDamageType DamageType)
+	float DamageAmount, AActor* DamageInstigator, EGameDamageType DamageType, bool bMeleeWeapon)
 {
 	if (!Enemy || !HealthComponent || HealthComponent->IsDead())
 	{
@@ -3521,7 +3521,8 @@ void UEnemyStateMachineComponent::NotifyDamageReceived(
 		BurstDamageWindowEndTime = CurrentTime + BurstDamageWindow;
 	}
 
-	AccumulatedBurstDamage += DamageAmount;
+	// Melee weapons drive it back, but never away.
+	if (!bMeleeWeapon) { AccumulatedBurstDamage += DamageAmount; }
 	LastDamageTakenTime = CurrentTime;
 	if (DecisionComponent)
 	{
@@ -3535,7 +3536,7 @@ void UEnemyStateMachineComponent::NotifyDamageReceived(
 			(DamageInstigator->GetActorLocation() - Enemy->GetActorLocation()).GetSafeNormal2D(), 1.f));
 	}
 
-	if (ShouldFlee())
+	if (!bMeleeWeapon && ShouldFlee())
 	{
 		BeginFlee(DamageInstigator);
 		return;

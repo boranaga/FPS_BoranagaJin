@@ -42,6 +42,7 @@ public:
 	UInventoryUIWidget* GetPrimaryWeaponInventoryUIWidget() { return PrimaryWeaponInventoryUIWidget; }
 	UInventoryUIWidget* GetSecondaryWeaponInventoryUIWidget() { return SecondaryWeaponInventoryUIWidget; }
 	UInventoryUIWidget* GetHeadgearInventoryUIWidget() { return HeadgearInventoryUIWidget; }
+	UInventoryUIWidget* GetMeleeWeaponInventoryUIWidget() { return MeleeWeaponInventoryUIWidget; }
 
 	FOnHeadgearSlotTransferRequested OnHeadgearSlotTransferRequested;
 	FOnWeaponAttachmentTransferRequested OnWeaponAttachmentTransferRequested;
@@ -113,6 +114,7 @@ public:
 	UFUNCTION()
 	void UpdateSecondaryWeaponInventorySlots(const TArray<FInventorySlot>& Inventory);
 	void UpdateHeadgearInventorySlot(const FInventorySlot& HeadgearSlot);
+	void UpdateMeleeWeaponInventorySlots(const TArray<FInventorySlot>& Inventory);
 protected:
 	UPROPERTY(EditAnywhere, BlueprintreadWrite, Category = "ItemInventoryUIWidget")
 	TSubclassOf<UInventoryUIWidget> ItemInventoryUIWidgetClass;
@@ -128,4 +130,6 @@ protected:
 	UInventoryUIWidget* SecondaryWeaponInventoryUIWidget = nullptr;
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UInventoryUIWidget> HeadgearInventoryUIWidget = nullptr;
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UInventoryUIWidget> MeleeWeaponInventoryUIWidget = nullptr;
 };

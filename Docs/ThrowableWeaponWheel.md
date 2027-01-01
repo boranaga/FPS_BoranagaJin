@@ -143,4 +143,5 @@ UnrealEditor-Cmd <프로젝트> /Game/LevelS/Boranaga/LV_Boranaga_5_2F -game -us
 - 휠과 인벤토리가 함께 쓰는 기본값은 `UI/WheelStyle.h`에 있다. 휠은 색을 화면 값 그대로 그리므로, 브러시에 같은 색을 쓰려면 `WheelStyle::ToBrushColor`로 바꾼다.
 - 흰 배경이 있던 아이템 그림 11개는 배경을 없애고 같은 에셋에 다시 넣었다 (`Tools/Inventory/cut_out_item_icons.py`).
 - WBP의 모양은 `Tools/Inventory/restyle_inventory_widgets.py`로 적용했다. 다시 실행하면 디자이너에서 바꾼 색이 덮어써진다.
+- 스크롤 없이 모든 슬롯이 보인다. 헤드기어, 근접 무기, 보조 무기 패널은 슬롯에 맞는 높이이고 아이템 패널이 나머지를 쓴다. 3줄(15칸)이 딱 맞으므로, `MaxItemSlotsCount`를 한 줄 늘리면 `BorderFrame`의 높이도 104 늘린다 (`Tools/Inventory/fit_inventory_slots.py`).
 - 테스트: `FPS.InventoryLookRuntime` (`-game`, `-InventoryShots=<폴더>`)

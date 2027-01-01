@@ -12,6 +12,7 @@
 #include "Characters/Enemies/EnemyGazeTracker.h"
 #include "Characters/Enemies/EnemyHitReactionTypes.h"
 #include "Characters/Enemies/EnemyAttackSettings.h"
+#include "Characters/Enemies/EnemyMeleeTypes.h"
 #include "Characters/Enemies/EnemyCabinetSettings.h"
 #include "Characters/Enemies/Traversal/EnemyTraversalSettings.h"
 #include "Objects/Gas/GasJet.h"
@@ -532,6 +533,14 @@ public:
 	/** A bullet hit this bone while flying along Direction (EnemyStateMachineComponent_HitReaction.cpp). */
 	void NotifyBodyPartHit(FName Bone, const FVector& Direction);
 	bool IsHitStaggering() const { return bHitStaggering; }
+
+	/** A melee weapon of the player hit it (EnemyStateMachineComponent_Melee.cpp). Also when it does no damage. */
+	void NotifyMeleeHit(const struct FDamageParams& Damage);
+	/** The player blocked its blow. */
+	void NotifyAttackBlocked();
+	const FEnemyMeleeSettings& GetMeleeSettings() const { return Melee; }
+	void SetMeleeSettings(const FEnemyMeleeSettings& Settings) { Melee = Settings; }
+	bool IsImmuneToMelee() const { return Melee.Response == EEnemyMeleeResponse::Immune; }
 	/** Walking and running after hits on the legs. 1: unhurt. */
 	float GetLegHitSpeedScale() const;
 	/** Longer after hits on an arm. */
@@ -1239,6 +1248,17 @@ private:
 	TArray<float> RecentPartHits[static_cast<int32>(EEnemyBodyPart::Count)];
 	float BigHitReactionReadyAt[static_cast<int32>(EEnemyBodyPart::Count)] = {};
 
+	// <Melee>
+	/** Melee weapons of the player. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Melee")
+	FEnemyMeleeSettings Melee;
+	void StartMeleePush(const FVector& Direction, float Speed);
+	void StopMeleePush();
+	/** Time and stagger power of the last hits. */
+	TArray<FVector2f> RecentMeleeHits;
+	float MeleeStaggerReadyAt = -BIG_NUMBER;
+	uint16 MeleePushId = 0;
+
 	// <Aim Dodge>
 	/** Steps aside when it sees that the player points a gun at it. */
 	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge")
@@ -1618,7 +1638,7 @@ private:
 	// <Damaged>
 public:
 	void NotifyDamageReceived(float DamageAmount, AActor* DamageInstigator,
-		EGameDamageType DamageType = EGameDamageType::None);
+		EGameDamageType DamageType = EGameDamageType::None, bool bMeleeWeapon = false);
 
 	// <Flee>
 private:

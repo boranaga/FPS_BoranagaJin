@@ -61,6 +61,10 @@ public:
     UPROPERTY(SaveGame)
     TArray<FInventorySlotSaveData> ThrowableWeaponInventorySlots;
 
+    // Empty array in saves before v6.
+    UPROPERTY(SaveGame)
+    TArray<FInventorySlotSaveData> MeleeWeaponInventorySlots;
+
     // One owning equipment slot. Empty array is the legacy (pre-v5) representation.
     UPROPERTY(SaveGame)
     TArray<FInventorySlotSaveData> HeadgearInventorySlots;
@@ -98,6 +102,7 @@ public:
         PrimaryWeaponInventorySlots.Reset();
         SecondaryWeaponInventorySlots.Reset();
         ThrowableWeaponInventorySlots.Reset();
+        MeleeWeaponInventorySlots.Reset();
         HeadgearInventorySlots.Reset();
         EquippedQuickSlotIndex = INDEX_NONE;
         bHasQuickSlotData = false;

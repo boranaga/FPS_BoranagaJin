@@ -1,8 +1,8 @@
 # 플레이어 근접 무기 설계
 
 - 작성: 2027-01-01 (커밋 `e984f0de`와 그 뒤의 커밋하지 않은 변경 기준)
-- 상태: **설계만 끝났다. 코드와 에셋은 아직 바꾸지 않았다.**
-- 확인 방법: C++ 소스, 기존 문서, 에셋 이름을 읽었다. 빌드와 실행은 하지 않았고, Blueprint와 DataTable에 저장된 값은 열어 보지 않았다.
+- 상태: 구현했다(2027-01-02). 설계와 달라진 점과 확인하지 못한 것은 **16장**에 있다. 1~15장은 구현 전에 정한 내용이다.
+- 설계할 때의 확인 방법: C++ 소스, 기존 문서, 에셋 이름을 읽었다.
 - 이 문서의 수치는 모두 **시작값**이다. PIE에서 조정한다.
 
 함께 볼 문서: [투척 모션](ProceduralThrow_Design.md), [투척 무기](ThrowableWeapon_Analysis.md), [Enemy AI](EnemyAI_Design.md) 12.28장, [인벤토리](InventorySystem_Analysis.md)
@@ -38,6 +38,8 @@
 | 사실 | 위치 | 설계에 미치는 영향 |
 |---|---|---|
 | 적은 공격을 시작하고 0.5초 뒤에 피해를 준다(2027-01-01 구현) | `EnemyStateMachineComponent_Attack.cpp` | 보고 막을 수 있다. 막기 판정은 타격 시점에 연결한다 (7장) |
+| 적은 공격을 시작할 때 최대 130cm를 내딛어 110cm 앞까지 온다. 타격은 240cm까지, 정면 ±35도까지 닿는다 | `FEnemyAttackSettings` | 적의 사거리가 플레이어(170/155cm)보다 길다. 거리 싸움으로는 이길 수 없고, 막거나 옆으로 피한 뒤 내딛어 온 적을 친다 |
+| 비틀거리면 진행 중인 공격이 취소된다 | `StartHitStagger` → `CancelAttackAction` | 예비 동작 0.5초 안에 비틀거리게 하면 공격을 끊는다 (6.2) |
 | 총알도 피해 종류가 `Melee`로 들어온다 | `Projectile.cpp`의 `ApplyDamage` 호출 | 종류만으로 근접 무기를 구분할 수 없다. 별도 표시가 필요하다 (5.4) |
 | 1.5초 안에 피해 35가 쌓이면 적이 도주한다(C++ 기본값) | `NotifyDamageReceived`, `ShouldFlee` | 근접 피해는 이 계산에서 빼야 한다 (6.3) |
 | 부위별 피격 반응은 총알의 명중 횟수로 계산한다 | `NotifyBodyPartHit` | 근접 공격은 따로 계산해야 비틀거림이 겹치지 않는다 |
@@ -58,7 +60,7 @@
                      ├ 물건 ─→ FGasImpactLibrary::ApplyHitDamage
                      └ 벽 ─→ 튕김
 적의 공격
- 예비 동작 ─→ 타격 시점 ─→ ACharacterPlayer::ReceiveDamage ─→ UPlayerMeleeComponent::ResolveGuard
+ 예비 동작(0.5초) ─→ StrikeBlow ─→ ApplyAttackDamage ─→ ACharacterPlayer::ReceiveDamage ─→ UPlayerMeleeComponent::ResolveGuard
 ```
 
 | 새 타입 | 역할 |
@@ -211,6 +213,10 @@ float MeleeStaggerPower = 0.f;
 3. 기준을 넘으면 기존 `StartHitStagger`로 비틀거리게 하고, `LastAttackTime`을 지금으로 바꿔 다음 공격을 늦춘다.
 4. 비틀거릴 때만 플레이어 반대쪽 수평 방향으로 민다.
 
+**공격 끊기.** 적의 예비 동작은 0.5초이고 무기의 예비는 쇠지렛대 0.16초, 렌치 0.30초다. 적이 팔을 드는 것을 보고 바로 치면 비틀거림으로 공격이 취소된다. 단, 렌치는 첫 타격, 쇠지렛대는 쌓인 수치가 1 이상일 때의 타격만 그렇다. 기준을 넘지 못한 타격은 움찔거림만 주고 적의 공격은 그대로 들어온다.
+
+**밀치는 시점.** `UpdateHitStagger`가 매 틱 `Task_StopMovement()`를 부르므로 한 번 준 속도는 바로 사라진다. 내딛기(`UpdateLunge`)와 같이 비틀거리는 동안 매 틱 속도를 쓰고 0.3초에 걸쳐 줄인다. 가는 길에 NavMesh가 없으면 밀지 않는다.
+
 쇠지렛대는 두 번, 렌치는 한 번 맞히면 비틀거린다. `StaggerCooldown` 동안에는 움찔거리기만 하므로 계속 때려서 묶어 둘 수는 없다. 그 사이에 도망치거나 막아야 한다.
 
 `CanHitStagger`가 거짓인 상황(도주, 숨기, 사다리와 벽 이동, 섬광 실명, 가스와 불 회피 등)에서는 비틀거림과 밀침이 없다. 벽이나 천장에 붙은 적도 피해와 움찔거림만 받는다.
@@ -226,32 +232,20 @@ float MeleeStaggerPower = 0.f;
 
 ## 7. 막기
 
-### 7.1. 적 공격에 예비 동작 추가
+### 7.1. 막을 공격의 모습 (구현되어 있다)
 
-> **구현됨 (2027-01-01):** 예비 동작, 타격 조건, 취소, 회전 70%가 [EnemyAI_Design.md](EnemyAI_Design.md) §12.42로 구현되었다. 설정 이름은 `AttackWindup`이 아니라 `AttackMotion.WindupTime`이고, 동작은 `Anim_Monster_10_Attack` 대신 코드로 그린다. 문 부수기에도 같은 예비 동작을 쓴다. 아래는 처음 설계이며, 막기(7.2 이후)는 아직 구현하지 않았다.
+적의 공격은 [EnemyAI_Design.md](EnemyAI_Design.md) §12.42로 이미 나뉘어 있다. 근접 무기가 쓸 사실만 적는다.
 
-막기가 반응하는 행동이 되려면 공격이 오는 것을 보고 들을 수 있어야 한다. 현재 즉시 들어가는 피해를 다음과 같이 나눈다.
+| 시각 | 적 | 플레이어가 할 수 있는 일 |
+|---|---|---|
+| 0초 | 공격 시작. 소리를 내고 팔을 든다. 멀면 내딛는다. 재사용 대기 1.5초가 시작된다 | 우클릭으로 막기. 0.12초 뒤부터 유효하므로 0.38초의 여유가 있다 |
+| ~0.35초 | 앞 70%까지만 플레이어를 따라 돈다 | 이 뒤에 옆으로 피하면 헛친다 |
+| 0.5초 | 타격. 240cm, ±35도, 시야를 확인하고 `ApplyAttackDamage` | 막기 판정이 여기서 일어난다 |
+| 0.7~1.05초 | 팔을 거둔다 | 반격 |
 
-```text
-UpdateAttack → 공격 시작(스태미나 소모, 공격 소리, 공격 동작)
-             → AttackWindup 0.5초
-             → 타격: 거리와 시야를 다시 확인하고 피해
-```
-
-| 규칙 | 내용 |
-|---|---|
-| 재사용 대기 | 공격을 **시작한** 시각부터 센다. `AttackCooldown` 1.5초의 공격 간격이 그대로 유지된다 |
-| 타격 조건 | 거리 `AttackRange + 40cm` 이내이고 사이에 벽이 없을 때. 아니면 헛친다 |
-| 진행 중 | 범위를 벗어나도 예비 동작이 끝날 때까지 Attack 상태를 유지한다 |
-| 취소 | 비틀거림, 섬광, 가스 분사, 사망, 상태가 바뀔 때 |
-| 회전 | 예비 동작의 앞 70%까지만 플레이어를 따라 돈다. 옆으로 피할 수 있다 |
-| 제외 | 문 부수기, 사다리 위 공격은 지금처럼 즉시 처리한다 |
-
-`Task_AttackTarget`은 사다리 공격도 쓰므로 즉시 공격으로 남기고, `UpdateAttack`에서만 새 예비 동작을 시작한다. `AttackWindup`이 0이면 현재 동작과 같다.
-
-공격 몽타주가 비어 있으므로 `Anim_Monster_10_Attack`을 비틀거림과 같은 방식(`PlayHitStagger`)으로 재생하고, 애니메이션의 타격 시점을 예비 동작의 끝에 맞춘다. 비틀거림 애니메이션과 같은 묶음이라 현재 적에게 쓸 수 있을 것으로 보지만, 에디터에서 확인해야 한다.
-
-**이 변경은 근접 무기가 없어도 모든 적과의 전투에 영향을 준다.** 적의 공격을 뒤로 물러나 피할 수 있게 되므로 지금보다 쉬워진다. 쉬워진 만큼은 `AttackDamage`나 `AttackWindup`으로 조정한다.
+- 예비 동작, 헛침, 취소는 새로 만들지 않는다. 이 설계에서 3단계에 남은 일은 막기뿐이다.
+- `LastAttackTime`은 이제 타격이 아니라 **시작** 시각이다. 막지 않으면 타격 1.0초 뒤에 다음 공격이 시작된다. 막으면 `LastAttackTime`을 막은 순간으로 바꾸므로 1.5초 뒤가 된다. 막기로 얻는 틈은 0.5초이며, 타격 뒤 쇠지렛대 한두 번을 칠 수 있다.
+- 사다리, 벽, 천장에서의 공격과 `AttackMotion.bEnable`이 꺼진 적의 공격은 지금도 즉시 들어온다. 막기 자세를 미리 취하고 있을 때만 막을 수 있다.
 
 ### 7.2. 막기 판정
 
@@ -271,7 +265,7 @@ UpdateAttack → 공격 시작(스태미나 소모, 공격 소리, 공격 동작
 
 | 결과 | 처리 |
 |---|---|
-| 막음 | 줄어든 피해만 받고, 피격 감속은 걸리지 않는다. 적의 `LastAttackTime`을 지금으로 바꿔 반격할 틈을 준다 |
+| 막음 | 줄어든 피해만 받고, 피격 감속은 걸리지 않는다. 적의 `LastAttackTime`을 막은 순간으로 바꿔 반격할 틈을 준다(`NotifyAttackBlocked`) |
 | 스태미나 부족 | 피해를 모두 받고 `GuardBroken`이 된다. 1초 동안 공격과 막기를 할 수 없다 |
 | 막을 수 없는 적 | 피해를 모두 받는다. 막기 자세는 유지된다 |
 | 옆이나 뒤 | 피해를 모두 받는다 |
@@ -374,7 +368,7 @@ UpdateAttack → 공격 시작(스태미나 소모, 공격 소리, 공격 동작
 | | `Characters/Player/MeleeMotionSettings.h/.cpp` | 키 포즈 |
 | | `Data/MeleeWeaponData.h` | 데이터 행 |
 | | `Characters/Enemies/EnemyMeleeTypes.h` | 적별 설정 |
-| | `Characters/Enemies/EnemyStateMachineComponent_Melee.cpp` | `NotifyMeleeHit`, 공격 예비 동작 |
+| | `Characters/Enemies/EnemyStateMachineComponent_Melee.cpp` | `NotifyMeleeHit`, `NotifyAttackBlocked`, 밀치기 |
 | | `Items/Weapons/Melee/MeleeWeaponTests.cpp`, `Characters/Enemies/Tests/EnemyMeleeTests.cpp` | 테스트 |
 | 인벤토리 | `InventorySystemComponent`, `QuickSlotType.h`, `InventoryName.h`, `ItemName.h`, `PickupResult.h`, `ItemPickUp` | 4장 |
 | 플레이어 | `CharacterPlayer`, `PlayerMovementExternal.cpp`, `PlayerCharacterAnimInstance`, `PlayerAnimationData.h`, `ThrowMotionSettings.cpp` | 7, 8, 10장 |
@@ -382,7 +376,7 @@ UpdateAttack → 공격 시작(스태미나 소모, 공격 소리, 공격 동작
 | 기타 | `QuickSlotWidget`, `InteractionComponent`, `GameKeyBindings.cpp`, `SaveDataTypes.h`, `SaveGameSubsystem`, `ItemSpawnConfig.cpp` | 11장 |
 | 에셋 | `DT_MeleeWeapon`(새로), `DT_Item`, `DT_PlayerAnim`, `ABP_PlayerCharacter`, `IMC_Weapons`, 입력 액션 2개, 무기와 픽업 BP 4개, 퀵슬롯과 인벤토리 WBP, 소리, 아이콘 | |
 
-적 코드를 바꾸는 단계에서는 `EnemyAI_Design.md`에도 새 장과 버전을 기록한다. 현재 다른 작업이 같은 적 파일을 수정하고 있으므로, 2단계와 3단계는 그 변경을 커밋한 뒤에 시작하는 것이 안전하다.
+적 코드를 바꾸는 단계에서는 `EnemyAI_Design.md`에도 새 장과 버전을 기록한다. 적 공격 변경은 커밋 `1a399420`에 들어가 있어 겹칠 위험이 없다.
 
 ## 13. 구현 순서
 
@@ -390,7 +384,7 @@ UpdateAttack → 공격 시작(스태미나 소모, 공격 소리, 공격 동작
 |---|---|---|
 | 1 | 슬롯, 줍기, 버리기, 저장, 장착, 일반 공격 판정, 물건 부수기, 스태미나, 소음 | 임시 포즈로 창문을 부수고, 저장과 불러오기 뒤에도 무기가 남는다 |
 | 2 | 적의 밀침과 비틀거림, 통하지 않는 적, 도주 제외 | 두 종류의 적이 다르게 반응한다 |
-| 3 | 적 공격의 예비 동작(구현됨), 막기 | 보고 막을 수 있고, 예비 시간 0에서는 기존과 같다 |
+| 3 | 막기(적 공격의 예비 동작은 구현됨) | 적이 팔을 드는 것을 보고 막을 수 있다 |
 | 4 | 팔 동작, ABP 레이어, 카메라 흔들림 | 정지 화면과 팔 길이 검사를 통과한다 |
 | 5 | 빠른 근접 공격 | 중단된 뒤에도 총이 정상으로 동작한다 |
 | 6 | 화면, 소리, 스폰 배치, 왼손 손전등 | PIE에서 전체 흐름을 확인한다 |
@@ -399,7 +393,7 @@ UpdateAttack → 공격 시작(스태미나 소모, 공격 소리, 공격 동작
 
 ## 14. 테스트
 
-자동 테스트 이름은 `FPS.Melee.*`와 `FPS.Enemy.Melee.*`로 한다.
+자동 테스트 이름은 `FPS.Melee.*`와 `FPS.EnemyAI.Melee.*`다.
 
 | 테스트 | 확인할 내용 |
 |---|---|
@@ -414,7 +408,8 @@ UpdateAttack → 공격 시작(스태미나 소모, 공격 소리, 공격 동작
 | `Enemy.Stagger` | 쇠지렛대 두 번, 렌치 한 번, 쿨다운 동안 비틀거리지 않음 |
 | `Enemy.Immune` | 피해 0, 밀리지 않음, 방향은 앎 |
 | `Enemy.NoFlee` | 근접 공격만으로는 도주하지 않음, 총의 도주 규칙은 그대로 |
-| `Enemy.Windup` | 타격 시점, 물러나면 헛침, 비틀거리면 취소, 문 부수기는 그대로 |
+| `Enemy.Interrupt` | 예비 동작 중에 비틀거리면 공격이 취소되고 피해가 없다 |
+| `Enemy.Block` | 실제 적의 타격을 막으면 피해가 줄고 다음 공격이 막은 순간부터 1.5초 뒤에 온다 |
 
 PIE에서는 공격을 보고 막을 시간이 충분한지, 비틀거린 동안 벌어지는 거리가 도망치기에 충분한지, 통하지 않는 적을 첫 타격에 알아차리는지를 본다.
 
@@ -422,11 +417,60 @@ PIE에서는 공격을 보고 막을 시간이 충분한지, 비틀거린 동안
 
 | 항목 | 내용 |
 |---|---|
-| 전투 난이도 | 공격 예비 동작이 들어가면 모든 적이 쉬워진다. 7.1장 참고 |
+| 전투 난이도 | 적의 공격은 이미 보고 피할 수 있다. 막기와 공격 끊기가 더해지면 더 쉬워진다. 막기 스태미나와 `StaggerCooldown`으로 조정한다 |
 | 데이터 값 | 적의 도주 기준과 체력, 스태미나, 물건 체력은 C++ 기본값이나 문서로 계산했다. 1단계 전에 실제 DataTable과 Blueprint 값을 확인한다 |
-| 밀리는 거리 | 적의 이동 설정에 따라 달라진다. 속도가 아니라 실제 거리를 재서 정한다. 시작 목표는 60~120cm다 |
+| 밀리는 거리 | 잰 값은 쇠지렛대 40cm, 렌치 64cm다. 모자라면 `PushSpeed`나 적의 `PushScale`을 올린다 |
 | 난간과 계단 | 밀린 적이 떨어질 수 있다. 바닥이 없으면 밀지 않는다 |
 | 소리, 메시 | 임시 소리로 시작한다. 메시의 크기와 손잡이 축은 에디터에서 재야 한다 |
 | 통하지 않는 적 | 어떤 적으로 할지, 외형을 어떻게 구분할지는 적을 만들 때 정한다 |
 
 이번 범위에서 뺀 것은 정확한 순간에 막으면 강하게 밀치는 동작, 뒤에서 기습, 무기 던지기, 쇠지렛대로 잠긴 문 열기, 전선을 칠 때의 감전이다. 기본 기능을 플레이해 본 뒤 필요하면 추가한다.
+
+## 16. 구현 상태 (2027-01-02)
+
+1~6단계를 구현했다. 왼손 손전등과 함께 쓰는 자세만 빠졌다.
+
+**쓰는 법**
+
+| 입력 | 동작 |
+|---|---|
+| `6` | 근접 무기를 든다. 맨손일 때 주우면 바로 든다 |
+| 좌클릭 | 공격 |
+| 우클릭 유지 | 막기 |
+| `C` | 총을 든 채 왼손으로 한 번 친다. 총이 없으면 근접 무기를 꺼낸다 |
+
+**값을 바꾸는 곳**
+
+| 내용 | 위치 |
+|---|---|
+| 무기별 피해, 시간, 밀침, 스태미나, 막기, 소리, 쥐는 위치 | `DT_MeleeWeapon` |
+| 팔 포즈 | `DT_PlayerAnim`의 `MeleeSettings` |
+| 적별 반응 | 적 Blueprint의 `EnemyStateMachineComponent` > `Melee` |
+| 랜덤 스폰 비율과 희귀도 | `DA_ItemSpawnConfig_Default`, 무기 BP의 `Rarity` |
+
+**설계와 달라진 점**
+
+| 항목 | 설계 | 구현 |
+|---|---|---|
+| ABP | 근접 레이어를 새로 추가 | 추가하지 않았다. 들고 있을 때는 투척 레이어, 빠른 공격은 줍기 레이어를 쓴다. `ABP_PlayerCharacter`는 바뀌지 않았다 |
+| 쥐는 위치 | `GripTransform` | `GripPoint`(메시에서 쥐는 점)와 `GripLocation`, `GripRotation`(손 기준) |
+| 타격 순간의 멈춤 | 공통 0.05초 | 무기별 값 `HitPause`. 쇠지렛대 0.05초, 렌치 0.07초 |
+| 밀치기 | 매 틱 속도를 쓴다 | Root Motion Source. 속도는 제동에 먹혀 13cm만 밀렸다 |
+| 스폰 분류 | `DA_ItemSpawnConfig_Default`에 직접 추가 | C++ 기본값이 그대로 적용되어 아이템 목록에만 추가했다 |
+| 왼손 손전등 | 마지막 단계 | 만들지 않았다. 근접 무기를 들고 `F`를 누르면 손전등으로 바뀐다 |
+
+**확인한 것**
+
+- 자동 테스트 `FPS.Melee` 8개와 `FPS.EnemyAI.Melee` 5개가 통과했다.
+- `FPS.MeleeRuntime.KeysAndScreen`: 실제 게임 화면에서 좌클릭, 우클릭, `1`, `6`, `C`를 눌러 동작을 확인하고 두 무기의 공격, 막기, 빠른 공격을 사진으로 확인했다.
+- 팔 길이는 최대 56.4cm로 기준 60cm 안이다.
+
+**남은 일**
+
+- PIE에서 공격 속도, 타격감, 밀리는 거리, 막기 난이도를 느껴 보고 값을 조정한다. 렌치는 들어 올리는 동안 약 0.1초 화면 밖으로 나간다.
+- 소리는 코드로 만든 임시 소리다. 귀로 확인하지 못했다.
+- 근접 무기가 통하지 않는 적(`Immune`)과 막을 수 없는 적은 설정만 있다. 지금 배치된 적은 모두 기본값이다.
+- 사다리나 장면 연출로 빠른 공격이 중단되는 경우는 전용 테스트가 없다. 메뉴, 버리기, 사망은 테스트한다.
+- 물건은 일반 물건과 유리창만 테스트했다. 가스관과 전선은 PIE에서 확인한다.
+
+에셋은 `Tools/Melee`의 스크립트로 만들었다. 순서는 `make_melee_sounds.py`, `make_melee_icons.py`, `cut_melee_icons.py`, `import_melee_icons.py`, `create_melee_assets.py`다.

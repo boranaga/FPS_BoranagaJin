@@ -24,7 +24,7 @@ void UPlayerMovementComponent::NotifyDamageData(const FDamageParams& DamageInfo)
 		DamageRuntime.InvincibleUntil = Now + DownedInvincibleDuration;
 
 	}
-	else if (!bCharge && !bEnvironmental)
+	else if (!bCharge && !bEnvironmental && !DamageInfo.bBlocked)
 	{
 		DamageRuntime.DamageSlowUntil = Now + DamageSlowDebuffDuration;
 

@@ -1,11 +1,13 @@
 #include "Objects/TemperatureRegulator.h"
 
 #include "Components/AudioComponent.h"
+#include "Components/ChildActorComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Objects/PowerGenerator.h"
+#include "Objects/PowerSwitchPanel.h"
 #include "Objects/Room.h"
 #include "Sound/SoundBase.h"
 #include "TimerManager.h"
@@ -20,11 +22,19 @@ ATemperatureRegulator::ATemperatureRegulator()
 	StatusLamp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	StatusLamp->SetCanEverAffectNavigation(false);
 	StatusLamp->SetCastShadow(false);
+
+	ControlPanel = CreateDefaultSubobject<UChildActorComponent>(TEXT("ControlPanel"));
+	ControlPanel->SetupAttachment(SceneRoot);
+	ControlPanel->SetUsingAbsoluteScale(true);
+	// On the front of BP_TemperatureRegulator, beside the lamp.
+	ControlPanel->SetRelativeLocationAndRotation(FVector(-45.f, 27.5f, 118.f), FRotator(0.f, 90.f, 0.f));
+	ControlPanel->SetChildActorClass(APowerSwitchPanel::StaticClass());
 }
 
 void ATemperatureRegulator::BeginPlay()
 {
 	Super::BeginPlay();
+	bSwitchedOn = bStartsSwitchedOn;
 	ApplyOperatingState();
 	// The generator may send its state after this. The check of the links also needs every actor in place.
 	StartupTimer = GetWorldTimerManager().SetTimerForNextTick(this, &ATemperatureRegulator::FinishStartup);
@@ -52,6 +62,20 @@ void ATemperatureRegulator::SetExternalPowerAvailable(bool bAvailable)
 	HandleStateChange(bWasOperating);
 }
 
+void ATemperatureRegulator::SetSwitchedOn(bool bOn)
+{
+	const bool bWasOperating = IsOperating();
+	bSwitchedOn = bOn;
+	HandleStateChange(bWasOperating);
+}
+
+EPowerSwitchState ATemperatureRegulator::GetPowerSwitchState() const
+{
+	if (bDestroyed) { return EPowerSwitchState::Broken; }
+	if (!bHasExternalPower) { return EPowerSwitchState::NoPower; }
+	return bSwitchedOn ? EPowerSwitchState::On : EPowerSwitchState::Off;
+}
+
 void ATemperatureRegulator::BreakObject(const FVector& HitLocation, const FVector& HitDirection)
 {
 	const bool bWasOperating = IsOperating();
@@ -63,6 +87,8 @@ void ATemperatureRegulator::RestoreDestructibleObject()
 {
 	const bool bWasOperating = IsOperating();
 	Super::RestoreDestructibleObject();
+	// A repaired wreck runs again, like the generator.
+	bSwitchedOn = true;
 	HandleStateChange(bWasOperating);
 }
 
@@ -99,6 +125,7 @@ void ATemperatureRegulator::ApplyOperatingState()
 		if (IsValid(ActiveRunningSound)) { ActiveRunningSound->Stop(); }
 		ActiveRunningSound = nullptr;
 	}
+	PowerSwitchStateChanged.Broadcast();
 }
 
 void ATemperatureRegulator::WarnAboutInvalidLinks() const

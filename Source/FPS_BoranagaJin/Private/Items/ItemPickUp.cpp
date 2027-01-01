@@ -12,6 +12,7 @@
 #include "Items/InventorySystemComponent.h"
 #include "Items/InventorySlot.h"
 #include "Items/Weapons/Weapon.h"
+#include "Items/Weapons/Melee/MeleeWeapon.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
 #include "Engine/World.h"
 #if WITH_EDITOR
@@ -98,6 +99,12 @@ bool AItemPickUp::IsThrowableWeapon() const
 {
     const TSubclassOf<AItem> Class = GetItemClass();
     return !bIsMagazine && Class && Class->IsChildOf(AThrowableWeapon::StaticClass());
+}
+
+bool AItemPickUp::IsMeleeWeapon() const
+{
+    const TSubclassOf<AItem> Class = GetItemClass();
+    return !bIsMagazine && Class && Class->IsChildOf(AMeleeWeapon::StaticClass());
 }
 
 bool AItemPickUp::IsStackable() const

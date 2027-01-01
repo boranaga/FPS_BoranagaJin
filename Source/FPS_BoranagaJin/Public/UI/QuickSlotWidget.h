@@ -37,6 +37,9 @@ protected:
     UPROPERTY(meta = (BindWidget))
     TObjectPtr<UQuickSlotEntryWidget> QuickSlot5;
 
+    UPROPERTY(meta = (BindWidgetOptional))
+    TObjectPtr<UQuickSlotEntryWidget> QuickSlot6;
+
     // Configure textures for each item type in WBP_QuickSlot.
     UPROPERTY(EditDefaultsOnly, Category = "QuickSlot|Icons")
     TMap<EItemName, TObjectPtr<UTexture2D>> ItemIcons;

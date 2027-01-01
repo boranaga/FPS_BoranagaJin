@@ -33,6 +33,7 @@ class UPlayerCameraComponent;
 class UInventorySystemComponent;
 class UInteractionComponent;
 class UPlayerRepairComponent;
+class UPlayerMeleeComponent;
 class UPickupMotionComponent;
 class UPlayerBreathingComponent;
 class UPlayerHeartbeatComponent;
@@ -470,6 +471,9 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Component")
 	TObjectPtr<UPlayerRepairComponent> RepairComponent;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Component")
+	TObjectPtr<UPlayerMeleeComponent> MeleeComponent;
+
 	UPROPERTY(
 		EditDefaultsOnly,
 		BlueprintReadOnly,
@@ -500,5 +504,6 @@ public:
 
 	UPickupMotionComponent* GetPickupMotionComponent() const { return PickupMotionComponent; }
 	UPlayerRepairComponent* GetRepairComponent() const { return RepairComponent; }
+	UPlayerMeleeComponent* GetMeleeComponent() const { return MeleeComponent; }
 #pragma endregion
 };

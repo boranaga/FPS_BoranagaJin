@@ -132,11 +132,12 @@ void UPlayerDisplayWidget::ConfigureInventories()
     Configure(PrimaryWeaponInventoryUIWidget, TEXT("PrimaryWeaponInventory"));
     Configure(SecondaryWeaponInventoryUIWidget, TEXT("SecondaryWeaponInventory"));
     Configure(HeadgearInventoryUIWidget, TEXT("HeadgearInventory"));
+    Configure(MeleeWeaponInventoryUIWidget, TEXT("MeleeWeaponInventory"));
 }
 
 void UPlayerDisplayWidget::SetInventoryInteractionEnabled(bool bEnabled)
 {
-    for (UInventoryUIWidget* Inventory : { ItemInventoryUIWidget, PrimaryWeaponInventoryUIWidget, SecondaryWeaponInventoryUIWidget, HeadgearInventoryUIWidget.Get() })
+    for (UInventoryUIWidget* Inventory : { ItemInventoryUIWidget, PrimaryWeaponInventoryUIWidget, SecondaryWeaponInventoryUIWidget, HeadgearInventoryUIWidget.Get(), MeleeWeaponInventoryUIWidget.Get() })
         if (IsValid(Inventory)) Inventory->SetInteractionEnabled(bEnabled);
 }
 
@@ -219,7 +220,7 @@ void UPlayerDisplayWidget::CloseActiveItemTool()
 
 bool UPlayerDisplayWidget::IsInventoryPanelPosition(const FVector2D& ScreenPosition) const
 {
-    for (const UInventoryUIWidget* Inventory : { ItemInventoryUIWidget, PrimaryWeaponInventoryUIWidget, SecondaryWeaponInventoryUIWidget, HeadgearInventoryUIWidget.Get() })
+    for (const UInventoryUIWidget* Inventory : { ItemInventoryUIWidget, PrimaryWeaponInventoryUIWidget, SecondaryWeaponInventoryUIWidget, HeadgearInventoryUIWidget.Get(), MeleeWeaponInventoryUIWidget.Get() })
         if (IsValid(Inventory) && Inventory->IsScreenPositionInsideInventory(ScreenPosition)) return true;
     return false;
 }
@@ -360,6 +361,16 @@ void UPlayerDisplayWidget::UpdateSecondaryWeaponInventorySlots(const TArray<FInv
         SecondaryWeaponInventoryUIWidget->InventoryName = TEXT("SecondaryWeaponInventory");
         SecondaryWeaponInventoryUIWidget->SetOwnerDisplay(this);
         SecondaryWeaponInventoryUIWidget->UpdateInventorySlots(Inventory);
+    }
+}
+
+void UPlayerDisplayWidget::UpdateMeleeWeaponInventorySlots(const TArray<FInventorySlot>& Inventory)
+{
+    if (IsValid(MeleeWeaponInventoryUIWidget))
+    {
+        MeleeWeaponInventoryUIWidget->InventoryName = TEXT("MeleeWeaponInventory");
+        MeleeWeaponInventoryUIWidget->SetOwnerDisplay(this);
+        MeleeWeaponInventoryUIWidget->UpdateInventorySlots(Inventory);
     }
 }
 
