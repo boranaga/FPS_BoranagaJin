@@ -7,7 +7,10 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Characters/DamageParams.h"
+#include "Components/SceneCaptureComponent2D.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/SceneCapture2D.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "Misc/CommandLine.h"
 #include "NiagaraComponent.h"
 #include "NiagaraEmitterInstance.h"
@@ -46,6 +49,20 @@ namespace GasPipeTests
 		bool bValid = false;
 		return Jet->GetVariableFloat(TEXT("User.JetLength"), bValid);
 	}
+
+	/** Particles in all jets of the pipe. */
+	int32 Puffs(const AGasPipe* Pipe)
+	{
+		int32 Count = 0;
+		for (const UNiagaraComponent* Jet : Jets(Pipe))
+		{
+			const FNiagaraSystemInstanceControllerConstPtr Controller = Jet->GetSystemInstanceController();
+			const FNiagaraSystemInstance* Instance = Controller.IsValid() ? Controller->GetSystemInstance_Unsafe() : nullptr;
+			if (!Instance) { continue; }
+			for (const FNiagaraEmitterInstanceRef& Emitter : Instance->GetEmitters()) { Count += Emitter->GetNumParticles(); }
+		}
+		return Count;
+	}
 }
 
 IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FGasPipeJetReachTest, ThrowableTests::FTestBase, "FPS.GasPipe.JetReach",
@@ -74,6 +91,102 @@ bool FGasPipeJetReachTest::RunTest(const FString& Parameters)
 	// The steam in the air fades out by itself instead of vanishing.
 	Pipe->SetGasSupplyEnabled(false);
 	TestTrue(TEXT("No new gas"), Jets(Pipe).Num() == 0 || Found[0]->GetRequestedExecutionState() != ENiagaraExecutionState::Active);
+	Scope.Tick(6.f);
+	TestEqual(TEXT("Gone in the end"), Jets(Pipe).Num(), 0);
+	return true;
+}
+
+/** Jets that end close together share one cloud, far ones and switched off ones do not. */
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FGasPipeCloudShareTest, ThrowableTests::FTestBase, "FPS.GasPipe.CloudShare",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FGasPipeCloudShareTest::RunTest(const FString& Parameters)
+{
+	using namespace GasPipeTests;
+	const ThrowableTests::FScope Scope(FVector(-1500.f, 0.f, 0.f));
+	UClass* Blueprint = LoadClass<AGasPipe>(nullptr, PipePath);
+	if (!TestNotNull(TEXT("Blueprint"), Blueprint)) { return false; }
+	const FObjectProperty* Effect = FindFProperty<FObjectProperty>(AGasPipe::StaticClass(), TEXT("JetEffect"));
+	AGasPipe* Pipe = ThrowableTests::SpawnObject<AGasPipe>(Scope, AGasPipe::StaticClass(), FVector::ZeroVector); // A cube
+	Effect->SetObjectPropertyValue_InContainer(Pipe, Effect->GetObjectPropertyValue_InContainer(GetDefault<AGasPipe>(Blueprint)));
+	const auto ShootFrom = [&](const FVector& From, const FVector& To)
+	{
+		FHitResult Hit;
+		if (TestTrue(TEXT("Hits the pipe"), Scope.World->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility) && Hit.GetActor() == Pipe)) { Shoot(Pipe, Hit); }
+	};
+	// Only the jets of the last rebuild; older ones are fading out.
+	const auto Rates = [&]
+	{
+		TArray<float> Found;
+		for (const UNiagaraComponent* Jet : Jets(Pipe))
+		{
+			bool bValid = false;
+			if (Jet->GetRequestedExecutionState() != ENiagaraExecutionState::Active) { continue; }
+			Found.Add(Jet->GetVariableFloat(TEXT("User.CloudRate"), bValid));
+			TestTrue(TEXT("The effect has User.CloudRate"), bValid);
+		}
+		Found.Sort();
+		return Found;
+	};
+	const auto Check = [&](const TCHAR* What, const TArray<float>& Wanted)
+	{
+		const TArray<float> Found = Rates();
+		if (!TestEqual(What, Found.Num(), Wanted.Num())) { return; }
+		for (int32 Index = 0; Index < Wanted.Num(); ++Index) { TestEqual(What, Found[Index], Wanted[Index], 0.01f); }
+	};
+	TestTrue(TEXT("On by default"), Pipe->IsSharingCloud());
+	ShootFrom(FVector(200.f, 0.f, 0.f), FVector::ZeroVector);
+	Check(TEXT("One hole has a full cloud"), { 15.f });
+	ShootFrom(FVector(200.f, 10.f, 0.f), FVector(0.f, 10.f, 0.f));
+	ShootFrom(FVector(200.f, -10.f, 0.f), FVector(0.f, -10.f, 0.f));
+	Check(TEXT("Three near holes make 1.5 clouds"), { 7.5f, 7.5f, 7.5f });
+	ShootFrom(FVector(-200.f, 0.f, 0.f), FVector::ZeroVector);
+	Check(TEXT("A hole on the other side keeps its own"), { 7.5f, 7.5f, 7.5f, 15.f });
+	Pipe->SetShareCloud(false);
+	Check(TEXT("Switched off"), { 15.f, 15.f, 15.f, 15.f });
+	Pipe->SetShareCloud(true);
+	Check(TEXT("Switched on again"), { 7.5f, 7.5f, 7.5f, 15.f });
+	TestEqual(TEXT("The holes stay"), Pipe->GetHoleCount(), 4);
+	return true;
+}
+
+/** Nothing is drawn in this world, so every leak is an unseen one. */
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FGasPipePauseUnseenTest, ThrowableTests::FTestBase, "FPS.GasPipe.PauseUnseen",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FGasPipePauseUnseenTest::RunTest(const FString& Parameters)
+{
+	using namespace GasPipeTests;
+	const ThrowableTests::FScope Scope(FVector(-1500.f, 0.f, 0.f));
+	UClass* Blueprint = LoadClass<AGasPipe>(nullptr, PipePath);
+	if (!TestNotNull(TEXT("Blueprint"), Blueprint)) { return false; }
+	const FObjectProperty* Effect = FindFProperty<FObjectProperty>(AGasPipe::StaticClass(), TEXT("JetEffect"));
+	AGasPipe* Pipe = ThrowableTests::SpawnObject<AGasPipe>(Scope, AGasPipe::StaticClass(), FVector::ZeroVector); // A cube
+	Effect->SetObjectPropertyValue_InContainer(Pipe, Effect->GetObjectPropertyValue_InContainer(GetDefault<AGasPipe>(Blueprint)));
+	FHitResult Hit;
+	if (!TestTrue(TEXT("Hits the pipe"), Scope.World->LineTraceSingleByChannel(Hit, FVector(200.f, 0.f, 0.f), FVector::ZeroVector, ECC_Visibility) && Hit.GetActor() == Pipe)) { return false; }
+	TestTrue(TEXT("On by default"), Pipe->IsPausingUnseenLeaks());
+	Shoot(Pipe, Hit);
+	const TArray<UNiagaraComponent*> Found = Jets(Pipe);
+	if (!TestEqual(TEXT("One jet"), Found.Num(), 1)) { return false; }
+	Scope.Tick(3.f);
+	TestFalse(TEXT("A new leak fills its cloud first"), Found[0]->IsPaused());
+	Scope.Tick(2.5f);
+	TestTrue(TEXT("Then it pauses"), Found[0]->IsPaused());
+	const int32 Filled = Puffs(Pipe);
+	TestTrue(TEXT("With a full cloud"), Filled > 20);
+	Scope.Tick(3.f);
+	TestEqual(TEXT("Which stays as it is"), Puffs(Pipe), Filled);
+
+	Scope.SpawnBox(Hit.ImpactPoint + FVector(110.f, 0.f, 0.f), FVector(20.f, 400.f, 400.f)); // Its front is 100 cm away
+	Pipe->SetPauseUnseenLeaks(false);
+	TestFalse(TEXT("Switched off: runs at once"), Found[0]->IsPaused());
+	TestTrue(TEXT("And knows the wall that came meanwhile"), FMath::IsNearlyEqual(Reach(Found[0]), 100.f, 2.f));
+	Scope.Tick(3.f);
+	TestFalse(TEXT("And keeps running"), Found[0]->IsPaused());
+	Pipe->SetPauseUnseenLeaks(true);
+	TestTrue(TEXT("Switched on again"), Found[0]->IsPaused());
+
+	// The frozen steam must not hang in the air when the leak ends.
+	Pipe->SetGasSupplyEnabled(false);
 	Scope.Tick(6.f);
 	TestEqual(TEXT("Gone in the end"), Jets(Pipe).Num(), 0);
 	return true;
@@ -214,6 +327,89 @@ bool FGasPipeLookTest::RunTest(const FString& Parameters)
 		Step([] { if (View.Pipe.IsValid()) { View.Pipe->SetGasSupplyEnabled(false); } }, 0.8f);
 		Step([Name] { Shot(Name + TEXT("e_closed.png")); });
 	}
+	return true;
+}
+
+/** A leak pauses behind the back of the player, not in front of a camera, and is complete when the player turns to it. */
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FGasPipeUnseenTest, ThrowableTests::FTestBase, "FPS.GasPipeRuntime.Unseen",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+bool FGasPipeUnseenTest::RunTest(const FString& Parameters)
+{
+	using namespace GasPipeTests;
+	ADD_LATENT_AUTOMATION_COMMAND(FUntilCommand([] { return LocalController() && LocalController()->GetPawn() && LocalController()->GetPawn()->HasActorBegunPlay(); },
+		[this] { AddError(TEXT("Run on a map with a player.")); return true; }, 60.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(2.f));
+	const auto Turn = [](bool bToLeak)
+	{
+		FVector Eye; FRotator Unused;
+		LocalController()->GetPlayerViewPoint(Eye, Unused);
+		LocalController()->SetControlRotation(((View.Target - Eye) * (bToLeak ? 1.0 : -1.0)).Rotation());
+	};
+	const auto Check = [this](const TCHAR* What, bool bPaused)
+	{
+		const TArray<UNiagaraComponent*> Found = View.Pipe.IsValid() ? Jets(View.Pipe.Get()) : TArray<UNiagaraComponent*>();
+		TestEqual(What, Found.Num(), 1);
+		for (const UNiagaraComponent* Jet : Found)
+		{
+			TestEqual(What, Jet->IsPaused(), bPaused);
+			UE_LOG(LogTemp, Display, TEXT("GasPipe unseen: last drawn %.2f s ago, with shadows %.2f s"), Jet->GetWorld()->TimeSince(Jet->GetLastRenderTimeOnScreen()), Jet->GetWorld()->TimeSince(Jet->GetLastRenderTime()));
+		}
+		UE_LOG(LogTemp, Display, TEXT("GasPipe unseen: %s, %d particles"), What, View.Pipe.IsValid() ? Puffs(View.Pipe.Get()) : 0);
+	};
+	Step([this]
+	{
+		View = FView();
+		UWorld* World = LocalController()->GetWorld();
+		if (!TestTrue(TEXT("A pipe to look at"), FindView(World, 0))) { return; }
+		View.Pipe->RestoreDestructibleObject(); // Another test may have used it.
+		View.Pipe->SetGasSupplyEnabled(true);
+		// Farther back than in the other tests: right behind the camera the engine still counts the large bounds as in view.
+		const FCollisionQueryParams Params(NAME_None, true);
+		float Away = 0.f;
+		for (float Distance = 1200.f; Distance >= 700.f && Away == 0.f; Distance -= 100.f)
+		{
+			for (int32 Yaw = 0; Yaw < 360 && Away == 0.f; Yaw += 15)
+			{
+				FVector Eye = View.Target + FRotator(0.f, Yaw, 0.f).Vector() * Distance;
+				FHitResult Block;
+				if (!World->LineTraceSingleByChannel(Block, Eye, Eye - FVector(0.f, 0.f, 600.f), ECC_Visibility, Params)) { continue; }
+				Eye.Z = Block.ImpactPoint.Z + 165.f;
+				if (World->OverlapBlockingTestByChannel(Eye - FVector(0.f, 0.f, 60.f), FQuat::Identity, ECC_Visibility, FCollisionShape::MakeCapsule(35.f, 90.f))
+					|| World->LineTraceSingleByChannel(Block, Eye, View.Target, ECC_Visibility, Params)) { continue; }
+				View.Eye = Eye;
+				Away = Distance;
+			}
+		}
+		UE_LOG(LogTemp, Display, TEXT("GasPipe unseen: seen from %.0f cm"), Away);
+		if (!TestTrue(TEXT("A place to stand"), Away > 0.f)) { return; }
+		APawn* Pawn = LocalController()->GetPawn();
+		Pawn->SetCanBeDamaged(false);
+		Pawn->TeleportTo(View.Eye - FVector(0.f, 0.f, 65.f), FRotator::ZeroRotator, false, true);
+	}, 1.f);
+	Step([Turn] { Turn(true); if (View.Pipe.IsValid()) { Shoot(View.Pipe.Get(), View.Hit); } }, 7.f);
+	Step([Check] { Check(TEXT("Seen: runs"), false); Shot(TEXT("unseen_a_before.png")); });
+	Step([Turn] { Turn(false); }, 4.f);
+	Step([Check] { Check(TEXT("Behind the player: paused"), true); Shot(TEXT("unseen_away.png")); });
+	Step([Turn] { Turn(true); }, 0.05f);
+	Step([] { Shot(TEXT("unseen_b_turned_back.png")); }, 0.1f);
+	Step([Check] { Check(TEXT("Turned back: runs"), false); }, 1.f);
+	Step([] { Shot(TEXT("unseen_c_later.png")); });
+	// A CCTV camera draws it while the player looks away.
+	TSharedRef<TWeakObjectPtr<ASceneCapture2D>> Camera = MakeShared<TWeakObjectPtr<ASceneCapture2D>>();
+	Step([Turn, Camera]
+	{
+		Turn(false);
+		ASceneCapture2D* Spawned = LocalController()->GetWorld()->SpawnActor<ASceneCapture2D>(View.Eye, (View.Target - View.Eye).Rotation());
+		USceneCaptureComponent2D* Lens = Spawned->GetCaptureComponent2D();
+		Lens->TextureTarget = NewObject<UTextureRenderTarget2D>(Lens);
+		Lens->TextureTarget->InitAutoFormat(256, 144);
+		*Camera = Spawned;
+	}, 4.f);
+	Step([Check] { Check(TEXT("On a camera: runs"), false); });
+	Step([Camera] { if (Camera->IsValid()) { (*Camera)->Destroy(); } }, 3.f);
+	Step([Check] { Check(TEXT("Camera gone: paused"), true); });
+	Step([] { if (View.Pipe.IsValid()) { View.Pipe->SetPauseUnseenLeaks(false); } }, 3.f);
+	Step([Check] { Check(TEXT("Option off: runs unseen"), false); });
 	return true;
 }
 

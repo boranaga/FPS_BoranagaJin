@@ -1,0 +1,65 @@
+#include "FallModulesCommandlet.h"
+#include "NiagaraEmitter.h"
+#include "NiagaraGraph.h"
+#include "NiagaraNodeFunctionCall.h"
+#include "NiagaraNodeOutput.h"
+#include "NiagaraScript.h"
+#include "NiagaraScriptSource.h"
+#include "NiagaraSystem.h"
+#include "UObject/SavePackage.h"
+#include "ViewModels/Stack/NiagaraStackGraphUtilities.h"
+
+static void ListModules(UNiagaraGraph* Graph, UNiagaraNodeOutput* Output, const TCHAR* When)
+{
+	// From the output back to the start.
+	TArray<UNiagaraNodeFunctionCall*> Calls;
+	Graph->GetNodesOfClass(Calls);
+	for (UNiagaraNodeFunctionCall* Call : Calls)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("FX %s %s x=%d y=%d usage=%d"), When, *Call->GetFunctionName(), Call->NodePosX, Call->NodePosY, int32(FNiagaraStackGraphUtilities::GetOutputNodeUsage(*Call)));
+	}
+}
+
+int32 UFallModulesCommandlet::Main(const FString& Params)
+{
+	const TCHAR* Path = TEXT("/Game/BORANAGA/Effect/Light/NS_LightSpark");
+	UNiagaraSystem* System = LoadObject<UNiagaraSystem>(nullptr, Path);
+	if (!System) { return 1; }
+	FVersionedNiagaraEmitterData* Data = System->GetEmitterHandles()[0].GetEmitterData();
+	UE_LOG(LogTemp, Warning, TEXT("FX local space %d, sim target %d"), Data->bLocalSpace, int32(Data->SimTarget));
+	UNiagaraGraph* Graph = CastChecked<UNiagaraScriptSource>(Data->GraphSource)->NodeGraph;
+	UNiagaraNodeOutput* Output = Graph->FindEquivalentOutputNode(ENiagaraScriptUsage::ParticleUpdateScript);
+	ListModules(Graph, Output, TEXT("before"));
+	if (Params.Contains(TEXT("-list"))) { return 0; }
+	int32 Index = FParse::Param(*Params, TEXT("x")) ? 0 : 1;
+	FParse::Value(*Params, TEXT("index="), Index);
+	int32 After = Index + 3;
+	FParse::Value(*Params, TEXT("after="), After);
+	const TPair<const TCHAR*, int32> Modules[] = {
+		{ TEXT("/Niagara/Modules/Update/Forces/GravityForce.GravityForce"), Index },
+		{ TEXT("/Niagara/Modules/Update/Forces/Drag.Drag"), Index + 1 },
+		{ TEXT("/Niagara/Modules/Collision/Collision.Collision"), After } };
+	for (const auto& Module : Modules)
+	{
+		UNiagaraScript* Script = LoadObject<UNiagaraScript>(nullptr, Module.Key);
+		if (!Script) { UE_LOG(LogTemp, Error, TEXT("FX missing %s"), Module.Key); return 1; }
+		for (const FNiagaraModuleDependency& D : Script->GetLatestScriptData()->RequiredDependencies)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("FX %s needs %s type=%d"), Module.Key, *D.Id.ToString(), int32(D.Type));
+		}
+		UNiagaraNodeFunctionCall* Call = FNiagaraStackGraphUtilities::AddScriptModuleToStack(Script, *Output, Module.Value);
+		if (!Call) { return 1; }
+	}
+	Graph->NotifyGraphChanged();
+	ListModules(Graph, Output, TEXT("after"));
+	System->RequestCompile(true);
+	System->WaitForCompilationComplete(true, false);
+	UE_LOG(LogTemp, Warning, TEXT("FX valid %d"), System->IsValid());
+	System->MarkPackageDirty();
+	UPackage* Package = System->GetPackage();
+	FSavePackageArgs Args;
+	Args.TopLevelFlags = RF_Public | RF_Standalone;
+	const bool bSaved = UPackage::SavePackage(Package, System, *FPackageName::LongPackageNameToFilename(Package->GetName(), TEXT(".uasset")), Args);
+	UE_LOG(LogTemp, Warning, TEXT("FX saved %d"), bSaved);
+	return bSaved ? 0 : 1;
+}

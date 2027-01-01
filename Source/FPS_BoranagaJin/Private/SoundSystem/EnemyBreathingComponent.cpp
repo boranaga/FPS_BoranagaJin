@@ -25,6 +25,7 @@ float FEnemyBreathStateLoads::Get(EEnemyStateType State) const
 	case EEnemyStateType::Search:
 	case EEnemyStateType::TrackBlood:
 	case EEnemyStateType::Relocate:
+	case EEnemyStateType::CabinetSearch:
 	case EEnemyStateType::Deceive: return Alert;
 	case EEnemyStateType::Chase:
 	case EEnemyStateType::EvadeImpact:

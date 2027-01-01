@@ -1,6 +1,11 @@
 // Custom node of M_GasMaskView. Scene = screen after tonemapping (sRGB values), UV = 0..1 over the view.
 // Lengths are in screen heights of a 16:9 screen, so the window fits every screen.
-float2 P = (UV - 0.5) * float2(1.7778, 1.0);
+float2 Screen = (UV - 0.5) * float2(1.7778, 1.0);
+// The mask moves with the camera: P = this pixel as seen from the moved and tilted mask. Tilt is clockwise.
+float TiltSin, TiltCos;
+sincos(Tilt, TiltSin, TiltCos);
+float2 P = Screen - float2(MoveX, MoveY);
+P = float2(P.x * TiltCos + P.y * TiltSin, P.y * TiltCos - P.x * TiltSin);
 
 // --- distance to the edge of the window: negative = glass, positive = frame
 float D = -1.0;
@@ -55,7 +60,7 @@ float Low = saturate((P.y + 0.15) / 0.6);
 float Fog = 1.0 - saturate(In / max(FogReach * (0.35 + 0.9 * Low), 0.001) + 0.4 * Uneven * saturate(In / 0.02));
 Fog = Fog * Fog * (3.0 - 2.0 * Fog) * FogOpacity;
 // The middle always stays clear.
-Fog *= smoothstep(ClearRadius, ClearRadius + 0.15, length(P));
+Fog *= smoothstep(ClearRadius, ClearRadius + 0.15, length(Screen));
 
 // --- light around this pixel. Frame, reflections and fog only show the light of the room, so they do not glow in the dark.
 float2 ToUV = float2(1.0 / 1.7778, 1.0);
@@ -77,9 +82,9 @@ float Light = dot(Glow, float3(0.3, 0.59, 0.11));
 
 // --- glass: light bends at the edge, slight tint, darker towards the frame, two faint streaks away from the middle
 // Two lenses meet near the middle, where the view has to stay true.
-float Away = smoothstep(0.1, 0.3, length(P));
+float Away = smoothstep(0.1, 0.3, length(Screen));
 float Bend = Away * (1.0 - saturate(In / 0.07));
-float2 BentUV = clamp(UV - normalize(P + 0.0001) * ToUV * 0.03 * Bend * Bend * GlassAmount, 0.001, 0.999);
+float2 BentUV = clamp(UV - normalize(Screen + 0.0001) * ToUV * 0.03 * Bend * Bend * GlassAmount, 0.001, 0.999);
 float3 Glass = SceneTextureLookup(ViewportUVToSceneTextureUV(BentUV, 14), 14, false).rgb;
 Glass *= lerp(1.0, float3(0.955, 0.985, 0.98), saturate(GlassAmount));
 float Slant = P.x * 0.85 + P.y * 0.5;

@@ -5,6 +5,7 @@
 #include "Characters/Enemies/EnemyBase.h"
 #include "Characters/Enemies/EnemyStateMachineComponent.h"
 #include "Characters/Enemies/Traversal/EnemyTraversalComponent.h"
+#include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/PlayerMovementData.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Animation/AnimInstanceProxy.h"
@@ -12,6 +13,7 @@
 #include "Animation/AnimSequence.h"
 #include "AnimationRuntime.h"
 #include "BonePose.h"
+#include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "TwoBoneIK.h"
 
@@ -24,12 +26,14 @@ namespace
 
 		virtual bool Evaluate_WithRoot(FPoseContext& Output, FAnimNode_Base* InRootNode) override
 		{
-			if (Flinches.IsEmpty() && Stagger.GetWeight() <= 0.f && Climb.Weight <= 0.f && Climb.Squat <= 0.f && Climb.Crouch <= 0.f && JumpWeight <= 0.f && Crawl.Weight <= 0.f) { return false; }
+			if (Flinches.IsEmpty() && Stagger.GetWeight() <= 0.f && Climb.Weight <= 0.f && Reach.Weight <= 0.f && Climb.Squat <= 0.f && Climb.Crouch <= 0.f && JumpWeight <= 0.f && Crawl.Weight <= 0.f && Look.Weight <= 0.f) { return false; }
 			EvaluateAnimationNode_WithRoot(Output, InRootNode);
 			ApplyJump(Output);
 			ApplySquat(Output.Pose);
-			ApplyClimb(Output.Pose);
+			ApplyLimbs(Output.Pose, Climb);
+			ApplyLimbs(Output.Pose, Reach);
 			ApplyCrawl(Output.Pose);
+			ApplyLook(Output.Pose);
 			ApplyStagger(Output);
 			for (const FEnemyHitFlinch& Flinch : Flinches) { ApplyFlinch(Output.Pose, Flinch); }
 			return true;
@@ -39,7 +43,9 @@ namespace
 		TArray<FEnemyHitFlinch> Flinches;
 		FEnemyHitStagger Stagger;
 		FEnemyClimbPose Climb;
+		FEnemyClimbPose Reach;
 		FEnemyCrawlPose Crawl;
+		FEnemyHeadLook Look;
 		UAnimSequence* Jump = nullptr;
 		float JumpTime = 0.f;
 		float JumpWeight = 0.f;
@@ -162,14 +168,14 @@ namespace
 			}
 		}
 
-		void ApplyClimb(FCompactPose& Pose) const
+		static void ApplyLimbs(FCompactPose& Pose, const FEnemyClimbPose& Hold)
 		{
-			if (Climb.Weight <= 0.f) { return; }
+			if (Hold.Weight <= 0.f) { return; }
 			FCSPose<FCompactPose> Space;
 			Space.InitPose(Pose);
-			for (const FEnemyClimbPose::FLimb& Limb : Climb.Limbs)
+			for (const FEnemyClimbPose::FLimb& Limb : Hold.Limbs)
 			{
-				const float Weight = Limb.Weight * Climb.Weight;
+				const float Weight = Limb.Weight * Hold.Weight;
 				const FCompactPoseBoneIndex Upper = FindBone(Pose, Limb.Bones[0]), Lower = FindBone(Pose, Limb.Bones[1]), End = FindBone(Pose, Limb.Bones[2]);
 				if (Weight <= 0.f || !Pose.IsValidIndex(Upper) || !Pose.IsValidIndex(Lower) || !Pose.IsValidIndex(End)) { continue; }
 				const FTransform Root = Space.GetComponentSpaceTransform(Upper), Joint = Space.GetComponentSpaceTransform(Lower), Tip = Space.GetComponentSpaceTransform(End);
@@ -252,6 +258,31 @@ namespace
 					Moved.Emplace(Bones[Index], Part);
 					Space.LocalBlendCSBoneTransforms(Moved, 1.f);
 				}
+			}
+			FCSPose<FCompactPose>::ConvertComponentPosesToLocalPoses(Space, Pose);
+		}
+
+		/** Turns the neck and the head so that the face points along the look. Y of both bones is their front. */
+		void ApplyLook(FCompactPose& Pose) const
+		{
+			const FCompactPoseBoneIndex Neck = FindBone(Pose, TEXT("neck_01")), Head = FindBone(Pose, TEXT("head"));
+			if (Look.Weight <= 0.f || !Pose.IsValidIndex(Neck) || !Pose.IsValidIndex(Head)) { return; }
+			FCSPose<FCompactPose> Space;
+			Space.InitPose(Pose);
+			// No neck turns farther, whatever the animation does.
+			constexpr double MaxTurn = 85.0;
+			FVector Axis;
+			double Angle;
+			FQuat::FindBetweenNormals(Space.GetComponentSpaceTransform(Head).GetRotation().GetAxisY(), Look.GetDirection()).ToAxisAndAngle(Axis, Angle);
+			Angle = FMath::Min(Angle, FMath::DegreesToRadians(MaxTurn)) * FMath::SmoothStep(0.f, 1.f, Look.Weight);
+			// The neck takes its part, and the head, which goes along with it, the rest.
+			for (const TPair<FCompactPoseBoneIndex, double>& Part : { TPair<FCompactPoseBoneIndex, double>(Neck, 0.4), TPair<FCompactPoseBoneIndex, double>(Head, 0.6) })
+			{
+				FTransform Bone = Space.GetComponentSpaceTransform(Part.Key);
+				Bone.SetRotation((FQuat(Axis, Angle * Part.Value) * Bone.GetRotation()).GetNormalized());
+				TArray<FBoneTransform, TInlineAllocator<1>> Moved;
+				Moved.Emplace(Part.Key, Bone);
+				Space.LocalBlendCSBoneTransforms(Moved, 1.f);
 			}
 			FCSPose<FCompactPose>::ConvertComponentPosesToLocalPoses(Space, Pose);
 		}
@@ -432,8 +463,12 @@ void UEnemyAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	Proxy.Stagger = HitStagger;
 	UpdateClimbPose(DeltaSeconds);
 	Proxy.Climb = ClimbPose;
+	UpdateReachPose(DeltaSeconds);
+	Proxy.Reach = ReachPose;
 	UpdateCrawlPose(DeltaSeconds);
 	Proxy.Crawl = CrawlPose;
+	UpdateHeadLook(DeltaSeconds);
+	Proxy.Look = HeadLook;
 	Proxy.Jump = JumpAnimation;
 	Proxy.JumpTime = JumpAge;
 	Proxy.JumpWeight = JumpWeight;
@@ -517,6 +552,33 @@ void UEnemyAnimInstance::UpdateClimbPose(float DeltaSeconds)
 		const FVector Pole = bHand ? FVector(-0.4, Out * 0.8, -0.8) : FVector(0.8, Out * 0.7, 0.3);
 		Limb.Pole = Mesh.InverseTransformVectorNoScale(Pose.Ladder.TransformVectorNoScale(Pole)).GetSafeNormal();
 		Limb.Weight = Pose.Weight * (bHand && bRight ? 1.f - Traversal->GetAttackAlpha() : 1.f);
+	}
+}
+
+void UEnemyAnimInstance::UpdateReachPose(float DeltaSeconds)
+{
+	constexpr float BlendTime = 0.25f;
+	FVector Places[2];
+	bool bHolds[2] = { false, false };
+	const UEnemyStateMachineComponent* State = EnemyCharacter->GetStateMachineComponent();
+	if (State && !EnemyCharacter->IsDead()) { State->GetCabinetHands(Places[0], Places[1], bHolds[0], bHolds[1]); }
+	const FTransform& Mesh = GetSkelMeshComponent()->GetComponentTransform();
+	ReachPose.Weight = 0.f;
+	for (int32 Index = 0; Index < 2; ++Index)
+	{
+		FEnemyClimbPose::FLimb& Limb = ReachPose.Limbs[Index];
+		Limb.Weight = FMath::Clamp(Limb.Weight + (bHolds[Index] ? DeltaSeconds : -DeltaSeconds) / BlendTime, 0.f, 1.f);
+		if (Limb.Weight > 0.f) { ReachPose.Weight = 1.f; }
+		if (!bHolds[Index]) { continue; }
+		const TCHAR* Side = Index ? TEXT("r") : TEXT("l");
+		Limb.Bones[0] = *FString::Printf(TEXT("upperarm_%s"), Side);
+		Limb.Bones[1] = *FString::Printf(TEXT("lowerarm_%s"), Side);
+		Limb.Bones[2] = *FString::Printf(TEXT("hand_%s"), Side);
+		// The bone is the wrist: the palm is a hand's length farther.
+		const FVector Shoulder = GetSkelMeshComponent()->GetSocketLocation(Limb.Bones[0]);
+		Limb.Target = Mesh.InverseTransformPosition(Places[Index] - (Places[Index] - Shoulder).GetSafeNormal() * 12.0);
+		// Elbows down and outward. The left side of the mesh is +X.
+		Limb.Pole = FVector(Index ? -0.7 : 0.7, -0.3, -0.7).GetSafeNormal();
 	}
 }
 
@@ -607,6 +669,34 @@ void UEnemyAnimInstance::UpdateCrawlPose(float DeltaSeconds)
 		Limb.Target = Mesh.InverseTransformPosition(Place) + Limb.TargetNormal * (Index < 2 ? WristHeight : AnkleHeight);
 	}
 	CrawlPose.Sway = FMath::FInterpTo(CrawlPose.Sway, FMath::Clamp(static_cast<float>(CrawlPose.Limbs[1].Target.Y - CrawlPose.Limbs[0].Target.Y) * 0.35f, -10.f, 10.f), DeltaSeconds, 12.f);
+}
+
+void UEnemyAnimInstance::UpdateHeadLook(float DeltaSeconds)
+{
+	const UEnemyStateMachineComponent* State = EnemyCharacter->GetStateMachineComponent();
+	const ACharacterPlayer* Player = State ? Cast<ACharacterPlayer>(State->GetTrackedTarget()) : nullptr;
+	const USkeletalMeshComponent* Mesh = GetSkelMeshComponent();
+	// Only what it sees: the head must not give away a player it just hears or remembers.
+	bool bLooks = bLookAtPlayer && IsValid(Player) && !Player->IsDead() && !EnemyCharacter->IsDead() && State->IsTargetCurrentlyVisible() && !State->IsFlashBlind() && !State->IsGasBlind();
+	if (bLooks)
+	{
+		// From between the eyes, which are a little above the bone of the head.
+		const FTransform Head = Mesh->GetSocketTransform(TEXT("head"));
+		const FVector Face = Player->GetCameraComponent() ? Player->GetCameraComponent()->GetComponentLocation() : Player->GetPawnViewLocation();
+		const FVector Direction = Mesh->GetComponentTransform().InverseTransformVectorNoScale(Face - Head.TransformPosition(FVector(7.0, 0.0, 0.0))).GetSafeNormal();
+		const float Away = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Direction.Y, -1.0, 1.0)));
+		bLooks = Away <= LookFacingAngle + (HeadLook.bLooks ? 15.f : 0.f);
+		if (bLooks)
+		{
+			const float Yaw = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(Direction.X, Direction.Y)), -LookMaxYaw, LookMaxYaw);
+			const float Pitch = FMath::Clamp(FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Direction.Z, -1.0, 1.0))), -LookMaxPitch, LookMaxPitch);
+			const bool bStarts = HeadLook.Weight <= 0.f;
+			HeadLook.Yaw = bStarts ? Yaw : FMath::FInterpTo(HeadLook.Yaw, Yaw, DeltaSeconds, LookFollowSpeed);
+			HeadLook.Pitch = bStarts ? Pitch : FMath::FInterpTo(HeadLook.Pitch, Pitch, DeltaSeconds, LookFollowSpeed);
+		}
+	}
+	HeadLook.bLooks = bLooks;
+	HeadLook.Weight = FMath::Clamp(HeadLook.Weight + (bLooks ? DeltaSeconds : -DeltaSeconds) / FMath::Max(LookBlendTime, 0.01f), 0.f, 1.f);
 }
 
 void UEnemyAnimInstance::UpdateJumpPose(float DeltaSeconds, bool bInAir)

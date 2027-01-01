@@ -18,6 +18,8 @@
 #include "Items/InventorySystemComponent.h"
 #include "Objects/Atmosphere/DecompressionSubsystem.h"
 #include "Objects/Atmosphere/OxygenVolume.h"
+#include "Objects/DestructibleCabinet.h"
+#include "Perception/AISense_Hearing.h"
 #include "SoundSystem/GameAudioSubsystem.h"
 
 DEFINE_LOG_CATEGORY(LogPlayerBreathing);
@@ -272,6 +274,11 @@ void UPlayerBreathingComponent::HandleBreathStep(bool bInhale)
 	{
 		const float Pitch = bBreathMask ? FMath::Lerp(Settings.MaskPitch.X, Settings.MaskPitch.Y, State.Load) : 1.f;
 		Event.bPlayed = PlayVoice(Event.SoundID, Voice_Breath, Event.Volume, Pitch);
+	}
+	if (!bInhale && Settings.CabinetNoiseRange > 0.f && Event.Volume > 0.01f && (BreathTier == EPlayerBreathTier::Heavy || bBreathInjured) &&
+		ADestructibleCabinet::FindAt(GetWorld(), Player->GetActorLocation(), 0.f))
+	{
+		UAISense_Hearing::ReportNoiseEvent(this, Player->GetActorLocation(), 1.f, Player, Settings.CabinetNoiseRange, TEXT("Breath"));
 	}
 	UE_LOG(LogPlayerBreathing, Verbose, TEXT("%s %s load=%.2f volume=%.2f played=%d"), bInhale ? TEXT("In ") : TEXT("Out"),
 		*UEnum::GetValueAsString(Event.SoundID), Event.Load, Event.Volume, Event.bPlayed);

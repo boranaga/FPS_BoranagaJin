@@ -67,7 +67,7 @@ void UEnemyStateMachineComponent::NotifyBodyPartHit(FName Bone, const FVector& D
 
 bool UEnemyStateMachineComponent::CanHitStagger() const
 {
-	return !IsDefensiveState() && CurrentState != EEnemyStateType::Dead && !IsTraversing() && !bFlashStunned && !bGasPanicking && !bEvadingFire && !bEvadingLight &&
+	return !IsDefensiveState() && CurrentState != EEnemyStateType::Dead && !IsTraversing() && !bFlashStunned && !bGasPanicking && !bEvadingFire && !bEvadingLight && !IsPullingPlayer() &&
 		!(CurrentState == EEnemyStateType::InteractEnvironment && bEnvironmentCommitted);
 }
 

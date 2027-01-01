@@ -219,14 +219,73 @@ void AGasPipe::ClearEffects()
     for (auto& C:LeakSounds) if (IsValid(C)) { C->Stop(); C->DestroyComponent(); }
     Jets.Reset(); Decals.Reset(); LeakSounds.Reset();
 }
+void AGasPipe::SetShareCloud(bool bShare)
+{
+    if (bShare == bShareCloud) return;
+    bShareCloud = bShare;
+    RebuildEffects();
+}
+void AGasPipe::SetPauseUnseenLeaks(bool bPause)
+{
+    bPauseUnseenLeaks = bPause;
+    UpdateUnseenLeaks();
+}
+void AGasPipe::UpdateUnseenLeaks()
+{
+    if (Jets.IsEmpty() || !GetWorld()) return;
+    // The longest puff of NS_GasJet lives 4 s. A cloud paused before that would look half empty when somebody turns to it.
+    constexpr float FillTime = 4.5f;
+    const bool bFilled = GetWorld()->TimeSince(JetsStartedAt) >= FillTime;
+    for (int32 I=0; I<Jets.Num(); ++I)
+    {
+        UNiagaraComponent* Jet = Jets[I];
+        if (!IsValid(Jet)) continue;
+        // Ray tracing counts everything within 50 m as drawn, also behind walls and the camera.
+        Jet->SetVisibleInRayTracing(!bPauseUnseenLeaks);
+        // Not WasRecentlyRendered: that one also counts the shadow pass of a light, which reaches around corners.
+        const bool bUnseen = GetWorld()->TimeSince(Jet->GetLastRenderTimeOnScreen()) > FMath::Max3(0.2f, UnseenPauseDelay, GetWorld()->GetDeltaSeconds() * 2.f);
+        const bool bPause = bPauseUnseenLeaks && bFilled && bUnseen;
+        if (bPause == Jet->IsPaused()) continue;
+        if (!bPause) UpdateJet(I); // A door may have moved meanwhile.
+        Jet->SetPaused(bPause);
+    }
+}
+#if WITH_EDITOR
+void AGasPipe::PostEditChangeProperty(FPropertyChangedEvent& Event)
+{
+    Super::PostEditChangeProperty(Event);
+    const FName Name = Event.GetPropertyName();
+    // Shows a change in the details panel at once while playing.
+    if (HasActorBegunPlay() && (Name == GET_MEMBER_NAME_CHECKED(AGasPipe, bShareCloud) || Name == GET_MEMBER_NAME_CHECKED(AGasPipe, CloudShareDistance)
+        || Name == GET_MEMBER_NAME_CHECKED(AGasPipe, CloudPerExtraHole))) RebuildEffects();
+}
+#endif
+float AGasPipe::GetCloudRate(const FVector& End, const TArray<FVector>& Ends) const
+{
+    constexpr float FullRate = 15.f; // Default of User.CloudRate; CLOUD_UPDATE in Tools/Gas/create_gas_jet.py uses it too.
+    if (!bShareCloud) return FullRate;
+    int32 Sharing = 0; // With the hole itself
+    for (const FVector& Other : Ends) if (FVector::DistSquared(End, Other) <= FMath::Square(CloudShareDistance)) ++Sharing;
+    Sharing = FMath::Max(1, Sharing);
+    return FullRate * (1.f + CloudPerExtraHole * (Sharing - 1)) / Sharing;
+}
 void AGasPipe::RebuildEffects()
 {
     ClearEffects();
+    JetsStartedAt = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
     if (!GetWorld() || !HasActorBegunPlay() || GetNetMode()==NM_DedicatedServer || !IntactMesh || !SceneRoot) return;
     UpdateHoleMaterial();
+    TArray<float> Reaches;
+    TArray<FVector> Ends;
     for (const auto& H : Holes)
     {
         FVector P,N; GetWorldHole(H,P,N);
+        Reaches.Add(GetJetReach(P,N));
+        Ends.Add(P+N*Reaches.Last());
+    }
+    for (int32 I=0; I<Holes.Num(); ++I)
+    {
+        FVector P,N; GetWorldHole(Holes[I],P,N);
         if (HoleDecalMaterial && !bDestroyed)
         {
             auto* D=NewObject<UDecalComponent>(this);
@@ -239,9 +298,11 @@ void AGasPipe::RebuildEffects()
         {
             auto* J=NewObject<UNiagaraComponent>(this);
             J->SetupAttachment(SceneRoot); J->SetAbsolute(false,false,true); J->SetAutoActivate(false); J->SetAsset(JetEffect);
+            J->SetVisibleInRayTracing(!bPauseUnseenLeaks); // See UpdateUnseenLeaks
             J->RegisterComponent(); J->SetWorldLocationAndRotation(P,N.Rotation());
             J->SetVariableFloat(TEXT("User.JetSpeed"),JetSpeed);
-            J->SetVariableFloat(TEXT("User.JetLength"),GetJetReach(P,N));
+            J->SetVariableFloat(TEXT("User.JetLength"),Reaches[I]);
+            J->SetVariableFloat(TEXT("User.CloudRate"),GetCloudRate(Ends[I],Ends));
             J->SetVariableFloat(TEXT("User.JetHalfAngle"),JetHalfAngle);
             J->SetVariableFloat(TEXT("User.HoleRadius"),HoleRadius);
             J->Activate(true); Jets.Add(J);
@@ -280,12 +341,7 @@ void AGasPipe::Simulate(float Dt)
     for (int32 I=0; I<Holes.Num(); ++I)
     {
         FVector P,N; GetWorldHole(Holes[I],P,N);
-        if (Jets.IsValidIndex(I) && IsValid(Jets[I])) 
-        {
-            Jets[I]->SetWorldLocationAndRotation(P,N.Rotation());
-            // The steam piles up where the jet hits something, also when a door closes in front of it.
-            Jets[I]->SetVariableFloat(TEXT("User.JetLength"),GetJetReach(P,N));
-        }
+        if (Jets.IsValidIndex(I) && IsValid(Jets[I]) && !Jets[I]->IsPaused()) UpdateJet(I);
         if (LeakSounds.IsValidIndex(I) && IsValid(LeakSounds[I])) LeakSounds[I]->SetWorldLocation(P);
         const FVector Start=P+N*2.f;
         ARoom* Room = AssignedRoom.Get();
@@ -338,6 +394,15 @@ void AGasPipe::Simulate(float Dt)
             System->ApplyGasExposure(Pawn, Dt, Dt, Pair.Value, this, Pawn->GetActorLocation());
         }
     }
+}
+
+void AGasPipe::UpdateJet(int32 Index)
+{
+    if (!Holes.IsValidIndex(Index) || !IntactMesh) return;
+    FVector P,N; GetWorldHole(Holes[Index],P,N);
+    Jets[Index]->SetWorldLocationAndRotation(P,N.Rotation());
+    // The steam piles up where the jet hits something, also when a door closes in front of it.
+    Jets[Index]->SetVariableFloat(TEXT("User.JetLength"),GetJetReach(P,N));
 }
 
 float AGasPipe::GetJetReach(const FVector& Point, const FVector& Normal) const

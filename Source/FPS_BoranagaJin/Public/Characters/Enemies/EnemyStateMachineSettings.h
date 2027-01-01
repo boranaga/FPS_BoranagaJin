@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
+#include "Characters/Enemies/EnemyCabinetSettings.h"
 #include "Characters/Enemies/Traversal/EnemyTraversalSettings.h"
 #include "EnemyStateMachineSettings.generated.h"
 
@@ -505,5 +506,9 @@ public:
     /** Ladders, later walls, ceilings and vents (Docs/EnemyTraversal_Design.md). */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
     FEnemyTraversalSettings Traversal;
+
+    /** Cabinets the player may hide in (Docs/EnemyAI_Design.md 12.40). */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cabinet")
+    FEnemyCabinetSettings Cabinet;
 
 };

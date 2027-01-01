@@ -17,7 +17,7 @@ namespace FlamethrowerTests
 	using namespace ThrowableTests;
 
 	// Opens the trigger and the reload for the test.
-	struct FOpenFlamethrower : AFlamethrower { using AWeapon::StartFullAutoShot; using AWeapon::StopFullAutoShot; };
+	struct FOpenFlamethrower : AFlamethrower { using AWeapon::StartFullAutoShot; using AWeapon::StopFullAutoShot; using AWeapon::UnequipWeapon_Legacy; };
 
 	struct FFlameScope : FScope
 	{
@@ -243,6 +243,38 @@ bool FFlamethrowerAirTest::RunTest(const FString& Parameters)
 	Scope.Burn(0.5f);
 	AddInfo(FString::Printf(TEXT("gas %.3f -> %.3f"), Before, Room->GetGasConcentration()));
 	TestTrue(TEXT("Room gas explodes"), Before > 0.05f && Room->GetGasConcentration() < 0.5f * Before);
+	return true;
+}
+
+FLAME_TEST(FFlamethrowerPilotTest, "Pilot")
+bool FFlamethrowerPilotTest::RunTest(const FString& Parameters)
+{
+	const FFlameScope Scope;
+	ARoom* Room = SpawnFlameRoom(Scope);
+	if (!TestNotNull(TEXT("Weapon in hand"), Scope.Weapon)) { return false; }
+	Scope.Tick(0.1f);
+	TestTrue(TEXT("Burns while the weapon waits"), Scope.Weapon->IsPilotBurning());
+	Scope.Press();
+	Scope.Tick(0.3f);
+	TestTrue(TEXT("The stream takes over"), Scope.Weapon->IsStreamBurning() && !Scope.Weapon->IsPilotBurning());
+	Scope.Release();
+	Scope.Tick(0.2f);
+	TestTrue(TEXT("Back after the stream"), !Scope.Weapon->IsStreamBurning() && Scope.Weapon->IsPilotBurning());
+	const float Air = Room->GetOxygenConcentration();
+	Room->SetOxygenConcentration(0.05f);
+	Scope.Tick(0.1f);
+	TestFalse(TEXT("Out without oxygen"), Scope.Weapon->IsPilotBurning());
+	Room->SetOxygenConcentration(Air);
+	Scope.Tick(0.1f);
+	TestTrue(TEXT("Burns again with air"), Scope.Weapon->IsPilotBurning());
+	// What the end of the unequip motion does, without the inventory taking the next item in hand.
+	static_cast<FOpenFlamethrower*>(Scope.Weapon)->UnequipWeapon_Legacy(Scope.Player);
+	Scope.Tick(0.1f);
+	TestTrue(TEXT("Put away"), Scope.Weapon->GetCurrentState() == EWeaponStateType::WeaponStateType_Unequipped);
+	TestTrue(TEXT("Out and without a tick when put away"), !Scope.Weapon->IsPilotBurning() && !Scope.Weapon->IsActorTickEnabled());
+	Scope.Weapon->Equip(Scope.Player);
+	Scope.Tick(3.f);
+	TestTrue(TEXT("Burns again when taken out"), Scope.IsReady() && Scope.Weapon->IsPilotBurning());
 	return true;
 }
 

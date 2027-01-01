@@ -50,6 +50,38 @@ struct FPS_BORANAGAJIN_API FGasMaskFrame
 		: LensCount(InCount), HalfSize(InHalfSize), CornerRadius(InCornerRadius), Spacing(InSpacing), NoseHeight(InNoseHeight), Blend(InBlend) {}
 };
 
+/** How the frame, the glass and the fog move with the camera. The scene and the crosshair stay where they are. */
+USTRUCT(BlueprintType)
+struct FPS_BORANAGAJIN_API FGasMaskMoveSettings
+{
+	GENERATED_BODY()
+
+	/** Shift from the steps, crouching, landing, hits and every other movement of the camera on the body. 0 = none. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gas Mask", meta = (ClampMin = "0", ClampMax = "5"))
+	float MoveStrength = 1.f;
+	/** Share of the camera roll (steps, leaning) that tilts the frame. 0 = none. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gas Mask", meta = (ClampMin = "0", ClampMax = "5"))
+	float TiltStrength = 1.f;
+	/** Shift from turning the view: mouse and weapon recoil. 0 = none. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gas Mask", meta = (ClampMin = "0", ClampMax = "5"))
+	float LookStrength = 1.f;
+	/** The shift gets close to this, but never passes it (screen heights). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gas Mask", meta = (ClampMin = "0", ClampMax = "0.1"))
+	float MaxMove = 0.025f;
+	/** The tilt gets close to this, but never passes it (degrees). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gas Mask", meta = (ClampMin = "0", ClampMax = "10"))
+	float MaxTilt = 2.f;
+};
+
+/** Where the mask is on the screen at one moment. */
+struct FGasMaskMotion
+{
+	/** Right and down, in screen heights. */
+	FVector2f Move = FVector2f::ZeroVector;
+	/** Clockwise, in degrees. */
+	float Tilt = 0.f;
+};
+
 /** Fog on the glass at one moment. */
 struct FGasMaskFog
 {
@@ -81,6 +113,8 @@ struct FPS_BORANAGAJIN_API FGasMaskViewSettings
 	/** Reflections, tint and bent light at the edge of the glass. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gas Mask|Frame", meta = (ClampMin = "0", ClampMax = "2"))
 	float GlassAmount = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gas Mask|Movement")
+	FGasMaskMoveSettings Movement;
 
 	/** Reach of the fog at the end of an exhale, calm (X) and out of breath (Y), in screen heights. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gas Mask|Fog")
@@ -103,4 +137,6 @@ struct FPS_BORANAGAJIN_API FGasMaskViewSettings
 
 	/** Load: 0 = calm, 1 = out of breath. Exhale: 0 = lungs full, 1 = lungs empty. */
 	FGasMaskFog GetFog(float Load, float Exhale, bool bFilterDepleted) const;
+	/** Body: camera on the body, right and down in screen heights. Look: the same for a turn of the view. Roll in degrees. */
+	FGasMaskMotion GetMotion(const FVector2f& Body, const FVector2f& Look, float Roll) const;
 };

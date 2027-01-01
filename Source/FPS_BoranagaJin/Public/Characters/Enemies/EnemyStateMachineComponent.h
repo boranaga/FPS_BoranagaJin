@@ -11,6 +11,7 @@
 #include "Navigation/PathFollowingComponent.h" // FAIRequestID, EPathFollowingResult
 #include "Characters/Enemies/EnemyGazeTracker.h"
 #include "Characters/Enemies/EnemyHitReactionTypes.h"
+#include "Characters/Enemies/EnemyCabinetSettings.h"
 #include "Characters/Enemies/Traversal/EnemyTraversalSettings.h"
 #include "Objects/Gas/GasJet.h"
 #include "EnemyStateMachineComponent.generated.h"
@@ -38,6 +39,8 @@ class UEnemyTacticalSubsystem;
 class ADestructibleDoor;
 class ADoorControlPanel;
 class ADestructibleLadder;
+class ADestructibleCabinet;
+class AController;
 class AEnemyCrawlPassage;
 class AEnemyTraversalLink;
 class ACharacterPlayer;
@@ -219,6 +222,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 public:
 	virtual void TickComponent(
@@ -498,6 +502,16 @@ public:
 	bool CanBeSurprisedByGas(float LeakAge) const;
 	bool IsGasBlind() const;
 	bool IsGasPanicking() const { return bGasPanicking; }
+
+	/** A noise of the player at this place (EnemyStateMachineComponent_Cabinet.cpp). true: it came from a cabinet, and the Enemy goes there. */
+	bool NotifyCabinetNoise(const FVector& Location, bool bDoor);
+	const FEnemyCabinetSettings& GetCabinetSettings() const { return Cabinet; }
+	/** Has hold of the player in the cabinet. */
+	bool IsPullingPlayer() const;
+	/** Where its hands are on the door or the player (world space). */
+	bool GetCabinetHands(FVector& OutLeft, FVector& OutRight, bool& bOutLeft, bool& bOutRight) const;
+	/** One line for the debug displays, empty in other states. */
+	FString DescribeCabinetSearch() const;
 
 	/** Sneaks up on a player who turned away (EnemyStateMachineComponent_Creep.cpp). */
 	bool IsCreeping() const;
@@ -1014,6 +1028,59 @@ private:
 	uint32 GasPanicMoveID = 0;
 	FVector GasPanicExit = FVector::ZeroVector;
 	FGasJet GasPanicJet;
+
+	// <Cabinet (12.40), EnemyStateMachineComponent_Cabinet.cpp>
+	UPROPERTY(EditAnywhere, Category = "Enemy|Cabinet")
+	FEnemyCabinetSettings Cabinet;
+	/** In this order. From Open on it sees inside. */
+	enum class EEnemyCabinetStep : uint8 { None, Approach, Listen, Grip, Open, StepIn, Grab, Pull, Release, Empty };
+	EEnemyCabinetStep CabinetStep = EEnemyCabinetStep::None;
+	EEnemyCabinetClue CabinetClue = EEnemyCabinetClue::Search;
+	TWeakObjectPtr<ADestructibleCabinet> CabinetToSearch;
+	/** Found inside. */
+	TWeakObjectPtr<ACharacterPlayer> CabinetPlayer;
+	FVector CabinetStand = FVector::ZeroVector;
+	float CabinetStepTime = 0.f;
+	float LastCabinetMoveTime = -BIG_NUMBER;
+	TMap<TWeakObjectPtr<ADestructibleCabinet>, float> CabinetCheckedAt;
+	TMap<TWeakObjectPtr<ADestructibleCabinet>, float> CabinetSkippedUntil;
+	/** The player was lost from sight, and no cabinet was considered for it yet. */
+	bool bCabinetSightLost = false;
+	bool bCabinetSightJudged = false;
+	FVector PullPlayerStart = FVector::ZeroVector;
+	FVector PullPlayerGoal = FVector::ZeroVector;
+	FVector PullEnemyStart = FVector::ZeroVector;
+	FVector PullEnemyGoal = FVector::ZeroVector;
+	TWeakObjectPtr<AController> PullController;
+	bool bPulledPlayerHeld = false;
+
+	bool CanSuspectCabinet() const;
+	bool FindCabinetStand(const ADestructibleCabinet& Target, FVector& OutLocation) const;
+	/** Decides by the clue whether to look, and goes there. ClueTime: newer than the last look, it counts again. */
+	bool TrySearchCabinet(ADestructibleCabinet* Target, EEnemyCabinetClue Clue, float ClueTime);
+	bool TrySearchCabinetNear(const FVector& Location, float Radius, EEnemyCabinetClue Clue, float ClueTime);
+	/** The player disappeared in the door of a cabinet. */
+	bool UpdateCabinetSighting();
+	/** At the last place it saw the player. */
+	bool TrySearchCabinetAfterChase();
+	bool IsInClosedCabinet(const FVector& Location) const;
+	void EnterCabinetSearch();
+	void ExitCabinetSearch();
+	void UpdateCabinetSearch(float DeltaTime);
+	void SetCabinetStep(EEnemyCabinetStep Step);
+	void FinishCabinetSearch(bool bFoundPlayer, bool bLookedInside);
+	bool HoldsCabinetTransition(EEnemyTransitionReason Reason, EEnemyTransitionPriority Priority) const;
+	/** The door is open: what it sees inside does not start another behavior. */
+	bool IsOccupiedWithCabinet() const;
+	float GetCabinetMovementSpeed() const;
+	ACharacterPlayer* FindPlayerInCabinet() const;
+	/** Without a path, over a few steps. true: there. */
+	bool WalkStraightTo(const FVector& Goal, float Tolerance);
+	/** false: no room, or the player cannot be moved now. */
+	bool StartCabinetPull(ACharacterPlayer* Player);
+	void UpdateCabinetPull(float DeltaTime);
+	/** Gives the control back to the player. */
+	void ReleasePulledPlayer();
 
 	// <Traversal>
 	UPROPERTY(EditAnywhere, Category = "Enemy|Traversal")

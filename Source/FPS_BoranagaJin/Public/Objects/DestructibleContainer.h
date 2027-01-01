@@ -94,6 +94,19 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Container|Sound")
 	TObjectPtr<USoundBase> CloseSound;
 
+	/** Enemies hear a character that opens or closes the container. Works without any sound asset. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Container|Enemy AI")
+	bool bReportLidNoise = true;
+
+	/** Both multiply LidNoiseRange. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Container|Enemy AI", meta = (EditCondition = "bReportLidNoise", ClampMin = "0.0"))
+	float OpenNoiseLoudness = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Container|Enemy AI", meta = (EditCondition = "bReportLidNoise", ClampMin = "0.0"))
+	float CloseNoiseLoudness = 1.2f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Container|Enemy AI", meta = (EditCondition = "bReportLidNoise", ClampMin = "0.0", Units = "cm"))
+	float LidNoiseRange = 800.f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Container")
 	FText OpenInteractionText = NSLOCTEXT("Container", "Open", "Open");
 
@@ -113,6 +126,7 @@ protected:
 
 private:
 	bool Contains(const AItemPickUp& Pickup) const;
+	void ReportLidNoise(AActor* Interactor);
 
 	FTransform ClosedLid;
 };

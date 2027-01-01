@@ -194,6 +194,8 @@ bool UEnemyStateMachineComponent::ReloadSettingsFromDataTable()
 	BloodTrailLostWaitTime = Row->BloodTrailLostWaitTime;
 	Traversal = Row->Traversal;
 	Traversal.Validate();
+	Cabinet = Row->Cabinet;
+	Cabinet.Validate();
 
 	if (!bEnableChaseHitReaction)
 	{
@@ -315,6 +317,17 @@ void UEnemyStateMachineComponent::TickComponent(
 		ApplyStateMovementSpeed(DeltaTime, true);
 		return;
 	}
+	// A grip on the player is not let go for anything but a flash or gas in the face.
+	if (IsPullingPlayer())
+	{
+		if (!bFlashStunned && !bGasPanicking && !Enemy->IsDead())
+		{
+			UpdateCabinetSearch(DeltaTime);
+			ApplyStateMovementSpeed(DeltaTime, true);
+			return;
+		}
+		FinishCabinetSearch(true, true);
+	}
 	if (UpdateFlashStun(DeltaTime))
 	{
 		ApplyStateMovementSpeed(DeltaTime, true);
@@ -430,6 +443,7 @@ float UEnemyStateMachineComponent::SelectBaseMovementSpeed(EEnemyStateType State
 	case EEnemyStateType::Dead:        return DeadMovementSpeed;
 	case EEnemyStateType::EvadeImpact: return EvadeImpactMovementSpeed;
 	case EEnemyStateType::BreachDoor:  return BreachDoorMovementSpeed;
+	case EEnemyStateType::CabinetSearch: return GetCabinetMovementSpeed();
 	default:
 		return bHasCapturedOriginalMovementSpeed ? InitialCharacterMaxWalkSpeed : 0.f;
 	}
@@ -956,6 +970,7 @@ void UEnemyStateMachineComponent::UpdatePlayerMemoryChase(float DeltaTime)
 
 	if (bAtGoal)
 	{
+		if (TrySearchCabinetAfterChase()) { return; }
 		// Wait at the predicted point for either a fresh clue or memory expiry.
 		// Also cancel a previously active MoveToActor on the very first
 		// sight-lost frame: otherwise it could keep following a hidden player.
@@ -1068,6 +1083,7 @@ void UEnemyStateMachineComponent::ClearTarget()
 
 void UEnemyStateMachineComponent::OnTargetFound()
 {
+	bCabinetSightLost = false;
 	const bool bSightJustRegained = !bTargetCurrentlyVisible;
 	bTargetCurrentlyVisible = true;
 	LastSeenTargetTime = GetWorld() ? GetWorld()->GetTimeSeconds() : -BIG_NUMBER;
@@ -1109,6 +1125,8 @@ void UEnemyStateMachineComponent::OnTargetMissed()
 		LastSeenTargetTime = GetWorld()->GetTimeSeconds();
 	}
 	ResetPlayerMemoryMove();
+	bCabinetSightLost = bHasLastSeenTargetLocation;
+	bCabinetSightJudged = false;
 	if (bHasLastSeenTargetLocation)
 	{
 		RememberEvidence(FEnemyEvidence::At(EEnemyEvidenceKind::SightLost,
@@ -1151,7 +1169,7 @@ bool UEnemyStateMachineComponent::RequestStateTransition(
 
 	const EEnemyStateType From = CurrentState;
 	// Strategy-layer states exist only with the strategic AI on; legacy Enemies never enter them.
-	const bool bStrategyOnly = static_cast<uint8>(NewState) >= static_cast<uint8>(EEnemyStateType::Search);
+	const bool bStrategyOnly = static_cast<uint8>(NewState) >= static_cast<uint8>(EEnemyStateType::Search) && NewState != EEnemyStateType::CabinetSearch;
 	// The committed part of an environment action yields only to death, emergency and survival.
 	const bool bCommitHolds = From == EEnemyStateType::InteractEnvironment && bEnvironmentCommitted &&
 		Priority > EEnemyTransitionPriority::Survival;
@@ -1161,7 +1179,8 @@ bool UEnemyStateMachineComponent::RequestStateTransition(
 	// Hanging on a ladder. Taken up again on the floor.
 	const bool bTraversalHolds = IsTraversing() && Priority > EEnemyTransitionPriority::Death && IsTransitionAllowed(From, NewState, Priority);
 	const bool bAccepted = IsTransitionAllowed(From, NewState, Priority) &&
-		(!bStrategyOnly || IsStrategicModeActive()) && !bCommitHolds && !bFireHolds && !bLightHolds && !bTraversalHolds;
+		(!bStrategyOnly || IsStrategicModeActive()) && !bCommitHolds && !bFireHolds && !bLightHolds && !bTraversalHolds &&
+		!HoldsCabinetTransition(Reason, Priority);
 	if (bTraversalHolds && (!bStrategyOnly || IsStrategicModeActive())) { HoldTransition(NewState, Reason, Priority); }
 
 	FEnemyTransitionRecord Record;
@@ -1392,6 +1411,10 @@ void UEnemyStateMachineComponent::EnterState(EEnemyStateType NewState)
 		EnterInteractEnvironment();
 		break;
 
+	case EEnemyStateType::CabinetSearch:
+		EnterCabinetSearch();
+		break;
+
 	case EEnemyStateType::TrackBlood:
 	{
 		if (CurrentBloodStain && AIController)
@@ -1473,6 +1496,9 @@ void UEnemyStateMachineComponent::ExitState(EEnemyStateType OldState)
 	case EEnemyStateType::InteractEnvironment:
 		ExitInteractEnvironment();
 		break;
+	case EEnemyStateType::CabinetSearch:
+		ExitCabinetSearch();
+		break;
 	case EEnemyStateType::Idle:
 		if (GetWorld())
 		{
@@ -1544,9 +1570,14 @@ void UEnemyStateMachineComponent::UpdateState(float DeltaTime)
 
 	if (UpdateSightDecisionPending(DeltaTime)) { return; }
 	if (UpdateDoorOpen(DeltaTime)) { return; }
+	if (UpdateCabinetSighting()) { return; }
 
 	switch (CurrentState)
 	{
+	case EEnemyStateType::CabinetSearch:
+		UpdateCabinetSearch(DeltaTime);
+		break;
+
 	case EEnemyStateType::Idle:
 		UpdateIdle(DeltaTime);
 		break;
@@ -2958,7 +2989,7 @@ void UEnemyStateMachineComponent::UpdateChaseExhaustion()
 
 bool UEnemyStateMachineComponent::RequestChaseFromSight()
 {
-	if (CurrentState == EEnemyStateType::BreachDoor || IsDefensiveState()) { return false; }
+	if (CurrentState == EEnemyStateType::BreachDoor || IsDefensiveState() || IsOccupiedWithCabinet()) { return false; }
 	if (IsStrategicModeActive() && DecisionComponent)
 	{
 		return HandleSightAcquired(EEnemyTransitionReason::SightAcquired);
@@ -3089,6 +3120,7 @@ void UEnemyStateMachineComponent::StopChase()
 	{
 		return;
 	}
+	if (TrySearchCabinetAfterChase()) { return; }
 
 	if (CanStartChaseFromMemory())
 	{
@@ -3423,6 +3455,12 @@ void UEnemyStateMachineComponent::OnInvestigateWaitFinished()
 		// Looked here and found nothing: lowers that room's belief in Phase 2.
 		RememberEvidence(FEnemyEvidence::At(EEnemyEvidenceKind::ClearSearch,
 			LastHeardLocation, 0.6f, InvestigateAcceptanceRadius));
+		if (TrySearchCabinetNear(LastHeardLocation, Cabinet.SearchRadius, EEnemyCabinetClue::Search, -BIG_NUMBER))
+		{
+			bHasHeardLocation = false;
+			bHasGunshotMemory = false;
+			return;
+		}
 	}
 	bHasHeardLocation = false;
 
@@ -4578,7 +4616,7 @@ bool UEnemyStateMachineComponent::FindInitialBloodStain(ABloodStainActor*& OutBl
 
 		const float DistanceSquared = FVector::DistSquared2D(Enemy->GetActorLocation(), BloodStain->GetActorLocation());
 
-		if (DistanceSquared > FMath::Square(BloodDetectionRadius))
+		if (DistanceSquared > FMath::Square(BloodDetectionRadius) || IsInClosedCabinet(BloodStain->GetActorLocation()))
 		{
 			continue;
 		}
@@ -4628,7 +4666,8 @@ bool UEnemyStateMachineComponent::FindNextBloodStain(ABloodStainActor*& OutBlood
 
 		const float DistanceSquared = FVector::DistSquared2D(CurrentBloodStain->GetActorLocation(), Candidate->GetActorLocation());
 
-		if (DistanceSquared > FMath::Square(BloodTrailLinkRadius))
+		// Blood behind a closed door cannot be seen: the trail ends in front of it.
+		if (DistanceSquared > FMath::Square(BloodTrailLinkRadius) || IsInClosedCabinet(Candidate->GetActorLocation()))
 		{
 			continue;
 		}
@@ -4729,13 +4768,18 @@ void UEnemyStateMachineComponent::ClearBloodTrail()
 void UEnemyStateMachineComponent::ReturnFromBloodTracking()
 {
 	FVector LastBloodLocation = FVector::ZeroVector;
+	float LastBloodTime = -BIG_NUMBER;
 
 	if (CurrentBloodStain)
 	{
 		LastBloodLocation = CurrentBloodStain->GetActorLocation();
+		LastBloodTime = CurrentBloodStain->GetBloodSpawnTime();
 	}
 
 	ClearBloodTrail();
+	// The trail ends in front of a cabinet.
+	if (!LastBloodLocation.IsNearlyZero() &&
+		TrySearchCabinetNear(LastBloodLocation, Cabinet.BloodRadius, EEnemyCabinetClue::Blood, LastBloodTime)) { return; }
 
 	if (CanStartChaseFromMemory())
 	{

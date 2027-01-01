@@ -80,6 +80,8 @@ void AEmergencyLight::RefreshBeaconTick()
 {
 	const bool bShouldTick = bRotateLightWhenActive && bEmergencyActive && !bDestroyed;
 	SetActorTickEnabled(bShouldTick);
+	// Every change of the emergency state comes through here.
+	RefreshSparks();
 }
 
 void AEmergencyLight::Tick(float DeltaSeconds)

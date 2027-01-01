@@ -66,8 +66,27 @@ struct FPS_BORANAGAJIN_API FFlamethrowerSettings
 	/** Attached to the muzzle, +X forward. Gets User.JetLength, User.JetHalfAngle and User.HoleRadius. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects")
 	TObjectPtr<UNiagaraSystem> StreamEffect;
+	/** Flames that roll up where the stream ends and turn to smoke. Placed and fed like StreamEffect. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects")
+	TObjectPtr<UNiagaraSystem> RollEffect;
+	/** How fast the front of the stream leaves the nozzle. Only the look: what is in range burns at once. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects", meta = (ClampMin = "100.0", Units = "cm/s"))
+	float FrontSpeed = 2400.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects", meta = (ClampMin = "0.0"))
 	float LightIntensity = 2500.f;
+	/** The light dies down for this long after the stream ends. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects", meta = (ClampMin = "0.0", Units = "s"))
+	float LightFadeTime = 0.35f;
+
+	/** Small flame that waits at the nozzle while the weapon is held and not firing. +Z up, User.JetLength = its strength around 1. Empty = none. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pilot Flame")
+	TObjectPtr<UNiagaraSystem> PilotEffect;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pilot Flame", meta = (ClampMin = "0.0"))
+	float PilotLightIntensity = 12.f;
+	/** How far the pilot flame leans back when the nozzle moves. 1 = 45 degrees at 100 cm/s. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pilot Flame", meta = (ClampMin = "0.0"))
+	float PilotLean = 0.3f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects")
 	TObjectPtr<USoundBase> IgniteSound;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effects")
@@ -98,6 +117,7 @@ public:
 	virtual void FireSingleProjectile(FWeaponFireParams* FireData = nullptr, int32 NumPenetrable = 0, float AdditionalDamage = 0.f, float AdditionalRecoilAmountPitch = 0.f, float AdditionalRecoilAmountYaw = 0.f, float AdditionalProjectileRadius = 0.f, bool bIsHoming = false, AActor* HomingTarget = nullptr) override;
 
 	bool IsStreamBurning() const { return bStreamOn; }
+	bool IsPilotBurning() const { return bPilotOn; }
 	/** Floor fires of this weapon that still burn. */
 	int32 GetFloorFireCount() const;
 
@@ -105,6 +125,8 @@ public:
 	FFlamethrowerSettings Flame;
 
 protected:
+	/** One more tick after the weapon is put away, to put the pilot flame and the light out. */
+	virtual bool ShouldTickWhileStored() const override { return bPilotOn || StreamGlow > 0.f || Super::ShouldTickWhileStored(); }
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
@@ -128,11 +150,19 @@ private:
 	void StartStream();
 	void StopStream();
 	void UpdateStreamEffects(float DeltaTime);
+	void UpdatePilot(float DeltaTime);
+	void StopPilot();
+	void UpdateLight(float DeltaTime);
+	bool IsHeld() const;
 
 	UPROPERTY(VisibleAnywhere, Category = "Weapon|Flamethrower")
 	TObjectPtr<UPointLightComponent> StreamLight;
 	UPROPERTY(Transient)
 	TObjectPtr<UNiagaraComponent> StreamFX;
+	UPROPERTY(Transient)
+	TObjectPtr<UNiagaraComponent> RollFX;
+	UPROPERTY(Transient)
+	TObjectPtr<UNiagaraComponent> PilotFX;
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> StreamAudio;
 
@@ -142,6 +172,14 @@ private:
 	TMap<TWeakObjectPtr<ADestructibleObject>, float> ContactSeconds;
 	bool bStreamOn = false;
 	float StreamAge = 0.f;
+	bool bPilotOn = false;
+	/** 1 while the stream burns, then down to 0 while its light dies. */
+	float StreamGlow = 0.f;
+	FVector StreamLightAt = FVector::ZeroVector;
+	float StreamLightRoom = 1.f;
+	float FlickerTime = 0.f;
+	FVector LastNozzle = FVector::ZeroVector;
+	FVector NozzleVelocity = FVector::ZeroVector;
 	double LastStepAt = -1.0;
 	double LastNoiseAt = -1.0;
 	FVector FloorSpot = FVector::ZeroVector;

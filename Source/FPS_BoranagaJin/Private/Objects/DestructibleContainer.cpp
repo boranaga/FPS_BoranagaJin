@@ -11,6 +11,7 @@
 #include "Items/ItemCarryBodyComponent.h"
 #include "Items/ItemPickUp.h"
 #include "Kismet/GameplayStatics.h"
+#include "Perception/AISense_Hearing.h"
 #include "Sound/SoundBase.h"
 
 ADestructibleContainer::ADestructibleContainer()
@@ -150,7 +151,20 @@ void ADestructibleContainer::OnAfterLoad()
 
 void ADestructibleContainer::Interact_Implementation(AActor* Interactor)
 {
-	if (CanInteract_Implementation(Interactor)) { SetLidOpen(!bOpen); }
+	if (!CanInteract_Implementation(Interactor)) { return; }
+	SetLidOpen(!bOpen);
+	ReportLidNoise(Interactor);
+}
+
+void ADestructibleContainer::ReportLidNoise(AActor* Interactor)
+{
+	// A range of 0 would mean no limit for the hearing sense.
+	if (!bReportLidNoise || LidNoiseRange <= 0.f || !IsValid(Interactor)) { return; }
+
+	// At the feet of the character: an Enemy can walk there, but not into the container.
+	const APawn* Pawn = Cast<APawn>(Interactor);
+	UAISense_Hearing::ReportNoiseEvent(this, Pawn ? Pawn->GetNavAgentLocation() : Interactor->GetActorLocation(),
+		bOpen ? OpenNoiseLoudness : CloseNoiseLoudness, Interactor, LidNoiseRange, TEXT("Container"));
 }
 
 bool ADestructibleContainer::CanInteract_Implementation(AActor* Interactor) const

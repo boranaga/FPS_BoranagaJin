@@ -185,6 +185,9 @@ void UEnemyStateMachineComponent::AdvanceSearchPoint(bool bReached)
 		RememberEvidence(FEnemyEvidence::At(EEnemyEvidenceKind::ClearSearch,
 			Point.Location, 0.6f, SearchClearRadius));
 		SearchedNodeTimes.Add(Point.NodeId, Now);
+		// The state may change, which empties the list of points.
+		const FVector Place = Point.Location;
+		if (TrySearchCabinetNear(Place, Cabinet.SearchRadius, EEnemyCabinetClue::Search, -BIG_NUMBER)) { return; }
 	}
 	else
 	{

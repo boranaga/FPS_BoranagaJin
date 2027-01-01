@@ -30,6 +30,7 @@ bool UEnemyStateMachineComponent::CanOpenDoorsInState(EEnemyStateType State)
 	case EEnemyStateType::Relocate:
 	case EEnemyStateType::Deceive:
 	case EEnemyStateType::InteractEnvironment:
+	case EEnemyStateType::CabinetSearch:
 	case EEnemyStateType::Flee: // Only when no cover has a free way, see FindHideRoute.
 		return true;
 	default:
@@ -337,6 +338,9 @@ void UEnemyStateMachineComponent::ResumeStateAfterPause(float Elapsed, bool bKee
 		FleeProgressLocation = Enemy->GetActorLocation();
 		if (bKeepHideLocation) { Task_MoveToHideLocation(); }
 		else { bHasValidHideLocation = false; } // UpdateFlee takes another location at once.
+		break;
+	case EEnemyStateType::CabinetSearch:
+		LastCabinetMoveTime = -BIG_NUMBER;
 		break;
 	case EEnemyStateType::Search:
 		SearchStartTime += Elapsed;

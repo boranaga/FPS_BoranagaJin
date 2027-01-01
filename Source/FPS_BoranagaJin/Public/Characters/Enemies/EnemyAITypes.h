@@ -56,7 +56,8 @@ enum class EEnemyTransitionReason : uint8
 	Debug,
 	Death,
 	FireHazard,
-	LightHazard
+	LightHazard,
+	CabinetSuspected
 };
 
 USTRUCT()

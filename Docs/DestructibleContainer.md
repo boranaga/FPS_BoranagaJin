@@ -48,6 +48,9 @@ BP를 복제해서 아래를 바꾼다.
 | `LidMoveTime` | 0.6초 | 열리고 닫히는 시간 |
 | `bStartOpen` | false | 열린 채로 시작한다 |
 | `OpenSound`, `CloseSound` | BP: 철제 사물함 소리 | |
+| `bReportLidNoise` | true | 플레이어가 여닫는 소리를 Enemy가 듣는다 ([EnemyAI_Design.md](EnemyAI_Design.md) §12.41) |
+| `LidNoiseRange` | 800cm | Enemy가 듣는 기준 거리. 0이면 듣지 못한다 |
+| `OpenNoiseLoudness`, `CloseNoiseLoudness` | 1.0, 1.2 | 기준 거리에 곱하는 값. 열기 8m, 닫기 9.6m |
 | `OpenInteractionText`, `CloseInteractionText` | BP: 열기, 닫기 | |
 | `bSimulateBrokenMesh` | true (BP: false) | 끄면 잔해가 물리 없이 그 자리에 나타난다. BP의 잔해는 바닥에 흩어진 모양이라 껐다 |
 | `MaxHealth` | BP: 100 | 내구도 |
@@ -61,6 +64,7 @@ BP를 복제해서 아래를 바꾼다.
 | 열기 시작 | 뚜껑이 다 열리지 않아도 바로 아이템을 주울 수 있다 |
 | 열림 | **뚜껑을 볼 때만** 닫기가 나온다. 안쪽을 보면 아이템 줍기가 나온다 |
 | 움직이는 중 | 상호작용할 수 없다 |
+| Enemy | 플레이어가 여닫으면 그 소리를 듣고 조사하러 온다. 사물함도 같다 (2027-01-01) |
 | 파괴 | 몸체와 뚜껑이 사라지고 잔해가 나온다. 아이템은 물리로 떨어져 바닥에 놓인다. 잔해는 캐릭터와 떨어지는 아이템을 막지 않는다 |
 | 저장과 불러오기 | 뚜껑 상태(움직이는 중 포함), 내구도, 파괴 상태가 복원된다. 아이템은 기존 픽업 저장을 그대로 쓴다 |
 
@@ -73,6 +77,7 @@ BP를 복제해서 아래를 바꾼다.
 | `DestructibleContainer.h/.cpp` (신규) | 박스 |
 | `InteractionComponent.cpp` | 주변 아이템을 찾을 때와 줍기 대상을 확인할 때 `IsSealed` 검사 |
 | `DestructibleContainerTests.cpp` (신규) | `FPS.Container` 테스트 5개 |
+| `EnemyContainerNoiseTests.cpp` (2027-01-01) | `FPS.EnemyAI.ContainerNoise`: 여닫는 소리를 Enemy가 듣는 거리와 반응 |
 | `Tools/Container/make_container.py` | 몸체, 뚜껑, 잔해 메시를 만드는 Blender 스크립트 |
 | `Tools/Container/import_container.py` | 메시를 가져오고 BP를 만드는 스크립트. 이미 있는 애셋은 건드리지 않는다 |
 
@@ -95,7 +100,7 @@ BP를 복제해서 아래를 바꾼다.
 - PIE에서 여닫는 속도, 소리 크기, 줍는 느낌을 확인해야 한다. 레벨에는 아직 배치하지 않았다.
 - 소리는 임시로 철제 사물함과 문 파괴 소리를 쓴다.
 - 닫히는 뚜껑은 아이템이나 플레이어에 걸려 멈추지 않는다.
-- 넣지 않은 기능: 잠금과 열쇠, 여는 소리에 대한 Enemy 반응, 박스를 밀거나 옮기기.
+- 넣지 않은 기능: 잠금과 열쇠, 박스를 밀거나 옮기기.
 
 ## 8. 철제 사물함 (`ASteelLocker`, 2026-12-31)
 

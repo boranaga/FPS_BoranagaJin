@@ -159,7 +159,7 @@ bool UPlayerHeartbeatComponent::IsHunting(const AEnemyBase* Enemy) const
 	const UEnemyStateMachineComponent* StateMachine = Enemy->GetStateMachineComponent();
 	if (!IsValid(StateMachine) || StateMachine->GetTrackedTarget() != Player) { return false; }
 	const EEnemyStateType EnemyState = StateMachine->GetCurrentState();
-	return EnemyState == EEnemyStateType::Chase || EnemyState == EEnemyStateType::Attack || EnemyState == EEnemyStateType::BreachDoor;
+	return EnemyState == EEnemyStateType::Chase || EnemyState == EEnemyStateType::Attack || EnemyState == EEnemyStateType::BreachDoor || EnemyState == EEnemyStateType::CabinetSearch;
 }
 
 bool UPlayerHeartbeatComponent::CanSeeEnemy(const AEnemyBase* Enemy) const

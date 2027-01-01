@@ -409,6 +409,7 @@ void UEnemyAudioComponent::HandleStateAudio(EEnemyStateType NewState)
 	case EEnemyStateType::AmbushWait:
 	case EEnemyStateType::Deceive:
 	case EEnemyStateType::InteractEnvironment:
+	case EEnemyStateType::CabinetSearch:
 		StopAmbientVocal();
 		break;
 

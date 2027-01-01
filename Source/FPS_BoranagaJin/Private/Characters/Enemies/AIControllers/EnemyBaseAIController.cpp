@@ -339,6 +339,11 @@ void AEnemyBaseAIController::HandleHearingStimulus(AActor* Actor, const FAIStimu
             // No SetTarget/Chase. We know only an approximate bearing.
             SM->NotifyGunshotHeard(Event.Location, Event.Loudness, Event.MaxRange,
                 Event.Instigator.Get());
+            // Close enough to tell that the shot came out of a cabinet.
+            if (FVector::Dist(Event.Location, Enemy->GetActorLocation()) <= SM->GetCabinetSettings().GunshotDistance)
+            {
+                SM->NotifyCabinetNoise(Event.Location, false);
+            }
             return;
 
         case EEnemyCombatNoiseType::ProjectileImpact:
@@ -369,6 +374,13 @@ void AEnemyBaseAIController::HandleHearingStimulus(AActor* Actor, const FAIStimu
         SM->NotifyProjectileImpactHeard(
             HeardLocation, FVector::ZeroVector, Stimulus.Strength, HearingConfig->HearingRange,
             false, Actor);
+        return;
+    }
+
+    // Before the rest: even a chase after a player out of sight follows a sound from inside a cabinet.
+    if (SM->NotifyCabinetNoise(HeardLocation, Stimulus.Tag == TEXT("Door")))
+    {
+        SM->RememberHeardClue(HeardLocation, Stimulus.Strength);
         return;
     }
 

@@ -96,6 +96,23 @@ struct FEnemyCrawlPose
 	static constexpr float LeaveTime = 0.25f;
 };
 
+/** The head turns to the player, in the space of the mesh: ahead is +Y, the left side is +X. */
+struct FEnemyHeadLook
+{
+	/** Away from ahead (degrees): to the left, and up. Follows the player with a delay. */
+	float Yaw = 0.f;
+	float Pitch = 0.f;
+	/** 0: the head as the animation has it. */
+	float Weight = 0.f;
+	bool bLooks = false;
+
+	FVector GetDirection() const
+	{
+		const float Side = FMath::DegreesToRadians(Yaw), Up = FMath::DegreesToRadians(Pitch);
+		return FVector(FMath::Sin(Side) * FMath::Cos(Up), FMath::Cos(Side) * FMath::Cos(Up), FMath::Sin(Up));
+	}
+};
+
 UCLASS()
 class FPS_BORANAGAJIN_API UEnemyAnimInstance : public UAnimInstance
 {
@@ -110,10 +127,31 @@ public:
 	const TArray<FEnemyHitFlinch>& GetHitFlinches() const { return HitFlinches; }
 	const FEnemyHitStagger& GetHitStagger() const { return HitStagger; }
 	const FEnemyClimbPose& GetClimbPose() const { return ClimbPose; }
+	/** Hands on the door of a cabinet or on the player in it. */
+	const FEnemyClimbPose& GetReachPose() const { return ReachPose; }
 	const FEnemyCrawlPose& GetCrawlPose() const { return CrawlPose; }
 	float GetJumpWeight() const { return JumpWeight; }
+	const FEnemyHeadLook& GetHeadLook() const { return HeadLook; }
 
 protected:
+	/** The head turns to the face of the player while the Enemy sees the player and its body faces that way. */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Head Look")
+	bool bLookAtPlayer = true;
+	/** The body faces the player while the player is within this angle of ahead. It looks away 15 degrees later. */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Head Look", meta = (ClampMin = "0.0", ClampMax = "160.0", Units = "deg"))
+	float LookFacingAngle = 90.f;
+	/** The head turns no farther than this from ahead. */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Head Look", meta = (ClampMin = "0.0", ClampMax = "80.0", Units = "deg"))
+	float LookMaxYaw = 65.f;
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Head Look", meta = (ClampMin = "0.0", ClampMax = "60.0", Units = "deg"))
+	float LookMaxPitch = 45.f;
+	/** How fast the head follows the player. Higher is faster. */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Head Look", meta = (ClampMin = "0.1"))
+	float LookFollowSpeed = 8.f;
+	/** Time to turn to the player, and back. */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Head Look", meta = (ClampMin = "0.01", Units = "s"))
+	float LookBlendTime = 0.35f;
+
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
 
 private:
@@ -121,10 +159,14 @@ private:
 	FEnemyHitStagger HitStagger;
 	void UpdateClimbPose(float DeltaSeconds);
 	FEnemyClimbPose ClimbPose;
+	void UpdateReachPose(float DeltaSeconds);
+	FEnemyClimbPose ReachPose;
 	void UpdateCrawlPose(float DeltaSeconds);
 	/** The next place on the surface for a limb whose own place is Home. */
 	void FindCrawlHold(const FVector& Home, FVector& OutPlace, FVector& OutNormal) const;
 	FEnemyCrawlPose CrawlPose;
+	void UpdateHeadLook(float DeltaSeconds);
+	FEnemyHeadLook HeadLook;
 	/** Over the pose of the blueprint while it jumps. */
 	void UpdateJumpPose(float DeltaSeconds, bool bInAir);
 	UPROPERTY(Transient)

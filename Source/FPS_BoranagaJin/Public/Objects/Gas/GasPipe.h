@@ -46,6 +46,18 @@ public:
     bool IsGasSupplyEnabled() const { return bGasSupplyEnabled; }
     UFUNCTION(BlueprintPure, Category="Gas|Holes")
     int32 GetHoleCount() const { return Holes.Num(); }
+    /** Turns the shared steam cloud of this pipe on or off while the game runs. */
+    UFUNCTION(BlueprintCallable, Category="Gas|Visual")
+    void SetShareCloud(bool bShare);
+    UFUNCTION(BlueprintPure, Category="Gas|Visual")
+    bool IsSharingCloud() const { return bShareCloud; }
+    /** Turns the pausing of leaks that nobody sees on or off while the game runs. */
+    UFUNCTION(BlueprintCallable, Category="Gas|Visual")
+    void SetPauseUnseenLeaks(bool bPause);
+    UFUNCTION(BlueprintPure, Category="Gas|Visual")
+    bool IsPausingUnseenLeaks() const { return bPauseUnseenLeaks; }
+    /** Pauses the steam of this pipe when no camera has drawn it for a while, and lets it go on as soon as one does. Called every frame. */
+    void UpdateUnseenLeaks();
     // Use for callers with a genuine FHitResult. Does not apply damage a second time.
     float ReceiveDamageAtHit(const FDamageParams& DamageData, const FHitResult& Hit);
     void Simulate(float DeltaSeconds);
@@ -59,6 +71,9 @@ protected:
     /** The player has to close the valve before the pipe can be repaired. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Repair", meta=(EditCondition="bRepairable"))
     bool bRepairNeedsSupplyOff = false;
+#if WITH_EDITOR
+    virtual void PostEditChangeProperty(FPropertyChangedEvent& Event) override;
+#endif
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual void BreakObject(const FVector& HitLocation, const FVector& HitDirection) override;
@@ -88,6 +103,21 @@ protected:
     TEnumAsByte<ECollisionChannel> JetOcclusionChannel = ECC_Visibility;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Gas|Visual")
     TObjectPtr<UNiagaraSystem> JetEffect;
+    /** Jets that end close together make one cloud of fewer, thicker puffs instead of a full cloud each. Looks only; saves GPU time. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Gas|Visual")
+    bool bShareCloud = true;
+    /** Jets share a cloud when their ends are at most this far apart. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Gas|Visual", meta=(ClampMin="0.0", Units="cm", EditCondition="bShareCloud"))
+    float CloudShareDistance = 150.f;
+    /** How many more puffs each further hole adds to the shared cloud. 1 costs as much as separate clouds. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Gas|Visual", meta=(ClampMin="0.0", ClampMax="1.0", EditCondition="bShareCloud"))
+    float CloudPerExtraHole = 0.25f;
+    /** Stops calculating the steam of leaks that no camera draws, CCTV and scopes included. Looks only: gas, damage and sound go on. Saves CPU time. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Gas|Visual")
+    bool bPauseUnseenLeaks = true;
+    /** A leak pauses when it has not been drawn for this long. A new leak first fills its cloud. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Gas|Visual", meta=(ClampMin="0.2", Units="s", EditCondition="bPauseUnseenLeaks"))
+    float UnseenPauseDelay = 1.f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Gas|Visual")
     TObjectPtr<UMaterialInterface> HoleDecalMaterial;
     // Optional masked pipe material: clips the rendered surface around each impact.
@@ -100,6 +130,7 @@ protected:
 private:
     TWeakObjectPtr<ARoom> AssignedRoom;
     float NextLeakBlastTime = 0.f;
+    float JetsStartedAt = 0.f;
     UPROPERTY(Transient)
     TArray<TObjectPtr<UMaterialInstanceDynamic>> HoleMaterials;
     UPROPERTY(Transient)
@@ -114,6 +145,10 @@ private:
     void GetWorldHole(const FGasPipeHole& Hole, FVector& Point, FVector& Normal) const;
     /** Distance from the hole to the first thing in the way of the jet, at most JetLength. Characters do not count. */
     float GetJetReach(const FVector& Point, const FVector& Normal) const;
+    /** Puffs per second of one hole whose jet ends at End, when Ends are the ends of all jets of the pipe. */
+    float GetCloudRate(const FVector& End, const TArray<FVector>& Ends) const;
+    /** Moves the jet with the pipe and lets it end at the first thing in its way. */
+    void UpdateJet(int32 Index);
     void UpdateHoleMaterial();
     void RebuildEffects();
     void ClearEffects();

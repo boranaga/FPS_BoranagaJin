@@ -27,6 +27,19 @@ namespace
 	constexpr float StreamStep = 25.f;
 	/** A target counts as burning for a little longer than one step, or the damage would have gaps. */
 	constexpr float ExposureMargin = 0.1f;
+	/** Shortest stream that is drawn, so that the front has something to show in the first frame. */
+	constexpr float FrontStart = 120.f;
+
+	void DetachAndFinish(TObjectPtr<UNiagaraComponent>& Effect)
+	{
+		if (IsValid(Effect))
+		{
+			// The flames that are already in the air fly on.
+			Effect->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+			Effect->Deactivate();
+		}
+		Effect = nullptr;
+	}
 }
 
 AFlamethrower::AFlamethrower()
@@ -34,7 +47,7 @@ AFlamethrower::AFlamethrower()
 	StreamLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("StreamLight"));
 	StreamLight->SetupAttachment(RootComponent);
 	StreamLight->SetCastShadows(false);
-	StreamLight->SetLightColor(FLinearColor(1.f, 0.45f, 0.14f));
+	StreamLight->SetLightColor(FLinearColor(1.f, 0.27f, 0.08f));
 	StreamLight->SetAttenuationRadius(1200.f);
 	StreamLight->SetIntensity(0.f);
 	// The weapon goes through its scene components to show and hide itself. The light goes by its intensity instead.
@@ -53,12 +66,16 @@ void AFlamethrower::LoadWeaponData_Upgrade()
 void AFlamethrower::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	StopStream();
+	StopPilot();
 	Super::EndPlay(EndPlayReason);
 }
 
 void AFlamethrower::OnDeactivateToPool()
 {
 	StopStream();
+	StopPilot();
+	StreamGlow = 0.f;
+	StreamLight->SetIntensity(0.f);
 	Super::OnDeactivateToPool();
 }
 
@@ -74,6 +91,10 @@ void AFlamethrower::Tick(float DeltaTime)
 	// Every way out of firing (button, empty tank, menu, weapon switch) changes the state.
 	if (bStreamOn && (CurrentState != EWeaponStateType::WeaponStateType_FullAutoFiring || !IsValid(Character) || Character->IsDead())) { StopStream(); }
 	if (bStreamOn) { UpdateStreamEffects(DeltaTime); }
+	UpdatePilot(DeltaTime);
+	UpdateLight(DeltaTime);
+	// Put away: this was the last tick, see ShouldTickWhileStored.
+	if (CurrentState == EWeaponStateType::WeaponStateType_Unequipped && !ShouldTickWhileStored()) { SetActorTickEnabled(false); }
 }
 
 #pragma region Stream
@@ -291,17 +312,20 @@ void AFlamethrower::StartStream()
 		StreamAudio = UGameplayStatics::SpawnSoundAttached(Flame.StreamLoopSound, WeaponMesh, FlameMuzzleSocket);
 		if (StreamAudio) { StreamAudio->FadeIn(0.12f); }
 	}
-	if (Flame.StreamEffect)
+	const auto Spawn = [this](UNiagaraSystem* Effect) -> UNiagaraComponent*
 	{
-		StreamFX = UNiagaraFunctionLibrary::SpawnSystemAttached(Flame.StreamEffect, WeaponMesh, FlameMuzzleSocket,
-			FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::SnapToTarget, true, false);
-	}
+		return Effect ? UNiagaraFunctionLibrary::SpawnSystemAttached(Effect, WeaponMesh, FlameMuzzleSocket,
+			FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::SnapToTarget, true, false) : nullptr;
+	};
+	StreamFX = Spawn(Flame.StreamEffect);
+	RollFX = Spawn(Flame.RollEffect);
 	UpdateStreamEffects(0.f);
-	if (StreamFX)
+	const float Side = 250.f + GetStreamRadius(Flame.Range);
+	for (UNiagaraComponent* Effect : { StreamFX.Get(), RollFX.Get() })
 	{
-		const float Side = 100.f + GetStreamRadius(Flame.Range);
-		StreamFX->SetSystemFixedBounds(FBox(FVector(-100.f, -Side, -Side), FVector(Flame.Range + 200.f, Side, Side)));
-		StreamFX->Activate(true);
+		if (!Effect) { continue; }
+		Effect->SetSystemFixedBounds(FBox(FVector(-100.f, -Side, -Side), FVector(Flame.Range + 300.f, Side, Side)));
+		Effect->Activate(true);
 	}
 }
 
@@ -311,16 +335,10 @@ void AFlamethrower::StopStream()
 	FloorSpotSeconds = 0.f;
 	if (!bStreamOn) { return; }
 	bStreamOn = false;
-	StreamLight->SetIntensity(0.f);
 	if (IsValid(StreamAudio)) { StreamAudio->FadeOut(0.15f, 0.f); }
 	StreamAudio = nullptr;
-	if (IsValid(StreamFX))
-	{
-		// The flames that are already in the air fly on.
-		StreamFX->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
-		StreamFX->Deactivate();
-	}
-	StreamFX = nullptr;
+	DetachAndFinish(StreamFX);
+	DetachAndFinish(RollFX);
 	const UWorld* World = GetWorld();
 	if (Flame.StopSound && World && !World->bIsTearingDown && IsValid(WeaponMesh)) { UGameplayStatics::PlaySoundAtLocation(this, Flame.StopSound, WeaponMesh->GetSocketLocation(FlameMuzzleSocket)); }
 }
@@ -330,20 +348,84 @@ void AFlamethrower::UpdateStreamEffects(float DeltaTime)
 	StreamAge += DeltaTime;
 	FStream Stream;
 	if (!FindStream(Stream)) { return; }
-	if (IsValid(StreamFX))
+	const float Shown = FMath::Min(Stream.Length, FrontStart + Flame.FrontSpeed * StreamAge);
+	const FQuat Rotation = Stream.Direction.ToOrientationQuat();
+	// The flames fly with the effect. Turning it a little late makes the stream swing like one from a hose, and its end even later.
+	const auto Place = [&](UNiagaraComponent* Effect, float Speed)
 	{
-		// The flames fly with the effect. Turning it a little late makes the stream swing like one from a hose.
-		const FQuat Rotation = Stream.Direction.ToOrientationQuat();
-		StreamFX->SetWorldLocationAndRotation(Stream.Origin, DeltaTime > 0.f ? FMath::QInterpTo(StreamFX->GetComponentQuat(), Rotation, DeltaTime, 18.f) : Rotation);
-		StreamFX->SetVariableFloat(TEXT("User.JetLength"), Stream.Length);
-		StreamFX->SetVariableFloat(TEXT("User.JetHalfAngle"), Flame.HalfAngle);
-		StreamFX->SetVariableFloat(TEXT("User.HoleRadius"), Flame.NozzleRadius);
-	}
-	const UFPSGameUserSettings* Settings = UFPSGameUserSettings::Get();
-	const float Flicker = Settings && Settings->bReduceFlashes ? 1.f : 1.f + 0.2f * FMath::PerlinNoise1D(StreamAge * 9.f) + 0.12f * FMath::PerlinNoise1D(StreamAge * 23.f + 50.f);
-	StreamLight->SetWorldLocation(Stream.At(FMath::Min(0.45f * Stream.Length, 300.f)));
+		if (!IsValid(Effect)) { return; }
+		Effect->SetWorldLocationAndRotation(Stream.Origin, DeltaTime > 0.f ? FMath::QInterpTo(Effect->GetComponentQuat(), Rotation, DeltaTime, Speed) : Rotation);
+		Effect->SetVariableFloat(TEXT("User.JetLength"), Shown);
+		Effect->SetVariableFloat(TEXT("User.JetHalfAngle"), Flame.HalfAngle);
+		Effect->SetVariableFloat(TEXT("User.HoleRadius"), Flame.NozzleRadius);
+	};
+	Place(StreamFX, 18.f);
+	Place(RollFX, 10.f);
+	StreamLightAt = Stream.At(FMath::Min(0.45f * Shown, 300.f));
 	// Close to a wall the light would burn it out.
-	const float Room = FMath::Clamp(Stream.Length / 500.f, 0.25f, 1.f);
-	StreamLight->SetIntensity(Flame.LightIntensity * Room * FMath::Min(1.f, StreamAge / 0.1f) * Flicker);
+	StreamLightRoom = FMath::Clamp(Stream.Length / 500.f, 0.25f, 1.f);
+}
+
+bool AFlamethrower::IsHeld() const
+{
+	return IsValid(Character) && !Character->IsDead() && CurrentState != EWeaponStateType::WeaponStateType_None && CurrentState != EWeaponStateType::WeaponStateType_Unequipped;
+}
+
+void AFlamethrower::UpdatePilot(float DeltaTime)
+{
+	const FVector Nozzle = IsValid(WeaponMesh) ? WeaponMesh->GetSocketLocation(FlameMuzzleSocket) : GetActorLocation();
+	// The flame goes out where nothing burns, and the stream hides it anyway.
+	if (!Flame.PilotEffect || bStreamOn || !IsHeld() || !UFireSubsystem::CanBurnAt(GetWorld(), Nozzle)) { StopPilot(); return; }
+	if (!bPilotOn)
+	{
+		bPilotOn = true;
+		LastNozzle = Nozzle;
+		NozzleVelocity = FVector::ZeroVector;
+		if (GetNetMode() != NM_DedicatedServer)
+		{
+			PilotFX = UNiagaraFunctionLibrary::SpawnSystemAttached(Flame.PilotEffect, WeaponMesh, FlameMuzzleSocket,
+				FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::SnapToTarget, true, false);
+		}
+		if (PilotFX)
+		{
+			// The socket carries the flame, but up stays up.
+			PilotFX->SetUsingAbsoluteRotation(true);
+			PilotFX->SetSystemFixedBounds(FBox(FVector(-60.f), FVector(60.f)));
+		}
+	}
+	if (!IsValid(PilotFX)) { return; }
+	if (DeltaTime > UE_SMALL_NUMBER) { NozzleVelocity = FMath::VInterpTo(NozzleVelocity, (Nozzle - LastNozzle) / DeltaTime, DeltaTime, 9.f); }
+	LastNozzle = Nozzle;
+	const FVector Forward = WeaponMesh->GetSocketQuaternion(FlameMuzzleSocket).GetForwardVector();
+	const FVector Lean = (-0.01f * Flame.PilotLean * NozzleVelocity).GetClampedToMaxSize(1.3f);
+	PilotFX->SetWorldRotation(FRotationMatrix::MakeFromZX(FVector::UpVector + 0.35f * Forward + Lean, Forward).Rotator());
+	PilotFX->SetVariableFloat(TEXT("User.JetLength"), 1.f + 0.45f * FMath::PerlinNoise1D(FlickerTime * 2.3f) + 0.25f * FMath::PerlinNoise1D(FlickerTime * 7.f + 30.f));
+	if (!PilotFX->IsActive()) { PilotFX->Activate(true); }
+}
+
+void AFlamethrower::StopPilot()
+{
+	if (!bPilotOn) { return; }
+	bPilotOn = false;
+	// Still on the socket: what is left of it has to move with the gun.
+	if (IsValid(PilotFX)) { PilotFX->Deactivate(); }
+	PilotFX = nullptr;
+}
+
+void AFlamethrower::UpdateLight(float DeltaTime)
+{
+	FlickerTime += DeltaTime;
+	if (!IsHeld()) { StreamGlow = 0.f; }
+	else if (bStreamOn) { StreamGlow = FMath::Min(1.f, StreamAge / 0.1f); }
+	else { StreamGlow = Flame.LightFadeTime > 0.f ? FMath::Max(0.f, StreamGlow - DeltaTime / Flame.LightFadeTime) : 0.f; }
+	const UFPSGameUserSettings* Settings = UFPSGameUserSettings::Get();
+	const float Flicker = Settings && Settings->bReduceFlashes ? 1.f : 1.f + 0.2f * FMath::PerlinNoise1D(FlickerTime * 9.f) + 0.12f * FMath::PerlinNoise1D(FlickerTime * 23.f + 50.f);
+	// One light for both: the pilot flame takes it over when the stream has died down.
+	const float Stream = Flame.LightIntensity * StreamLightRoom * StreamGlow * StreamGlow;
+	const float Pilot = bPilotOn ? Flame.PilotLightIntensity : 0.f;
+	const bool bPilotLight = Pilot >= Stream;
+	if (bPilotLight && Pilot > 0.f) { StreamLight->SetWorldLocation(WeaponMesh->GetSocketLocation(FlameMuzzleSocket) + FVector(0.f, 0.f, 8.f)); }
+	else if (Stream > 0.f) { StreamLight->SetWorldLocation(StreamLightAt); }
+	StreamLight->SetIntensity(FMath::Max(Stream, Pilot) * Flicker);
 }
 #pragma endregion

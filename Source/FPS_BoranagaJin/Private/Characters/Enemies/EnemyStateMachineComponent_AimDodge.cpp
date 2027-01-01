@@ -34,6 +34,8 @@ bool UEnemyStateMachineComponent::CanAimDodgeInState() const
 		return false;
 	case EEnemyStateType::InteractEnvironment:
 		return !bEnvironmentCommitted;
+	case EEnemyStateType::CabinetSearch:
+		return CabinetStep == EEnemyCabinetStep::Approach;
 	default:
 		return true;
 	}

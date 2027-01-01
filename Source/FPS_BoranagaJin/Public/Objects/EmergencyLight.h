@@ -42,6 +42,8 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	/** It runs on its own battery while the emergency lasts. A destroyed one ignores its switch, so the request counts. */
+	virtual bool HasCurrentForSparks() const override { return bEmergencyActive || Super::HasCurrentForSparks(); }
 	virtual void BreakObject(const FVector& HitLocation, const FVector& HitDirection) override;
 
 	/** Starts/stops the beacon rotation tick to match the current state. */

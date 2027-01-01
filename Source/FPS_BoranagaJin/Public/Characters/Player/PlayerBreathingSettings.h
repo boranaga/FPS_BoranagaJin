@@ -165,6 +165,9 @@ struct FPS_BORANAGAJIN_API FPlayerBreathingSettings
 	float ProneVolume = 0.5f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing|Volume", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float AdsVolume = 0.7f;
+	/** Enemies hear a panting or shaky breath out of a cabinet from this far. 0: never. Elsewhere they do not hear the breath. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing|Volume", meta = (ClampMin = "0.0", ClampMax = "2000.0", Units = "cm"))
+	float CabinetNoiseRange = 400.f;
 	/** Volume of the shivering breath in the worst cold, also at rest. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing|Volume", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float ColdVolume = 0.5f;

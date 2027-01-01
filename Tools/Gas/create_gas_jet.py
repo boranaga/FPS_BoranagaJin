@@ -8,6 +8,7 @@ and run this first with -ExecutePythonScript=<this file> instead of -run=pythons
 
 NS_GasJet has two emitters: GasJetEmitter (thin streaks out of the hole) and GasCloud (the steam that piles up where the
 jet ends). Python cannot add emitters, so the asset itself is the source of that structure; this script only fills it.
+User.CloudRate (15 by default) is the number of puffs per second of GasCloud. AGasPipe lowers it when holes share a cloud.
 NS_RoomGas: C++ sets User.FogSpawnRate from the room volume (ARoom::UpdateVisuals) and User.GasConcentration. The particles
 only carry the numbers; the material shapes the haze, thins it toward the ceiling and cuts it off at the walls of the room.
 NS_GasJet_Base is the old single emitter effect. The other effect scripts in Tools copy that one, not NS_GasJet.
@@ -57,13 +58,14 @@ SpawnVelocity = Side * lerp(10.0, 48.0, R3) + float3(lerp(24.0, -42.0, frac(R2 *
 Lifetime = lerp(2.2, 4.0, frac(R3 * 7.0)) + 0.0 * JetSpeed;
 """
 CLOUD_UPDATE = """
-/* GasColor.r = age, a = opacity. */
+/* GasColor.r = age, a = opacity. The input named JetHalfAngle carries User.CloudRate here, the puffs per second. */
+/* Holes that share a cloud make fewer puffs (AGasPipe::GetCloudRate), each of them thicker. */
 float t = saturate(NormalizedAge);
 float Size = lerp(60.0, 105.0, saturate(JetLength / 250.0));
-float s = Size * lerp(0.7, 2.6, sqrt(t)) + 0.0 * (JetHalfAngle + HoleRadius);
+float s = Size * lerp(0.7, 2.6, sqrt(t)) + 0.0 * HoleRadius;
 SpriteSize = float2(s, s);
 float in01 = saturate(t * 6.0);
-GasColor = float4(t, 0.0, 0.0, 0.17 * in01 * (1.0 - t) * sqrt(1.0 - t));
+GasColor = float4(t, 0.0, 0.0, min(0.6, 0.17 * 15.0 / max(1.0, JetHalfAngle)) * in01 * (1.0 - t) * sqrt(1.0 - t));
 """
 # Local space: the center of the room. RoomHalfExtent in cm.
 ROOM_SPAWN = """

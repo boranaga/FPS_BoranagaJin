@@ -6,16 +6,22 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Characters/HealthComponent.h"
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/PlayerBreathingComponent.h"
+#include "Characters/Player/PlayerCameraComponent.h"
+#include "Characters/Player/PlayerMovementComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
+#include "EnhancedInputSubsystems.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/WorldSettings.h"
 #include "HAL/IConsoleManager.h"
+#include "InputAction.h"
 #include "Items/GasMaskCameraModifier.h"
 #include "Items/GasMaskItem.h"
 #include "Items/InventorySystemComponent.h"
@@ -258,6 +264,78 @@ bool FGasMaskOptionTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+GAS_MASK_TEST(FGasMaskMotionTest, "MovesWithCamera")
+bool FGasMaskMotionTest::RunTest(const FString& Parameters)
+{
+	GAS_MASK_SCOPE();
+	UCameraComponent* Camera = Scope.Player->GetCameraComponent();
+	const auto Frame = [&](const FVector& Offset, const FRotator& Rotation, float DeltaTime = 0.02f)
+	{
+		FMinimalViewInfo Info;
+		Info.Location = Camera->GetComponentLocation() + Scope.Controller->GetControlRotation().RotateVector(Offset);
+		Info.Rotation = (Scope.Controller->GetControlRotation().Quaternion() * Rotation.Quaternion()).Rotator();
+		const FMinimalViewInfo Before = Info;
+		View->ModifyCamera(DeltaTime, Info);
+		TestTrue(TEXT("The view itself stays"), Info.Location.Equals(Before.Location) && Info.Rotation.Equals(Before.Rotation));
+		return View->GetMotion();
+	};
+	const auto Rest = [&] { for (int32 Index = 0; Index < 250; ++Index) Frame(FVector::ZeroVector, FRotator::ZeroRotator); return View->GetMotion(); };
+	const auto IsStill = [](const FGasMaskMotion& Motion) { return Motion.Move.Size() < 0.0005f && FMath::Abs(Motion.Tilt) < 0.01f; };
+	TestTrue(TEXT("Still at rest"), IsStill(Rest()));
+
+	// The same frame and the same direction as the camera.
+	TestTrue(TEXT("Camera down: frame down"), Frame(FVector(0, 0, -1), FRotator::ZeroRotator).Move.Y > 0.004f);
+	Rest();
+	TestTrue(TEXT("Nod down: frame down"), Frame(FVector::ZeroVector, FRotator(-0.5, 0, 0)).Move.Y > 0.005f);
+	Rest();
+	TestTrue(TEXT("Camera right: frame right"), Frame(FVector(0, 1, 0), FRotator(0, 0.3, 0)).Move.X > 0.006f);
+	Rest();
+	TestTrue(TEXT("Roll: frame tilts"), Frame(FVector::ZeroVector, FRotator(0, 0, 0.8)).Tilt > 0.5f);
+	TestTrue(TEXT("Lean: limited"), FMath::IsNearlyEqual(Frame(FVector::ZeroVector, FRotator(0, 0, -15)).Tilt, -2.f, 0.01f));
+	Rest();
+	TestTrue(TEXT("Hard hit: limited"), Frame(FVector(0, 0, -15), FRotator(-10, 0, 0)).Move.Size() <= 0.0251f);
+	TestTrue(TEXT("Comes back"), IsStill(Rest()));
+
+	// Mouse and recoil.
+	Scope.Controller->SetControlRotation(FRotator(0, 170, 0));
+	Rest();
+	float Largest = 0.f;
+	for (int32 Index = 0; Index < 10; ++Index)
+	{
+		Scope.Controller->SetControlRotation(FRotator(0, 170 + 3 * Index, 0)); // Over the 180 degree seam.
+		Largest = FMath::Max(Largest, Frame(FVector::ZeroVector, FRotator::ZeroRotator).Move.X);
+	}
+	TestTrue(FString::Printf(TEXT("Turn right: frame right (%.4f)"), Largest), Largest > 0.008f && Largest < 0.02f);
+	TestTrue(TEXT("Comes back after the turn"), IsStill(Rest()));
+	Scope.Controller->SetControlRotation(Scope.Controller->GetControlRotation() + FRotator(1, 0, 0));
+	float Highest = 0.f;
+	for (int32 Index = 0; Index < 10; ++Index) Highest = FMath::Min(Highest, Frame(FVector::ZeroVector, FRotator::ZeroRotator).Move.Y);
+	TestTrue(FString::Printf(TEXT("Recoil: frame up (%.4f)"), Highest), Highest < -0.001f);
+	Rest();
+
+	// A monitor takes over the view.
+	for (int32 Index = 0; Index < 100; ++Index) Frame(FVector(100, 0, 0), FRotator(0, 0, 10));
+	TestTrue(TEXT("Still while something else holds the view"), IsStill(View->GetMotion()));
+	return true;
+}
+
+GAS_MASK_TEST(FGasMaskMotionOptionTest, "MovementOptions")
+bool FGasMaskMotionOptionTest::RunTest(const FString& Parameters)
+{
+	FGasMaskViewSettings Settings;
+	const FVector2f Body(0.01f, 0.f);
+	const FVector2f Look(0.f, 0.01f);
+	TestTrue(TEXT("Both by default"), Settings.GetMotion(Body, Look, 1.f).Move.GetMin() > 0.005f);
+	Settings.Movement.LookStrength = 0.f;
+	TestEqual(TEXT("No look"), Settings.GetMotion(Body, Look, 1.f).Move.Y, 0.f);
+	Settings.Movement.MoveStrength = Settings.Movement.TiltStrength = 0.f;
+	TestTrue(TEXT("None"), Settings.GetMotion(Body, Look, 1.f).Move.IsZero() && Settings.GetMotion(Body, Look, 1.f).Tilt == 0.f);
+	Settings.Movement = FGasMaskMoveSettings();
+	Settings.Movement.MaxMove = Settings.Movement.MaxTilt = 0.f;
+	TestTrue(TEXT("Largest shift 0 = none"), Settings.GetMotion(Body, Look, 1.f).Move.IsZero() && Settings.GetMotion(Body, Look, 1.f).Tilt == 0.f);
+	return true;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 
 namespace GasMaskTests
@@ -344,6 +422,161 @@ bool FGasMaskLookTest::RunTest(const FString& Parameters)
 	Step([] { LocalController()->PlayerCameraManager->SetManualCameraFade(1.f, FLinearColor::White, false); });
 	Step([] { Shot(TEXT("12_white.png")); });
 	Step([] { LocalController()->PlayerCameraManager->StopCameraFade(); }, 0.f);
+	return true;
+}
+
+namespace GasMaskTests
+{
+	void Key(const FKey& Which, bool bDown) { LocalController()->InputKey(FInputKeyEventArgs::CreateSimulated(Which, bDown ? IE_Pressed : IE_Released, bDown ? 1.f : 0.f)); }
+
+	/** Compares the frame with the real steps of the camera for a while. */
+	struct FMotionRecord
+	{
+		int32 Frames = 0;
+		double SumCamera = 0, SumFrame = 0, SumBoth = 0, SumCamera2 = 0, SumFrame2 = 0;
+		float Lowest = 1.f, Highest = -1.f, Left = 1.f, Right = -1.f, Tilt = 0.f, Speed = 0.f;
+
+		void Add()
+		{
+			ACharacterPlayer* Player = LocalPlayer();
+			const FGasMaskMotion& Motion = FindView(LocalController())->GetMotion();
+			const FTransform& Bob = Player->GetPlayerCameraComponent()->GetLocomotionBobOffset();
+			const double Camera = -Bob.Rotator().Pitch * 0.015 - Bob.GetLocation().Z * 0.006;
+			++Frames;
+			SumCamera += Camera; SumFrame += Motion.Move.Y; SumBoth += Camera * Motion.Move.Y; SumCamera2 += Camera * Camera; SumFrame2 += Motion.Move.Y * Motion.Move.Y;
+			Lowest = FMath::Min(Lowest, Motion.Move.Y); Highest = FMath::Max(Highest, Motion.Move.Y);
+			Left = FMath::Min(Left, Motion.Move.X); Right = FMath::Max(Right, Motion.Move.X);
+			Tilt = FMath::Max(Tilt, FMath::Abs(Motion.Tilt));
+			Speed = FMath::Max(Speed, static_cast<float>(Player->GetPlayerMovementComponent()->GetActualVelocity().Size2D()));
+		}
+		double Match() const
+		{
+			const double Spread = FMath::Sqrt((Frames * SumCamera2 - SumCamera * SumCamera) * (Frames * SumFrame2 - SumFrame * SumFrame));
+			return Spread > 0 ? (Frames * SumBoth - SumCamera * SumFrame) / Spread : 0;
+		}
+		FString ToString(const TCHAR* Name) const
+		{
+			return FString::Printf(TEXT("GasMask motion %s: frames %d speed %.0f match %.3f vertical %.4f..%.4f sideways %.4f..%.4f tilt %.2f"),
+				Name, Frames, Speed, Match(), Lowest, Highest, Left, Right, Tilt);
+		}
+	};
+
+	/** Records for some seconds. Turn = degrees per second of the view. */
+	void Record(const TCHAR* Name, float Seconds, TFunction<void(const FMotionRecord&)> Check, float Turn = 0.f)
+	{
+		TSharedRef<FMotionRecord> Data = MakeShared<FMotionRecord>();
+		TSharedRef<double> Start = MakeShared<double>(0);
+		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([=]
+		{
+			const double Now = LocalPlayer()->GetWorld()->GetTimeSeconds();
+			if (*Start == 0) *Start = Now;
+			if (Turn != 0.f) LocalController()->SetControlRotation(LocalController()->GetControlRotation() + FRotator(0, Turn * LocalPlayer()->GetWorld()->GetDeltaSeconds(), 0));
+			Data->Add();
+			if (Now - *Start < Seconds) return false;
+			UE_LOG(LogTemp, Display, TEXT("%s"), *Data->ToString(Name));
+			if (Check) Check(*Data);
+			return true;
+		}));
+	}
+
+	void ShotWhen(const FString& Name, TFunction<bool(const FGasMaskMotion&)> When)
+	{
+		ADD_LATENT_AUTOMATION_COMMAND(FUntilCommand([=] { if (!When(FindView(LocalController())->GetMotion())) return false; Shot(Name); return true; },
+			[Name] { UE_LOG(LogTemp, Display, TEXT("GasMask shot %s: moment not reached"), *Name); return true; }, 3.f));
+		ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(0.2f));
+	}
+}
+
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FGasMaskMoveTest, GasMaskTests::FTestBase, "FPS.GasMaskRuntime.Move",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+bool FGasMaskMoveTest::RunTest(const FString& Parameters)
+{
+	using namespace GasMaskTests;
+	ADD_LATENT_AUTOMATION_COMMAND(FUntilCommand([] { return LocalPlayer() != nullptr && LocalPlayer()->HasActorBegunPlay(); },
+		[this] { AddError(TEXT("Run on a map with a player.")); return true; }, 60.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(3.f));
+	Step([this] { TestTrue(TEXT("Stored"), Store(LocalPlayer())); }, 2.f);
+	Record(TEXT("rest"), 1.f, [this](const FMotionRecord& Data) { TestTrue(TEXT("Nearly still at rest"), Data.Highest - Data.Lowest < 0.004f); });
+	Step([] { Shot(TEXT("m0_rest.png")); });
+	const auto Steps = [this](const FMotionRecord& Data)
+	{
+		TestTrue(TEXT("Moved"), Data.Speed > 50.f);
+		TestTrue(TEXT("Follows the steps of the camera"), Data.Match() > 0.9 && Data.Highest - Data.Lowest > 0.004f);
+	};
+	Step([] { Key(EKeys::W, true); }, 0.7f);
+	Record(TEXT("walk"), 1.5f, Steps);
+	Step([] { Key(EKeys::W, false); Key(EKeys::S, true); }, 0.7f);
+	Record(TEXT("walk back"), 1.5f, Steps);
+	Step([] { Key(EKeys::S, false); LocalController()->SetControlRotation(LocalController()->GetControlRotation() + FRotator(0, 180, 0)); Key(EKeys::W, true); Key(EKeys::LeftShift, true); }, 0.6f);
+	ShotWhen(TEXT("m1_sprint_down.png"), [](const FGasMaskMotion& Motion) { return Motion.Move.Y > 0.008f; });
+	ShotWhen(TEXT("m2_sprint_up.png"), [](const FGasMaskMotion& Motion) { return Motion.Move.Y < -0.008f; });
+	Record(TEXT("sprint"), 1.f, Steps);
+	Step([] { Key(EKeys::LeftShift, false); Key(EKeys::W, false); }, 1.5f);
+	Record(TEXT("turn right 180 deg/s"), 1.f, [this](const FMotionRecord& Data) { TestTrue(TEXT("Turn moves the frame"), Data.Right > 0.008f && Data.Right <= 0.0251f); }, 180.f);
+	Step([] {}, 0.8f);
+	for (const FKey& Lean : { EKeys::Q, EKeys::E })
+	{
+		Step([Lean] { Key(Lean, true); }, 0.6f);
+		Record(Lean == EKeys::Q ? TEXT("lean left") : TEXT("lean right"), 0.2f, [this, Lean](const FMotionRecord& Data)
+		{
+			TestTrue(TEXT("Leaning moves and tilts the frame to that side"), Data.Tilt > 1.f && (Lean == EKeys::Q ? Data.Left < -0.01f : Data.Right > 0.01f));
+		});
+		Step([Lean] { Shot(TEXT("m3_") + Lean.ToString() + TEXT(".png")); });
+		if (Lean == EKeys::E)
+			for (int32 Shape : { 1, 3, 4, 0 })
+			{
+				Step([Shape] { SetShape(Shape); });
+				Step([Shape] { Shot(FString::Printf(TEXT("m4_lean_shape%d.png"), Shape)); });
+			}
+		Step([Lean] { SetShape(-1); Key(Lean, false); }, 0.8f);
+	}
+	return true;
+}
+
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FGasMaskMomentTest, GasMaskTests::FTestBase, "FPS.GasMaskRuntime.Moments",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+bool FGasMaskMomentTest::RunTest(const FString& Parameters)
+{
+	using namespace GasMaskTests;
+	ADD_LATENT_AUTOMATION_COMMAND(FUntilCommand([] { return LocalPlayer() != nullptr && LocalPlayer()->HasActorBegunPlay(); },
+		[this] { AddError(TEXT("Run on a map with a player.")); return true; }, 60.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(3.f));
+	Step([this] { TestTrue(TEXT("Stored"), Store(LocalPlayer())); }, 2.f);
+	const auto Moment = [this](const TCHAR* Name, TFunction<void()> Action, bool bMustMove)
+	{
+		Step(Action, 0.f);
+		Record(Name, 1.2f, [this, Name, bMustMove](const FMotionRecord& Data)
+		{
+			const float Range = FMath::Max3(Data.Highest - Data.Lowest, Data.Right - Data.Left, FMath::DegreesToRadians(Data.Tilt));
+			if (bMustMove) TestTrue(FString(Name) + TEXT(" moves the frame"), Range > 0.003f);
+			TestTrue(FString(Name) + TEXT(": limited"), FMath::Max3(Data.Highest, Data.Right, -FMath::Min(Data.Lowest, Data.Left)) <= 0.0251f);
+		});
+		Step([] {}, 1.f);
+	};
+	const auto Camera = [] { return LocalPlayer()->GetPlayerCameraComponent(); };
+	const auto Body = [] { return LocalPlayer()->GetPlayerMovementComponent(); };
+	Moment(TEXT("jump"), [] { LocalController()->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::SpaceBar, IE_Pressed, 1.f)); }, false);
+	Step([] { Key(EKeys::SpaceBar, false); }, 0.f);
+	Moment(TEXT("light landing"), [Body] { Body()->OnLandDelegate.Broadcast(-1000.f); }, false); // This shake is almost nothing.
+	Moment(TEXT("strong landing"), [Body] { Body()->OnLandDelegate.Broadcast(-3000.f); }, true);
+	Moment(TEXT("dash"), [Body] { Body()->OnDashDelegate.Broadcast(FVector2D(0, 1)); }, false); // Does not turn or shift the camera sideways.
+	Moment(TEXT("hit"), [Camera] { Camera()->OnDamaged(); }, true);
+	Moment(TEXT("recoil 1 degree"), [] { LocalController()->SetControlRotation(LocalController()->GetControlRotation() + FRotator(1, 0, 0)); }, false);
+	// Crouching goes down and standing up goes up, like the eyes.
+	const auto Crouch = [](bool bDown)
+	{
+		const TArray<FKey> Keys = LocalController()->GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>()->QueryKeysMappedToAction(
+			LoadObject<UInputAction>(nullptr, TEXT("/Game/BORANAGA/Input/IA_PlayerCrouch.IA_PlayerCrouch")));
+		if (Keys.Num()) Key(Keys[0], bDown);
+	};
+	Step([Crouch] { Crouch(true); }, 0.f);
+	Record(TEXT("crouch"), 1.5f, [this](const FMotionRecord& Data) { TestTrue(TEXT("Crouch: frame down"), Data.Highest > 0.01f && Data.Highest > -Data.Lowest); });
+	Step([] {}, 1.5f);
+	Step([Crouch]
+	{
+		Crouch(false);
+	}, 0.f);
+	Record(TEXT("stand up"), 1.5f, [this](const FMotionRecord& Data) { TestTrue(TEXT("Standing up: frame up"), Data.Lowest < -0.01f && -Data.Lowest > Data.Highest); });
 	return true;
 }
 

@@ -20,3 +20,14 @@ FGasMaskFog FGasMaskViewSettings::GetFog(float Load, float Exhale, bool bFilterD
 	Fog.Opacity = FMath::Clamp(FMath::Lerp(FogOpacity.X, FogOpacity.Y, Load) * FMath::Sqrt(Amount) * (bFilterDepleted ? DepletedFogScale.Y : 1.f), 0.f, 1.f);
 	return Fog;
 }
+
+FGasMaskMotion FGasMaskViewSettings::GetMotion(const FVector2f& Body, const FVector2f& Look, float Roll) const
+{
+	const auto Limit = [](float Value, float Max) { return Max > 0.f ? Max * FMath::Tanh(Value / Max) : 0.f; };
+	FGasMaskMotion Motion;
+	const FVector2f Wanted = Body * Movement.MoveStrength + Look * Movement.LookStrength;
+	const float Length = Wanted.Size();
+	if (Length > UE_SMALL_NUMBER) Motion.Move = Wanted * (Limit(Length, Movement.MaxMove) / Length);
+	Motion.Tilt = Limit(Roll * Movement.TiltStrength, Movement.MaxTilt);
+	return Motion;
+}

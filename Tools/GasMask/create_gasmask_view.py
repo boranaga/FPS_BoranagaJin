@@ -31,7 +31,8 @@ uv = M.create_material_expression(view, unreal.MaterialExpressionScreenPosition,
 links = [("Scene", scene, "Color"), ("UV", uv, "ViewportUV")]
 for i, (name, value) in enumerate((("Power", 0.0), ("ScreenFade", 0.0), ("LensCount", 1.0), ("HalfWidth", 0.86), ("HalfHeight", 0.47),
                                    ("CornerRadius", 0.27), ("Spacing", 0.0), ("NoseHeight", 0.08), ("Blend", 0.12), ("FogReach", 0.0),
-                                   ("FogOpacity", 0.0), ("ClearRadius", 0.2), ("GlassAmount", 1.0))):
+                                   ("FogOpacity", 0.0), ("ClearRadius", 0.2), ("GlassAmount", 1.0),
+                                   ("MoveX", 0.0), ("MoveY", 0.0), ("Tilt", 0.0))):
     n = M.create_material_expression(view, unreal.MaterialExpressionScalarParameter, -600, 200 + i * 80)
     n.set_editor_property("parameter_name", name)
     n.set_editor_property("default_value", value)

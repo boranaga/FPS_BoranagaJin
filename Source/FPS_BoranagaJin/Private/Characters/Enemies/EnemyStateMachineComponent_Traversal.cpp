@@ -75,6 +75,7 @@ bool UEnemyStateMachineComponent::CanClimbInState(EEnemyStateType State)
 	case EEnemyStateType::Stalk:
 	case EEnemyStateType::Relocate:
 	case EEnemyStateType::Flee:
+	case EEnemyStateType::CabinetSearch:
 		return true;
 	default:
 		return false;
