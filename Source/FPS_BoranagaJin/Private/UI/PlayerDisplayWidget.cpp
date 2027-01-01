@@ -224,6 +224,24 @@ bool UPlayerDisplayWidget::IsInventoryPanelPosition(const FVector2D& ScreenPosit
     return false;
 }
 
+// The game viewport captures the mouse for a button it receives, and the captured mouse turns the camera and uses the held item.
+// Other buttons still reach the game, because a player can bind the inventory key to them.
+static bool IsBackgroundClick(const FPointerEvent& Event)
+{
+    const FKey Button = Event.GetEffectingButton();
+    return Button == EKeys::LeftMouseButton || Button == EKeys::RightMouseButton || Button == EKeys::MiddleMouseButton;
+}
+
+FReply UPlayerDisplayWidget::NativeOnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+    return IsInventoryOpen() && IsBackgroundClick(Event) ? FReply::Handled() : Super::NativeOnMouseButtonDown(Geometry, Event);
+}
+
+FReply UPlayerDisplayWidget::NativeOnMouseButtonDoubleClick(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+    return IsInventoryOpen() && IsBackgroundClick(Event) ? FReply::Handled() : Super::NativeOnMouseButtonDoubleClick(Geometry, Event);
+}
+
 bool UPlayerDisplayWidget::NativeOnDrop(const FGeometry& Geometry, const FDragDropEvent& Event, UDragDropOperation* InOperation)
 {
     auto* Operation = Cast<UInventoryDragDropOperation>(InOperation);

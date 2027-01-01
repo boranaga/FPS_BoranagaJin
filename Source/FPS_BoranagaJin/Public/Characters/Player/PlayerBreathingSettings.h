@@ -183,6 +183,9 @@ struct FPS_BORANAGAJIN_API FPlayerBreathingSettings
 	/** Random time (s) between two coughs in gas. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing|Voice")
 	FVector2f CoughInterval = FVector2f(2.5f, 4.f);
+	/** The cry at the first touch of a jet of gas is not cut off by a cough for this time (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing|Voice", meta = (ClampMin = "0.0", Units = "s"))
+	float CoughAfterGasJet = 0.8f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing|Voice", meta = (ClampMin = "0.0", Units = "s"))
 	float HurtInterval = 0.4f;
 	/** Gasp for air when the lack of oxygen falls from X or more to Y or less. */

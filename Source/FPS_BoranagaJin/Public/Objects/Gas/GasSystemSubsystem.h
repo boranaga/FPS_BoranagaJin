@@ -34,9 +34,9 @@ public:
     static bool BlocksActorSight(const APawn* Observer, const AActor* Target, float Threshold=1.6f);
     /** A leaking jet that Burns(point, radius) reports as burning. See AGasPipe::TakeBurningLeak. */
     bool TakeBurningLeak(TFunctionRef<bool(const FVector&, float)> Burns, float CooldownSeconds, FVector& OutPoint);
-    /** Harm time is the tail of the exposure interval after any grace period. */
+    /** Harm time is the tail of the exposure interval after any grace period. JetPush is where a jet of gas blows the target, zero for gas in the air. */
     void ApplyGasExposure(APawn* Target, float ExposureSeconds, float HarmSeconds,
-        float DamagePerSecond, AActor* Source, const FVector& Point);
+        float DamagePerSecond, AActor* Source, const FVector& Point, const FVector& JetPush = FVector::ZeroVector);
 private:
     struct FRoomLink
     {

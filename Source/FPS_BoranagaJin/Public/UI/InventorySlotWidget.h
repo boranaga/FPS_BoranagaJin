@@ -187,4 +187,8 @@ protected:
 	void OnReplaceBatteryRequested();
 	/** Shows the battery button of an open or opening tool only if the item needs it. */
 	void RefreshToolActions();
+	/** The item the tool is about, normally the one in the slot. */
+	virtual const AItem* GetToolItem() const { return CurrentItem.Get(); }
+	/** True: the tool only opens for a battery replacement and has no other buttons. */
+	virtual bool IsToolForBatteryOnly() const { return false; }
 };

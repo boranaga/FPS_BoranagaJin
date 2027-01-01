@@ -545,7 +545,7 @@ void UPlayerMovementComponent::ClearDeathMovementState()
 	ClearExternalMovementRequests();
 	DamageRuntime.bDownedDamage = false;
 
-	DamageRuntime.DamageSlowUntil = DamageRuntime.InvincibleUntil = 0.0;
+	DamageRuntime.DamageSlowUntil = DamageRuntime.GasSlowUntil = DamageRuntime.InvincibleUntil = 0.0;
 	ReceivedDamageType = EGameDamageType::None;
 	ReceivedDamageDirection = FVector::ZeroVector;
 	ReceivedDamageForce = 0.f;

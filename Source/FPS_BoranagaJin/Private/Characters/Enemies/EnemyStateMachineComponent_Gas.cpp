@@ -42,6 +42,7 @@ void UEnemyStateMachineComponent::ApplyGasBurst(const FGasJet& Jet, float LeakAg
 	bWaitingForFire = false;
 	if (IsOpeningDoor()) { CancelDoorOpen(); }
 	if (Enemy->AttackMontage) { Enemy->StopAnimMontage(Enemy->AttackMontage); }
+	CancelAttackAction();
 	if (GasPanicMontage) { Enemy->PlayAnimMontage(GasPanicMontage); }
 	if (GasPanicSound) { UGameplayStatics::SpawnSoundAttached(GasPanicSound, Enemy->GetRootComponent()); }
 	Task_StopMovement();

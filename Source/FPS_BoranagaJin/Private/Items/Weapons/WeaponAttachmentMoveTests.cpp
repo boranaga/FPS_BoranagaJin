@@ -7,7 +7,9 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Camera/CameraComponent.h"
+#include "Blueprint/UserWidget.h"
 #include "Characters/Player/CharacterPlayer.h"
+#include "Components/SpotLightComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
@@ -23,7 +25,10 @@
 #include "Misc/CommandLine.h"
 #include "ObjectPoolSubsystem.h"
 #include "PlayerUISubsystem.h"
+#include "UI/InventorySlotWidget.h"
 #include "UI/InventoryUIWidget.h"
+#include "UI/ItemActionWidget.h"
+#include "UI/ItemToolWidget.h"
 #include "UI/PlayerDisplayWidget.h"
 #include "Tests/AutomationCommon.h"
 #include "UI/WeaponAttachmentSlotWidget.h"
@@ -288,6 +293,125 @@ bool FAttachmentDropTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+ATTACHMENT_MOVE_TEST(FAttachmentLightBatteryTest, "LightBattery")
+bool FAttachmentLightBatteryTest::RunTest(const FString& Parameters)
+{
+	using namespace AttachmentMoveTests;
+	FMoveTestScope Scope;
+	if (!TestTrue(TEXT("Three guns"), Scope.IsReady())) return false;
+	UInventorySystemComponent* Inventory = Scope.Inventory;
+	TestTrue(TEXT("Stored"), StorePickup(Scope.Player, MoveLightPath));
+	TestTrue(TEXT("Attached"), AttachFromBag(Inventory, PrimaryName, 0, EMountSlot::Light));
+	AWeaponLightAttachmentItem* Light = Cast<AWeaponLightAttachmentItem>(Scope.Rifle->GetMountedAttachment(EMountSlot::Light));
+	if (!TestNotNull(TEXT("Light"), Light)) return false;
+	USpotLightComponent* Lamp = Light->FindComponentByClass<USpotLightComponent>();
+	int32 DarkFrames = 0;
+	const auto Tick = [&](float Seconds)
+	{
+		for (float Time = 0.f; Time < Seconds - 0.01f; Time += 0.05f)
+		{
+			++GFrameCounter;
+			Scope.World->Tick(LEVELTICK_All, 0.05f);
+			if (Light->IsLightOn() && !Lamp->IsVisible()) ++DarkFrames;
+		}
+	};
+	const auto CountBatteries = [&] { return Inventory->GetItemNumByID(TEXT("Battery")); };
+	bool bSucceeded = false;
+	Inventory->OnInventoryOperationResolved.AddLambda([&bSucceeded](bool bResult) { bSucceeded = bResult; });
+	const auto Replace = [&](FName InventoryName, int32 Index)
+	{
+		bSucceeded = false;
+		Scope.Player->OnInventoryBatteryReplaceRequestedDelegate.Broadcast(InventoryName, Index);
+		return bSucceeded;
+	};
+	int32 WeaponUpdates = 0;
+	Scope.Player->OnPrimaryWeaponInventoryUpdated.AddLambda([&WeaponUpdates](const TArray<FInventorySlot>&) { ++WeaponUpdates; });
+
+	// Like the flashlight: full at first, one per second, only while it is on.
+	TestTrue(TEXT("Full"), Light->GetCurrentBatteryCharge() == 200.f && !Scope.Rifle->NeedsBatteryReplacement());
+	Tick(3.f);
+	TestEqual(TEXT("Off uses nothing"), Light->GetCurrentBatteryCharge(), 200.f);
+	Light->ToggleLight();
+	Tick(5.2f);
+	TestEqual(TEXT("On uses one per second"), Light->GetCurrentBatteryCharge(), 195.f);
+	for (int32 Count = 0; Count < 10; ++Count) // Half a second each.
+	{
+		Tick(0.5f);
+		Light->ToggleLight();
+		Light->ToggleLight();
+	}
+	TestEqual(TEXT("Switching saves nothing"), Light->GetCurrentBatteryCharge(), 190.f);
+	TestEqual(TEXT("No flicker"), DarkFrames, 0);
+
+	// Low: icon, flicker.
+	UClass* SlotClass = LoadClass<UInventorySlotWidget>(nullptr, TEXT("/Game/BORANAGA/UI/WBP_InventorySlot.WBP_InventorySlot_C"));
+	UInventorySlotWidget* SlotWidget = SlotClass ? CreateWidget<UInventorySlotWidget>(Scope.World, SlotClass) : nullptr;
+	if (!TestNotNull(TEXT("Slot widget"), SlotWidget)) return false;
+	UTexture2D* NormalIcon = SlotWidget->ResolveItemIcon(*Light);
+	TestTrue(TEXT("Battery"), StorePickup(Scope.Player, TEXT("/Game/BORANAGA/Items/ItemPickUp/BP_PickUp_Battery.BP_PickUp_Battery_C")));
+	TestFalse(TEXT("A charged light takes none"), Replace(PrimaryName, 0));
+	TestFalse(TEXT("A gun without a light takes none"), Replace(PrimaryName, 1));
+	Light->ReplaceBatteryByCharge(41.f);
+	WeaponUpdates = 0;
+	Tick(1.5f);
+	TestTrue(TEXT("Low"), Light->IsRunningLow() && Light->IsLightOn() && Scope.Rifle->NeedsBatteryReplacement());
+	TestEqual(TEXT("The weapon slot is told once"), WeaponUpdates, 1);
+	UTexture2D* LowIcon = SlotWidget->ResolveItemIcon(*Light);
+	TestTrue(TEXT("Low icon"), LowIcon && LowIcon != NormalIcon);
+	Tick(12.f);
+	TestTrue(FString::Printf(TEXT("Flickers, dark for %d frames"), DarkFrames), DarkFrames > 0 && DarkFrames < 60);
+
+	// The battery goes in while the light stays on the gun and on.
+	TestTrue(TEXT("Replaced on the gun"), Replace(PrimaryName, 0));
+	TestTrue(TEXT("Battery used"), CountBatteries() == 0 && Light->GetCurrentBatteryCharge() == 100.f);
+	TestTrue(TEXT("Still lit"), Light->IsLightOn() && Lamp->IsVisible());
+	DarkFrames = 0;
+	Tick(10.f);
+	TestEqual(TEXT("No more flicker"), DarkFrames, 0);
+
+	// Empty: out, and it stays out.
+	Light->ReplaceBatteryByCharge(2.f);
+	Tick(3.f);
+	TestTrue(TEXT("Empty and out"), Light->IsDepleted() && !Light->IsLightOn() && !Lamp->IsVisible());
+	UTexture2D* DepletedIcon = SlotWidget->ResolveItemIcon(*Light);
+	TestTrue(TEXT("Depleted icon"), DepletedIcon && DepletedIcon != NormalIcon && DepletedIcon != LowIcon);
+	Light->ToggleLight();
+	TestFalse(TEXT("Cannot be switched on"), Light->IsLightOn());
+	TestFalse(TEXT("No battery left"), Replace(PrimaryName, 0));
+
+	// The charge goes along to another gun, to the floor and back, and into a save. On a ladder it is used up too.
+	Light->ReplaceBatteryByCharge(50.f);
+	TestFalse(TEXT("A new battery does not switch it on"), Light->IsLightOn());
+	Light->SetCarrier(Scope.Player->GetCameraComponent());
+	Light->ToggleLight();
+	Tick(2.2f);
+	Light->SetCarrier(nullptr);
+	TestEqual(TEXT("Used on the ladder"), Light->GetCurrentBatteryCharge(), 48.f);
+	TestTrue(TEXT("Moved"), Inventory->TryMoveWeaponAttachment(PrimaryName, 0, EMountSlot::Light, PrimaryName, 1, EMountSlot::Light));
+	Tick(3.f);
+	TestEqual(TEXT("Kept on the shotgun"), Light->GetCurrentBatteryCharge(), 48.f);
+	FItemInstanceSaveData Saved;
+	TestTrue(TEXT("Gun saved"), Scope.Shotgun->WriteItemSaveData(Saved));
+	TestTrue(TEXT("Dropped"), Inventory->TryDropWeaponAttachment(PrimaryName, 1, EMountSlot::Light));
+	AItemPickUp* Pickup = FindDroppedPickup(Scope.World, EMountSlot::Light);
+	TestTrue(TEXT("Picked up"), Pickup && Inventory->TryStorePickup(Pickup) == EPickupResult::Stored);
+
+	// In the bag.
+	const int32 BagIndex = FindBagIndex(Inventory, EMountSlot::Light);
+	AWeaponLightAttachmentItem* InBag = BagIndex == INDEX_NONE ? nullptr :
+		Cast<AWeaponLightAttachmentItem>(ReadProperty<TArray<FInventorySlot>>(Inventory, TEXT("ItemInventory"))[BagIndex].GetItem());
+	if (!TestNotNull(TEXT("In the bag"), InBag)) return false;
+	TestEqual(TEXT("Same charge"), InBag->GetCurrentBatteryCharge(), 48.f);
+	InBag->ReplaceBatteryByCharge(10.f);
+	TestTrue(TEXT("Battery"), StorePickup(Scope.Player, TEXT("/Game/BORANAGA/Items/ItemPickUp/BP_PickUp_Battery.BP_PickUp_Battery_C")));
+	TestTrue(TEXT("Replaced in the bag"), Replace(TEXT("ItemInventory"), BagIndex) && InBag->GetCurrentBatteryCharge() == 100.f && CountBatteries() == 0);
+
+	TestTrue(TEXT("Gun loaded"), Scope.Shotgun->LoadItemSaveData(Saved));
+	const AWeaponLightAttachmentItem* Loaded = Cast<AWeaponLightAttachmentItem>(Scope.Shotgun->GetMountedAttachment(EMountSlot::Light));
+	TestTrue(TEXT("Its light has the saved charge and is off"), Loaded && Loaded->GetCurrentBatteryCharge() == 48.f && !Loaded->IsLightOn());
+	return true;
+}
+
 #undef ATTACHMENT_MOVE_TEST
 
 namespace AttachmentMoveTests
@@ -454,6 +578,63 @@ bool FAttachmentDragTest::RunTest(const FString& Parameters)
 		Controller->SetControlRotation(FRotator(-50.0, Controller->GetControlRotation().Yaw, 0.0));
 	}, 1.f);
 	MoveStep([] { MoveShot(TEXT("4_floor.png")); });
+	return true;
+}
+
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FAttachmentLightBatteryUITest, AttachmentMoveTests::FMoveTestBase, "FPS.WeaponAttachmentRuntime.LightBattery",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+bool FAttachmentLightBatteryUITest::RunTest(const FString& Parameters)
+{
+	using namespace AttachmentMoveTests;
+	ADD_LATENT_AUTOMATION_COMMAND(FUntilCommand([] { return GetGamePlayer() != nullptr && GetGamePlayer()->HasActorBegunPlay(); },
+		[this] { AddError(TEXT("Run on a map with a player.")); return true; }, 60.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(2.f));
+	const auto GetLight = [] { return Cast<AWeaponLightAttachmentItem>(GetRifle()->GetMountedAttachment(EMountSlot::Light)); };
+	const auto GetTool = []() -> UItemToolWidget*
+	{
+		for (TObjectIterator<UItemToolWidget> It; It; ++It)
+			if (It->IsInViewport() && It->IsVisible()) return *It;
+		return nullptr;
+	};
+	const auto MoveMouse = [](const FVector2D& Position)
+	{
+		FSlateApplication::Get().ProcessMouseMoveEvent(FPointerEvent(FSlateApplication::CursorPointerIndex, Position, Position - FVector2D(1.0), {}, EKeys::Invalid, 0.f, FModifierKeysState()));
+	};
+	MoveStep([this]
+	{
+		for (const TCHAR* Path : { MoveRiflePath, MoveLightPath, TEXT("/Game/BORANAGA/Items/ItemPickUp/BP_PickUp_Battery.BP_PickUp_Battery_C") })
+			TestTrue(FString::Printf(TEXT("Stored %s"), Path), StorePickup(GetGamePlayer(), Path));
+		TestTrue(TEXT("Light"), AttachFromBag(GetGamePlayer()->GetInventorySystemComponent(), PrimaryName, 0, EMountSlot::Light));
+	}, 3.f);
+	MoveStep([this] { GetPlayerUI()->OpenInventory(); TestTrue(TEXT("Open"), GetPlayerUI()->IsInventoryOpen()); }, 1.f);
+	// Slate moves the mouse back to the real cursor in the next frame, so every step points again.
+	const auto PointAtGun = [=] { MoveMouse(GetPointOn(FindBox(GetRifle(), EMountSlot::Light))); };
+	MoveStep([=, this]
+	{
+		PointAtGun();
+		TestNull(TEXT("No menu for a full light"), GetTool());
+		GetLight()->ReplaceBatteryByCharge(20.f);
+		TestNotNull(TEXT("Menu as soon as it is low"), GetTool());
+	}, 0.05f);
+	MoveStep([=] { PointAtGun(); MoveShot(TEXT("1_low.png")); });
+	MoveStep([=] { GetLight()->ReplaceBatteryByCharge(0.5f); GetLight()->ToggleLight(); }, 1.5f);
+	MoveStep([=, this] { TestTrue(TEXT("Empty"), GetLight()->IsDepleted()); PointAtGun(); }, 0.05f);
+	MoveStep([=] { PointAtGun(); MoveShot(TEXT("2_empty.png")); }, 0.05f);
+	MoveStep([=, this]
+	{
+		UItemToolWidget* Tool = GetTool();
+		if (!TestTrue(TEXT("Button"), Tool && Tool->ItemAction_ReplaceBattery && Tool->ItemAction_ReplaceBattery->IsVisible() && Tool->ItemAction_ReplaceBattery->GetIsEnabled())) return;
+		TestFalse(TEXT("No other buttons"), Tool->ItemAction_Use->IsVisible() || Tool->ItemAction_Drop->IsVisible());
+		const FVector2D At = GetPointOn(Tool->ItemAction_ReplaceBattery);
+		MoveMouse(At);
+		FSlateApplication& Slate = FSlateApplication::Get();
+		Slate.ProcessMouseButtonDownEvent(nullptr, FPointerEvent(FSlateApplication::CursorPointerIndex, At, At, { EKeys::LeftMouseButton }, EKeys::LeftMouseButton, 0.f, FModifierKeysState()));
+		Slate.ProcessMouseButtonUpEvent(FPointerEvent(FSlateApplication::CursorPointerIndex, At, At, {}, EKeys::LeftMouseButton, 0.f, FModifierKeysState()));
+		TestEqual(TEXT("Clicked: new battery"), GetLight()->GetCurrentBatteryCharge(), 100.f);
+		TestEqual(TEXT("Battery used"), GetGamePlayer()->GetInventorySystemComponent()->GetItemNumByID(TEXT("Battery")), 0);
+	});
+	MoveStep([=, this] { TestNull(TEXT("Menu closed"), GetTool()); MoveShot(TEXT("3_replaced.png")); });
+	MoveStep([] { GetPlayerUI()->CloseInventory(); });
 	return true;
 }
 

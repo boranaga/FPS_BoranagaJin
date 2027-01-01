@@ -360,12 +360,13 @@ void UInventorySlotWidget::InitializeItemToolWidget()
 void UInventorySlotWidget::DisplayItemTool()
 {
     if (!CanInteract() || !HasItem() || !IsValid(ItemToolWidget) || bIsThrowableWeaponSlot || UWidgetBlueprintLibrary::IsDragDropping()) return;
+    const AItem* Item = GetToolItem();
+    if (IsToolForBatteryOnly() && (!IsValid(Item) || !Item->NeedsBatteryReplacement())) return;
     OwnerInventoryWidget->ClaimItemTool(this);
     ToolRevision = DataRevision;
     if (!ItemToolWidget->IsInViewport()) ItemToolWidget->ResetHoverState();
     ItemToolWidget->SetVisibility(ESlateVisibility::Visible);
     if (!ItemToolWidget->IsInViewport() && !ItemToolWidget->AddToPlayerScreen(4)) { HideItemTool(); return; }
-    const AItem* Item = CurrentItem.Get();
     ItemToolWidget->SetItemName(IsValid(Item) ? Item->GetItemDisplayName() : FText::GetEmpty());
     RefreshToolActions();
     ItemToolWidget->ForceLayoutPrepass();
@@ -373,8 +374,9 @@ void UInventorySlotWidget::DisplayItemTool()
 
 void UInventorySlotWidget::RefreshToolActions()
 {
-    const AItem* Item = CurrentItem.Get();
+    const AItem* Item = GetToolItem();
     const bool bNeedsBattery = IsValid(Item) && Item->NeedsBatteryReplacement();
+    if (IsToolForBatteryOnly()) ItemToolWidget->KeepOnlyReplaceBattery();
     ItemToolWidget->SetReplaceBatteryAction(bNeedsBattery, bNeedsBattery && Item->HasSpareBattery());
 }
 

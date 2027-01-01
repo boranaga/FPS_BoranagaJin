@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
+#include "Characters/Enemies/EnemyAttackSettings.h"
 #include "Characters/Enemies/EnemyCabinetSettings.h"
 #include "Characters/Enemies/Traversal/EnemyTraversalSettings.h"
 #include "EnemyStateMachineSettings.generated.h"
@@ -510,5 +511,9 @@ public:
     /** Cabinets the player may hide in (Docs/EnemyAI_Design.md 12.40). */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cabinet")
     FEnemyCabinetSettings Cabinet;
+
+    /** Windup, blow and step forward (Docs/EnemyAI_Design.md 12.42). */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack Motion")
+    FEnemyAttackSettings AttackMotion;
 
 };

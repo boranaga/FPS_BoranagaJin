@@ -99,6 +99,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Weapon|Attachments")
 	bool IsAttachmentSlotEnabled(EWeaponAttachmentSlot SlotType) const;
 	bool TryToggleMountedLight();
+	/** The battery of the mounted light. So the inventory can swap it without taking the light off. */
+	virtual bool NeedsBatteryReplacement() const override;
+	virtual bool ReplaceBatteryByCharge(float NewBatteryCharge) override;
 
 	UFUNCTION(BlueprintPure, Category = "Weapon|Attachments")
 	AWeaponAttachmentItem* GetMountedAttachment(EWeaponAttachmentSlot SlotType) const;

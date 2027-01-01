@@ -994,12 +994,14 @@ void UPlayerUISubsystem::InitInventoryUI(TSubclassOf<UPlayerDisplayWidget> Widge
         InventoryWidget->GetPrimaryWeaponInventoryUIWidget()->OnDropInventorySlotRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestDropInventorySlot);
         InventoryWidget->GetPrimaryWeaponInventoryUIWidget()->OnSwapInventorySlotsRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestSwapInventorySlots);
         InventoryWidget->GetPrimaryWeaponInventoryUIWidget()->OnUseInventorySlotRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestUseInventorySlot);
+        InventoryWidget->GetPrimaryWeaponInventoryUIWidget()->OnReplaceBatteryRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestReplaceBattery);
     }
     if (InventoryWidget->GetSecondaryWeaponInventoryUIWidget())
     {
         InventoryWidget->GetSecondaryWeaponInventoryUIWidget()->OnDropInventorySlotRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestDropInventorySlot);
         InventoryWidget->GetSecondaryWeaponInventoryUIWidget()->OnSwapInventorySlotsRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestSwapInventorySlots);
         InventoryWidget->GetSecondaryWeaponInventoryUIWidget()->OnUseInventorySlotRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestUseInventorySlot);
+        InventoryWidget->GetSecondaryWeaponInventoryUIWidget()->OnReplaceBatteryRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestReplaceBattery);
     }
     if (UInventoryUIWidget* HeadgearInventory = InventoryWidget->GetHeadgearInventoryUIWidget())
     {

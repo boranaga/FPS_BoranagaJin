@@ -225,11 +225,11 @@ bool FPlayerBreathingAssetsTest::RunTest(const FString& Parameters)
 	const UGameSoundDataAsset* Sounds = GetDefault<UGameAudioSettings>()->SoundDataAsset.LoadSynchronous();
 	const USoundClass* SFXClass = LoadObject<USoundClass>(nullptr, TEXT("/Game/BORANAGA/Sound/Settings/SC_SFX.SC_SFX"));
 	if (!TestNotNull(TEXT("Sound data asset"), Sounds) || !TestNotNull(TEXT("SC_SFX"), SFXClass)) { return false; }
-	// Player_Cough and Player_Death have no audio in the project yet.
+	// Player_Death has no audio in the project yet.
 	for (const ESoundID ID : { ESoundID::Player_Breath_Light_In, ESoundID::Player_Breath_Light_Out, ESoundID::Player_Breath_Medium_In,
 		ESoundID::Player_Breath_Medium_Out, ESoundID::Player_Breath_Heavy_In, ESoundID::Player_Breath_Heavy_Out,
 		ESoundID::Player_Breath_Injured_In, ESoundID::Player_Breath_Injured_Out, ESoundID::Player_Breath_Mask_In,
-		ESoundID::Player_Breath_Mask_Out, ESoundID::Player_Gasp, ESoundID::Player_Hurt })
+		ESoundID::Player_Breath_Mask_Out, ESoundID::Player_Gasp, ESoundID::Player_Hurt, ESoundID::Player_Cough })
 	{
 		const FString Name = UEnum::GetValueAsString(ID);
 		const FGameSoundData* Data = Sounds->FindSoundData(ID);
@@ -382,6 +382,22 @@ bool FPlayerBreathingVoicesTest::RunTest(const FString& Parameters)
 	{
 		TestTrue(TEXT("cry of pain"), Record->Voices.Contains(ESoundID::Player_Hurt));
 		TestTrue(TEXT("shaky breath while knocked down"), Record->Voices.Contains(ESoundID::Player_Breath_Injured_In));
+		Record->Voices.Reset();
+		FDamageParams Jet;
+		Jet.DamageAmount = 1.f;
+		Jet.DamageType = EGameDamageType::Gas;
+		Jet.ImpulseDirection = FVector::ForwardVector;
+		GetPlayer()->ReceiveDamage(Jet);
+	}, 0.6f);
+	Step([this, Record]
+	{
+		TestTrue(TEXT("cry at the first touch of a gas jet"), Record->Voices.Contains(ESoundID::Player_Hurt));
+		TestFalse(TEXT("not cut off by a cough"), Record->Voices.Contains(ESoundID::Player_Cough));
+	}, 0.5f);
+	Step([] { Damage(EGameDamageType::Gas, 1.f); }, 0.5f);
+	Step([this, Record, PickUp]
+	{
+		TestTrue(TEXT("coughs in gas"), Record->Voices.Contains(ESoundID::Player_Cough));
 		PickUp(TEXT("/Game/BORANAGA/Items/ItemPickUp/BP_PickUp_GasMask.BP_PickUp_GasMask_C"));
 	}, 3.f);
 	Step([this, Record]

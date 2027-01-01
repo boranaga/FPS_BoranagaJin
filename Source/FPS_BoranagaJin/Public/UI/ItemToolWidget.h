@@ -52,13 +52,15 @@ public:
 	UItemActionWidget* ItemAction_Use;
 	UPROPERTY(meta = (BindWidget))
 	UItemActionWidget* ItemAction_Drop;
-	/** Only shown for a flashlight whose battery is low or empty. Created below ItemAction_Use if the Blueprint has none. */
+	/** Only shown for an item whose battery is low or empty. Created below ItemAction_Use if the Blueprint has none. */
 	UPROPERTY(meta = (BindWidgetOptional))
 	UItemActionWidget* ItemAction_ReplaceBattery = nullptr;
 
 	void SetItemName(const FText& NewName);
 	/** bHasBattery false: the button is shown, but cannot be clicked. */
 	void SetReplaceBatteryAction(bool bShow, bool bHasBattery);
+	/** Hides every other action for good. */
+	void KeepOnlyReplaceBattery();
 protected:
 	bool bMouseHovered = false;
 public:

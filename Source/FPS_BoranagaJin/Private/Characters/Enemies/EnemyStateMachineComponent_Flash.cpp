@@ -20,6 +20,7 @@ void UEnemyStateMachineComponent::ApplyFlashBlind(float Duration, bool bStun)
 	StartleOffLadder();
 	StopAimDodge();
 	StopHitStagger();
+	CancelAttackAction();
 	if (!bFlashStunned)
 	{
 		bFlashStunned = true;

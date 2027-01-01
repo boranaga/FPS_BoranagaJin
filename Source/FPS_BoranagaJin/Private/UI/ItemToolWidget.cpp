@@ -39,6 +39,15 @@ void UItemToolWidget::SetReplaceBatteryAction(bool bShow, bool bHasBattery)
     ItemAction_ReplaceBattery->SetIsEnabled(bHasBattery);
 }
 
+void UItemToolWidget::KeepOnlyReplaceBattery()
+{
+    if (!WidgetTree) return;
+    WidgetTree->ForEachWidget([this](UWidget* Widget)
+    {
+        if (Widget != ItemAction_ReplaceBattery && Widget->IsA<UItemActionWidget>()) Widget->SetVisibility(ESlateVisibility::Collapsed);
+    });
+}
+
 void UItemToolWidget::NativePreConstruct() { Super::NativePreConstruct(); }
 
 void UItemToolWidget::NativeConstruct()

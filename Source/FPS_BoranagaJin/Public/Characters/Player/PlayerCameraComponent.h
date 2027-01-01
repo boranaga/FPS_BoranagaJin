@@ -77,7 +77,7 @@ public:
 #pragma endregion
 
 public:
-	void OnDamaged();
+	void OnDamaged(float ShakeScale = 1.f);
 
 	UFUNCTION(BlueprintPure, Category = "Camera|Lean")
 	float GetCurrentLeanAlpha() const { return CurrentLeanAlpha; }

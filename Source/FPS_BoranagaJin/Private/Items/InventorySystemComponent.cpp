@@ -1272,6 +1272,10 @@ void UInventorySystemComponent::NotifyItemDepletionChanged(const AItem* Item)
 	{
 		OnHeadgearSlotChanged.Broadcast(GetHeadgearSlot());
 	}
+	else if (const AWeaponAttachmentItem* Attachment = Cast<AWeaponAttachmentItem>(Item); Attachment && OwnsInventoryItem(Attachment->GetMountedWeapon()))
+	{
+		NotifyWeaponInventoriesChanged();
+	}
 }
 
 int32 UInventorySystemComponent::FindFlashlightBatterySlot() const
@@ -1293,7 +1297,7 @@ bool UInventorySystemComponent::TryReplaceFlashlightBattery(FName InventoryName,
 {
 	if (bEquipmentTransactionInProgress || !IsValid(PlayerOwner)) return false;
 	EInventoryName Type = EInventoryName::Item;
-	if (!ResolveInventoryName(InventoryName, Type) || (Type != EInventoryName::Item && Type != EInventoryName::Headgear)) return false;
+	if (!ResolveInventoryName(InventoryName, Type) || Type == EInventoryName::ThrowableWeapon) return false;
 	const TArray<FInventorySlot>& Slots = *GetInventoryConst(Type);
 	AItem* Item = Slots.IsValidIndex(SlotIndex) ? Slots[SlotIndex].GetItem() : nullptr;
 	if (!IsValid(Item) || !Item->NeedsBatteryReplacement()) return false;

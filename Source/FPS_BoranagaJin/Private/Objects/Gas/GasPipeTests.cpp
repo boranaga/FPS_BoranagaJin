@@ -6,11 +6,15 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Camera/CameraModifier_CameraShake.h"
 #include "Characters/DamageParams.h"
+#include "Characters/Player/PlayerHeartbeatComponent.h"
+#include "Characters/Player/PlayerMovementComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/SceneCapture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Items/HeadgearItem.h"
 #include "Misc/CommandLine.h"
 #include "NiagaraComponent.h"
 #include "NiagaraEmitterInstance.h"
@@ -93,6 +97,149 @@ bool FGasPipeJetReachTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("No new gas"), Jets(Pipe).Num() == 0 || Found[0]->GetRequestedExecutionState() != ENiagaraExecutionState::Active);
 	Scope.Tick(6.f);
 	TestEqual(TEXT("Gone in the end"), Jets(Pipe).Num(), 0);
+	return true;
+}
+
+namespace GasPipeTests
+{
+	/** A pipe at the origin that leaks along Direction. Without damage of its own it is a cube with 100 cm sides. */
+	AGasPipe* SpawnLeak(const ThrowableTests::FScope& Scope, const FVector& Direction)
+	{
+		AGasPipe* Pipe = ThrowableTests::SpawnObject<AGasPipe>(Scope, AGasPipe::StaticClass(), FVector::ZeroVector);
+		FHitResult Hit;
+		if (!Scope.World->LineTraceSingleByChannel(Hit, Direction * 90.0, FVector::ZeroVector, ECC_Visibility) || Hit.GetActor() != Pipe) { return nullptr; }
+		Shoot(Pipe, Hit);
+		return Pipe->GetHoleCount() == 1 ? Pipe : nullptr;
+	}
+
+	/** Gas damage as it arrives from a jet (with a push) or from the air of a room. */
+	void Breathe(ACharacterPlayer* Player, const FVector& Push)
+	{
+		FDamageParams Gas;
+		Gas.DamageAmount = 1.f;
+		Gas.DamageType = EGameDamageType::Gas;
+		Gas.ImpulseDirection = Push;
+		Player->ReceiveDamage(Gas);
+	}
+
+	/** Starts a camera shake? */
+	int32 Shakes(const APlayerController* Controller)
+	{
+		TArray<FActiveCameraShakeInfo> Active;
+		if (const UCameraModifier_CameraShake* Modifier = Cast<UCameraModifier_CameraShake>(Controller->PlayerCameraManager->FindCameraModifierByClass(UCameraModifier_CameraShake::StaticClass()))) { Modifier->GetActiveCameraShakes(Active); }
+		return Active.Num();
+	}
+}
+
+/** The player staggers when a jet hurts: fully at the first touch, weakly as long as it lasts. */
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FGasPipePlayerReactionTest, ThrowableTests::FTestBase, "FPS.GasPipe.PlayerReaction",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FGasPipePlayerReactionTest::RunTest(const FString& Parameters)
+{
+	using namespace GasPipeTests;
+	// Along a level jet, and below a jet from the ceiling, a little beside its middle.
+	for (const bool bCeiling : { false, true })
+	{
+		const TCHAR* Name = bCeiling ? TEXT("ceiling") : TEXT("level");
+		const FVector Away(-2000.f, 0.f, 0.f);
+		const ThrowableTests::FScope Scope(Away);
+		APlayerController* Controller = Scope.World->SpawnActor<APlayerController>();
+		Controller->SetAsLocalPlayerController();
+		Controller->Possess(Scope.Player);
+		AGasPipe* Pipe = SpawnLeak(Scope, bCeiling ? FVector::DownVector : FVector::ForwardVector);
+		if (!TestNotNull(TEXT("Leak"), Pipe)) { return false; }
+		if (bCeiling) { Pipe->SetActorLocation(FVector(0, 0, 250)); }
+		Scope.Tick(1.f, 0.02f);
+		UPlayerMovementComponent* Movement = Scope.Player->GetPlayerMovementComponent();
+		const float Full = Scope.Player->GetCurrentHealth();
+		const FVector Start = bCeiling ? FVector(0, 12, Scope.Player->GetActorLocation().Z) : FVector(120, 0, Scope.Player->GetActorLocation().Z);
+		Scope.Player->SetActorLocation(Start);
+		const int32 Calm = Shakes(Controller);
+		TestEqual(TEXT("Normal speed"), Movement->GetVoluntarySpeedMultiplier(), 1.f);
+
+		bool bSlow = false, bShaken = false;
+		float FirstHit = -1.f, SlowEnd = -1.f;
+		for (float Time = 0.f; Time < 1.5f; Time += 0.02f)
+		{
+			Scope.Tick(0.01f, 0.02f);
+			if (FirstHit < 0.f && Scope.Player->GetCurrentHealth() < Full)
+			{
+				FirstHit = Time;
+				TestEqual(TEXT("Slowed"), Movement->GetVoluntarySpeedMultiplier(), 0.7f);
+				TestTrue(TEXT("Heart"), Scope.Player->FindComponentByClass<UPlayerHeartbeatComponent>()->GetHeartState().Shock > 0.1f);
+				bSlow = true;
+			}
+			bShaken |= Shakes(Controller) > Calm;
+			if (bSlow && SlowEnd < 0.f && Movement->GetVoluntarySpeedMultiplier() == 1.f) { SlowEnd = Time - FirstHit; }
+		}
+		const FVector Moved = Scope.Player->GetActorLocation() - Start;
+		AddInfo(FString::Printf(TEXT("%s: hurt after %.2f s, slow for %.2f s, pushed %s, health %.1f of %.1f"), Name, FirstHit, SlowEnd, *Moved.ToCompactString(), Scope.Player->GetCurrentHealth(), Full));
+		TestTrue(TEXT("Hurt"), FirstHit >= 0.f);
+		TestTrue(TEXT("Camera shake"), bShaken);
+		TestTrue(TEXT("Slow for half a second"), FMath::IsNearlyEqual(SlowEnd, 0.5f, 0.05f));
+		const double Push = bCeiling ? Moved.Y : Moved.X;
+		TestTrue(TEXT("Pushed with the gas"), Push > 5.0 && Push < 200.0 && Moved.Size2D() < Push * 1.1);
+		TestTrue(TEXT("Stays on the floor"), FMath::Abs(Moved.Z) < 2.0);
+	}
+	return true;
+}
+
+/** When the reaction comes, and when it does not. */
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FGasPipeReactionTimingTest, ThrowableTests::FTestBase, "FPS.GasPipe.ReactionTiming",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FGasPipeReactionTimingTest::RunTest(const FString& Parameters)
+{
+	using namespace GasPipeTests;
+	const ThrowableTests::FScope Scope;
+	APlayerController* Controller = Scope.World->SpawnActor<APlayerController>();
+	Controller->SetAsLocalPlayerController();
+	Controller->Possess(Scope.Player);
+	Scope.Tick(1.f, 0.02f);
+	UPlayerMovementComponent* Movement = Scope.Player->GetPlayerMovementComponent();
+	const auto Distance = [&](const FVector& Push, int32 Steps)
+	{
+		const FVector Before = Scope.Player->GetActorLocation();
+		for (int32 Step = 0; Step < Steps; ++Step) { Breathe(Scope.Player, Push); Scope.Tick(0.19f, 0.02f); }
+		return FVector::Dist2D(Before, Scope.Player->GetActorLocation());
+	};
+
+	TestTrue(TEXT("Gas in the air of a room does not push"), Distance(FVector::ZeroVector, 3) < 0.5);
+	TestEqual(TEXT("nor slow down"), Movement->GetVoluntarySpeedMultiplier(), 1.f);
+	const double First = Distance(FVector::RightVector, 5); // One second
+	const double Second = Distance(FVector::RightVector, 5);
+	AddInfo(FString::Printf(TEXT("pushed %.1f cm in the first second, %.1f cm in the next"), First, Second));
+	TestTrue(TEXT("The first touch is the strong one"), First > 5.0 && Second > 1.0 && Second < First * 0.7);
+	TestEqual(TEXT("Only the first one slows down"), Movement->GetVoluntarySpeedMultiplier(), 1.f);
+	Scope.Tick(1.5f, 0.02f);
+	Breathe(Scope.Player, FVector::RightVector);
+	TestEqual(TEXT("A new touch is a first one again"), Movement->GetVoluntarySpeedMultiplier(), 0.7f);
+	return true;
+}
+
+/** A working gas mask stops the damage and with it the reaction. */
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FGasPipeMaskTest, ThrowableTests::FTestBase, "FPS.GasPipe.ReactionMask",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FGasPipeMaskTest::RunTest(const FString& Parameters)
+{
+	using namespace GasPipeTests;
+	const ThrowableTests::FScope Scope(FVector(-2000.f, 0.f, 0.f));
+	Scope.World->SpawnActor<APlayerController>()->Possess(Scope.Player);
+	UInventorySystemComponent* Inventory = Scope.Player->GetInventorySystemComponent();
+	AItemPickUp* PickUp = Scope.Spawn<AItemPickUp>(LoadClass<AItemPickUp>(nullptr, TEXT("/Game/BORANAGA/Items/ItemPickUp/BP_PickUp_GasMask.BP_PickUp_GasMask_C")), Scope.Player->GetActorTransform());
+	Inventory->TryStorePickup(PickUp);
+	Scope.Tick(1.f, 0.02f);
+	if (!TestTrue(TEXT("Mask on"), Inventory->IsHeadgearActuallyEquipped()) || !TestNotNull(TEXT("Leak"), SpawnLeak(Scope, FVector::ForwardVector))) { return false; }
+	const float Full = Scope.Player->GetCurrentHealth();
+	const FVector Start(120, 0, Scope.Player->GetActorLocation().Z);
+	Scope.Player->SetActorLocation(Start);
+	Scope.Tick(1.f, 0.02f);
+	TestEqual(TEXT("No damage"), Scope.Player->GetCurrentHealth(), Full);
+	TestTrue(TEXT("No push"), FVector::Dist2D(Scope.Player->GetActorLocation(), Start) < 0.5);
+	TestEqual(TEXT("No slowdown"), Scope.Player->GetPlayerMovementComponent()->GetVoluntarySpeedMultiplier(), 1.f);
+
+	Inventory->GetEquippedHeadgear()->ConsumeGasProtection(10000.f);
+	Scope.Tick(0.6f, 0.02f);
+	TestTrue(TEXT("An empty filter does not help"), Scope.Player->GetCurrentHealth() < Full && FVector::Dist2D(Scope.Player->GetActorLocation(), Start) > 3.0);
 	return true;
 }
 

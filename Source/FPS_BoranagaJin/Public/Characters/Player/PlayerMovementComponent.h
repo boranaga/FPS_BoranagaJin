@@ -360,6 +360,8 @@ public:
 	float GetVoluntarySpeedMultiplier() const;
 
 	void NotifyDamageData(const FDamageParams& DamageInfo);
+	/** A jet of gas blows at the player. Does not replace the stronger slowdown of other hits. */
+	void NotifyGasJet(const FVector& Push, float SpeedMultiplier, float SlowDuration);
 	void NotifyGravityLaunchForce(const FVector& Direction, float ForceAmount);
 
 	// External airflow is independent of the existing movement state velocity.
@@ -534,6 +536,8 @@ private:
 	{
 
 		double DamageSlowUntil = 0.0;
+		double GasSlowUntil = 0.0;
+		float GasSlowMultiplier = 1.f;
 		double InvincibleUntil = 0.0;
 
 		bool bDownedDamage = false;

@@ -11,6 +11,7 @@
 #include "Navigation/PathFollowingComponent.h" // FAIRequestID, EPathFollowingResult
 #include "Characters/Enemies/EnemyGazeTracker.h"
 #include "Characters/Enemies/EnemyHitReactionTypes.h"
+#include "Characters/Enemies/EnemyAttackSettings.h"
 #include "Characters/Enemies/EnemyCabinetSettings.h"
 #include "Characters/Enemies/Traversal/EnemyTraversalSettings.h"
 #include "Objects/Gas/GasJet.h"
@@ -512,6 +513,13 @@ public:
 	bool GetCabinetHands(FVector& OutLeft, FVector& OutRight, bool& bOutLeft, bool& bOutRight) const;
 	/** One line for the debug displays, empty in other states. */
 	FString DescribeCabinetSearch() const;
+
+	/** The blow it strikes now (EnemyStateMachineComponent_Attack.cpp). */
+	const FEnemyAttackAction& GetAttackAction() const { return AttackAction; }
+	/** Winds up or strikes. The state pauses meanwhile. */
+	bool IsStriking() const;
+	/** One line for the debug displays, empty when it does not attack. */
+	FString DescribeAttack() const;
 
 	/** Sneaks up on a player who turned away (EnemyStateMachineComponent_Creep.cpp). */
 	bool IsCreeping() const;
@@ -1187,6 +1195,31 @@ private:
 	bool CanSeeClimber(ACharacterPlayer* Player) const;
 	/** The ladder the chased player is on, when the Enemy stands at one end of it. */
 	ADestructibleLadder* FindPursuedLadder(bool& bOutUp) const;
+
+	// <Attack Motion (12.42), EnemyStateMachineComponent_Attack.cpp>
+	UPROPERTY(EditAnywhere, Category = "Enemy|Attack Motion")
+	FEnemyAttackSettings AttackMotion;
+	FEnemyAttackAction AttackAction;
+	/** AttackAction holds a blow, maybe an old one. */
+	bool bHasStruck = false;
+	/** The last blow missed because the player was too far away. */
+	bool bLastBlowFellShort = false;
+	float LungeSpeed = 0.f;
+	/** DoorReach: how far the door may be away. 0: a player. */
+	void BeginAttackAction(AActor* Target, float DoorReach = 0.f);
+	/** true while it strikes: the state does not run. */
+	bool UpdateAttackAction(float DeltaTime);
+	void UpdateAttackAim();
+	void UpdateLunge();
+	void StrikeBlow();
+	bool CanBlowHit() const;
+	void CancelAttackAction();
+	bool HoldsAttackTransition(EEnemyTransitionPriority Priority) const;
+	EEnemyAttackMotion SelectAttackMotion(const AActor& Target) const;
+	/** Steps forward with the blow, or stands still. */
+	bool ShouldLunge(const AActor& Player) const;
+	/** Free way on the NavMesh without fire (cm). */
+	float GetRoomAhead(const FVector& Direction, float Distance) const;
 
 	// <Hit Reaction>
 	UPROPERTY(EditAnywhere, Category = "Enemy|Hit Reaction")

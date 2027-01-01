@@ -22,6 +22,7 @@
 #include "UI/InventoryUIWidget.h"
 #include "UI/PlayerDisplayWidget.h"
 #include "Components/WrapBox.h"
+#include "Widgets/SViewport.h"
 
 namespace InventoryLookTests
 {
@@ -117,6 +118,85 @@ bool FInventoryLookTest::RunTest(const FString& Parameters)
 	});
 	Step([] { PlayerUI()->CloseInventory(); });
 	Step([this] { TestFalse(TEXT("닫힘"), PlayerUI()->IsInventoryOpen()); });
+	return true;
+}
+
+	void PressButton(const FKey& Button, bool bDown, const FVector2D& Position, bool bDouble = false)
+	{
+		FSlateApplication& Slate = FSlateApplication::Get();
+		const FPointerEvent Event(0, FSlateApplication::CursorPointerIndex, Position, Position, bDown ? TSet<FKey>{ Button } : TSet<FKey>(), Button, 0.f, FModifierKeysState());
+		const TSharedPtr<FGenericWindow> Window = GEngine->GameViewport->GetWindow()->GetNativeWindow();
+		if (!bDown) { Slate.ProcessMouseButtonUpEvent(Event); }
+		else if (bDouble) { Slate.ProcessMouseButtonDoubleClickEvent(Window, Event); }
+		else { Slate.ProcessMouseButtonDownEvent(Window, Event); }
+	}
+
+	void DragMouse(const FVector2D& From, const FVector2D& Delta, const TSet<FKey>& Pressed)
+	{
+		FSlateApplication::Get().ProcessMouseMoveEvent(FPointerEvent(0, FSlateApplication::CursorPointerIndex, From + Delta, From, Pressed, EKeys::Invalid, 0.f, FModifierKeysState()));
+	}
+
+	bool ViewportHasCapture() { return GEngine->GameViewport->GetGameViewportWidget()->HasMouseCapture(); }
+
+// 인벤토리의 빈 곳을 누르고 끌어도 시점이 돌지 않는다.
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FInventoryBackgroundDragTest, FLookTestBase, "FPS.InventoryLookRuntime.BackgroundDrag",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FInventoryBackgroundDragTest::RunTest(const FString& Parameters)
+{
+	ADD_LATENT_AUTOMATION_COMMAND(FUntilCommand([] { return Player() != nullptr && Player()->HasActorBegunPlay(); },
+		[this] { AddError(TEXT("플레이어가 있는 맵에서 실행해야 한다.")); return true; }, 60.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(3.f));
+
+	const TSharedRef<FRotator> View = MakeShared<FRotator>();
+	const TSharedRef<FVector2D> At = MakeShared<FVector2D>();
+	const auto Turned = [View] { return !Controller()->GetControlRotation().Equals(*View, 0.05); };
+	// 인벤토리가 닫혀 있으면 같은 마우스 이동으로 시점이 돈다.
+	const auto ExpectTurnsWhenClosed = [this, View, Turned](const TCHAR* What)
+	{
+		Step([View]
+		{
+			FSlateApplication::Get().SetAllUserFocusToGameViewport();
+			*View = Controller()->GetControlRotation();
+			DragMouse(FVector2D(600, 400), FVector2D(120, 0), {});
+		}, 0.3f);
+		Step([this, Turned, What] { TestTrue(What, Turned()); }, 0.f);
+	};
+
+	ExpectTurnsWhenClosed(TEXT("열기 전에는 시점이 돈다"));
+	Step([] { PlayerUI()->OpenInventory(); }, 1.f);
+	for (const FKey& Button : { EKeys::LeftMouseButton, EKeys::RightMouseButton, EKeys::MiddleMouseButton, EKeys::ThumbMouseButton })
+	{
+		for (const bool bPanel : { false, true })
+		{
+			for (const bool bDouble : { false, true })
+			{
+				const FString What = FString::Printf(TEXT("%s %s%s"), *Button.ToString(), bPanel ? TEXT("칸 사이") : TEXT("배경"), bDouble ? TEXT(" 두 번 클릭") : TEXT(""));
+				Step([=]
+				{
+					const UWidget* Target = bPanel ? static_cast<UWidget*>(Display()->GetPrimaryWeaponInventoryUIWidget()) : Display();
+					*At = Target->GetCachedGeometry().GetAbsolutePositionAtCoordinates(bPanel ? FVector2D(0.5, 0.9) : FVector2D(0.92, 0.2));
+					*View = Controller()->GetControlRotation();
+					PressButton(Button, true, *At, bDouble);
+				}, 0.1f);
+				Step([=, this]
+				{
+					if (Button != EKeys::ThumbMouseButton)
+					{
+						TestFalse(What + TEXT(": 게임 화면이 마우스를 잡지 않는다"), ViewportHasCapture());
+						TestFalse(What + TEXT(": 게임에 클릭이 가지 않는다"), Controller()->IsInputKeyDown(Button));
+					}
+					DragMouse(*At, FVector2D(-120, 60), { Button });
+				}, 0.2f);
+				Step([=, this]
+				{
+					TestFalse(What + TEXT(": 시점이 돌지 않는다"), Turned());
+					PressButton(Button, false, *At);
+				}, 0.1f);
+			}
+		}
+	}
+	Step([this] { TestTrue(TEXT("열린 채로 있다"), Display()->IsInventoryOpen()); PlayerUI()->CloseInventory(); });
+	ExpectTurnsWhenClosed(TEXT("닫으면 다시 시점이 돈다"));
 	return true;
 }
 }

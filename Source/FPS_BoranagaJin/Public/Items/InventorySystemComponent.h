@@ -196,7 +196,7 @@ private:
 #pragma region ItemInventory
 protected:
 	UPROPERTY(EditAnywhere)
-	int32 MaxItemSlotsCount = 10;
+	int32 MaxItemSlotsCount = 15;
 	// Distinct weapon inventories: two primary firearms and one sidearm.
 	UPROPERTY(EditAnywhere, Category = "Inventory|Weapons", meta = (ClampMin = "2"))
 	int32 MaxPrimaryWeaponSlotsCount = 2;
@@ -264,7 +264,7 @@ public:
 	UFUNCTION()
 	void DropItemInventorySlot(FName InventoryName, int32 SlotIndex);
 	void UseItemInventorySlot(FName InventoryName, int32 SlotIndex);
-	/** Uses up one battery from ItemInventory for the flashlight or night vision in the given slot (ItemInventory or HeadgearInventory).
+	/** Uses up one battery from ItemInventory for the item in the given slot: flashlight, night vision, weapon light, or a weapon with a light on it.
 	 * Only a low or depleted item takes one. */
 	void ReplaceFlashlightBattery(FName InventoryName, int32 SlotIndex);
 	bool HasFlashlightBattery() const { return FindFlashlightBatterySlot() != INDEX_NONE; }
@@ -272,9 +272,9 @@ public:
 	DECLARE_MULTICAST_DELEGATE_OneParam(FOnInventoryOperationResolved, bool);
 	FOnInventoryOperationResolved OnInventoryOperationResolved;
 	// An item in ItemInventory became depleted, low or usable again. The slot contents themselves did not change.
-	// Worn headgear uses OnHeadgearSlotChanged instead.
+	// Worn headgear uses OnHeadgearSlotChanged instead, a light on a weapon the updates of the weapon inventories.
 	FOnItemDepletionChanged OnItemDepletionChanged;
-	/** Called by an item whose IsDepleted() or IsRunningLow() changed. Ignored unless it is in ItemInventory or worn on the head. */
+	/** Called by an item whose IsDepleted() or IsRunningLow() changed. Ignored unless it is in ItemInventory, worn on the head or mounted on a carried weapon. */
 	void NotifyItemDepletionChanged(const AItem* Item);
 private:
 	bool TrySwapItemInventorySlots(FName InventoryName, int32 FromIndex, int32 ToIndex);

@@ -55,6 +55,7 @@ void UEnemyStateMachineComponent::NotifyBodyPartHit(FName Bone, const FVector& D
 	{
 		// The blow it was about to strike is lost: the wait before the next one starts again.
 		if (Enemy->AttackMontage) { Enemy->StopAnimMontage(Enemy->AttackMontage); }
+		CancelAttackAction();
 		LastAttackTime = Now;
 	}
 	if (bArm)
@@ -76,6 +77,7 @@ void UEnemyStateMachineComponent::StartHitStagger(float Duration, UAnimSequence*
 	if (Duration <= 0.f || !CanHitStagger()) { return; }
 	const float Now = GetWorld()->GetTimeSeconds();
 	StopAimDodge();
+	CancelAttackAction();
 	if (!bHitStaggering) { HitStaggerStartedAt = Now; }
 	bHitStaggering = true;
 	HitStaggerUntil = FMath::Max(HitStaggerUntil, Now + Duration);

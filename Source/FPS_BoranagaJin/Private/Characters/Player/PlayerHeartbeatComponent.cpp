@@ -195,13 +195,18 @@ bool UPlayerHeartbeatComponent::CanSeeEnemy(const AEnemyBase* Enemy) const
 	return false;
 }
 
+void UPlayerHeartbeatComponent::NotifyShock(float DamageAmount)
+{
+	if (Player) { State.AddHit(Settings, DamageAmount / FMath::Max(Player->GetMaxHealth(), 1.f)); }
+}
+
 void UPlayerHeartbeatComponent::NotifyDamage(const FDamageParams& AppliedDamage)
 {
 	if (!Player || Player->IsDead() || !GetWorld() || !FMath::IsFinite(AppliedDamage.DamageAmount) || AppliedDamage.DamageAmount <= 0.f) { return; }
 	// Gas and thin air hurt a little in every tick. That is no shock, and the injury already counts it.
 	if (!UPlayerMovementComponent::IsEnvironmentalDamage(AppliedDamage.DamageType))
 	{
-		State.AddHit(Settings, AppliedDamage.DamageAmount / FMath::Max(Player->GetMaxHealth(), 1.f));
+		NotifyShock(AppliedDamage.DamageAmount);
 	}
 	const AEnemyBase* Attacker = Cast<AEnemyBase>(AppliedDamage.InstigatorController ? AppliedDamage.InstigatorController->GetPawn() : AppliedDamage.DamageCauser);
 	if (Attacker) { SeenEnemies.Add(Attacker, GetWorld()->GetTimeSeconds() + Settings.SightMemory); }

@@ -1,6 +1,7 @@
 #include "UI/WeaponInventorySlotWidget.h"
 #include "UI/WeaponAttachmentSlotWidget.h"
 #include "Items/Weapons/Weapon.h"
+#include "Items/Weapons/WeaponAttachmentItem.h"
 #include "Blueprint/WidgetTree.h"
 
 void UWeaponInventorySlotWidget::NativeConstruct()
@@ -13,6 +14,22 @@ void UWeaponInventorySlotWidget::SetItemSlotSnapshot(const FInventorySlot& Inven
 {
     Super::SetItemSlotSnapshot(InventorySlot);
     RefreshAttachmentSlots();
+
+    const AItem* Light = GetToolItem();
+    const bool bNeedsBattery = Light && Light->NeedsBatteryReplacement();
+    if (ToolRevision != 0 && !bNeedsBattery) HideItemTool(); // For example the light was taken off.
+    else if (ToolRevision == 0 && bNeedsBattery && bMouseHoveredOnSlotWidget)
+    {
+        InitializeItemToolWidget();
+        DisplayItemTool();
+        SetItemToolPosition(GetCachedGeometry());
+    }
+}
+
+const AItem* UWeaponInventorySlotWidget::GetToolItem() const
+{
+    const AWeapon* Weapon = GetDisplayedWeapon();
+    return Weapon ? Weapon->GetMountedAttachment(EWeaponAttachmentSlot::Light) : nullptr;
 }
 
 void UWeaponInventorySlotWidget::ClearItemSlotData()

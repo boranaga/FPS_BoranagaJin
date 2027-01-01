@@ -196,6 +196,8 @@ bool UEnemyStateMachineComponent::ReloadSettingsFromDataTable()
 	Traversal.Validate();
 	Cabinet = Row->Cabinet;
 	Cabinet.Validate();
+	AttackMotion = Row->AttackMotion;
+	AttackMotion.Validate();
 
 	if (!bEnableChaseHitReaction)
 	{
@@ -314,6 +316,7 @@ void UEnemyStateMachineComponent::TickComponent(
 	// First: on a ladder it cannot stop for anything else.
 	if (UpdateTraversal(DeltaTime))
 	{
+		CancelAttackAction();
 		ApplyStateMovementSpeed(DeltaTime, true);
 		return;
 	}
@@ -341,6 +344,7 @@ void UEnemyStateMachineComponent::TickComponent(
 	}
 	if (UpdateFireHazard(DeltaTime))
 	{
+		CancelAttackAction();
 		ApplyStateMovementSpeed(DeltaTime, true);
 		return;
 	}
@@ -350,6 +354,12 @@ void UEnemyStateMachineComponent::TickComponent(
 		return;
 	}
 	if (UpdateHitStagger(DeltaTime))
+	{
+		ApplyStateMovementSpeed(DeltaTime, true);
+		return;
+	}
+	// A blow that has begun is carried out.
+	if (UpdateAttackAction(DeltaTime))
 	{
 		ApplyStateMovementSpeed(DeltaTime, true);
 		return;
@@ -461,6 +471,7 @@ float UEnemyStateMachineComponent::GetDesiredStateMovementSpeed() const
 	if (bFlashStunned) { return 0.f; }
 	if (bGasPanicking) { return GetGasPanicSpeed(); }
 	if (bHitStaggering) { return 0.f; }
+	if (IsStriking()) { return LungeSpeed; }
 	if (bAimDodging) { return AimDodgeMovementSpeed * GetChaseHitSpeedMultiplier() * GetLegHitSpeedScale(); }
 	// Preserve the old behavior if per-state movement is disabled, but still
 	// allow a short hit reaction when ordinary Chase is active.
@@ -1180,7 +1191,7 @@ bool UEnemyStateMachineComponent::RequestStateTransition(
 	const bool bTraversalHolds = IsTraversing() && Priority > EEnemyTransitionPriority::Death && IsTransitionAllowed(From, NewState, Priority);
 	const bool bAccepted = IsTransitionAllowed(From, NewState, Priority) &&
 		(!bStrategyOnly || IsStrategicModeActive()) && !bCommitHolds && !bFireHolds && !bLightHolds && !bTraversalHolds &&
-		!HoldsCabinetTransition(Reason, Priority);
+		!HoldsCabinetTransition(Reason, Priority) && !HoldsAttackTransition(Priority);
 	if (bTraversalHolds && (!bStrategyOnly || IsStrategicModeActive())) { HoldTransition(NewState, Reason, Priority); }
 
 	FEnemyTransitionRecord Record;
@@ -1289,6 +1300,8 @@ void UEnemyStateMachineComponent::SetState(EEnemyStateType NewState)
 
 	CancelDoorOpen();
 	CancelLadderWait();
+	// After the blow the arms go back while it walks on.
+	if (IsStriking() || NewState == EEnemyStateType::Dead) { CancelAttackAction(); }
 	ExitState(CurrentState);
 	CurrentState = NewState;
 	if (!CanAimDodgeInState()) { StopAimDodge(); }
@@ -1973,9 +1986,8 @@ void UEnemyStateMachineComponent::UpdateBreachDoor(float DeltaTime)
 				return;
 			}
 			if (StaminaComponent) StaminaComponent->ConsumeStamina(AttackStaminaCost);
-			LastAttackTime = Now;
-			// Uses AEnemyBase's existing montage, melee damage and DamageInterface.
-			Enemy->AttackTarget(Door);
+			// The damage is done when the hands reach the door.
+			BeginAttackAction(Door, AttackReach);
 		}
 		return;
 	}
@@ -2198,7 +2210,7 @@ void UEnemyStateMachineComponent::UpdateAttack(float DeltaTime)
 			StaminaComponent->ConsumeStamina(AttackStaminaCost);
 		}
 
-		Task_AttackTarget();
+		BeginAttackAction(TargetActor);
 	}
 }
 

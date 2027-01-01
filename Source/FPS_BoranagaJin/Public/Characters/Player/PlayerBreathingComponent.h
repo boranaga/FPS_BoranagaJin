@@ -56,6 +56,8 @@ public:
 
 	/** Damage that was really applied and that the player survived. */
 	void NotifyDamage(const FDamageParams& AppliedDamage);
+	/** First touch of a jet of gas: cries out, and only coughs after that. Call before NotifyDamage. */
+	void NotifyGasJet();
 
 	FOnPlayerBreath OnBreath;
 

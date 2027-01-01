@@ -56,6 +56,8 @@ public:
 
 	/** Damage that was really applied and that the player survived. */
 	void NotifyDamage(const FDamageParams& AppliedDamage);
+	/** Shock of a hit that NotifyDamage does not count, such as the first touch of a jet of gas. */
+	void NotifyShock(float DamageAmount);
 
 	/** Is any part of the Enemy on the screen, with nothing but glass or the vents of a cabinet in between? */
 	bool CanSeeEnemy(const AEnemyBase* Enemy) const;

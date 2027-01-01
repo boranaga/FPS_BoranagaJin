@@ -21,6 +21,18 @@ bool AWeapon::TryToggleMountedLight()
     return true;
 }
 
+bool AWeapon::NeedsBatteryReplacement() const
+{
+    const AWeaponAttachmentItem* Light = GetMountedAttachment(EWeaponAttachmentSlot::Light);
+    return Light && Light->NeedsBatteryReplacement();
+}
+
+bool AWeapon::ReplaceBatteryByCharge(float NewBatteryCharge)
+{
+    AWeaponAttachmentItem* Light = GetMountedAttachment(EWeaponAttachmentSlot::Light);
+    return Light && Light->ReplaceBatteryByCharge(NewBatteryCharge);
+}
+
 void AWeapon::RefreshAttachmentPresentation()
 {
     for (const auto& Entry : MountedAttachments)

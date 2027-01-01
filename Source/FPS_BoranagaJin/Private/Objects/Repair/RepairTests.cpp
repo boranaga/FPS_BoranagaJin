@@ -274,6 +274,14 @@ bool FRepairDamagedDoorTest::RunTest(const FString& Parameters)
 	Damage.DamageType = EGameDamageType::Cold;
 	Scope.Player->ReceiveDamage(Damage);
 	TestTrue(TEXT("Cold does not stop it"), Scope.Repair->IsRepairing());
+	// Who mends a leak stands in the gas.
+	const FVector Place = Scope.Player->GetActorLocation();
+	Damage.DamageType = EGameDamageType::Gas;
+	Damage.ImpulseDirection = FVector::RightVector;
+	Scope.Player->ReceiveDamage(Damage);
+	Scope.Tick(0.1f);
+	TestTrue(TEXT("A jet of gas neither stops nor pushes"), Scope.Repair->IsRepairing() && Scope.Player->GetActorLocation().Equals(Place, 0.1));
+	Damage.ImpulseDirection = FVector::ZeroVector;
 	Damage.DamageType = EGameDamageType::Melee;
 	Scope.Player->ReceiveDamage(Damage);
 	TestFalse(TEXT("A blow does"), Scope.Repair->IsRepairing());

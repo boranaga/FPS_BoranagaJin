@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
+#include "Characters/Enemies/EnemyAttackSettings.h"
 #include "Characters/Enemies/EnemyHitReactionTypes.h"
 #include "Characters/Enemies/EnemyStateType.h"
 #include "EnemyAnimInstance.generated.h"
@@ -96,6 +97,33 @@ struct FEnemyCrawlPose
 	static constexpr float LeaveTime = 0.25f;
 };
 
+/** One moment of a blow, in the space of the mesh: ahead is +Y, the left side is +X. */
+struct FEnemyAttackPose
+{
+	struct FArm
+	{
+		/** From the shoulder, in lengths of the arm: X out to its own side, Y to the target, Z up. */
+		FVector Hand = FVector::YAxisVector;
+		FVector Elbow = FVector::YAxisVector;
+		/** 1: no farther than the target. */
+		float Reach = 0.f;
+	};
+	/** Left, right. */
+	FArm Arms[2];
+	FVector Aim = FVector::ZeroVector;
+	float Weight = 0.f;
+	/** The chest turns to the right, bends forward (degrees). */
+	float Twist = 0.f;
+	float Lean = 0.f;
+	/** The hips go down this far, the feet stay. */
+	float Squat = 0.f;
+	/** The step: how far the left and the right foot are away from where the clip has them. */
+	FVector Feet[2] = { FVector::ZeroVector, FVector::ZeroVector };
+
+	/** A cancelled blow. */
+	static constexpr float CancelTime = 0.15f;
+};
+
 /** The head turns to the player, in the space of the mesh: ahead is +Y, the left side is +X. */
 struct FEnemyHeadLook
 {
@@ -130,6 +158,7 @@ public:
 	/** Hands on the door of a cabinet or on the player in it. */
 	const FEnemyClimbPose& GetReachPose() const { return ReachPose; }
 	const FEnemyCrawlPose& GetCrawlPose() const { return CrawlPose; }
+	const FEnemyAttackPose& GetAttackPose() const { return AttackPose; }
 	float GetJumpWeight() const { return JumpWeight; }
 	const FEnemyHeadLook& GetHeadLook() const { return HeadLook; }
 
@@ -165,6 +194,9 @@ private:
 	/** The next place on the surface for a limb whose own place is Home. */
 	void FindCrawlHold(const FVector& Home, FVector& OutPlace, FVector& OutNormal) const;
 	FEnemyCrawlPose CrawlPose;
+	/** The arms and the back of a blow, computed from the motion the state machine chose. */
+	void UpdateAttackPose(float DeltaSeconds);
+	FEnemyAttackPose AttackPose;
 	void UpdateHeadLook(float DeltaSeconds);
 	FEnemyHeadLook HeadLook;
 	/** Over the pose of the blueprint while it jumps. */
@@ -194,6 +226,7 @@ public:
 	UPROPERTY(VisibleAnywhere, Category = "Enemy|Animation")
 	bool bIsDead = false;
 
+	/** Chooses the clip in the blueprint. Idle while it stands still in a fight. */
 	UPROPERTY(BlueprintReadOnly, Category = "Enemy|Animation")
 	EEnemyStateType EnemyState = EEnemyStateType::Idle;
 

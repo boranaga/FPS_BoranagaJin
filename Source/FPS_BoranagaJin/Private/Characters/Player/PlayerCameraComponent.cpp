@@ -407,9 +407,9 @@ void UPlayerCameraComponent::ResetExternalCameraRequests(bool bImmediate)
 	}
 }
 
-void UPlayerCameraComponent::OnDamaged()
+void UPlayerCameraComponent::OnDamaged(float ShakeScale)
 {
-	PlayOneShotCameraShake(HitCameraShake);
+	RequestCameraShake(HitCameraShake, ShakeScale);
 }
 
 

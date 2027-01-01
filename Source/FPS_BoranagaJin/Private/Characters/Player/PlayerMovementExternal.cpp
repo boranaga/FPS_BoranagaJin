@@ -46,6 +46,17 @@ void UPlayerMovementComponent::NotifyDamageData(const FDamageParams& DamageInfo)
 	if (ReceivedDamageForce > 0.f && !Direction.IsNearlyZero()) QueueMovementImpulse(Direction * ReceivedDamageForce);
 }
 
+void UPlayerMovementComponent::NotifyGasJet(const FVector& Push, float SpeedMultiplier, float SlowDuration)
+{
+	if (!GetWorld()) return;
+	if (SlowDuration > 0.f)
+	{
+		DamageRuntime.GasSlowUntil = GetWorld()->GetTimeSeconds() + SlowDuration;
+		DamageRuntime.GasSlowMultiplier = FMath::Clamp(SpeedMultiplier, 0.05f, 1.f);
+	}
+	QueueMovementImpulse(Push.GetClampedToMaxSize(FMath::Max(0.f, MaxDamageKnockbackSpeed)));
+}
+
 void UPlayerMovementComponent::NotifyGravityLaunchForce(const FVector& Direction, float ForceAmount)
 {
 	// Preserve the legacy direction * amount convention.

@@ -337,7 +337,8 @@ void AGasPipe::Simulate(float Dt)
     const float Length=FMath::Max(1.f,JetLength);
     const float Tan=FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(JetHalfAngle,1.f,85.f)));
     const float BroadRadius=FMath::Sqrt(FMath::Square(Length*0.5f)+FMath::Square(HoleRadius+Length*Tan));
-    TMap<TWeakObjectPtr<APawn>,float> MaxDamageRate;
+    struct FJetHit { float DamageRate=0.f; FVector Push=FVector::ZeroVector; };
+    TMap<TWeakObjectPtr<APawn>,FJetHit> StrongestHits;
     for (int32 I=0; I<Holes.Num(); ++I)
     {
         FVector P,N; GetWorldHole(Holes[I],P,N);
@@ -380,18 +381,24 @@ void AGasPipe::Simulate(float Dt)
                 FHitResult Block;
                 if (GetWorld()->LineTraceSingleByChannel(Block,Start,Sample,JetOcclusionChannel,Params) && Block.GetActor()!=Pawn) continue;
                 const float Falloff=FMath::Lerp(1.f,0.35f,static_cast<float>(Along/Length));
-                float& DamageRate=MaxDamageRate.FindOrAdd(Pawn);
-                DamageRate=FMath::Max(DamageRate,FMath::Max(0.f,JetDamagePerSecond)*Falloff);
+                const float DamageRate=FMath::Max(0.f,JetDamagePerSecond)*Falloff;
+                FJetHit& Strongest=StrongestHits.FindOrAdd(Pawn);
+                if (DamageRate<=Strongest.DamageRate) continue;
+                Strongest.DamageRate=DamageRate;
+                // Level, along the jet. Gas from the ceiling or the floor spreads to the sides, so it pushes away from its middle.
+                const FVector Along2D(N.X,N.Y,0.0);
+                const FVector Aside=(Pawn->GetActorLocation()-P-N*FVector::DotProduct(Pawn->GetActorLocation()-P,N)).GetSafeNormal2D(UE_SMALL_NUMBER,-Pawn->GetActorForwardVector().GetSafeNormal2D());
+                Strongest.Push=(Along2D+Aside*(1.0-Along2D.Size())).GetSafeNormal2D();
             }
         }
     }
     // Multiple nearby holes in the same pipe do not multiply direct damage.
     if (!System) return;
-    for (const auto& Pair : MaxDamageRate)
+    for (const auto& Pair : StrongestHits)
     {
         if (APawn* Pawn = Pair.Key.Get())
         {
-            System->ApplyGasExposure(Pawn, Dt, Dt, Pair.Value, this, Pawn->GetActorLocation());
+            System->ApplyGasExposure(Pawn, Dt, Dt, Pair.Value.DamageRate, this, Pawn->GetActorLocation(), Pair.Value.Push);
         }
     }
 }

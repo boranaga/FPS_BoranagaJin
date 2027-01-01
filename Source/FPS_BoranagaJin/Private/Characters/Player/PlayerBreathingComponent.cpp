@@ -328,6 +328,14 @@ bool UPlayerBreathingComponent::IsVoiceActive(int32 AbovePriority) const
 	return VoicePriority > AbovePriority && IsValid(VoiceComponent) && VoiceComponent->IsPlaying();
 }
 
+void UPlayerBreathingComponent::NotifyGasJet()
+{
+	if (!Player || Player->IsDead() || !GetWorld()) { return; }
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now >= NextHurtTime && PlayVoice(ESoundID::Player_Hurt, Voice_Hurt)) { NextHurtTime = Now + Settings.HurtInterval; }
+	NextCoughTime = FMath::Max(NextCoughTime, Now + Settings.CoughAfterGasJet);
+}
+
 void UPlayerBreathingComponent::NotifyDamage(const FDamageParams& AppliedDamage)
 {
 	if (!Player || Player->IsDead() || !GetWorld() || AppliedDamage.DamageAmount <= 0.f) { return; }

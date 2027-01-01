@@ -20,6 +20,9 @@ public:
 
 protected:
     virtual void NativeConstruct() override;
+    /** The light on the weapon. Weapons have no menu of their own. */
+    virtual const AItem* GetToolItem() const override;
+    virtual bool IsToolForBatteryOnly() const override { return true; }
 
 private:
     void RefreshAttachmentSlots();

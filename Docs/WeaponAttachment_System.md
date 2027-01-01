@@ -1,7 +1,7 @@
 # 무기 부착물 시스템 (AWeaponAttachmentItem)
 
 - 작성일: 2026-12-28
-- 기준: 커밋 `139ad222` (브랜치 `Boranaga`)를 분석한 뒤 소음기를 추가했다(커밋 `8dc0b9c9`). 2026-12-30에 무기 간 부착물 이동(커밋 `d539d9c4`)과 인벤토리 밖으로 버리기, 조준경을 추가했다. 버리기와 조준경은 아직 커밋되지 않았다.
+- 기준: 커밋 `139ad222` (브랜치 `Boranaga`)를 분석한 뒤 소음기를 추가했다(커밋 `8dc0b9c9`). 2026-12-30에 무기 간 부착물 이동(커밋 `d539d9c4`)과 인벤토리 밖으로 버리기, 조준경을 추가했다. 2027-01-01에 무기 라이트의 배터리를 추가했다(5.7절, 아직 커밋되지 않았다).
 - 상태: **장착, 교체, 해제, 무기 간 이동, 저장, 버리기, 무기 라이트, 소음기, 조준경까지 구현되어 있다. 실제로 쓰는 슬롯은 `Light`, `Muzzle`, `Optic`이고, `Underbarrel`은 이름만 있다.**
 - 확인 방법: 소음기는 빌드, 자동 테스트, 렌더링 이미지, 출력 소리 측정으로, 조준경은 자동 테스트와 게임 화면으로 확인했다(6장, 7장). 나머지는 C++ 코드와 에셋 값을 읽고 정리했다. PIE로 플레이해 보지는 않았고, 10장의 문제점도 재현해 보지는 않았다.
 
@@ -14,7 +14,7 @@
 ```
 AItem
 └─ AWeaponAttachmentItem          부착과 분리, 풀 처리 (모든 부착물 공통)
-   ├─ AWeaponLightAttachmentItem       스포트라이트, 켜고 끄기, 적 감지 등록
+   ├─ AWeaponLightAttachmentItem       스포트라이트, 켜고 끄기, 배터리, 적 감지 등록
    ├─ AWeaponSuppressorAttachmentItem  총성, 발사음, 총구 화염을 줄이는 값
    └─ AWeaponOpticAttachmentItem       배율, 렌즈 화면, 조준 위치와 속도
 ```
@@ -40,7 +40,7 @@ AItem
 | `Items/Weapons/WeaponOpticAttachmentItem` | 조준경 |
 | `Items/Weapons/WeaponOpticTests.cpp` | 조준경 자동 테스트 (`FPS.WeaponAttachment.Optic*`, `FPS.WeaponOpticRuntime.Aim`) |
 | `Items/Weapons/WeaponSuppressorTests.cpp` | 소음기 자동 테스트. 커밋 `0e9acb7c`부터 전체가 주석 처리되어 실행되지 않는다 |
-| `Items/Weapons/WeaponAttachmentMoveTests.cpp` | 무기 간 이동과 버리기 자동 테스트 (`FPS.WeaponAttachment.Move*`, `.DropFromWeapon`, `FPS.WeaponAttachmentRuntime.Drag`) |
+| `Items/Weapons/WeaponAttachmentMoveTests.cpp` | 무기 간 이동, 버리기, 라이트 배터리 자동 테스트 (`FPS.WeaponAttachment.Move*`, `.DropFromWeapon`, `.LightBattery`, `FPS.WeaponAttachmentRuntime.Drag`, `.LightBattery`) |
 | `Items/Weapons/WeaponAttachmentSlot.h` | 슬롯 enum, 저장 구조체 |
 | `Items/Weapons/Weapon.h` | 슬롯 설정과 장착 목록 선언 |
 | `Items/Weapons/WeaponAttachments.cpp` | `AWeapon` 중 부착물 관련 함수의 구현 |
@@ -59,7 +59,8 @@ AItem
 
 | 에셋 | 확인한 내용 |
 |---|---|
-| `Items/BP_WeaponLightAttachmentItem` | `MountTransform`의 크기 0.05, 아이콘 `WeaponLightIMG`, 픽업 `BP_PickUp_WeaponLight`. 조명 밝기와 각도는 바꾸지 않아 C++ 기본값을 쓴다 |
+| `Items/BP_WeaponLightAttachmentItem` | `MountTransform`의 크기 0.05, 아이콘 `WeaponLightIMG`, 픽업 `BP_PickUp_WeaponLight`. 조명과 배터리 값은 바꾸지 않아 C++ 기본값을 쓴다. 상태별 아이콘을 읽도록 `ItemDataTable`에 `DT_Item`을 지정했다 |
+| `UI/LowWeaponLightIMG`, `DepletedWeaponLightIMG` | 배터리 부족(주황), 소진(빨강) 아이콘. `Tools/WeaponLight/create_battery_icons.py`로 만들었다 |
 | `Items/ItemPickUp/BP_PickUp_WeaponLight` | `ItemName`이 `ItemName_WeaponAttachment` |
 | `Items/BP_WeaponSuppressorAttachmentItem` | 메시 `SM_Suppressor_Barrel`, 픽업 `BP_PickUp_Suppressor`. 나머지는 C++ 기본값 |
 | `Items/ItemPickUp/BP_PickUp_Suppressor` | `BP_PickUp_WeaponLight`를 복제해 메시와 `ItemClass`를 바꿨다 |
@@ -255,10 +256,9 @@ AItem
 | Intensity | 5000 | 5000 |
 | Attenuation Radius | 2000 | 2000 |
 | Inner / Outer Cone Angle | 12° / 30° | 12° / 25° |
-| 배터리, 내구도, 고장 | 없음 | 있음 |
+| 배터리 | 있음 (5.7절) | 있음 |
+| 내구도, 고장 | 없음 | 있음 |
 | 켜고 끄는 소리 | 없음 | 없음 |
-
-무기 라이트는 소모되지 않으므로 한 번 얻으면 계속 쓸 수 있다. 의도한 밸런스인지는 코드로 알 수 없다.
 
 ### 5.2 켜고 끄기
 
@@ -268,6 +268,8 @@ AItem
 2. 손에 든 무기에 라이트가 붙어 있으면 그것을 켜고 끈 뒤 끝낸다.
 3. 없으면 기존 손전등 처리(`ToggleFlashLight`)로 넘어간다.
 
+배터리가 소진된 라이트는 켜지지 않고, 키를 눌러도 아무 일도 일어나지 않는다. 손전등을 대신 꺼내지도 않는다(사용자 결정).
+
 라이트가 붙은 무기를 들고 있는 동안에는 이 키로 손전등을 꺼낼 수 없다. 퀵슬롯으로는 꺼낼 수 있다.
 
 ### 5.3 켜져 있을 조건
@@ -276,6 +278,7 @@ AItem
 
 - 무기에 붙어 있고, 무기 액터가 숨겨지지 않았고, 무기 메시가 보이고, 무기가 누군가에게 붙어 있다.
 - 또는 무기에 붙어 있고 `CarrierComponent`가 지정되어 있다(5.4절).
+- 두 경우 모두 배터리가 남아 있어야 한다.
 
 조건이 깨지면 빛만 가리는 것이 아니라 **전원(`bLightOn`) 자체를 끈다.** 그래서 무기를 집어넣으면 꺼지고, 다시 꺼내도 꺼진 상태다. 커밋 `5922b19b`의 설명에도 나온 의도한 동작이다.
 
@@ -285,6 +288,7 @@ AItem
 | 떼기, 무기 버리기 | 꺼짐 |
 | 저장 후 로드 | 꺼짐 (전원은 저장하지 않는다) |
 | 사다리 타기 | 유지 (5.4절) |
+| 배터리 소진 | 꺼짐. 교체한 뒤 키를 눌러 다시 켠다 |
 
 ### 5.4 사다리에서 유지하기: SetCarrier
 
@@ -301,11 +305,50 @@ AItem
 - 빛이 적을 직접 비추고 광원이 보이는지
 - 빛이 닿은 표면이 보이는지
 
-손전등에는 장착, 전원, 배터리 검사가 더 있지만 무기 라이트에는 없다. 등록되어 있고 `IsVisible()`이면 켜진 것으로 본다. 액터가 끝날 때(`EndPlay`)도 등록을 해제한다.
+손전등에는 장착, 전원, 배터리 검사가 더 있지만 무기 라이트에는 없다. 등록되어 있고 `IsVisible()`이면 켜진 것으로 본다. 소진되면 등록이 해제되고, 부족할 때의 깜빡임으로 빛이 잠깐 꺼진 순간에는 적도 빛을 보지 못한다. 액터가 끝날 때(`EndPlay`)도 등록을 해제한다.
 
 ### 5.6 1인칭 팔의 그림자
 
 무기와 부착물은 `FirstPerson` 메시라 월드에 그림자를 만들지 않는다. 예전에는 팔 메시가 일반 메시여서, 조준 자세에서 팔이 라이트를 완전히 가렸다. 커밋 `9b4f4a80`에서 팔과 손 메시도 `FirstPerson`으로 바꿔 고쳤다. 손에 드는 메시를 새로 추가할 때 이 설정을 빠뜨리면 같은 문제가 생길 수 있다.
+
+### 5.7 배터리
+
+켜져 있는 동안 손전등과 같은 규칙으로 배터리를 쓴다. 2027-01-01에 추가했다.
+
+| 변수 | 기본값 | 의미 |
+|---|---|---|
+| `MaxBatteryCharge` | 200 | 최대 충전량. `BP_FlashlightItem`과 같다 |
+| `CurrentBatteryCharge` | 가득 참 | 현재 잔량 (`SaveGame`) |
+| `BatteryDrainAmount` / `BatteryDrainInterval` | 1 / 1초 | 1초에 1씩 줄어 200초 동안 켜진다 |
+| `LowBatteryPercent` | 0.2 | 이 비율 이하이면 부족 |
+| `LowBatteryFlickerPause` | 4~8초 | 깜빡임 사이에 정상으로 켜져 있는 시간 |
+| `LowBatteryBlinks` | 2~4번 | 한 번 깜빡일 때 꺼지는 횟수 |
+| `LowBatteryBlinkTime` | 0.04~0.14초 | 꺼짐과 켜짐 하나의 길이 |
+
+`ABatteryItem`은 100을 채우므로, 배터리 하나로 100초를 쓴다. 교체하면 남은 양에 더하지 않고 덮어쓴다.
+
+**소모**
+- 켜져 있을 때만 줄어든다. 사다리에서 카메라로 비추는 동안에도 줄어든다.
+- 끌 때 다음 소모까지 남은 시간을 기억한다. 짧게 껐다 켜기를 반복해도 켜져 있던 만큼 줄어든다.
+- 잔량은 떼기, 무기 간 이동, 버렸다 줍기, 저장 후 불러오기에서 유지된다. 새로 얻은 라이트와 이 기능 이전의 저장에 들어 있던 라이트는 가득 찬 상태다.
+
+**표시**
+- 부족하면 가끔 깜빡이고 아이콘이 주황색이 된다. 소진되면 꺼지고 빨간색이 된다.
+- 상태가 바뀌면 `NotifyItemDepletionChanged`를 부른다. 무기에 붙은 라이트는 무기 인벤토리 갱신으로 처리되어 부착물 칸의 아이콘이 바뀐다.
+
+**교체**
+
+| 라이트의 위치 | 방법 |
+|---|---|
+| 가방 | 라이트 메뉴의 Swap Battery. 손전등과 같다 |
+| 무기에 장착 | 무기 슬롯에 마우스를 올리면 나오는 Weapon Light 메뉴의 Swap Battery. 라이트를 떼지 않아도 된다 |
+
+- 무기 슬롯에는 원래 메뉴가 없었다. 그래서 붙어 있는 라이트의 배터리가 부족하거나 소진됐을 때만 메뉴를 열고, 버튼도 Swap Battery 하나만 보여 준다(`UWeaponInventorySlotWidget::GetToolItem`, `IsToolForBatteryOnly`).
+- 메뉴를 쓰려면 무기 슬롯 위젯의 `ItemToolWidgetClass`가 지정되어 있어야 한다. `WBP_WeaponInventorySlot`과 `_Rifle`, `_Pistol`, `_Shotgun`에 지정했다(`Tools/WeaponLight/set_weapon_slot_tool.py`).
+- 교체 요청은 무기 슬롯 번호로 전달된다. `AWeapon`이 `NeedsBatteryReplacement`와 `ReplaceBatteryByCharge`를 붙어 있는 라이트로 넘긴다.
+- 켜진 채로 교체하면 계속 켜져 있다. 소진되어 꺼진 뒤 교체하면 키를 눌러 다시 켠다.
+
+**확인한 것**: `FPS.WeaponAttachment.LightBattery`로 소모, 깜빡임, 소진, 교체, 아이콘, 이동, 버리기, 저장을 확인했다. `FPS.WeaponAttachmentRuntime.LightBattery`는 게임 화면에서 무기에 마우스를 올려 버튼을 누르고 배터리가 교체되는 것까지 확인한다.
 
 ## 6. AWeaponSuppressorAttachmentItem (소음기)
 
@@ -520,3 +563,5 @@ RTX 4060 Ti, 1920×1080, `LV_Boranaga_5` 시작 위치에서 상태마다 1초�
 - [ ] 저장하고 불러와도 붙어 있다
 - [ ] 사다리를 타는 동안 빛이 유지되고, 내려오면 무기로 돌아온다
 - [ ] 사다리에서 켜진 라이트를 떼거나 다른 무기로 옮기면 바로 꺼진다
+- [ ] 무기 라이트를 켜 두면 배터리가 줄고, 부족할 때의 깜빡임이 거슬리지 않는다
+- [ ] 라이트가 부족하거나 소진된 무기에 마우스를 올려 Swap Battery로 교체할 수 있다

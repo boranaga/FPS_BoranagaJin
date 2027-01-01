@@ -175,7 +175,7 @@ bool UGasSystemSubsystem::BlocksActorSight(const APawn* Observer, const AActor* 
     return BlocksSight(Observer->GetWorld(), Start, End, Threshold);
 }
 void UGasSystemSubsystem::ApplyGasExposure(APawn* Target, float ExposureSeconds, float HarmSeconds,
-    float DamagePerSecond, AActor* Source, const FVector& Point)
+    float DamagePerSecond, AActor* Source, const FVector& Point, const FVector& JetPush)
 {
     if (!IsValid(Target) || !Target->HasAuthority() ||
         !FMath::IsFinite(ExposureSeconds) || ExposureSeconds <= 0.f) return;
@@ -188,6 +188,8 @@ void UGasSystemSubsystem::ApplyGasExposure(APawn* Target, float ExposureSeconds,
     // Leave the causer empty for AI so environmental gas does not become a chase target.
     Params.DamageCauser = Target->IsPlayerControlled() ? Source : nullptr;
     Params.ImpactPoint = Point;
+    // Without a magnitude this pushes nobody by itself: the player decides how to react to a jet.
+    Params.ImpulseDirection = JetPush;
 
     const TWeakObjectPtr<APawn> TargetKey(Target);
     float ProtectedSeconds;

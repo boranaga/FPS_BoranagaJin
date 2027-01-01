@@ -365,6 +365,24 @@ float ACharacterPlayer::FilterDamageExposure(const FDamageParams& DamageData, fl
 	return InventorySystem->FilterGasExposure(ExposureSeconds);
 }
 
+void ACharacterPlayer::ReactToGasJet(const FDamageParams& AppliedDamage)
+{
+	// The damage comes in small steps all the time, the reaction does not.
+	const double Now = GetWorld()->GetTimeSeconds();
+	const bool bFirst = Now - LastGasJetTime > GasJetReaction.FirstTouchPause;
+	LastGasJetTime = Now;
+	if (!bFirst && Now < NextGasJetReaction) return;
+	NextGasJetReaction = Now + GasJetReaction.Interval;
+
+	// Whoever repairs the leak has to stand in the jet.
+	const float Speed = IsValid(RepairComponent) && RepairComponent->IsRepairing() ? 0.f : bFirst ? GasJetReaction.PushSpeed.X : GasJetReaction.PushSpeed.Y;
+	if (IsValid(MovementComponent)) MovementComponent->NotifyGasJet(AppliedDamage.ImpulseDirection.GetSafeNormal() * Speed, GasJetReaction.SlowMultiplier, bFirst ? GasJetReaction.SlowDuration : 0.f);
+	if (IsValid(CameraMovementComponent)) CameraMovementComponent->OnDamaged(bFirst ? GasJetReaction.ShakeScale.X : GasJetReaction.ShakeScale.Y);
+	if (!bFirst) return;
+	if (IsValid(BreathingComponent)) BreathingComponent->NotifyGasJet();
+	if (IsValid(HeartbeatComponent)) HeartbeatComponent->NotifyShock(AppliedDamage.DamageAmount);
+}
+
 float ACharacterPlayer::ReceiveDamage(const FDamageParams& DamageInfo)
 {
 	if (!IsValid(HealthComponent) || HealthComponent->IsDead() ||
@@ -376,6 +394,7 @@ float ACharacterPlayer::ReceiveDamage(const FDamageParams& DamageInfo)
 	if (AppliedDamage <= 0.f || HealthComponent->IsDead()) return AppliedDamage;
 	FDamageParams AppliedInfo = DamageInfo;
 	AppliedInfo.DamageAmount = AppliedDamage;
+	if (AppliedInfo.DamageType == EGameDamageType::Gas && !AppliedInfo.ImpulseDirection.IsNearlyZero()) ReactToGasJet(AppliedInfo);
 	if (IsValid(MovementComponent)) MovementComponent->NotifyDamageData(AppliedInfo);
 	if (IsValid(BreathingComponent)) BreathingComponent->NotifyDamage(AppliedInfo);
 	if (IsValid(HeartbeatComponent)) HeartbeatComponent->NotifyDamage(AppliedInfo);
@@ -919,6 +938,8 @@ void ACharacterPlayer::HandleLookInput(const FInputActionValue& Value)
 
 	// 투척 무기 휠은 마우스 이동으로 무기를 고른다.
 	if (IsThrowableWheelOpen()) { return; }
+	// The mouse works the inventory while it is open.
+	if (IsInventoryOpen()) { return; }
 
 	const FVector2D InputVector = Value.Get<FVector2D>() * GetLookInputScale() * UFPSGameUserSettings::BaseLookRate;
 	if (IsValid(InteractionComponent) && InteractionComponent->GetFocusedMonitor())
@@ -934,6 +955,14 @@ void ACharacterPlayer::HandleLookInput(const FInputActionValue& Value)
 	if (IsValid(RepairComponent) && RepairComponent->IsRepairing()) { return; }
 	AddControllerYawInput(LimitLadderLook(InputVector.X));
 	AddControllerPitchInput(InputVector.Y);
+}
+
+bool ACharacterPlayer::IsInventoryOpen() const
+{
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	const ULocalPlayer* LocalPlayer = PC ? PC->GetLocalPlayer() : nullptr;
+	const UPlayerUISubsystem* UI = LocalPlayer ? LocalPlayer->GetSubsystem<UPlayerUISubsystem>() : nullptr;
+	return UI && UI->IsInventoryOpen();
 }
 
 bool ACharacterPlayer::IsThrowableWheelOpen() const

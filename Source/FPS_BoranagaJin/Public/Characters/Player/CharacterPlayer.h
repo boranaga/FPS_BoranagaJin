@@ -80,6 +80,31 @@ DECLARE_MULTICAST_DELEGATE(FOnThrowableWeaponReleaseNotify);
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnPlayerHealthHalved);
 
+/** Reaction to the jet of a leaking gas pipe. Only when it hurts: a working gas mask stops the damage and the reaction. */
+USTRUCT(BlueprintType)
+struct FGasJetReactionSettings
+{
+	GENERATED_BODY()
+
+	/** Time between two reactions while the player stays in the jet. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gas Jet", meta = (ClampMin = "0.1", Units = "s"))
+	float Interval = 1.f;
+	/** After this time outside of any jet the next touch counts as the first one again, with the full reaction. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gas Jet", meta = (ClampMin = "0.3", Units = "s"))
+	float FirstTouchPause = 1.f;
+	/** Speed of the push: first touch, then the repeated reactions. No push during a repair. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gas Jet", meta = (Units = "cm/s"))
+	FVector2f PushSpeed = FVector2f(200.f, 80.f);
+	/** Strength of the hit camera shake: first touch, then the repeated reactions. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gas Jet")
+	FVector2f ShakeScale = FVector2f(1.f, 0.4f);
+	/** Walking speed after the first touch. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gas Jet", meta = (ClampMin = "0.05", ClampMax = "1.0"))
+	float SlowMultiplier = 0.7f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gas Jet", meta = (ClampMin = "0.0", Units = "s"))
+	float SlowDuration = 0.5f;
+};
+
 UCLASS()
 class FPS_BORANAGAJIN_API ACharacterPlayer : public APawn, public IDamageableInterface, public ISaveablePlayerInterface, public ICharacterComponentSettingsSource
 {
@@ -157,6 +182,15 @@ public:
 	//UACPlayerAttackTokens* GetAttackTokensComponent() const { return AttackTokensComponent; }
 
 	virtual float ReceiveDamage(const FDamageParams& DamageInfo) override;
+
+private:
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gas Jet Reaction", meta = (AllowPrivateAccess = "true", ShowOnlyInnerProperties))
+	FGasJetReactionSettings GasJetReaction;
+	double LastGasJetTime = -1000.0;
+	double NextGasJetReaction = 0.0;
+	void ReactToGasJet(const FDamageParams& AppliedDamage);
+
+public:
 	virtual float FilterDamageExposure(const FDamageParams& DamageData, float ExposureSeconds) override;
 	virtual bool IsDead() const override;
 	float GetCurrentHealth() const;
@@ -352,6 +386,7 @@ public:
 	/** 플레이어 감도·반전·조준 배율. 시점 회전과 반동 회복이 같은 값을 쓴다. */
 	FVector2D GetLookInputScale();
 	bool IsThrowableWheelOpen() const;
+	bool IsInventoryOpen() const;
 protected:
 	void StartJumpInput();
 	void StopJumpInput();

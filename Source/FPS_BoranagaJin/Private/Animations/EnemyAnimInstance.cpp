@@ -26,12 +26,13 @@ namespace
 
 		virtual bool Evaluate_WithRoot(FPoseContext& Output, FAnimNode_Base* InRootNode) override
 		{
-			if (Flinches.IsEmpty() && Stagger.GetWeight() <= 0.f && Climb.Weight <= 0.f && Reach.Weight <= 0.f && Climb.Squat <= 0.f && Climb.Crouch <= 0.f && JumpWeight <= 0.f && Crawl.Weight <= 0.f && Look.Weight <= 0.f) { return false; }
+			if (Flinches.IsEmpty() && Stagger.GetWeight() <= 0.f && Climb.Weight <= 0.f && Reach.Weight <= 0.f && Climb.Squat <= 0.f && Climb.Crouch <= 0.f && JumpWeight <= 0.f && Crawl.Weight <= 0.f && Look.Weight <= 0.f && Attack.Weight <= 0.f) { return false; }
 			EvaluateAnimationNode_WithRoot(Output, InRootNode);
 			ApplyJump(Output);
 			ApplySquat(Output.Pose);
 			ApplyLimbs(Output.Pose, Climb);
 			ApplyLimbs(Output.Pose, Reach);
+			ApplyAttack(Output.Pose);
 			ApplyCrawl(Output.Pose);
 			ApplyLook(Output.Pose);
 			ApplyStagger(Output);
@@ -46,6 +47,7 @@ namespace
 		FEnemyClimbPose Reach;
 		FEnemyCrawlPose Crawl;
 		FEnemyHeadLook Look;
+		FEnemyAttackPose Attack;
 		UAnimSequence* Jump = nullptr;
 		float JumpTime = 0.f;
 		float JumpWeight = 0.f;
@@ -262,6 +264,65 @@ namespace
 			FCSPose<FCompactPose>::ConvertComponentPosesToLocalPoses(Space, Pose);
 		}
 
+		/** Turns the back, then leads both hands. */
+		void ApplyAttack(FCompactPose& Pose) const
+		{
+			if (Attack.Weight <= 0.f) { return; }
+			FCSPose<FCompactPose> Space;
+			Space.InitPose(Pose);
+			for (int32 Index = 0; Index < 2; ++Index)
+			{
+				const TCHAR* Letter = Index ? TEXT("r") : TEXT("l");
+				const FCompactPoseBoneIndex Upper = FindBone(Pose, *FString::Printf(TEXT("thigh_%s"), Letter)), Lower = FindBone(Pose, *FString::Printf(TEXT("calf_%s"), Letter)), End = FindBone(Pose, *FString::Printf(TEXT("foot_%s"), Letter));
+				if (Attack.Feet[Index].IsNearlyZero() || !Pose.IsValidIndex(Upper) || !Pose.IsValidIndex(Lower) || !Pose.IsValidIndex(End)) { continue; }
+				const FTransform Foot = Space.GetComponentSpaceTransform(End);
+				const FQuat Rotation = Foot.GetRotation();
+				SolveLimb(Space, Upper, Lower, End, Space.GetComponentSpaceTransform(Lower).GetLocation() + FVector(0.0, 60.0, 0.0) + Attack.Feet[Index], Foot.GetLocation() + Attack.Feet[Index], &Rotation);
+			}
+			// The twist counts from a chest that faces the target. Clips like the idle one hold one shoulder back, and that arm would fall short.
+			const FCompactPoseBoneIndex LeftArm = FindBone(Pose, TEXT("upperarm_l")), RightArm = FindBone(Pose, TEXT("upperarm_r"));
+			if (!Pose.IsValidIndex(LeftArm) || !Pose.IsValidIndex(RightArm)) { return; }
+			const FVector Shoulders = Space.GetComponentSpaceTransform(LeftArm).GetLocation() - Space.GetComponentSpaceTransform(RightArm).GetLocation();
+			const float Twist = Attack.Twist - FMath::Clamp(static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Shoulders.Y, Shoulders.X))), -45.f, 45.f);
+			for (const TCHAR* Name : { TEXT("spine_01"), TEXT("spine_02"), TEXT("spine_03") })
+			{
+				const FCompactPoseBoneIndex Bone = FindBone(Pose, Name);
+				if (!Pose.IsValidIndex(Bone)) { return; }
+				FTransform Part = Space.GetComponentSpaceTransform(Bone);
+				const float Share = FMath::DegreesToRadians(Attack.Weight / 3.f);
+				Part.SetRotation((FQuat(FVector::UpVector, Twist * Share) * FQuat(FVector::ForwardVector, -Attack.Lean * Share) * Part.GetRotation()).GetNormalized());
+				TArray<FBoneTransform, TInlineAllocator<1>> Moved;
+				Moved.Emplace(Bone, Part);
+				Space.LocalBlendCSBoneTransforms(Moved, 1.f);
+			}
+			for (int32 Index = 0; Index < 2; ++Index)
+			{
+				const TCHAR* Letter = Index ? TEXT("r") : TEXT("l");
+				const double Side = Index ? -1.0 : 1.0;
+				const FCompactPoseBoneIndex Upper = FindBone(Pose, *FString::Printf(TEXT("upperarm_%s"), Letter)), Lower = FindBone(Pose, *FString::Printf(TEXT("lowerarm_%s"), Letter)), End = FindBone(Pose, *FString::Printf(TEXT("hand_%s"), Letter));
+				if (!Pose.IsValidIndex(Upper) || !Pose.IsValidIndex(Lower) || !Pose.IsValidIndex(End)) { continue; }
+				const FTransform Root = Space.GetComponentSpaceTransform(Upper), Joint = Space.GetComponentSpaceTransform(Lower), Tip = Space.GetComponentSpaceTransform(End);
+				const FVector Shoulder = Root.GetLocation(), ToAim = Attack.Aim - Shoulder;
+				const double Length = FVector::Dist(Shoulder, Joint.GetLocation()) + FVector::Dist(Joint.GetLocation(), Tip.GetLocation());
+				const FVector Ahead = ToAim.GetSafeNormal(UE_SMALL_NUMBER, FVector::YAxisVector);
+				const FVector Out = FVector::CrossProduct(Ahead, FVector::UpVector).GetSafeNormal(UE_SMALL_NUMBER, FVector::XAxisVector) * Side;
+				const FVector Up = FVector::CrossProduct(Out, Ahead) * Side;
+				const auto ToMesh = [&](const FVector& Local) { return Out * Local.X + Ahead * Local.Y + Up * Local.Z; };
+				const FEnemyAttackPose::FArm& Arm = Attack.Arms[Index];
+				FVector Hand = ToMesh(Arm.Hand) * Length;
+				// A player who stands close is not struck through.
+				Hand = Hand.GetClampedToMaxSize(FMath::Lerp(Length * 0.98, FMath::Min(Length * 0.98, ToAim.Size()), static_cast<double>(Arm.Reach)));
+				const FVector Target = FMath::Lerp(Tip.GetLocation(), Shoulder + Hand, static_cast<double>(Attack.Weight));
+				const FVector Elbow = FMath::Lerp(Joint.GetLocation(), (Shoulder + Target) * 0.5 + ToMesh(Arm.Elbow) * 100.0, static_cast<double>(Attack.Weight));
+				// The hand goes along with the forearm instead of keeping the direction of the clip.
+				FTransform NewRoot = Root, NewJoint = Joint, NewTip = Tip;
+				AnimationCore::SolveTwoBoneIK(NewRoot, NewJoint, NewTip, Elbow, Target, false, 1.0, 1.0);
+				const FQuat Rotation = (NewJoint.GetRotation() * Joint.GetRotation().Inverse() * Tip.GetRotation()).GetNormalized();
+				SolveLimb(Space, Upper, Lower, End, Elbow, Target, &Rotation);
+			}
+			FCSPose<FCompactPose>::ConvertComponentPosesToLocalPoses(Space, Pose);
+		}
+
 		/** Turns the neck and the head so that the face points along the look. Y of both bones is their front. */
 		void ApplyLook(FCompactPose& Pose) const
 		{
@@ -467,6 +528,9 @@ void UEnemyAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	Proxy.Reach = ReachPose;
 	UpdateCrawlPose(DeltaSeconds);
 	Proxy.Crawl = CrawlPose;
+	UpdateAttackPose(DeltaSeconds);
+	Proxy.Attack = AttackPose;
+	Proxy.Climb.Squat += AttackPose.Squat;
 	UpdateHeadLook(DeltaSeconds);
 	Proxy.Look = HeadLook;
 	Proxy.Jump = JumpAnimation;
@@ -484,6 +548,9 @@ void UEnemyAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	if (UEnemyStateMachineComponent* StateMachine = EnemyCharacter->GetStateMachineComponent())
 	{
 		EnemyState = StateMachine->GetCurrentState();
+		// The blueprint runs in every state of a fight. While it stands there and strikes, the legs have to stand too.
+		const bool bFights = EnemyState == EEnemyStateType::Attack || EnemyState == EEnemyStateType::BreachDoor;
+		if (StateMachine->IsStriking() || (bFights && GroundSpeed < 10.f)) { EnemyState = EEnemyStateType::Idle; }
 	}
 }
 
@@ -669,6 +736,91 @@ void UEnemyAnimInstance::UpdateCrawlPose(float DeltaSeconds)
 		Limb.Target = Mesh.InverseTransformPosition(Place) + Limb.TargetNormal * (Index < 2 ? WristHeight : AnkleHeight);
 	}
 	CrawlPose.Sway = FMath::FInterpTo(CrawlPose.Sway, FMath::Clamp(static_cast<float>(CrawlPose.Limbs[1].Target.Y - CrawlPose.Limbs[0].Target.Y) * 0.35f, -10.f, 10.f), DeltaSeconds, 12.f);
+}
+
+void UEnemyAnimInstance::UpdateAttackPose(float DeltaSeconds)
+{
+	/** A moment of a motion. Hand and elbow as in FEnemyAttackPose::FArm: first the striking arm, then the other one. */
+	struct FKey { FVector Hand; FVector Elbow; FVector OtherHand; FVector OtherElbow; float Twist; float Lean; float Squat; };
+	// Drawn back, at the target, swung through. The chest turns towards the striking arm first. Mirrored for the left arm.
+	static const FVector Low(0.7, -0.3, -0.7), High(0.9, -0.3, 0.3), Back(0.5, -0.8, 0.1);
+	static const FKey Rake[3] = {
+		{ FVector(0.55, -0.35, 0.65), High, FVector(0.1, 0.6, -0.1), Low, 38.f, -6.f, 4.f },
+		{ FVector(0.0, 1.0, 0.1), High, FVector(0.5, 0.1, -0.55), Back, -8.f, 16.f, 7.f },
+		{ FVector(-0.65, 0.5, -0.45), FVector(0.8, 0.2, 0.4), FVector(0.6, -0.3, -0.55), Back, -38.f, 22.f, 8.f } };
+	static const FKey Smash[3] = {
+		{ FVector(0.15, -0.15, 0.9), FVector(0.9, 0.5, 0.2), FVector(0.15, -0.15, 0.9), FVector(0.9, 0.5, 0.2), 0.f, -14.f, 0.f },
+		{ FVector(-0.1, 1.0, 0.1), FVector(0.9, 0.0, 0.3), FVector(-0.1, 1.0, 0.1), FVector(0.9, 0.0, 0.3), 0.f, 20.f, 8.f },
+		{ FVector(-0.05, 0.6, -0.7), Low, FVector(-0.05, 0.6, -0.7), Low, 0.f, 34.f, 14.f } };
+	static const FKey Stab[3] = {
+		{ FVector(0.3, -0.35, -0.1), FVector(0.4, -1.0, 0.0), FVector(0.0, 0.65, 0.05), Low, 45.f, 0.f, 5.f },
+		{ FVector(-0.1, 1.0, 0.0), Low, FVector(0.4, -0.1, -0.5), Back, -30.f, 16.f, 9.f },
+		{ FVector(-0.15, 0.95, -0.15), Low, FVector(0.45, -0.25, -0.5), Back, -36.f, 20.f, 10.f } };
+	static const FKey Pincer[3] = {
+		{ FVector(0.9, -0.15, 0.25), FVector(0.6, -0.9, 0.2), FVector(0.9, -0.15, 0.25), FVector(0.6, -0.9, 0.2), 0.f, -8.f, 4.f },
+		{ FVector(0.05, 1.0, 0.0), High, FVector(0.05, 1.0, 0.0), High, 0.f, 16.f, 8.f },
+		{ FVector(-0.4, 0.7, -0.15), FVector(1.0, 0.1, 0.0), FVector(-0.4, 0.7, -0.15), FVector(1.0, 0.1, 0.0), 0.f, 24.f, 10.f } };
+	/** The hands rush at the target during the last part of the windup. */
+	constexpr float Release = 0.62f;
+
+	const UEnemyStateMachineComponent* State = EnemyCharacter->GetStateMachineComponent();
+	const FEnemyAttackAction* Action = State ? &State->GetAttackAction() : nullptr;
+	if (!Action || !Action->bActive || EnemyCharacter->IsDead())
+	{
+		// Lets the arms go from where they are.
+		const float Left = FMath::Max(0.f, AttackPose.Weight - DeltaSeconds / FEnemyAttackPose::CancelTime);
+		AttackPose.Squat *= AttackPose.Weight > 0.f ? Left / AttackPose.Weight : 0.f;
+		for (FVector& Foot : AttackPose.Feet) { Foot *= AttackPose.Weight > 0.f ? Left / AttackPose.Weight : 0.f; }
+		AttackPose.Weight = Left;
+		return;
+	}
+
+	const float Age = Action->Age;
+	const FKey* Keys = Action->Motion == EEnemyAttackMotion::Smash ? Smash : Action->Motion == EEnemyAttackMotion::Stab ? Stab : Action->Motion == EEnemyAttackMotion::Pincer ? Pincer : Rake;
+	int32 First = 0;
+	float Alpha = 0.f;
+	if (Age >= Action->Windup)
+	{
+		First = 1;
+		Alpha = Action->Follow > 0.f ? FMath::Clamp((Age - Action->Windup) / Action->Follow, 0.f, 1.f) : 1.f;
+		Alpha = 1.f - FMath::Square(1.f - Alpha);
+	}
+	else { Alpha = FMath::Pow(FMath::Max(0.f, Age / Action->Windup - Release) / (1.f - Release), 1.6f); }
+	const FKey& From = Keys[First];
+	const FKey& To = Keys[First + 1];
+	// Arms swing round the shoulder instead of through it. Only a stab goes straight.
+	const auto Blend = [&](const FVector& A, const FVector& B)
+	{
+		const FVector Straight = FMath::Lerp(A, B, Alpha);
+		return Action->Motion == EEnemyAttackMotion::Stab ? Straight : Straight.GetSafeNormal() * FMath::Lerp(A.Size(), B.Size(), static_cast<double>(Alpha));
+	};
+
+	const float DrawBack = Action->Windup > 0.f ? FMath::SmoothStep(0.f, Action->Windup * 0.6f, Age) : FMath::Clamp(Age / 0.06f, 0.f, 1.f);
+	AttackPose.Weight = Age <= Action->Windup + Action->Follow ? FMath::Max(DrawBack, Age > Action->Windup ? AttackPose.Weight : 0.f) : 1.f - FMath::SmoothStep(0.f, Action->Return, Age - Action->Windup - Action->Follow);
+	const int32 Main = Action->Motion == EEnemyAttackMotion::RakeLeft ? 0 : 1;
+	AttackPose.Arms[Main] = { Blend(From.Hand, To.Hand), Blend(From.Elbow, To.Elbow), First == 0 ? Alpha : 1.f - Alpha };
+	AttackPose.Arms[1 - Main] = { Blend(From.OtherHand, To.OtherHand), Blend(From.OtherElbow, To.OtherElbow), Keys == Smash || Keys == Pincer ? AttackPose.Arms[Main].Reach : 0.f };
+	AttackPose.Twist = FMath::Lerp(From.Twist, To.Twist, Alpha) * (Main == 1 ? 1.f : -1.f);
+	AttackPose.Lean = FMath::Lerp(From.Lean, To.Lean, Alpha);
+	AttackPose.Squat = FMath::Lerp(From.Squat, To.Squat, Alpha) * AttackPose.Weight;
+
+	const FTransform& Mesh = GetSkelMeshComponent()->GetComponentTransform();
+	AttackPose.Aim = Mesh.InverseTransformPosition(Action->AimPoint);
+	// Bends down to a player who crouches or lies.
+	const float Drop = static_cast<float>(Mesh.InverseTransformPosition(GetSkelMeshComponent()->GetSocketLocation(TEXT("spine_03"))).Z - AttackPose.Aim.Z);
+	const float Low01 = FMath::Clamp((Drop - 25.f) / 50.f, 0.f, 1.f) * (First == 0 ? Alpha : 1.f);
+	AttackPose.Lean += 30.f * Low01;
+	AttackPose.Squat += 18.f * Low01 * AttackPose.Weight;
+
+	// The step: the left foot, which the clip has in front, is lifted and set down farther ahead. The right one pushes and stays behind.
+	// Both come back under the body after the blow.
+	const bool bSteps = Action->bLunge && Action->LungeLength > 1.f;
+	const float Step = bSteps ? FMath::Min(1.f, Action->GetLungeAlpha() / 0.85f) : 0.f;
+	const float Recover = First == 0 ? 0.f : FMath::SmoothStep(0.f, FMath::Max(Action->Follow + Action->Return * 0.5f, 0.01f), Age - Action->Windup);
+	const double Ahead = FMath::SmoothStep(0.f, 1.f, Step) * (1.f - Recover);
+	AttackPose.Feet[0] = FVector(0.0, 16.0 * Ahead, bSteps ? 14.0 * FMath::Sin(UE_PI * Step) : 0.0);
+	AttackPose.Feet[1] = FVector(0.0, -14.0 * Ahead, 3.0 * Ahead);
+	AttackPose.Squat += 6.f * Ahead;
 }
 
 void UEnemyAnimInstance::UpdateHeadLook(float DeltaSeconds)
