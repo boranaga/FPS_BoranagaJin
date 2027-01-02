@@ -1,6 +1,7 @@
 #include "Objects/CCTVCamera.h"
 
 #include "Components/SceneCaptureComponent2D.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -9,6 +10,9 @@
 
 ACCTVCamera::ACCTVCamera()
 {
+	bRepairable = true;
+	RepairSettings = FRepairSettings(3.f, 1, 5.f, 1);
+	RepairSettings.Reach = 350.f;
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Body(TEXT("/Engine/BasicShapes/Cube"));
 	IntactMesh->SetStaticMesh(Body.Object);
 	IntactMesh->SetRelativeScale3D(FVector(0.32, 0.16, 0.16));
@@ -19,6 +23,23 @@ ACCTVCamera::ACCTVCamera()
 	//Lens->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
 	Lens->bCaptureEveryFrame = false;
 	Lens->bCaptureOnMovement = false;
+
+	InfraredLight = CreateDefaultSubobject<USpotLightComponent>(TEXT("InfraredLight"));
+	InfraredLight->SetupAttachment(Lens);
+	InfraredLight->SetMobility(EComponentMobility::Movable);
+	InfraredLight->SetVisibility(false);
+	InfraredLight->SetInnerConeAngle(45.f);
+	InfraredLight->SetOuterConeAngle(65.f);
+	InfraredLight->SetAttenuationRadius(3000.f);
+	InfraredLight->SetUseInverseSquaredFalloff(false);
+	InfraredLight->SetLightFalloffExponent(2.f);
+	InfraredLight->SetIntensity(1.f);
+	InfraredLight->SetSpecularScale(0.2f);
+	// It is at the lens, so its shadows would never be in the picture.
+	InfraredLight->SetCastShadows(false);
+	InfraredLight->SetAffectGlobalIllumination(false);
+	InfraredLight->SetAffectReflection(false);
+	InfraredLight->SetVolumetricScatteringIntensity(0.f);
 }
 
 void ACCTVCamera::BeginPlay()
@@ -119,6 +140,8 @@ void ACCTVCamera::CaptureForMonitor(UTextureRenderTarget2D* Output)
 
 	// CaptureScene submits immediately so each monitor can use its own aspect ratio.
 	Lens->TextureTarget = Output;
+	InfraredLight->SetVisibility(ViewMode != ECCTVViewMode::Normal);
 	Lens->CaptureScene();
+	InfraredLight->SetVisibility(false);
 	Lens->TextureTarget = nullptr;
 }

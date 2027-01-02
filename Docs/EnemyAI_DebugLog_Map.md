@@ -18,7 +18,11 @@
 | 키 | 켜고 끄는 것 | 콘솔 변수 | 키 연결 |
 | --- | --- | --- | --- |
 | N | 화면 왼쪽 중간의 전략·상태 패널(§3.0) | `ai.Enemy.InfoPanel` | [FPSPlayerController.cpp:155](../Source/FPS_BoranagaJin/Private/Characters/Player/FPSPlayerController.cpp#L155) |
-| M | 머리 위 상태·HP·ST 글자(§3.1), 은신처 검색의 구와 선(§3.2) | `ai.Enemy.DrawOverhead` | [FPSPlayerController.cpp:156](../Source/FPS_BoranagaJin/Private/Characters/Player/FPSPlayerController.cpp#L156) |
+| M | Enemy가 월드에 그리는 디버그 표시 전체(§3.1~3.3) | `ai.Enemy.DrawOverhead` | [FPSPlayerController.cpp:156](../Source/FPS_BoranagaJin/Private/Characters/Player/FPSPlayerController.cpp#L156) |
+
+M은 전체 스위치다(2027-01-02 변경). 끄면 아래의 콘솔 변수나 설정 플래그를 켜 두었어도 아무것도 그리지 않는다. 켜면 머리 위 글자, 은신처 검색, 총성 위치, 착탄 회피 표시가 나오고, 나머지는 각자의 콘솔 변수나 플래그를 켠 것만 나온다. N의 정보 패널과 로그에는 영향이 없다.
+
+새로 디버그 그리기를 넣을 때는 `EnemyAIConsole::ShouldDrawOverhead()`나 그 아래의 `ShouldDraw...` 함수를 조건으로 쓴다. 테스트 `FPS.EnemyAI.DebugDraw.Toggle`이 M 키 동작을 확인한다.
 
 M으로 끄면 이미 그려져 있던 구와 선도 바로 지워진다. 이때 다른 시스템이 시간을 정해 그린 디버그 선도 함께 지워진다. `BP_Weapon_3`의 스킬 전환(`IA_SkillToggle`)도 M 키라서, 그 무기를 들고 누르면 둘 다 동작한다.
 
@@ -36,7 +40,7 @@ PIE 콘솔(`~`)에서 `ai.Enemy.Debug 1`처럼 입력한다. 모든 Enemy에 적
 | `ai.Enemy.DrawRoomGraph` | 0 | 방 그래프와 방 사이 연결 표시 | [EnemyAITypes.cpp:34](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyAITypes.cpp#L34) | [EnemyTacticalSubsystem.cpp:429](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Tactics/EnemyTacticalSubsystem.cpp#L429) |
 | `ai.Enemy.DrawTacticalPoints` | 0 | 전술 지점과 예약 상태 표시 | [EnemyAITypes.cpp:39](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyAITypes.cpp#L39) | [EnemyTacticalSubsystem.cpp:448](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Tactics/EnemyTacticalSubsystem.cpp#L448) |
 | `ai.Enemy.InfoPanel` | 1 | 전략·상태 패널 표시(N) | [EnemyAITypes.cpp:44](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyAITypes.cpp#L44) | [EnemyDebugPanelSubsystem.cpp:116](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Debug/EnemyDebugPanelSubsystem.cpp#L116) |
-| `ai.Enemy.DrawOverhead` | 1 | 머리 위 글자와 은신처 검색 표시(M) | [EnemyAITypes.cpp:49](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyAITypes.cpp#L49) | [EnemyStateMachineComponent.cpp:2446](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2446) |
+| `ai.Enemy.DrawOverhead` | 1 | 전체 스위치(M). 0이면 이 표의 다른 `Draw` 변수와 `ai.Enemy.Debug`도 그리지 않는다 | [EnemyAITypes.cpp:49](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyAITypes.cpp#L49) | [EnemyStateMachineComponent.cpp:2446](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2446) |
 
 값을 읽는 함수는 `EnemyAIConsole` 네임스페이스에 모여 있다(선언 [EnemyAITypes.h:97](../Source/FPS_BoranagaJin/Public/Characters/Enemies/EnemyAITypes.h#L97)부터, 구현 [EnemyAITypes.cpp:78](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyAITypes.cpp#L78)부터).
 
@@ -81,6 +85,8 @@ DataTable 행이나 블루프린트 기본값으로 켠다. DataTable 행이 지
 | [EnemyStateMachineComponent_Door.cpp:164](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Door.cpp#L164) | ControlPanel로 문 열기 | Verbose | `goes to the panel of X`. 문 열기 시작 | 사건마다 |
 | [EnemyStateMachineComponent_Door.cpp:260](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Door.cpp#L260) | ControlPanel로 문 열기 | Log | `opens X with its panel`. OPEN 버튼을 누름 | 사건마다 |
 | [EnemyStateMachineComponent_Door.cpp:287](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_Door.cpp#L287) | ControlPanel로 문 열기 | Log | `could not open X`. 잠김 또는 8초 초과로 실패 | 사건마다 |
+| [EnemyStateMachineComponent_AimDodge.cpp:138](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_AimDodge.cpp#L138) | 조준 회피 | Verbose | `Dodges the aim of the player`. 조준을 알아차리고 회피를 시작 | 사건마다 |
+| [EnemyStateMachineComponent_HitReaction.cpp:46](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent_HitReaction.cpp#L46) | 부위별 피격 | Verbose | `Big hit reaction: 부위`. 한 부위에 여러 발 맞아 큰 반응이 나옴 | 사건마다 |
 
 ### 2.2 전략 결정
 
@@ -135,6 +141,8 @@ DataTable 행이나 블루프린트 기본값으로 켠다. DataTable 행이 지
 | 이름 | Enemy 이름과 플레이어와의 거리 |
 | State | 현재 상태와 유지 시간 |
 | From | 이전 상태와 전환 이유 |
+| Aim | 조준을 알아차린 정도(`noticed N%`) 또는 회피 중(`dodging`). 해당할 때만 표시(EnemyAI_Design §12.27) |
+| Hit | 부위별 피격 반응: 비틀거림(`stagger`), 절뚝거림(`limp`), 다리 감속(`leg slow`), 공격 지연(`arm weak`). 해당할 때만 표시(EnemyAI_Design §12.28) |
 | HP / ST | 체력과 스태미나 |
 | Strategy | 실행 중인 전략과 계획 번호. 전략 AI가 꺼진 Enemy는 `off` |
 | Last pick | 마지막 전략 평가의 상위 3개 점수 |
@@ -150,18 +158,18 @@ DataTable 행이나 블루프린트 기본값으로 켠다. DataTable 행이 지
 | [EnemyStateMachineComponent.cpp:4245](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4245) | `State : 상태 이름` | 청록 | `ai.Enemy.DrawOverhead` (M) |
 | [EnemyStateMachineComponent.cpp:4257](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4257) | `HP : 현재 / 최대` | 초록 | `ai.Enemy.DrawOverhead` (M) |
 | [EnemyStateMachineComponent.cpp:4274](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4274) | `ST : 현재 / 최대` | 노랑 | `ai.Enemy.DrawOverhead` (M) |
-| [EnemyStateMachineComponent.cpp:4295](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4295) | 기억한 플레이어 위치와 연결선 | 자홍 | `bDrawPlayerMemoryDebug` |
-| [EnemyStateMachineComponent.cpp:4304](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4304) | 추정한 총성 위치 | 청록 | 최근 총성 기억이 있을 때 |
-| [EnemyStateMachineComponent.cpp:4309](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4309) | 피해야 할 착탄 위치 | 빨강 | EvadeImpact 상태 |
-| [EnemyStateMachineComponent.cpp:4313](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4313) | 회피 목표와 연결선 | 초록 | EvadeImpact 상태 |
-| [EnemyStateMachineComponent.cpp:4325](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4325) | 지그재그 이동 목표와 연결선 | 청록 | `bDrawCombatDodgeDebug`, Chase |
-| [EnemyStateMachineComponent.cpp:4329](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4329) | 착탄 위험 반경 | 주황 | `bDrawCombatDodgeDebug`, 최근 착탄 |
+| [EnemyStateMachineComponent.cpp:4295](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4295) | 기억한 플레이어 위치와 연결선 | 자홍 | M, `bDrawPlayerMemoryDebug` |
+| [EnemyStateMachineComponent.cpp:4304](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4304) | 추정한 총성 위치 | 청록 | M, 최근 총성 기억이 있을 때 |
+| [EnemyStateMachineComponent.cpp:4309](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4309) | 피해야 할 착탄 위치 | 빨강 | M, EvadeImpact 상태 |
+| [EnemyStateMachineComponent.cpp:4313](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4313) | 회피 목표와 연결선 | 초록 | M, EvadeImpact 상태 |
+| [EnemyStateMachineComponent.cpp:4325](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4325) | 지그재그 이동 목표와 연결선 | 청록 | M, `bDrawCombatDodgeDebug`, Chase |
+| [EnemyStateMachineComponent.cpp:4329](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L4329) | 착탄 위험 반경 | 주황 | M, `bDrawCombatDodgeDebug`, 최근 착탄 |
 
 ### 3.2 문 부수기, 은신처 검색, 빛 감지
 
 | 위치 | 함수 | 표시 | 유지 시간 | 조건 |
 | --- | --- | --- | --- | --- |
-| [EnemyStateMachineComponent.cpp:1912](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L1912) | 문 부수기 갱신 | 문 표면과 접근 지점(주황) | 0.15초 | `bDrawDoorBreachDebug` |
+| [EnemyStateMachineComponent.cpp:1912](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L1912) | 문 부수기 갱신 | 문 표면과 접근 지점(주황) | 0.15초 | M, `bDrawDoorBreachDebug` |
 | [EnemyStateMachineComponent.cpp:2448](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2448) | `FindHideLocation` | 고른 은신처(파랑) | 5초 | 호출하는 C++ 코드 없음(§5) |
 | [EnemyStateMachineComponent.cpp:2536](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2536) | `FindHideLocation_Upgrade` | NavMesh에 없는 후보(빨강) | 10초 | `ai.Enemy.DrawOverhead` (M) |
 | [EnemyStateMachineComponent.cpp:2560](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2560) | `FindHideLocation_Upgrade` | 위협과 너무 가까운 후보(주황) | 10초 | `ai.Enemy.DrawOverhead` (M) |
@@ -169,21 +177,23 @@ DataTable 행이나 블루프린트 기본값으로 켠다. DataTable 행이 지
 | [EnemyStateMachineComponent.cpp:2614](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2614) | `FindHideLocation_Upgrade` | 가려지는 후보(초록) | 3초 | `ai.Enemy.DrawOverhead` (M) |
 | [EnemyStateMachineComponent.cpp:2652](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2652), [EnemyStateMachineComponent.cpp:2664](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2664) | `FindHideLocation_Upgrade` | 고른 은신처와 연결선(파랑) | 5초 | `ai.Enemy.DrawOverhead` (M) |
 | [EnemyStateMachineComponent.cpp:2725](../Source/FPS_BoranagaJin/Private/Characters/Enemies/EnemyStateMachineComponent.cpp#L2725) | `IsLocationHiddenFromPoint` | 시야 검사 선(초록 = 가려짐, 빨강 = 보임) | 10초 | `ai.Enemy.DrawOverhead` (M) |
-| [EnemyBaseAIController.cpp:1008](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L1008) | 손전등 빛 관찰 | 추정 위치(노랑 = 광원 직접, 청록 = 표면의 빛) | 관찰 간격 + 0.2초 | `bDrawLightObservationDebug` |
+| [EnemyBaseAIController.cpp:1008](../Source/FPS_BoranagaJin/Private/Characters/Enemies/AIControllers/EnemyBaseAIController.cpp#L1008) | 손전등 빛 관찰 | 추정 위치(노랑 = 광원 직접, 청록 = 표면의 빛) | 관찰 간격 + 0.2초 | M, `bDrawLightObservationDebug` |
 
 ### 3.3 전략 AI
 
 | 위치 | 함수 | 표시 | 조건 |
 | --- | --- | --- | --- |
-| [EnemyDecisionComponent.cpp:1018](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Decision/EnemyDecisionComponent.cpp#L1018) | `LogDecision` | 전략 / 상태 / 계획 번호, 상위 점수, Confidence·Suspicion·Frustration | `ai.Enemy.Debug` |
-| [EnemyMemoryComponent.cpp:427](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Cognition/EnemyMemoryComponent.cpp#L427) | `DrawDebugMemory` | 아래 단서와 방 추정 전체 | `ai.Enemy.DrawMemory` |
+| [EnemyDecisionComponent.cpp:1018](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Decision/EnemyDecisionComponent.cpp#L1018) | `LogDecision` | 전략 / 상태 / 계획 번호, 상위 점수, Confidence·Suspicion·Frustration | M, `ai.Enemy.Debug` |
+| [EnemyMemoryComponent.cpp:427](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Cognition/EnemyMemoryComponent.cpp#L427) | `DrawDebugMemory` | 아래 단서와 방 추정 전체 | M, `ai.Enemy.DrawMemory` |
 | [EnemyMemoryComponent.cpp:448](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Cognition/EnemyMemoryComponent.cpp#L448), [EnemyMemoryComponent.cpp:451](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Cognition/EnemyMemoryComponent.cpp#L451), [EnemyMemoryComponent.cpp:454](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Cognition/EnemyMemoryComponent.cpp#L454) | 〃 | 위치가 있는 단서: 위치, 오차 반경, 종류·신뢰도·경과 시간 | 〃 |
 | [EnemyMemoryComponent.cpp:459](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Cognition/EnemyMemoryComponent.cpp#L459) | 〃 | 방향만 아는 단서: 화살표와 이름 | 〃 |
 | [EnemyMemoryComponent.cpp:473](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Cognition/EnemyMemoryComponent.cpp#L473) | 〃 | 방별 확률. 붉을수록 높음 | 〃 |
 | [EnemyTacticalSubsystem.cpp:422](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Tactics/EnemyTacticalSubsystem.cpp#L422) | `DrawDebugGraph` | 아래 방 그래프와 전술 지점 전체 | 각 콘솔 변수 |
-| [EnemyTacticalSubsystem.cpp:433](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Tactics/EnemyTacticalSubsystem.cpp#L433) | 〃 | 방 범위와 이름 | `ai.Enemy.DrawRoomGraph` |
-| [EnemyTacticalSubsystem.cpp:442](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Tactics/EnemyTacticalSubsystem.cpp#L442) | 〃 | 방 연결(주황 = 문 있음, 초록 = 문 없음) | `ai.Enemy.DrawRoomGraph` |
-| [EnemyTacticalSubsystem.cpp:457](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Tactics/EnemyTacticalSubsystem.cpp#L457) | 〃 | 전술 지점, 방향, 이름(빨강 = 예약됨, 노랑 = 비어 있음) | `ai.Enemy.DrawTacticalPoints` |
+| [EnemyTacticalSubsystem.cpp:433](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Tactics/EnemyTacticalSubsystem.cpp#L433) | 〃 | 방 범위와 이름 | M, `ai.Enemy.DrawRoomGraph` |
+| [EnemyTacticalSubsystem.cpp:442](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Tactics/EnemyTacticalSubsystem.cpp#L442) | 〃 | 방 연결(주황 = 문 있음, 초록 = 문 없음) | M, `ai.Enemy.DrawRoomGraph` |
+| [EnemyTacticalSubsystem.cpp:457](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Tactics/EnemyTacticalSubsystem.cpp#L457) | 〃 | 전술 지점, 방향, 이름(빨강 = 예약됨, 노랑 = 비어 있음) | M, `ai.Enemy.DrawTacticalPoints` |
+| `UEnemyTraversalComponent::DrawDebug` | 특수 이동 | 계획한 길과 도착점 | M, `ai.Enemy.DrawTraversal` |
+| `UEnemySurfaceGraphSubsystem::DrawDebug` | 표면 그래프 | 벽과 천장의 지점, 연결선 | M, `ai.Enemy.DrawTraversal` |
 
 단서 종류별 색은 [EnemyMemoryComponent.cpp:29](../Source/FPS_BoranagaJin/Private/Characters/Enemies/Cognition/EnemyMemoryComponent.cpp#L29)에서 정한다.
 

@@ -1,8 +1,13 @@
 #include "Objects/DestructibleObject.h"
+#include "Characters/Enemies/Traversal/EnemySurfaceGraphSubsystem.h"
 #include "Objects/FireVisualLibrary.h"
 #include "Objects/FireAreaComponent.h"
+#include "Objects/Fire/FireSubsystem.h"
+#include "Objects/Repair/RepairSubsystem.h"
 #include "DrawDebugHelpers.h"
+#include "Engine/OverlapResult.h"
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Components/SceneComponent.h"
@@ -82,6 +87,7 @@ void ADestructibleObject::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		IntactMesh->TransformUpdated.RemoveAll(this);
 	}
+	if (URepairSubsystem* Repairs = GetWorld() ? GetWorld()->GetSubsystem<URepairSubsystem>() : nullptr) { Repairs->Unregister(this); }
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -384,6 +390,7 @@ void ADestructibleObject::BeginPlay()
 	Super::BeginPlay();
 
 	SynchronizeDestructionMeshTransforms();
+	SetRepairable(bRepairable);
 
 	CurrentHealth = MaxHealth;
 	CurrentDurability = CurrentHealth;
@@ -511,8 +518,12 @@ void ADestructibleObject::BreakObject(const FVector& HitLocation, const FVector&
 	SynchronizeDestructionMeshTransforms();
 	bDestroyed = true;
 	bBrokenMeshHidden = false;
+	// Repairing the wreck is another job than patching it up was.
+	RepairProgress = 0.f;
 	CurrentHealth = 0.f;
 	CurrentDurability = 0.f;
+	// There may be room to crawl now where it was.
+	if (UEnemySurfaceGraphSubsystem* Surfaces = GetWorld()->GetSubsystem<UEnemySurfaceGraphSubsystem>()) { Surfaces->NotifyChanged(GetComponentsBoundingBox()); }
 
 	if (BreakEffect)
 	{
@@ -613,6 +624,7 @@ void ADestructibleObject::StartBurning(AActor* FireCauser)
 	if (bDestroyed) return;
 	if (!bCanBurn) return;
 	if (bBurning) return;
+	if (!UFireSubsystem::CanBurnAt(GetWorld(), GetActorLocation())) return;
 
 	bBurning = true;
 	BurnCauser = FireCauser;
@@ -686,6 +698,21 @@ void ADestructibleObject::StopBurning()
 	}
 }
 
+void ADestructibleObject::UpdateBurnAir(float DeltaSeconds)
+{
+	const float BurnRate = UFireSubsystem::GetBurnRate(GetWorld(), GetActorLocation());
+	if (!bBurning || BurnRate == 1.f) return;
+	// Thin air: the rest of the burning time runs faster.
+	FTimerManager& Timers = GetWorldTimerManager();
+	const float Remaining = Timers.GetTimerRemaining(BurnDurationTimerHandle) - (BurnRate - 1.f) * DeltaSeconds;
+	if (BurnRate <= 0.f || Remaining <= 0.f)
+	{
+		StopBurning();
+		return;
+	}
+	Timers.SetTimer(BurnDurationTimerHandle, this, &ADestructibleObject::StopBurning, Remaining, false);
+}
+
 void ADestructibleObject::ApplyBurnDamage()
 {
 	if (bDestroyed)
@@ -694,9 +721,8 @@ void ADestructibleObject::ApplyBurnDamage()
 		return;
 	}
 
-	EGameDamageType::Fire;
-
 	FDamageParams Damage;
+	Damage.DamageType = EGameDamageType::Fire;
 	Damage.DamageAmount = BurnDamage;
 	Damage.ImpactPoint = GetActorLocation();
 	Damage.HitDirection = FVector::UpVector;
@@ -718,6 +744,7 @@ void ADestructibleObject::BreakStaticMesh(
 	// Position exactly at the intact mesh before enabling rigid-body physics.
 	// Disabled synchronization preserves the designer's independent offset.
 	SynchronizeOneDestructionMesh(BrokenMesh);
+	RememberDebrisHome(BrokenMesh, BrokenMeshHome);
 
 	const bool bSimulatePhysics = ShouldSimulateBrokenStaticMesh();
 	if (!bSimulatePhysics)
@@ -756,6 +783,7 @@ void ADestructibleObject::BreakGeometryCollection(
 
 	// Align the collection's initial transform before Chaos simulates pieces.
 	SynchronizeOneDestructionMesh(FracturedMesh);
+	RememberDebrisHome(FracturedMesh, FracturedMeshHome);
 
 	FracturedMesh->SetVisibility(true);
 	FracturedMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
@@ -876,14 +904,13 @@ void ADestructibleObject::RestoreDestructibleObject()
 	StopBurning();
 	SetLifeSpan(0.f);
 
-	// The Geometry Collection's broken particle transforms are NOT reset by
-	// SetSimulatePhysics(false). Full reuse requires recreating the GC component
-	// (or a version-specific supported dynamic-collection reset path).
 	if (FracturedMesh)
 	{
 		FracturedMesh->SetVisibility(false);
 		FracturedMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		FracturedMesh->SetSimulatePhysics(false);
+		// SetSimulatePhysics(false) leaves the pieces where they flew. Put them together for the next break.
+		if (bDestroyed && FracturedMesh->GetRestCollection()) { FracturedMesh->ResetState(); }
 	}
 	if (BrokenMesh)
 	{
@@ -896,6 +923,9 @@ void ADestructibleObject::RestoreDestructibleObject()
 	CurrentDurability = CurrentHealth;
 	bDestroyed = false;
 	bBrokenMeshHidden = false;
+	RepairProgress = 0.f;
+	ReturnDebrisHome(BrokenMesh, BrokenMeshHome);
+	ReturnDebrisHome(FracturedMesh, FracturedMeshHome);
 	// Physics is off; restore the authored mesh alignment for the next break.
 	SynchronizeDestructionMeshTransforms();
 	SetActorHiddenInGame(false);
@@ -908,6 +938,143 @@ void ADestructibleObject::RestoreDestructibleObject()
 	}
 }
 
+void ADestructibleObject::RememberDebrisHome(USceneComponent* Mesh, TPair<TWeakObjectPtr<USceneComponent>, FTransform>& Home) const
+{
+	if (Mesh->GetAttachParent()) { Home = { Mesh->GetAttachParent(), Mesh->GetRelativeTransform() }; }
+}
+
+void ADestructibleObject::ReturnDebrisHome(USceneComponent* Mesh, const TPair<TWeakObjectPtr<USceneComponent>, FTransform>& Home) const
+{
+	if (!IsValid(Mesh) || Mesh->GetAttachParent() || !Home.Key.IsValid()) { return; }
+	Mesh->AttachToComponent(Home.Key.Get(), FAttachmentTransformRules::KeepRelativeTransform);
+	Mesh->SetRelativeTransform(Home.Value, false, nullptr, ETeleportType::TeleportPhysics);
+}
+
+#pragma region Repair
+void ADestructibleObject::SetRepairable(bool bNewRepairable)
+{
+	bRepairable = bNewRepairable;
+	URepairSubsystem* Repairs = GetWorld() ? GetWorld()->GetSubsystem<URepairSubsystem>() : nullptr;
+	if (!Repairs) { return; }
+	if (bRepairable) { Repairs->Register(this); }
+	else { Repairs->Unregister(this); }
+}
+
+EDestructibleRepairState ADestructibleObject::GetRepairState() const
+{
+	if (!bRepairable || !bIsDestructible) { return EDestructibleRepairState::None; }
+	if (bDestroyed)
+	{
+		return RepairSettings.bCanRepairDestroyed && !bDestroyActorAfterBreak ? EDestructibleRepairState::Destroyed : EDestructibleRepairState::None;
+	}
+	return RepairSettings.bCanRepairDamaged && HasRepairableDamage() ? EDestructibleRepairState::Damaged : EDestructibleRepairState::None;
+}
+
+bool ADestructibleObject::HasRepairableDamage() const
+{
+	return CurrentHealth < MaxHealth * RepairSettings.DamagedThreshold;
+}
+
+bool ADestructibleObject::CanRepairNow(FText& OutReason) const
+{
+	if (bBurning)
+	{
+		OutReason = FText::FromString(TEXT("\uBD88\uC744 \uBA3C\uC800 \uAEBC\uC57C \uD569\uB2C8\uB2E4"));
+		return false;
+	}
+	return true;
+}
+
+namespace
+{
+	/** The box of the intact mesh around the location of the component, turned like the component. */
+	bool GetRepairBody(const UStaticMeshComponent* Mesh, FTransform& OutTransform, FBox& OutBox)
+	{
+		if (!IsValid(Mesh) || !Mesh->GetStaticMesh()) { return false; }
+		const FVector Scale = Mesh->GetComponentScale();
+		const FBox Box = Mesh->GetStaticMesh()->GetBoundingBox();
+		OutBox = FBox(ForceInit);
+		OutBox += Box.Min * Scale;
+		OutBox += Box.Max * Scale;
+		OutTransform = FTransform(Mesh->GetComponentQuat(), Mesh->GetComponentLocation());
+		return true;
+	}
+}
+
+FVector ADestructibleObject::GetRepairPoint(const FVector& ViewLocation) const
+{
+	FVector Point = GetActorLocation();
+	FTransform Body;
+	FBox Box;
+	if (GetRepairBody(IntactMesh, Body, Box))
+	{
+		// The middle, but along a long object the part in front of the player.
+		constexpr double Rim = 75.0;
+		const FVector Room = (Box.GetExtent() - FVector(Rim)).ComponentMax(FVector::ZeroVector);
+		const FVector Local = Body.InverseTransformPosition(ViewLocation) - Box.GetCenter();
+		Point = Body.TransformPosition(Box.GetCenter() + FVector(FMath::Clamp(Local.X, -Room.X, Room.X),
+			FMath::Clamp(Local.Y, -Room.Y, Room.Y), FMath::Clamp(Local.Z, -Room.Z, Room.Z)));
+	}
+	return Point + GetActorQuat().RotateVector(RepairSettings.RepairPointOffset);
+}
+
+bool ADestructibleObject::IsNearForRepair(const FVector& ViewLocation) const
+{
+	return FVector::DistSquared(GetRepairPoint(ViewLocation), ViewLocation) <= FMath::Square(double(RepairSettings.Reach));
+}
+
+bool ADestructibleObject::IsRepairBodyHit(const FVector& Start, const FVector& End) const
+{
+	FTransform Body;
+	FBox Box;
+	if (!GetRepairBody(IntactMesh, Body, Box)) { return false; }
+	const FVector LocalStart = Body.InverseTransformPosition(Start);
+	const FVector LocalEnd = Body.InverseTransformPosition(End);
+	return Box.IsInside(LocalStart) || FMath::LineBoxIntersection(Box, LocalStart, LocalEnd, LocalEnd - LocalStart);
+}
+
+float ADestructibleObject::GetRepairViewRadius() const
+{
+	FTransform Body;
+	FBox Box;
+	return GetRepairBody(IntactMesh, Body, Box) ? float(Box.GetExtent().Size()) : 50.f;
+}
+
+bool ADestructibleObject::IsRepairSpaceOccupied() const
+{
+	FTransform Body;
+	FBox Box;
+	// A mesh that stayed is in nobody's way.
+	if (!bDestroyed || !GetWorld() || ShouldKeepIntactMeshAfterBreak() || !GetRepairBody(IntactMesh, Body, Box)) { return false; }
+	const FVector Extent = (Box.GetExtent() - FVector(3.0)).ComponentMax(FVector(1.0));
+	TArray<FOverlapResult> Overlaps;
+	GetWorld()->OverlapMultiByObjectType(Overlaps, Body.TransformPosition(Box.GetCenter()), Body.GetRotation(),
+		FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllDynamicObjects), FCollisionShape::MakeBox(Extent),
+		FCollisionQueryParams(SCENE_QUERY_STAT(RepairSpace), false, this));
+	return Overlaps.ContainsByPredicate([](const FOverlapResult& Overlap) { return Cast<APawn>(Overlap.GetActor()) != nullptr; });
+}
+
+const UStaticMeshComponent* ADestructibleObject::GetMissingRepairMesh() const
+{
+	return bDestroyed && IsValid(IntactMesh) && IntactMesh->GetStaticMesh() && !IntactMesh->GetVisibleFlag() ? IntactMesh : nullptr;
+}
+
+bool ADestructibleObject::CompleteRepair()
+{
+	const EDestructibleRepairState State = GetRepairState();
+	if (State == EDestructibleRepairState::None || !HasAuthority()) { return false; }
+	if (State == EDestructibleRepairState::Destroyed) { RestoreDestructibleObject(); }
+	else
+	{
+		CurrentHealth = MaxHealth;
+		CurrentDurability = CurrentHealth;
+		HandleDamageRepaired();
+	}
+	RepairProgress = 0.f;
+	ReceiveRepaired(State == EDestructibleRepairState::Destroyed);
+	return true;
+}
+#pragma endregion
 
 void ADestructibleObject::DrawDurabilityDebug(const FVector& ViewerLocation,
 	float MaxDistance, float HeightOffset, float FontScale)

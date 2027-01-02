@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "BaseUIWidget.h"
 #include "Items/ItemName.h"
+#include "Styling/SlateBrush.h"
+#include "UI/WheelStyle.h"
 #include "InventorySlotWidget.generated.h"
 
 class UInventoryUIWidget;
@@ -17,6 +19,7 @@ class UImage;
 class UOverlay;
 class UCanvasPanel;
 class UCanvasPanelSlot;
+class UBorder;
 
 class UItemToolWidget;
 
@@ -28,6 +31,7 @@ public:
 	virtual void NativePreConstruct() override;
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 	virtual FReply NativeOnPreviewMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 	virtual void NativeOnDragDetected(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent, UDragDropOperation*& OutOperation) override;
@@ -118,6 +122,33 @@ protected:
 	FLinearColor DefaultSlotColor = FLinearColor::White;
 #pragma endregion
 
+#pragma region Look
+public:
+	/** Fill of the slot under the mouse or with an open item tool. Same as the sector picked in the throwable weapon wheel. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory|Look")
+	FLinearColor HighlightColor = WheelStyle::ToBrushColor(WheelStyle::Highlight);
+	/** Outline of the item in the selected quick slot. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory|Look")
+	FLinearColor EquippedColor = WheelStyle::ToBrushColor(WheelStyle::Equipped);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory|Look", meta = (ClampMin = "0.0"))
+	float EquippedOutlineWidth = 3.f;
+
+	bool IsHighlighted() const { return bShownHighlighted; }
+	bool IsShownEquipped() const { return bShownEquipped; }
+
+private:
+	/** The border inside ButtonInventorySlot. Its look in the Blueprint is the normal look of the slot. */
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> SlotBackground;
+	FSlateBrush NormalBrush;
+	FLinearColor NormalColor = FLinearColor::White;
+	bool bShownHighlighted = false;
+	bool bShownEquipped = false;
+
+	bool IsInSelectedQuickSlot() const;
+	void RefreshSlotLook();
+#pragma endregion
+
 protected:
 	bool bMouseHoveredOnSlotWidget = false;
 	bool bHasItem = false;
@@ -156,4 +187,8 @@ protected:
 	void OnReplaceBatteryRequested();
 	/** Shows the battery button of an open or opening tool only if the item needs it. */
 	void RefreshToolActions();
+	/** The item the tool is about, normally the one in the slot. */
+	virtual const AItem* GetToolItem() const { return CurrentItem.Get(); }
+	/** True: the tool only opens for a battery replacement and has no other buttons. */
+	virtual bool IsToolForBatteryOnly() const { return false; }
 };

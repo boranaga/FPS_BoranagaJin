@@ -24,6 +24,7 @@
 #include "UI/ItemToolWidget.h"
 #include "UI/PickupNoticeWidget.h"
 #include "Blueprint/WidgetTree.h"
+#include "Components/TextBlock.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -464,6 +465,35 @@ bool FInventoryBatteryButtonTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+INVENTORY_TEST(FInventoryItemToolNameTest, "ItemToolShowsItemName")
+bool FInventoryItemToolNameTest::RunTest(const FString& Parameters)
+{
+	InventorySystemTests::FScope Scope;
+	UClass* ToolClass = LoadClass<UItemToolWidget>(nullptr, TEXT("/Game/BORANAGA/UI/WBP_ItemTool.WBP_ItemTool_C"));
+	UItemToolWidget* Tool = ToolClass ? CreateWidget<UItemToolWidget>(Scope.World, ToolClass) : nullptr;
+	if (!TestTrue(TEXT("Tool with a name text"), Tool && Tool->TxtItemName)) return false;
+	const TSharedRef<SWidget> Slate = Tool->TakeWidget();
+
+	const TPair<const TCHAR*, const TCHAR*> Expected[] =
+	{
+		{ TEXT("BP_GasMaskItem"), TEXT("Gas Mask") },
+		{ TEXT("BP_FlashlightItem"), TEXT("FlashLight") },
+		{ TEXT("BP_RedDotSightItem"), TEXT("Red Dot Sight") },
+		{ TEXT("BP_WeaponSuppressorAttachmentItem"), TEXT("Suppressor") },
+	};
+	for (const TPair<const TCHAR*, const TCHAR*>& Entry : Expected)
+	{
+		const UClass* ItemClass = LoadClass<AItem>(nullptr, *FString::Printf(TEXT("/Game/BORANAGA/Items/%s.%s_C"), Entry.Key, Entry.Key));
+		if (!TestNotNull(Entry.Key, ItemClass)) continue;
+		Tool->SetItemName(ItemClass->GetDefaultObject<AItem>()->GetItemDisplayName());
+		TestEqual(Entry.Key, Tool->TxtItemName->GetText().ToString(), FString(Entry.Value));
+		Tool->ForceLayoutPrepass();
+		TestTrue(TEXT("Name fits in the tool"), Tool->TxtItemName->GetDesiredSize().X > 0.f && Tool->TxtItemName->GetDesiredSize().X <= Tool->GetToolDesiredSize().X);
+		AddInfo(FString::Printf(TEXT("%s: text %s, tool %s"), Entry.Value, *Tool->TxtItemName->GetDesiredSize().ToString(), *Tool->GetToolDesiredSize().ToString()));
+	}
+	return true;
+}
+
 INVENTORY_TEST(FInventoryOffHandTest, "OffHandFlashlight")
 bool FInventoryOffHandTest::RunTest(const FString& Parameters)
 {
@@ -854,6 +884,68 @@ bool FInventoryDropLocationTest::RunTest(const FString& Parameters)
 	const FVector Offset = Dropped->GetActorLocation() - Origin;
 	TestTrue(TEXT("In front of the wall"), FVector::DotProduct(Offset, Forward) < 60.f);
 	TestEqual(TEXT("On the floor"), Offset.Z, -200., 1.);
+	return true;
+}
+
+INVENTORY_TEST(FInventoryDropOverlapTest, "DroppedItemsDoNotOverlap")
+bool FInventoryDropOverlapTest::RunTest(const FString& Parameters)
+{
+	// 0: 넓은 바닥, 1: 돌아서며 버리기, 2: 양쪽 벽 사이가 140cm인 복도
+	for (int32 Case = 0; Case < 3; ++Case)
+	{
+		InventorySystemTests::FScope Scope;
+		if (!TestNotNull(TEXT("Inventory"), Scope.Inventory)) return false;
+		const FVector Origin = Scope.Character->GetActorLocation();
+		Scope.SpawnBox(Origin - FVector(0.f, 0.f, 105.f), FVector(2000.f, 2000.f, 10.f));
+		if (Case == 2)
+		{
+			Scope.SpawnBox(Origin + FVector(0.f, 75.f, 0.f), FVector(1000.f, 10.f, 200.f));
+			Scope.SpawnBox(Origin - FVector(0.f, 75.f, 0.f), FVector(1000.f, 10.f, 200.f));
+		}
+
+		TArray<AItemPickUp*> Dropped;
+		const auto DropNew = [&](const TCHAR* Path, const TCHAR* Bag)
+		{
+			if (Case == 1) Scope.Character->SetActorRotation(FRotator(0.f, Dropped.Num() * 25.f, 0.f));
+			TestTrue(TEXT("Picked up"), Scope.PickUp(Path));
+			Scope.Tick(3.f);
+			Scope.Drop(Bag, 0);
+			int32 Count = 0;
+			for (TActorIterator<AItemPickUp> It(Scope.World); It; ++It)
+			{
+				if (!It->IsActiveInPool() || !It->HasDroppedItemState()) continue;
+				++Count;
+				Dropped.AddUnique(*It);
+			}
+			TestEqual(TEXT("One more on the floor"), Count, Dropped.Num());
+		};
+		for (int32 Round = 0; Round < 2; ++Round)
+		{
+			DropNew(InventorySystemTests::Rifle, TEXT("PrimaryWeaponInventory"));
+			DropNew(InventorySystemTests::Pistol, TEXT("SecondaryWeaponInventory"));
+			DropNew(InventorySystemTests::Chip, TEXT("ItemInventory"));
+			DropNew(InventorySystemTests::Battery, TEXT("ItemInventory"));
+		}
+		TestEqual(TEXT("Everything dropped"), Dropped.Num(), 8);
+
+		for (int32 A = 0; A < Dropped.Num(); ++A)
+		{
+			const FVector Location = Dropped[A]->GetActorLocation();
+			const FString Name = FString::Printf(TEXT("Case %d, item %d %s at %s"), Case, A, *Dropped[A]->GetName(), *(Location - Origin).ToString());
+			AddInfo(Name);
+			TestTrue(Name + TEXT(": close to the player"), FVector::Dist2D(Location, Origin) < 151.0);
+			TestEqual(Name + TEXT(": on the floor"), Location.Z - Origin.Z, -100.0, 1.0);
+			const FBox Box = Dropped[A]->GetItemBox().TransformBy(FTransform(Dropped[A]->GetActorQuat(), Location));
+			if (Case == 2) TestTrue(Name + TEXT(": between the walls"), Box.Min.Y > Origin.Y - 70.5 && Box.Max.Y < Origin.Y + 70.5);
+			for (int32 B = A + 1; B < Dropped.Num(); ++B)
+			{
+				TestFalse(Name + TEXT(" overlaps ") + Dropped[B]->GetName(), Dropped[A]->WouldOverlapPickup(Location, *Dropped[B]));
+				// 돌아서지 않았으면 모두 축에 나란하므로 따로 계산한 상자로도 확인한다.
+				const FBox Other = Dropped[B]->GetItemBox().TransformBy(FTransform(Dropped[B]->GetActorQuat(), Dropped[B]->GetActorLocation()));
+				if (Case != 1) TestFalse(Name + TEXT(" box overlaps ") + Dropped[B]->GetName(), Box.IntersectXY(Other));
+			}
+		}
+	}
 	return true;
 }
 

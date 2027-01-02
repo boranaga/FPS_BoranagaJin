@@ -6,6 +6,7 @@
 #include "Characters/Enemies/EnemyStateMachineComponent.h"
 #include "Characters/HealthComponent.h"
 #include "Characters/StaminaComponent.h"
+#include "SoundSystem/EnemyBreathingComponent.h"
 
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
@@ -74,7 +75,20 @@ void UEnemyDebugPanelSubsystem::DescribeEnemy(const AEnemyBase& Enemy, TArray<FS
 		OutLines.Add(StateLine);
 	}
 
+	if (const FString Way = StateMachine->DescribeTraversal(); !Way.IsEmpty()) { OutLines.Add(TEXT("Climb     ") + Way); }
+	if (const FString Look = StateMachine->DescribeCabinetSearch(); !Look.IsEmpty()) { OutLines.Add(TEXT("Cabinet   ") + Look); }
+	if (const FString Blow = StateMachine->DescribeAttack(); !Blow.IsEmpty()) { OutLines.Add(TEXT("Attack    ") + Blow); }
+	if (const FString Machine = StateMachine->DescribeMachineAction(); !Machine.IsEmpty()) { OutLines.Add(TEXT("Machine   ") + Machine); }
 	if (StateMachine->IsOpeningDoor()) { OutLines.Add(TEXT("Door      ") + StateMachine->DescribeDoorOpen()); }
+	if (StateMachine->IsGasBlind() || StateMachine->IsGasPanicking()) { OutLines.Add(StateMachine->IsGasPanicking() ? TEXT("Gas       panic") : TEXT("Gas       blind")); }
+	if (const FString Hurt = StateMachine->DescribeHitReaction(); !Hurt.IsEmpty()) { OutLines.Add(TEXT("Hit       ") + Hurt); }
+	if (StateMachine->IsAimDodging()) { OutLines.Add(TEXT("Aim       dodging")); }
+	else if (StateMachine->GetAimNotice() > 0.f) { OutLines.Add(FString::Printf(TEXT("Aim       noticed %.0f%%"), StateMachine->GetAimNotice() * 100.f)); }
+
+	if (StateMachine->IsTargetCurrentlyVisible() && StateMachine->IsStrategicModeActive())
+	{
+		OutLines.Add(FString::Printf(TEXT("Gaze      %.0f deg  %s"), StateMachine->GetGaze().Angle, *StateMachine->DescribeCreep()));
+	}
 
 	const UHealthComponent* Health = Enemy.FindComponentByClass<UHealthComponent>();
 	const UStaminaComponent* Stamina = Enemy.FindComponentByClass<UStaminaComponent>();
@@ -82,6 +96,11 @@ void UEnemyDebugPanelSubsystem::DescribeEnemy(const AEnemyBase& Enemy, TArray<FS
 	{
 		OutLines.Add(FString::Printf(TEXT("HP / ST   %.0f/%.0f   %.0f/%.0f"), Health->GetCurrentHealth(), Health->GetMaxHealth(),
 			Stamina->GetCurrentStamina(), Stamina->GetMaxStamina()));
+	}
+
+	if (const UEnemyBreathingComponent* Breathing = Enemy.GetBreathingComponent())
+	{
+		OutLines.Add(TEXT("Breath    ") + Breathing->DescribeBreath());
 	}
 
 	if (!StateMachine->IsStrategicModeActive())

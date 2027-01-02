@@ -4,7 +4,7 @@
 
 ## 1. 개요
 
-발전기가 고장 나면(현재는 **파괴된 경우만**) 발전기에 지정된 `ADestructibleLight`들의 전력 공급이 끊겨 빛이 꺼지고, 같은 호출 안에서 지정된 비상등들이 켜진다.
+발전기가 파괴되거나 플레이어가 패널로 끄면(2027-01-02, [PowerSwitchPanel.md](PowerSwitchPanel.md)) 발전기에 지정된 `ADestructibleLight`들의 전력 공급이 끊겨 빛이 꺼지고, 같은 호출 안에서 지정된 비상등들이 켜진다.
 
 - 꺼지는 조명은 **파괴되지 않는다.** 체력, 메시, 스위치 상태(`bLightEnabled`)는 그대로이고 전력(`bHasExternalPower`)만 `false`가 된다.
 - 비상등은 자체 배터리로 동작한다는 컨셉이라 외부 전력의 영향을 받지 않는다.
@@ -51,6 +51,8 @@ ADestructibleObject
 | Generator\|Links | `PoweredRooms` (인스턴스 전용) | 이 발전기가 전력을 공급하는 `ARoom` 목록. 등록하면 각 Room의 `RoomLights`가 `PoweredLights`에, `EmergencyLights`가 이 발전기의 `EmergencyLights`에 바로 들어간다. 아래 "Room 단위 지정" 참고 |
 | Generator\|Links | `PoweredLights` (인스턴스 전용) | 이 발전기가 전력을 공급하는 `ADestructibleLight` 목록. 레벨에서 스포이드로 지정 |
 | Generator\|Links | `PoweredElevators` (인스턴스 전용) | 이 발전기가 전력을 공급하는 `ADestructibleElevator` 목록. 정전되면 그 자리에 멈춘다. [DestructibleElevator.md](DestructibleElevator.md) 참고 |
+| Generator\|Links | `PoweredTemperatureRegulators` (인스턴스 전용) | 이 발전기가 전력을 공급하는 `ATemperatureRegulator` 목록. 정전되면 장치가 멈추고 장치가 맡은 방들이 식는다. `PoweredRooms`는 온도에 영향을 주지 않는다. [TemperatureRegulator_Design.md](TemperatureRegulator_Design.md) 참고 |
+| Generator\|Links | `PoweredElectricWires` (인스턴스 전용) | 이 발전기가 전력을 공급하는 `ADestructibleElectricWire` 목록. 정전되면 끊어진 전깃줄의 스파크와 감전이 멈춘다. `PoweredRooms`는 전깃줄에 영향을 주지 않는다. [DestructibleElectricWire.md](DestructibleElectricWire.md) 참고 |
 | Generator\|Links | `EmergencyLights` (인스턴스 전용) | 고장 시 켜질 `AEmergencyLight` 목록 |
 | Generator | `bStartsPowered` (기본 true) | false면 레벨 시작부터 정전 상태(조명 꺼짐, 비상등 켜짐) |
 | Generator | `bIsPowered` (읽기 전용, SaveGame) | 현재 전력 상태 |
@@ -63,7 +65,7 @@ ADestructibleObject
 
 | 함수 | 설명 |
 |---|---|
-| `SetGeneratorPowered(bool)` | 전력 상태 변경. 파괴된 발전기는 켤 수 없다(경고 로그). 파괴 외의 고장 원인(스위치, 연료, 이벤트)을 나중에 붙일 때 이 함수를 호출하면 된다 |
+| `SetGeneratorPowered(bool)` | 전력 상태 변경. 파괴된 발전기는 켤 수 없다(경고 로그). 플레이어의 `ON` / `OFF` 패널이 이 함수를 쓴다. 다른 고장 원인(연료, 이벤트)을 나중에 붙일 때 이 함수를 호출하면 된다 |
 | `IsGeneratorPowered()` | 현재 전력 상태 |
 | `ApplyPowerStateToLinkedActors()` | 현재 상태를 연결된 조명에 다시 보낸다 |
 | `OnPowerChanged` (이벤트) | `(Generator, bPowered)`. 상태가 실제로 바뀔 때만 브로드캐스트. 경보, 문 잠금 해제 같은 연출 연결용 |
@@ -126,6 +128,6 @@ ADestructibleObject
 - **확인 범위**: 에디터 타깃 빌드 성공(새 파일에서 경고 없음)까지 확인했다. PIE와 세이브/로드는 직접 확인하지 못했다. Room 단위 지정(2026-12-23)은 LV_Boranaga_5에서 헤드리스로 확인했다: Room 2개 등록 시 두 Room 조명과 비상등이 들어가고, 하나를 빼면 그 Room 조명만 빠지며 손으로 넣은 조명은 남고, 버튼으로 다시 동기화된다(맵은 저장하지 않음). BeginPlay 합치기는 PIE에서 확인하지 못했다.
 - BP 에셋(발전기, 비상등)과 레벨 배치는 아직 없다. 위 6절대로 만들어야 한다.
 - 한 조명을 여러 발전기에 지정하면 마지막으로 상태를 보낸 발전기가 이긴다(전력 합산 없음). 필요하면 조명 쪽에 공급원 카운트를 두는 방식으로 확장할 수 있다.
-- 고장 원인은 파괴만 연결했다. 다른 원인은 `SetGeneratorPowered(false)`를 호출하면 된다.
+- 전력이 끊기는 원인은 파괴와 플레이어의 패널 조작이다. 다른 원인은 `SetGeneratorPowered(false)`를 호출하면 된다.
 - 정전과 비상등 점등 사이 지연(예: 1초 후 켜짐), 비상등 점멸 패턴, 에디터에서 연결선 표시는 구현하지 않았다.
 - `SoundID.h`에 `Generator_Start` / `Generator_Stop`이 있지만, 기존 `ADestructibleObject`처럼 `USoundBase`를 직접 지정하는 방식으로 만들었다.

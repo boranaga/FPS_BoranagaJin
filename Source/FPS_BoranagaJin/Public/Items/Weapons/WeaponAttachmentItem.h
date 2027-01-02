@@ -22,6 +22,9 @@ public:
     UFUNCTION(BlueprintPure, Category = "Weapon Attachment")
     AWeapon* GetMountedWeapon() const;
 
+    /** All attachments share one EItemName, so the name comes from the ItemID, such as RedDotSight. */
+    virtual FText GetItemDisplayName() const override;
+
     virtual void OnActivateFromPool() override;
     virtual void OnDeactivateToPool() override;
 

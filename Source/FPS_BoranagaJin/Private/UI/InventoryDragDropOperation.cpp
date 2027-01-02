@@ -31,6 +31,11 @@ EWeaponAttachmentSlot UInventoryDragDropOperation::GetSourceAttachmentSlot() con
     return Attachment ? Attachment->GetSlotType() : EWeaponAttachmentSlot::None;
 }
 
+bool UInventoryDragDropOperation::IsFromAttachmentSlot(const UWeaponAttachmentSlotWidget* Attachment) const
+{
+    return bAttachmentDrag && SourceAttachment.Get() == Attachment;
+}
+
 UInventoryUIWidget* UInventoryDragDropOperation::GetSourceInventory() const { return SourceInventory.Get(); }
 
 bool UInventoryDragDropOperation::IsSourceValid() const

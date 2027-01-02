@@ -1,7 +1,10 @@
 #include "Items/Weapons/Weapon.h"
 #include "Items/Weapons/WeaponAttachmentItem.h"
 #include "Items/Weapons/WeaponLightAttachmentItem.h"
+#include "Items/Weapons/WeaponOpticAttachmentItem.h"
+#include "Items/Weapons/WeaponSuppressorAttachmentItem.h"
 #include "Characters/Player/CharacterPlayer.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Items/InventorySystemComponent.h"
 #include "UI/WeaponInventorySlotWidget.h"
 
@@ -16,6 +19,18 @@ bool AWeapon::TryToggleMountedLight()
     if (!IsValid(Light)) return false;
     Light->ToggleLight();
     return true;
+}
+
+bool AWeapon::NeedsBatteryReplacement() const
+{
+    const AWeaponAttachmentItem* Light = GetMountedAttachment(EWeaponAttachmentSlot::Light);
+    return Light && Light->NeedsBatteryReplacement();
+}
+
+bool AWeapon::ReplaceBatteryByCharge(float NewBatteryCharge)
+{
+    AWeaponAttachmentItem* Light = GetMountedAttachment(EWeaponAttachmentSlot::Light);
+    return Light && Light->ReplaceBatteryByCharge(NewBatteryCharge);
 }
 
 void AWeapon::RefreshAttachmentPresentation()
@@ -35,18 +50,72 @@ AWeaponAttachmentItem* AWeapon::GetMountedAttachment(EWeaponAttachmentSlot SlotT
     return Item && IsValid(Item->Get()) ? Item->Get() : nullptr;
 }
 
+const AWeaponSuppressorAttachmentItem* AWeapon::GetMountedSuppressor() const
+{
+    return Cast<AWeaponSuppressorAttachmentItem>(GetMountedAttachment(EWeaponAttachmentSlot::Muzzle));
+}
+
+const AWeaponOpticAttachmentItem* AWeapon::GetMountedOptic() const
+{
+    return Cast<AWeaponOpticAttachmentItem>(GetMountedAttachment(EWeaponAttachmentSlot::Optic));
+}
+
+bool AWeapon::GetSightTransform(FTransform& OutTransform) const
+{
+    if (const AWeaponOpticAttachmentItem* Optic = GetMountedOptic())
+    {
+        OutTransform = Optic->GetSightTransform();
+        return true;
+    }
+    const FName SocketName = AdsSettings.AimSocketName.IsNone() ? FName(TEXT("Aim")) : AdsSettings.AimSocketName;
+    if (!IsValid(WeaponMesh) || !WeaponMesh->DoesSocketExist(SocketName)) return false;
+    OutTransform = WeaponMesh->GetSocketTransform(SocketName);
+    return true;
+}
+
+void AWeapon::RefreshBuiltInSight()
+{
+    if (ComponentsHiddenByOptic.IsEmpty()) return;
+    const bool bHide = GetMountedOptic() != nullptr;
+    TInlineComponentArray<USceneComponent*> Components(this);
+    for (USceneComponent* Component : Components)
+    {
+        // Not SetVisibility: that belongs to equipping and storing the weapon.
+        if (ComponentsHiddenByOptic.Contains(Component->GetFName())) Component->SetHiddenInGame(bHide);
+    }
+}
+
+void AWeapon::HandleOpticChanged()
+{
+    RefreshBuiltInSight();
+    if (bIsZoomIn) ZoomOut();
+    if (InputActionBindingHandles.IsEmpty()) return;
+    ResetInputActionBinding();
+    SetInputActionBinding();
+}
+
 TSubclassOf<UWeaponInventorySlotWidget> AWeapon::GetInventorySlotWidgetOverride() const
 {
     return InventorySlotWidgetOverride;
 }
 
+bool AWeapon::CanMountAttachment(EWeaponAttachmentSlot SlotType, const AWeaponAttachmentItem* Item) const
+{
+    if (!IsAttachmentSlotEnabled(SlotType) || !IsValid(Item) || Item->GetAttachmentSlotType() != SlotType) return false;
+    const AWeaponOpticAttachmentItem* Optic = Cast<AWeaponOpticAttachmentItem>(Item);
+    if (Optic && Optic->Magnification > MaxOpticMagnification + KINDA_SMALL_NUMBER) return false;
+    const USkeletalMeshComponent* Mesh = WeaponMesh;
+    const FName SocketName = AttachmentSockets.FindChecked(SlotType);
+    return IsValid(Mesh) && Mesh->IsRegistered() && (SocketName.IsNone() || Mesh->DoesSocketExist(SocketName));
+}
+
 bool AWeapon::TryMountAttachment(EWeaponAttachmentSlot SlotType, AWeaponAttachmentItem* Item)
 {
-    if (!IsAttachmentSlotEnabled(SlotType) || !IsValid(Item) || Item->GetAttachmentSlotType() != SlotType ||
-        !Item->MountToWeapon(this, AttachmentSockets.FindChecked(SlotType))) return false;
+    if (!CanMountAttachment(SlotType, Item) || !Item->MountToWeapon(this, AttachmentSockets.FindChecked(SlotType))) return false;
 
     RemoveAttachment(SlotType);
     MountedAttachments.Add(SlotType, Item);
+    if (SlotType == EWeaponAttachmentSlot::Optic) HandleOpticChanged();
     return true;
 }
 
@@ -55,6 +124,7 @@ AWeaponAttachmentItem* AWeapon::RemoveAttachment(EWeaponAttachmentSlot SlotType)
     AWeaponAttachmentItem* Item = GetMountedAttachment(SlotType);
     MountedAttachments.Remove(SlotType);
     if (Item) Item->DetachFromWeapon();
+    if (Item && SlotType == EWeaponAttachmentSlot::Optic) HandleOpticChanged();
     return Item;
 }
 
@@ -62,6 +132,7 @@ void AWeapon::ReleaseAttachments()
 {
     TMap<EWeaponAttachmentSlot, TObjectPtr<AWeaponAttachmentItem>> Released = MoveTemp(MountedAttachments);
     MountedAttachments.Reset();
+    RefreshBuiltInSight();
     for (const auto& Entry : Released)
     {
         if (AWeaponAttachmentItem* Item = Entry.Value.Get(); IsValid(Item))

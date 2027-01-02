@@ -21,6 +21,8 @@
 
 ADestructibleDoor::ADestructibleDoor()
 {
+	bRepairable = true;
+	RepairSettings = FRepairSettings(3.f, 1, 8.f, 2);
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.bStartWithTickEnabled = false;
 
@@ -247,14 +249,14 @@ void ADestructibleDoor::UpdateNavLink()
 	if (NavLinkFront == NavLinkBack || !IsValid(SceneRoot)) { return; }
 
 	const FVector Front = SceneRoot->GetComponentTransform().TransformVectorNoScale(NavLinkFront - NavLinkBack);
-	bool bFront = false;
-	bool bBack = false;
+	bool bFront = IsAutomatic();
+	bool bBack = bFront;
 	for (const TWeakObjectPtr<ADoorControlPanel>& Entry : ControlPanels)
 	{
 		if (!Entry.IsValid()) { continue; }
 		(FVector::DotProduct(Entry->GetActorForwardVector(), Front) > 0.0 ? bFront : bBack) = true;
 	}
-	if (!SupportsControlPanel() || (!bFront && !bBack))
+	if ((!SupportsControlPanel() && !IsAutomatic()) || (!bFront && !bBack))
 	{
 		if (NavLink) { NavLink->DestroyComponent(); }
 		NavLink = nullptr;
@@ -435,10 +437,11 @@ void ADestructibleDoor::SetDoorOpen(bool bOpen)
 {
 	// All OpenDoor/CloseDoor/ToggleDoor requests reach this setter.
 	// Ignore new requests until the current movement completes.
-	if (bDestroyed || bIsMoving || !IsValid(DoorPivot) || bIsOpen == bOpen || (bOpen && bEmergencyLocked))
+	if (bDestroyed || (bIsMoving && !CanReverseMovement(bOpen)) || !IsValid(DoorPivot) || bIsOpen == bOpen || (bOpen && bEmergencyLocked))
 	{
 		return;
 	}
+	if (bIsMoving) { StopDoorSound(); }
 
 	// bIsOpen represents the requested target while interpolation is running.
 	bIsOpen = bOpen;
@@ -695,6 +698,12 @@ void ADestructibleDoor::OnAfterLoad()
 void ADestructibleDoor::RestoreDestructibleObject()
 {
 	Super::RestoreDestructibleObject();
+	// A door that broke on its way comes back at the end of it.
+	if (HasActorBegunPlay() && IsValid(DoorPivot))
+	{
+		if (DoorOpenType == EDoorOpenType::Slide) { DoorPivot->SetRelativeLocation(GetTargetLocation()); }
+		else { DoorPivot->SetRelativeRotation(GetTargetRotation()); }
+	}
 	if (bClearBrokenDoorPath && IsValid(IntactMesh))
 		IntactMesh->SetCanEverAffectNavigation(bInitialIntactNavigationRelevant);
 	if (IsValid(BrokenMesh)) BrokenMesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);

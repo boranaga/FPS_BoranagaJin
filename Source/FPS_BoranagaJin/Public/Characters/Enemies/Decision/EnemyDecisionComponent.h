@@ -36,6 +36,9 @@ public:
 	/** Runs one evaluation right away (tests, debug). Returns the chosen strategy. */
 	EEnemyStrategy EvaluateNow();
 
+	/** The player looked at the Enemy and turned away: replaces the current plan at once (12.29). */
+	bool StartCreep();
+
 	/** Stop timers and release reservations; called on death before the memory. */
 	void ShutdownAI();
 
@@ -61,6 +64,12 @@ public:
 	void ScanEnvironment();
 	/** Best action on an object in view now; false when none is worth anything. */
 	bool FindBestEnvironmentOffer(FEnemyEnvironmentOffer& OutOffer, float& OutScore) const;
+	/** Goes to turn a known generator or temperature regulator off or on, if one is worth it now (12.44). */
+	bool TryStartMachineAction();
+	/** The best known panel for this, with a place to stand in front of it. bOnlyPlayers: turns on only what the player turned off. */
+	bool FindMachineOffer(bool bTurnOn, FEnemyEnvironmentOffer& OutOffer, bool bOnlyPlayers = false) const;
+	/** Chance that the player is or soon will be in a room of this machine. 0 without a lead. */
+	float GetPlayerChanceAt(const AActor* Machine) const;
 	/** A room's danger counts only when the Enemy is in it or next to it (5-6). */
 	bool ObserveRoomHazard(FName RoomNode, float Hazard01);
 	static float ComputeRoomHazard01(const ARoom* Room);
@@ -95,7 +104,9 @@ private:
 	void HandlePlanFinished(int32 PlanId, EEnemyPlanResult Result);
 	bool CacheComponents();
 	bool ShouldArbitrate() const;
-	bool SubmitStrategy(EEnemyStrategy Strategy, const FEnemyDecisionContext& Context);
+	/** GivenOffer: ManipulateEnvironment uses this one instead of looking for the best. */
+	bool SubmitStrategy(EEnemyStrategy Strategy, const FEnemyDecisionContext& Context, const FEnemyEnvironmentOffer* GivenOffer = nullptr);
+	void NoteMachinePlanFinished(const AActor* Target, EEnemyPlanResult Result);
 	AEnemyTacticalPoint* FindAmbushPoint(float* OutExpectedEncounter) const;
 	AEnemyTacticalPoint* FindObservePoint() const;
 	bool FindRetreatGoal(FVector& OutGoal, AEnemyTacticalPoint** OutPoint) const;
@@ -106,6 +117,8 @@ private:
 	/** A deception or an environment action is mid-sequence: no re-evaluation. */
 	bool IsRunningScriptedPlan() const;
 	bool IsHazardousNode(FName NodeId) const;
+	/** Its room is dangerous, or a flare lights it. */
+	bool IsHazardousPoint(const AEnemyTacticalPoint* Point) const;
 	float ScoreEnvironmentOffer(const FEnemyEnvironmentOffer& Offer, const FEnemyKnownObject& Known) const;
 	void HandleRoomEmergency(ARoom* Room);
 	FName FindRoomNode(const ARoom* Room) const;
@@ -131,6 +144,7 @@ private:
 	FTimerHandle UrgentTimerHandle;
 	EEnemyTransitionReason PendingReason = EEnemyTransitionReason::PlanIntent;
 	TWeakObjectPtr<AEnemyTacticalPoint> ReservedPoint;
+	bool bLastAmbushOnCeiling = false;
 	int32 NextPlanId = 1;
 	int32 ActivePlanId = INDEX_NONE;
 	float LastInternalUpdateTime = -1.f;
@@ -139,6 +153,9 @@ private:
 	TArray<TWeakObjectPtr<ARoom>> BoundRooms;
 	TWeakObjectPtr<AActor> ActiveEnvironmentTarget;
 	float LastEnvironmentScanTime = -BIG_NUMBER;
+	float NextMachineActionAt = -BIG_NUMBER;
+	bool bTurnedOffMachine = false;
+	bool bLastOffWasGenerator = false;
 
 	TArray<FEnemyEncounterEpisode> Episodes;
 	FEnemyObservedRate AggressionRate;

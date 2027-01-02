@@ -12,6 +12,7 @@
 #include "Items/Weapons/WeaponStateType.h"
 #include "CharacterPlayer.generated.h"
 
+struct FFlashAfterimageSettings;
 class ADestructibleObject;
 class UCameraComponent;
 class UCapsuleComponent;
@@ -31,9 +32,13 @@ class UBloodTrailComponent;
 class UPlayerCameraComponent;
 class UInventorySystemComponent;
 class UInteractionComponent;
+class UPlayerRepairComponent;
+class UPlayerMeleeComponent;
 class UPickupMotionComponent;
 class UPlayerBreathingComponent;
 class UPlayerHeartbeatComponent;
+class UBurnStatusComponent;
+class UPlayerThermalComponent;
 class UPlayerSound_DataAsset;
 class UCustomGameInstance;
 struct FPlayerSoundData;
@@ -71,10 +76,37 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnThrowableWeaponEquipRequested, int32 Slot
 DECLARE_MULTICAST_DELEGATE(FOnQuickSlotInventoryChanged);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnQuickSlotUpdated, const TArray<FQuickSlot>& QuickSlots, int32 CurrIdx);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnQuickSlotSelectionChanged, int32, int32);
+/** The fire input of a gun or throwable that has no ammo left. */
+DECLARE_MULTICAST_DELEGATE(FOnFireWithoutAmmo);
 
 DECLARE_MULTICAST_DELEGATE(FOnThrowableWeaponReleaseNotify);
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnPlayerHealthHalved);
+
+/** Reaction to the jet of a leaking gas pipe. Only when it hurts: a working gas mask stops the damage and the reaction. */
+USTRUCT(BlueprintType)
+struct FGasJetReactionSettings
+{
+	GENERATED_BODY()
+
+	/** Time between two reactions while the player stays in the jet. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gas Jet", meta = (ClampMin = "0.1", Units = "s"))
+	float Interval = 1.f;
+	/** After this time outside of any jet the next touch counts as the first one again, with the full reaction. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gas Jet", meta = (ClampMin = "0.3", Units = "s"))
+	float FirstTouchPause = 1.f;
+	/** Speed of the push: first touch, then the repeated reactions. No push during a repair. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gas Jet", meta = (Units = "cm/s"))
+	FVector2f PushSpeed = FVector2f(200.f, 80.f);
+	/** Strength of the hit camera shake: first touch, then the repeated reactions. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gas Jet")
+	FVector2f ShakeScale = FVector2f(1.f, 0.4f);
+	/** Walking speed after the first touch. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gas Jet", meta = (ClampMin = "0.05", ClampMax = "1.0"))
+	float SlowMultiplier = 0.7f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gas Jet", meta = (ClampMin = "0.0", Units = "s"))
+	float SlowDuration = 0.5f;
+};
 
 UCLASS()
 class FPS_BORANAGAJIN_API ACharacterPlayer : public APawn, public IDamageableInterface, public ISaveablePlayerInterface, public ICharacterComponentSettingsSource
@@ -145,18 +177,35 @@ public:
 	UFootstepComponent* GetFootstepComponent() const { return FootstepComponent; }
 	UPlayerBreathingComponent* GetBreathingComponent() const { return BreathingComponent; }
 	UPlayerHeartbeatComponent* GetHeartbeatComponent() const { return HeartbeatComponent; }
+	UBurnStatusComponent* GetBurnStatusComponent() const { return BurnStatusComponent; }
+	UPlayerThermalComponent* GetThermalComponent() const { return ThermalComponent; }
 
 	// for damage system comp and interactions with enemies
 	//UACDamageSystem* GetDamageSystemComponent() const { return DamageSystemComponent; }
 	//UACPlayerAttackTokens* GetAttackTokensComponent() const { return AttackTokensComponent; }
 
 	virtual float ReceiveDamage(const FDamageParams& DamageInfo) override;
+
+private:
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gas Jet Reaction", meta = (AllowPrivateAccess = "true", ShowOnlyInnerProperties))
+	FGasJetReactionSettings GasJetReaction;
+	double LastGasJetTime = -1000.0;
+	double NextGasJetReaction = 0.0;
+	void ReactToGasJet(const FDamageParams& AppliedDamage);
+
+public:
 	virtual float FilterDamageExposure(const FDamageParams& DamageData, float ExposureSeconds) override;
 	virtual bool IsDead() const override;
 	float GetCurrentHealth() const;
 	float GetMaxHealth() const;
 
 	void NotifyThrowableWeaponRelease();
+
+	/** Flashbang: the screen turns white, holds and clears within Duration. Dark instead of white with bReduceFlashes.
+	 *  Returns the real duration (headgear changes it), 0 if the flash had no effect. */
+	float ApplyFlashBlind(float Intensity, float Duration, bool bFadeAudio);
+	/** The frame of the flash stays on the screen for Duration, only if the player looked towards FlashLocation. */
+	void ApplyFlashAfterimage(const FFlashAfterimageSettings& Settings, const FVector& FlashLocation, float Intensity, float Duration);
 
 #pragma region SaveablePlayerInterface
 public:
@@ -193,6 +242,7 @@ public:
 	FOnQuickSlotInventoryChanged OnQuickSlotInventoryChanged;
 	FOnQuickSlotUpdated OnQuickSlotUpdatedDelegate;
 	FOnQuickSlotSelectionChanged OnQuickSlotSelectionChanged;
+	FOnFireWithoutAmmo OnFireWithoutAmmo;
 
 	FOnThrowableWeaponReleaseNotify OnThrowableWeaponReleaseNotify;
 
@@ -245,6 +295,8 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Audio", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UFootstepComponent> FootstepComponent;
 
+	FTimerHandle FlashBlindTimer;
+
 	/** Breathing sounds and the rhythm of the breath sway (Docs/PlayerBreathing_Design.md). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Audio", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UPlayerBreathingComponent> BreathingComponent;
@@ -252,6 +304,13 @@ protected:
 	/** Heartbeat: how much danger the player is in (Docs/PlayerHeartbeat_Design.md). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Audio", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UPlayerHeartbeatComponent> HeartbeatComponent;
+
+	UPROPERTY(VisibleAnywhere, Category = "Components")
+	TObjectPtr<UBurnStatusComponent> BurnStatusComponent;
+
+	/** Cold and heat of the body (Docs/RoomTemperature_Design.md). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UPlayerThermalComponent> ThermalComponent;
 
 
 	// This actor component is for handling camera shakes and state-based movement
@@ -327,8 +386,12 @@ protected:
 	void HandleLookInput(const FInputActionValue& Value);
 	/** Cuts the yaw input to the view range on a ladder. */
 	float LimitLadderLook(float YawInput) const;
+public:
 	/** 플레이어 감도·반전·조준 배율. 시점 회전과 반동 회복이 같은 값을 쓴다. */
 	FVector2D GetLookInputScale();
+	bool IsThrowableWheelOpen() const;
+	bool IsInventoryOpen() const;
+protected:
 	void StartJumpInput();
 	void StopJumpInput();
 	void StartShiftInput();
@@ -408,6 +471,12 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Component")
 	TObjectPtr<UPickupMotionComponent> PickupMotionComponent;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Component")
+	TObjectPtr<UPlayerRepairComponent> RepairComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Component")
+	TObjectPtr<UPlayerMeleeComponent> MeleeComponent;
+
 	UPROPERTY(
 		EditDefaultsOnly,
 		BlueprintReadOnly,
@@ -425,6 +494,8 @@ protected:
 		const FInputActionValue& InputActionValue
 	);
 
+	void InputInteractEnd(const FInputActionValue& InputActionValue);
+
 	void InputEscape(const FInputActionValue& InputActionValue);
 
 public:
@@ -435,5 +506,7 @@ public:
 	}
 
 	UPickupMotionComponent* GetPickupMotionComponent() const { return PickupMotionComponent; }
+	UPlayerRepairComponent* GetRepairComponent() const { return RepairComponent; }
+	UPlayerMeleeComponent* GetMeleeComponent() const { return MeleeComponent; }
 #pragma endregion
 };

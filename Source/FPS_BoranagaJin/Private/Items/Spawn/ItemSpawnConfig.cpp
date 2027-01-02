@@ -3,6 +3,7 @@
 #include "Items/ItemPickUp.h"
 #include "Items/HeadgearItem.h"
 #include "Items/Weapons/Weapon.h"
+#include "Items/Weapons/Melee/MeleeWeapon.h"
 #include "Items/Weapons/WeaponAttachmentItem.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
 
@@ -23,6 +24,7 @@ UItemSpawnConfig::UItemSpawnConfig()
 	};
 	AddRule(AWeapon::StaticClass(), 30.f);
 	AddRule(AThrowableWeapon::StaticClass(), 25.f);
+	AddRule(AMeleeWeapon::StaticClass(), 8.f);
 	AddRule(AWeaponAttachmentItem::StaticClass(), 10.f);
 	AddRule(AHeadgearItem::StaticClass(), 5.f);
 	// 다른 규칙에 속하지 않는 소모품을 모두 받는다.

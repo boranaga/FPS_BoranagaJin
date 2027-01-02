@@ -2,13 +2,17 @@
 
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/PickupMotionComponent.h"
+#include "Characters/Player/PlayerMeleeComponent.h"
 #include "Characters/Player/PlayerCameraComponent.h"
 #include "Characters/Player/PlayerBreathingComponent.h"
 #include "Characters/Player/PlayerMovementComponent.h"
+#include "Characters/Player/PlayerThermalComponent.h"
 
 #include "Items/InventorySystemComponent.h"
 #include "Items/FlashlightItem.h"
+#include "Items/Weapons/Melee/MeleeWeapon.h"
 #include "Items/Weapons/Weapon.h"
+#include "Items/Weapons/WeaponOpticAttachmentItem.h"
 #include "Items/Weapons/ThrowableWeapon/ThrowableWeapon.h"
 
 #include "KismetAnimationLibrary.h"
@@ -1021,7 +1025,8 @@ void UPlayerCharacterAnimInstance::UpdateAdsAim(float DeltaTime)
 
 	const FWeaponAdsSettings& Settings = Weapon->GetAdsSettings();
 	const float TargetAlpha = bIsZoomIn ? 1.f : 0.f;
-	AdsAlpha = FMath::FInterpTo(AdsAlpha, TargetAlpha, DeltaTime, Settings.AdsAlphaInterpSpeed);
+	const AWeaponOpticAttachmentItem* Optic = Weapon->GetMountedOptic();
+	AdsAlpha = FMath::FInterpTo(AdsAlpha, TargetAlpha, DeltaTime, Settings.AdsAlphaInterpSpeed * (Optic ? Optic->AimSpeedMultiplier : 1.f));
 	if (FMath::IsNearlyEqual(AdsAlpha, TargetAlpha, 0.001f)) { AdsAlpha = TargetAlpha; }
 
 	UpdateAdsSway(DeltaTime, Settings);
@@ -1038,13 +1043,12 @@ bool UPlayerCharacterAnimInstance::ComputeAdsHandTarget(AWeapon* Weapon, FTransf
 	if (!IsValid(ArmMesh) || !IsValid(Camera)) { return false; }
 
 	const FWeaponAdsSettings& Ads = Weapon->GetAdsSettings();
-	const FName AimSocketName = Ads.AimSocketName.IsNone() ? FName(TEXT("Aim")) : Ads.AimSocketName;
 	const int32 HandBoneIndex = ArmMesh->GetBoneIndex(AnimSettings.AdsHandBoneName);
-	if (HandBoneIndex == INDEX_NONE || !Weapon->GetWeaponMesh()->DoesSocketExist(AimSocketName)) { return false; }
+	FTransform AimSocketTransform;
+	if (HandBoneIndex == INDEX_NONE || !Weapon->GetSightTransform(AimSocketTransform)) { return false; }
 
 	const FTransform RootTransform = ArmMesh->GetComponentTransform();
 	const FTransform CameraTransform = Camera->GetComponentTransform();
-	const FTransform AimSocketTransform = Weapon->GetWeaponMesh()->GetSocketTransform(AimSocketName);
 	const FTransform HandTransform = ArmMesh->GetBoneTransform(HandBoneIndex);
 
 	// 1) hand_r expressed in sight space. The weapon is attached to the hand, so this is rigid and the
@@ -1052,7 +1056,10 @@ bool UPlayerCharacterAnimInstance::ComputeAdsHandTarget(AWeapon* Weapon, FTransf
 	const FTransform HandInSight = HandTransform.GetRelativeTransform(AimSocketTransform);
 
 	// 2) Desired sight transform (world): SightDistance in front of the camera on its forward axis = screen center.
-	const FTransform SightOnCenterRay(Ads.SightRotationOffset, FVector(Ads.SightDistance, 0.f, 0.f) + Ads.SightLocationOffset);
+	//    The offsets of the settings belong to the iron sight.
+	const AWeaponOpticAttachmentItem* Optic = Weapon->GetMountedOptic();
+	const FTransform SightOnCenterRay = Optic ? FTransform(FVector(Optic->EyeDistance, 0.f, 0.f))
+		: FTransform(Ads.SightRotationOffset, FVector(Ads.SightDistance, 0.f, 0.f) + Ads.SightLocationOffset);
 
 	// 3) Sway / ADS kick are NOT added here; ApplySwayToRightHand adds them to the final (hip or ADS) hand.
 	FTransform DesiredSightWorld = SightOnCenterRay * FTransform(CameraTransform.GetRotation(), CameraTransform.GetLocation());
@@ -1097,6 +1104,13 @@ void UPlayerCharacterAnimInstance::ApplySwayToRightHand(AWeapon* Weapon, const F
 {
 	FRotator SwayRotation = AdsSwayRotation;
 	SwayRotation.Pitch += GetBreathSwayPitch(Settings);
+	const UPlayerThermalComponent* Thermal = PlayerCharacter ? PlayerCharacter->GetThermalComponent() : nullptr;
+	if (Settings.bEnableSway && IsValid(Thermal))
+	{
+		const FVector2f Shiver = Thermal->GetWeaponShiver();
+		SwayRotation.Pitch += Shiver.X;
+		SwayRotation.Yaw += Shiver.Y;
+	}
 	if (SwayRotation.IsNearlyZero(KINDA_SMALL_NUMBER) && AdsSwayLocation.IsNearlyZero(KINDA_SMALL_NUMBER)) { return; }
 	if (!PlayerCharacter || !IsValid(Weapon) || !IsValid(Weapon->GetWeaponMesh())) { return; }
 
@@ -1104,12 +1118,11 @@ void UPlayerCharacterAnimInstance::ApplySwayToRightHand(AWeapon* Weapon, const F
 	UCameraComponent* Camera = PlayerCharacter->GetCameraComponent();
 	if (!IsValid(ArmMesh) || !IsValid(Camera)) { return; }
 
-	const FName AimSocketName = Settings.AimSocketName.IsNone() ? FName(TEXT("Aim")) : Settings.AimSocketName;
 	const int32 HandBoneIndex = ArmMesh->GetBoneIndex(AnimSettings.AdsHandBoneName);
-	if (HandBoneIndex == INDEX_NONE || !Weapon->GetWeaponMesh()->DoesSocketExist(AimSocketName)) { return; }
+	FTransform AimSocketTransform;
+	if (HandBoneIndex == INDEX_NONE || !Weapon->GetSightTransform(AimSocketTransform)) { return; }
 
 	const FTransform RootTransform = ArmMesh->GetComponentTransform();
-	const FTransform AimSocketTransform = Weapon->GetWeaponMesh()->GetSocketTransform(AimSocketName);
 	const FTransform HandTransform = ArmMesh->GetBoneTransform(HandBoneIndex);
 
 	// Final hand_r effector (hip socket + crouch + spring damper + arm recoil, already blended to ADS by AdsAlpha).
@@ -1448,7 +1461,11 @@ void UPlayerCharacterAnimInstance::UpdateThrowPose(float DeltaTime)
 	const FThrowMotionSettings& Settings = AnimSettings.ThrowSettings;
 
 	const AThrowableWeapon* Throwable = Inventory->GetHeldThrowableWeapon();
-	const bool bWantThrow = Settings.bEnable && Throwable && !Throwable->IsHandEmpty()
+	// A melee weapon is held with the same layer. It has no montages to fall back to.
+	const AMeleeWeapon* Melee = Inventory->GetHeldMeleeWeapon();
+	if (Melee && Melee->GetState() == EMeleeWeaponState::Unequipped) { Melee = nullptr; }
+	if (Melee) { ReleaseHeldUnequipMontage(); }
+	const bool bWantThrow = (Melee || (Settings.bEnable && Throwable && !Throwable->IsHandEmpty()))
 		&& MovementState != EMovementState::EMS_Downed && MovementState != EMovementState::EMS_Dead;
 	if (ThrowAlpha <= 0.f) { ThrowPoseId = INDEX_NONE; }
 	UpdateLayerAlpha(ThrowAlpha, ThrowAlphaVelocity, bWantThrow, Settings.EnterHalfLife, Settings.ExitHalfLife, DeltaTime);
@@ -1468,6 +1485,15 @@ void UPlayerCharacterAnimInstance::UpdateThrowPose(float DeltaTime)
 		ThrowLeftTarget = Settings.EvaluateLeft(KeyTime);
 		ThrowGripAlpha = ThrowPoseId == INDEX_NONE ? 1.f
 			: FMath::FInterpConstantTo(ThrowGripAlpha, Throwable->IsHandMeshShown() ? 1.f : 0.f, DeltaTime, 1.f / Settings.GripOpenTime);
+	}
+	else if (Melee)
+	{
+		bFree = Melee->IsPoseFree();
+		bThrowing = Melee->IsPoseFixed();
+		ThrowRightTarget = Melee->EvaluatePose(AnimSettings.MeleeSettings, PoseId);
+		PoseId += MeleePoseIdOffset;
+		ThrowLeftTarget = Settings.EvaluateLeft(1.f);
+		ThrowGripAlpha = 1.f;
 	}
 	if (ThrowPoseId == INDEX_NONE)
 	{
@@ -1502,7 +1528,7 @@ void UPlayerCharacterAnimInstance::UpdateThrowPose(float DeltaTime)
 		const FBareHandArmPose SprintRight = Settings.SprintMotion.EvaluateRightArm(Arms, Phase, SprintWeight);
 		Right.Hand = FMath::Lerp(Right.Hand, SprintRight.Hand, ThrowSprintAlpha);
 		Right.Elbow = FMath::Lerp(Right.Elbow, SprintRight.ElbowTarget, ThrowSprintAlpha);
-		Right.Rotation = FQuat::Slerp(Right.Rotation, SprintRight.Wrist.Quaternion() * Settings.RightHold.Rotation.Quaternion(), ThrowSprintAlpha);
+		Right.Rotation = FQuat::Slerp(Right.Rotation, SprintRight.Wrist.Quaternion() * (Melee ? AnimSettings.MeleeSettings.Ready : Settings.RightHold).Rotation.Quaternion(), ThrowSprintAlpha);
 		Left.Hand = FMath::Lerp(Left.Hand, SprintLeft.Hand, ThrowSprintAlpha);
 		Left.Elbow = FMath::Lerp(Left.Elbow, SprintLeft.ElbowTarget, ThrowSprintAlpha);
 	}
@@ -1625,16 +1651,53 @@ void UPlayerCharacterAnimInstance::UpdatePickupPose(float DeltaTime)
 	PickupLeftGripAlpha = bPickupWithFlashlight ? 0.f : PickupLeftArm.Alpha * PickupLeftArm.Grip;
 	PickupRightGripAlpha = PickupRightArm.Alpha * PickupRightArm.Grip;
 	PickupLeftRotationAlpha = bPickupWithFlashlight ? 0.f : PickupLeftAlpha;
+	UpdateQuickMeleeArm(DeltaTime);
 	if (PickupLeftAlpha <= 0.f && PickupRightAlpha <= 0.f) { return; }
 
 	FTransform ToComponent;
 	if (!GetCameraToArmMesh(AnimSettings.BareHandSettings.CameraBobFollow, ToComponent)) { return; }
-	PickupLeftLocation = ToComponent.TransformPosition(PickupLeftArm.Blend.Shown.Hand);
-	PickupLeftRotation = (ToComponent.GetRotation() * PickupLeftArm.Blend.Shown.Rotation).Rotator();
-	PickupLeftElbow = ToComponent.TransformPosition(PickupLeftArm.Blend.Shown.Elbow);
+	const FThrowArmPose& LeftShown = QuickMeleeArm.Alpha > 0.f ? QuickMeleeArm.Blend.Shown : PickupLeftArm.Blend.Shown;
+	PickupLeftLocation = ToComponent.TransformPosition(LeftShown.Hand);
+	PickupLeftRotation = (ToComponent.GetRotation() * LeftShown.Rotation).Rotator();
+	PickupLeftElbow = ToComponent.TransformPosition(LeftShown.Elbow);
 	PickupRightLocation = ToComponent.TransformPosition(PickupRightArm.Blend.Shown.Hand);
 	PickupRightRotation = (ToComponent.GetRotation() * PickupRightArm.Blend.Shown.Rotation).Rotator();
 	PickupRightElbow = ToComponent.TransformPosition(PickupRightArm.Blend.Shown.Elbow);
+}
+
+void UPlayerCharacterAnimInstance::UpdateQuickMeleeArm(float DeltaTime)
+{
+	const UPlayerMeleeComponent* Component = PlayerCharacter->GetMeleeComponent();
+	const AMeleeWeapon* Weapon = Component ? Component->GetQuickWeapon() : nullptr;
+	const FMeleeMotionSettings& Settings = AnimSettings.MeleeSettings;
+	if (Weapon)
+	{
+		int32 PoseId = 0;
+		QuickMeleeArm.Target = FMeleeMotionSettings::Mirror(Weapon->EvaluatePose(Settings, PoseId));
+		if (QuickMeleeArm.Alpha <= 0.f)
+		{
+			QuickMeleeArm.Blend = FThrowArmBlend();
+			QuickMeleeArm.Blend.Shown = QuickMeleeArm.Target;
+			QuickMeleePoseId = PoseId;
+		}
+		BlendThrowArm(QuickMeleeArm.Blend, QuickMeleeArm.Target, PoseId != QuickMeleePoseId, DeltaTime);
+		QuickMeleePoseId = PoseId;
+	}
+	else if (QuickMeleeArm.Alpha > 0.f) { BlendThrowArm(QuickMeleeArm.Blend, QuickMeleeArm.Target, false, DeltaTime); }
+	UpdateLayerAlpha(QuickMeleeArm.Alpha, QuickMeleeArm.AlphaVelocity, Weapon != nullptr, Settings.QuickHalfLife, Settings.QuickHalfLife, DeltaTime);
+	if (QuickMeleeArm.Alpha <= 0.f) { return; }
+
+	PickupLeftAlpha = FMath::Max(PickupLeftAlpha, QuickMeleeArm.Alpha);
+	PickupLeftRotationAlpha = PickupLeftAlpha;
+	PickupLeftGripAlpha = PickupLeftAlpha;
+	// The gun makes room. It is the last one to move the right hand, so this adds to everything else.
+	if (const FWeaponSprintSettings* Sprint = GetSprintSettings())
+	{
+		const FTransform Moved = OffsetHandInCameraAxes(FTransform(ConvertedCurrentRecoil_Rot, ConvertedCurrentRecoil_Vec), Sprint->PivotOffset,
+			Settings.GunLowerLocation * QuickMeleeArm.Alpha, Settings.GunLowerRotation * QuickMeleeArm.Alpha);
+		ConvertedCurrentRecoil_Rot = Moved.Rotator();
+		ConvertedCurrentRecoil_Vec = Moved.GetLocation();
+	}
 }
 #pragma endregion
 
@@ -1652,11 +1715,12 @@ void UPlayerCharacterAnimInstance::UpdateProneCrawl(float DeltaTime)
 	const bool bThrewLast = Throwable && AnimSettings.ThrowSettings.bEnable && Throwable->IsHandEmpty();
 	const bool bBare = Inventory->IsBareHanded() || bThrewLast;
 	// The throw layer drives the right arm while a throwable is in the hand. Without it the throwable has its montages.
-	const bool bThrowableArm = Throwable && !bThrewLast && AnimSettings.ThrowSettings.bEnable;
+	const AMeleeWeapon* Melee = Inventory->GetHeldMeleeWeapon();
+	const bool bThrowableArm = Melee || (Throwable && !bThrewLast && AnimSettings.ThrowSettings.bEnable);
 	bool bBusy = false;
 	if (bThrowableArm)
 	{
-		bBusy = Throwable->IsAiming() || Throwable->IsFiring();
+		bBusy = Melee ? !Melee->IsPoseFree() : Throwable->IsAiming() || Throwable->IsFiring();
 	}
 	else if (!bBare)
 	{

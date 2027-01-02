@@ -5,6 +5,7 @@
 #include "Components/Border.h"
 #include "Components/PanelWidget.h"
 #include "Components/CanvasPanelSlot.h"
+#include "Components/TextBlock.h"
 #include "Engine/World.h"
 
 bool UItemToolWidget::Initialize()
@@ -26,11 +27,25 @@ bool UItemToolWidget::Initialize()
     return true;
 }
 
+void UItemToolWidget::SetItemName(const FText& NewName)
+{
+    if (TxtItemName) TxtItemName->SetText(NewName);
+}
+
 void UItemToolWidget::SetReplaceBatteryAction(bool bShow, bool bHasBattery)
 {
     if (!ItemAction_ReplaceBattery) return;
     ItemAction_ReplaceBattery->SetVisibility(bShow ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
     ItemAction_ReplaceBattery->SetIsEnabled(bHasBattery);
+}
+
+void UItemToolWidget::KeepOnlyReplaceBattery()
+{
+    if (!WidgetTree) return;
+    WidgetTree->ForEachWidget([this](UWidget* Widget)
+    {
+        if (Widget != ItemAction_ReplaceBattery && Widget->IsA<UItemActionWidget>()) Widget->SetVisibility(ESlateVisibility::Collapsed);
+    });
 }
 
 void UItemToolWidget::NativePreConstruct() { Super::NativePreConstruct(); }
@@ -98,5 +113,3 @@ void UItemToolWidget::SetItemToolPosition()
         if (UCanvasPanelSlot* slot = UWidgetLayoutLibrary::SlotAsCanvasSlot(Border_ItemTool))
             slot->SetPosition(UWidgetLayoutLibrary::GetMousePositionOnViewport(GetWorld()));
 }
-
-void UItemToolWidget::DisplayItemData() {}

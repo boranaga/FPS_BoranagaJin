@@ -32,6 +32,8 @@ class UNiagaraComponent;
 class USoundBase;
 class UMaterialInterface;
 class UStaticMeshComponent;
+class UFlareBurnComponent;
+class UPointLightComponent;
 
 DECLARE_DELEGATE(FHeadShotDelegate);
 DECLARE_DELEGATE(FBodyShotDelegate);
@@ -129,7 +131,25 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") bool bFlashFadeAudio = true;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float SmokeDuration = 15.f;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float SmokeRadius = 500.f;
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") bool bSmokeBlocksVisibilityTrace = true;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") bool bSmokeBlocksEnemySight = true;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float SmokeExtinctionPerMeter = 1.5f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float SmokeGrowTime = 1.5f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float SmokeFadeTime = 3.f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float OwnerDamageScale = 1.f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") bool bExplosionDamagesWindows = true;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float FlashBehindScale = 0.25f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") FFlashAfterimageSettings FlashAfterimage;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") EEnemyFlashReaction EnemyFlashReaction = EEnemyFlashReaction::StunAndBlind;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float EnemyFlashMinDuration = 1.f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float EnemyFlashMaxDuration = 5.f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float FireRadius = 300.f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float FireDuration = 10.f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float FireSpreadTime = 1.f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float FireDamagePerSecond = 10.f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float AfterburnDuration = 3.f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|Runtime") float AfterburnDamagePerSecond = 5.f;
+	UPROPERTY() USoundBase* BreakSound = nullptr;
+	UPROPERTY() USoundBase* FireLoopSound = nullptr;
 	UPROPERTY() USoundBase* DetonationSound = nullptr;
 	UPROPERTY() USoundBase* FlashSound = nullptr;
 	UPROPERTY() USoundBase* SmokeStartSound = nullptr;
@@ -166,10 +186,18 @@ public:
 	void SetWeapon(AThrowableWeapon* NewWeapon);
 
 	/** Blueprint/CDO-safe read: no projectile is spawned or activated for prediction. */
+	const FThrowableWeaponProjectileData* FindProjectileData() const;
 	bool GetTrajectoryPhysics(FThrowableProjectileTrajectoryPhysics& OutPhysics) const;
 	const UStaticMeshComponent* GetProjectileMesh() const { return ProjectileMesh; }
 	void LaunchProjectile(FVector StartPos, FRotator Direction);
 	bool LaunchProjectile(const FVector& StartPosition, const FVector& Direction, float LaunchSpeed);
+
+	/** Goes on burning with the time and the light of the flare in the hand. Without one it starts to burn now. */
+	void LightFlare(UFlareBurnComponent* FromHand = nullptr);
+	/** nullptr until the first flare was lit on this projectile. */
+	UFlareBurnComponent* GetFlareBurn() const { return FlareBurn; }
+	/** nullptr until this projectile flew as a ChemLight. */
+	const UPointLightComponent* GetChemGlow() const { return ChemGlow; }
 
 	UFUNCTION(BlueprintCallable, Category = "Throwable|Payload") void StartFuse();
 	UFUNCTION(BlueprintCallable, Category = "Throwable|Payload") void ActivatePayload();
@@ -189,11 +217,15 @@ protected:
 	void ActivateGrenadePayload();
 	void ActivateFlashbangPayload();
 	void ActivateSmokePayload();
+	/** The bottle breaks: fire on the floor below, and on the Enemy it hit. */
+	void ActivateMolotovPayload();
 	void FinishSmokeEffect();
 
 	void ApplyFlashEffect(const FVector& CenterLocation);
 	float CalculateFlashIntensity(const FVector& CenterLocation, const AActor* TargetActor) const;
 	bool HasEffectLineOfSight(const FVector& CenterLocation, const AActor* TargetActor) const;
+	/** Where an effect reaches the target: the middle of an object, not its pivot on the floor. */
+	static FVector GetEffectTargetPoint(const AActor* TargetActor);
 	bool FindActorsInRadius(const FVector& CenterLocation, float SearchRadius, TArray<AActor*>& OutActors, bool bIncludeOwner) const;
 
 private:
@@ -205,13 +237,28 @@ private:
 	float LifeSpan = 0.f;
 	bool bUseThrowableBehavior = true;
 	bool bPayloadActivated = false;
+	UPROPERTY(Transient)
+	TObjectPtr<UFlareBurnComponent> FlareBurn;
+	float StickSupportTime = 0.f;
+	bool IsStick() const;
+	/** Lays a flare or ChemLight that has stopped on its side and lets it ride on what is below: a lift, a door. */
+	void RestStick(const FHitResult& Ground);
+	/** Falls again when the ground is gone. A ChemLight that lies on something becomes a marker. */
+	void UpdateStickSupport(float DeltaTime);
+	UPROPERTY(Transient)
+	TObjectPtr<UPointLightComponent> ChemGlow;
+	void StartChemGlow();
+	/** Leaves the pickup on the ground and returns to the pool. */
+	void PlaceChemLight(const FHitResult& Ground);
+	void OnLifeTimeOver();
+	/** The contact that set off the payload. Not a blocking hit when the fuse did. */
+	FHitResult DetonationHit;
 public:
 	void StartLifeTimer(float Seconds);
 	void StopLifeTimer();
 
 	void ApplyExplosiveDamage(bool bCanExplosiveDamage, FVector CenterLocation);
 	void ApplyDamage(AActor* OtherActor, float DamageAmount, EGameDamageType DamageType, bool bCanForceDamage, const FName BoneName, TEnumAsByte<EPhysicalSurface> SurfaceType = SurfaceType1, const FVector ImpulseDirection = FVector::ZeroVector, const FVector ImpactPoint = FVector::ZeroVector);
-	bool SearchOverlappedActor(FVector CenterLocation, float SearchRadius, TArray<AActor*>& OverlappedActors);
 
 	UFUNCTION()
 	void HandleProjectileBounce(const FHitResult& ImpactResult, const FVector& ImpactVelocity);
@@ -249,7 +296,7 @@ protected:
 	USoundBase* HitSound_Enemy = nullptr;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sound")
 	USoundBase* HitSound_Energy = nullptr;
-	void PlaySoundAtLocationByMaterial(EPhysicalSurface SurfaceType, FVector Location); //TODO: SoundSystem�� ����
+	void PlaySoundAtLocationByMaterial(EPhysicalSurface SurfaceType, FVector Location, float VolumeMultiplier = 1.f); //TODO: SoundSystem�� ����
 #pragma endregion
 
 #pragma region HitScan
@@ -353,7 +400,7 @@ protected:
 	float ProjectileHitNoiseLoudness = 2.0f;
 
 	UPROPERTY(EditAnywhere, Category = "Noise")
-	float ProjectileHitNoiseRange = 3000.f;
+	float ProjectileHitNoiseRange = 2500.f;
 protected:
 	/** Legacy AI Perception cue ONLY for payload activation; not for impact collisions. */
 	void ReportNoiseToAI();
@@ -362,6 +409,7 @@ protected:
 	void ReportImpactNoiseToAI(const FVector& ImpactLocation, const FVector& IncomingTravelDirection);
 
 	/** Reset when a pooled projectile is reused. */
+	float LastBounceSoundTime = -BIG_NUMBER;
 	float LastReportedImpactNoiseTime = -BIG_NUMBER;
 	FVector LastReportedImpactNoiseLocation = FVector::ZeroVector;
 #pragma endregion

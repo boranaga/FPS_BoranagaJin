@@ -47,6 +47,18 @@ public:
 
 	UPROPERTY()
 	bool bIsCritical = false;
+
+	/** A melee weapon of the player. The type alone does not tell: bullets use Melee, too. ImpulseMagnitude is the push speed (cm/s). */
+	UPROPERTY()
+	bool bMeleeWeapon = false;
+
+	/** Adds up on the Enemy until it staggers. Only with bMeleeWeapon. */
+	UPROPERTY()
+	float MeleeStaggerPower = 0.f;
+
+	/** The player blocked the blow. DamageAmount is what got through. */
+	UPROPERTY()
+	bool bBlocked = false;
 };
 
 UCLASS()

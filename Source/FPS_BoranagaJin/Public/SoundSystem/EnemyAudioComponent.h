@@ -26,6 +26,8 @@ protected:
 public:
 	bool PlayEvent(EEnemyAudioEvent AudioEvent);
 	void StopVocal();
+	/** UEnemyBreathingComponent holds the breath meanwhile. */
+	bool IsVocalPlaying() const;
 private:
 	bool CanPlayEvent(EEnemyAudioEvent AudioEvent) const;
 	bool PassesPlayProbability(const FEnemyAudioEventData& EventData) const;
@@ -89,24 +91,6 @@ private:
 	int32 CurrentVocalPriority = INDEX_NONE;
 
 	EEnemyAudioEvent CurrentVocalEvent = EEnemyAudioEvent::None;
-#pragma endregion
-
-#pragma region Breathing
-public:
-	void SetBreathingEnabled(bool bEnabled);
-	void SetBreathingIntensity(float Intensity);
-
-private:
-	void UpdateBreathingFromState(EEnemyStateType NewState);
-
-private:
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Audio|Breathing", meta = (AllowPrivateAccess = "true"))
-	ESoundID BreathingSoundID = ESoundID::None;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UAudioComponent> BreathingAudioComponent;
-
-	bool bBreathingEnabled = true;
 #pragma endregion
 
 #pragma region Data

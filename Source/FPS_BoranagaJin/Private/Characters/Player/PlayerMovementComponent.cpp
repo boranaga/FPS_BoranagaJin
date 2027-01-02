@@ -1,5 +1,6 @@
 ﻿#include "Characters/Player/PlayerMovementComponent.h"
 #include "Characters/Player/CharacterPlayer.h"
+#include "Characters/Player/PlayerMeleeComponent.h"
 #include "Engine/World.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Components/CapsuleComponent.h"
@@ -183,7 +184,8 @@ bool UPlayerMovementComponent::SimulateMovementStep(float DeltaTime, FVector& Ou
 	{
 		// Shift press attempts one dash; held Shift requests forward sprint independently.
 		bIsRunning = Input.bShiftHeld && Input.MovementInput2D.Y > 0.f &&
-			!bIsCrouching && !Input.bCrouchHeld && IsValid(StaminaComponent) && StaminaComponent->CanRun();
+			!bIsCrouching && !Input.bCrouchHeld && IsValid(StaminaComponent) && StaminaComponent->CanRun() &&
+			!(CharacterPlayer->GetMeleeComponent() && CharacterPlayer->GetMeleeComponent()->IsGuarding());
 	}
 
 	// Launch requests take priority over ordinary movement actions, except downing/death.
@@ -545,7 +547,7 @@ void UPlayerMovementComponent::ClearDeathMovementState()
 	ClearExternalMovementRequests();
 	DamageRuntime.bDownedDamage = false;
 
-	DamageRuntime.DamageSlowUntil = DamageRuntime.InvincibleUntil = 0.0;
+	DamageRuntime.DamageSlowUntil = DamageRuntime.GasSlowUntil = DamageRuntime.InvincibleUntil = 0.0;
 	ReceivedDamageType = EGameDamageType::None;
 	ReceivedDamageDirection = FVector::ZeroVector;
 	ReceivedDamageForce = 0.f;

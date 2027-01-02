@@ -24,7 +24,7 @@ void UPlayerMovementComponent::NotifyDamageData(const FDamageParams& DamageInfo)
 		DamageRuntime.InvincibleUntil = Now + DownedInvincibleDuration;
 
 	}
-	else if (!bCharge && !bEnvironmental)
+	else if (!bCharge && !bEnvironmental && !DamageInfo.bBlocked)
 	{
 		DamageRuntime.DamageSlowUntil = Now + DamageSlowDebuffDuration;
 
@@ -44,6 +44,17 @@ void UPlayerMovementComponent::NotifyDamageData(const FDamageParams& DamageInfo)
 	ReceivedDamageDirection = Direction;
 	ReceivedDamageForce = FMath::Clamp(RequestedSpeed, 0.f, FMath::Max(0.f, MaxDamageKnockbackSpeed));
 	if (ReceivedDamageForce > 0.f && !Direction.IsNearlyZero()) QueueMovementImpulse(Direction * ReceivedDamageForce);
+}
+
+void UPlayerMovementComponent::NotifyGasJet(const FVector& Push, float SpeedMultiplier, float SlowDuration)
+{
+	if (!GetWorld()) return;
+	if (SlowDuration > 0.f)
+	{
+		DamageRuntime.GasSlowUntil = GetWorld()->GetTimeSeconds() + SlowDuration;
+		DamageRuntime.GasSlowMultiplier = FMath::Clamp(SpeedMultiplier, 0.05f, 1.f);
+	}
+	QueueMovementImpulse(Push.GetClampedToMaxSize(FMath::Max(0.f, MaxDamageKnockbackSpeed)));
 }
 
 void UPlayerMovementComponent::NotifyGravityLaunchForce(const FVector& Direction, float ForceAmount)
@@ -83,7 +94,8 @@ void UPlayerMovementComponent::UpdateDecompressionVelocity(float DeltaTime)
 bool UPlayerMovementComponent::IsEnvironmentalDamage(EGameDamageType Type)
 {
 	return Type == EGameDamageType::Gas || Type == EGameDamageType::Suffocation ||
-		Type == EGameDamageType::Fire || Type == EGameDamageType::Poison;
+		Type == EGameDamageType::Fire || Type == EGameDamageType::Poison ||
+		Type == EGameDamageType::Cold || Type == EGameDamageType::Heat;
 }
 
 bool UPlayerMovementComponent::GetIsInvincible() const

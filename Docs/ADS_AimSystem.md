@@ -83,6 +83,7 @@ AnimBP는 **수정할 필요가 없습니다.** FABRIK이 이미 `ConvertedCurre
 
 - 입력 액션은 무기 BP의 `RightZoomAction`을 씁니다. 비어 있으면 `DefaultAimInputAction`(`/Game/Inputs/InputActions/Weapon/IA_RightZoom`)을 불러옵니다.
   `IA_RightZoom`은 이미 `IMC_Weapons`에서 `RightMouseButton`에 매핑되어 있고 트리거가 없어서(Down) Started/Completed가 누름/뗌에 정확히 대응합니다.
+- 무기에 조준경이 붙어 있으면 위 표와 관계없이 우클릭은 ADS입니다. 샷건처럼 우클릭 사격을 쓰는 무기도 조준경을 붙인 동안은 조준합니다. (2026-12-30)
 - `bHoldToAim = false`이면 기존 `ZoomToggle`(누를 때마다 전환)을 그대로 사용합니다.
 
 > **주의:** 현재 무기 BP(Rifle, Pistol, ShotGun, RocketLauncher, Flaregun)는 `RightZoomAction`이 비어 있고 `DT_Weapon`에 `Zoom` 액션도 없었습니다. 그래서 기본값으로 우클릭을 ADS가 가져가도록 했습니다. 우클릭 보조 사격을 유지해야 하는 무기는 해당 BP에서 `Weapon|ADS > Ads Settings > Right Mouse Overrides Alt Fire`를 끄면 됩니다.
@@ -98,6 +99,7 @@ AnimBP는 **수정할 필요가 없습니다.** FABRIK이 이미 `ConvertedCurre
 2. **SightOnCenterRay** = 카메라 앞 `SightDistance`(cm) 지점, 즉 카메라 Forward 축 위의 한 점입니다. 회전은 카메라와 같습니다.
    카메라 Forward 축 위의 점은 FOV와 상관없이 항상 화면 중앙에 투영됩니다.
    그래서 FOV 줌이나 1인칭 렌더링(FirstPerson FOV/Scale)과 무관하게 조준선이 크로스헤어 위치, 즉 실제 탄이 나가는 `CalculateScreenCenterWorldPositionAndDirection`에 맞습니다.
+   조준경이 붙어 있으면 `Aim` 소켓과 `SightDistance` 대신 조준경의 위치와 `EyeDistance`를 씁니다(`AWeapon::GetSightTransform`).
 3. **ADS 손 목표** = `HandInSight * (SightOnCenterRay * Camera)`를 ArmMesh 컴포넌트 공간으로 바꾼 값입니다.
    흔들림과 ADS 킥은 여기에 넣지 않고, 블렌드가 끝난 최종 손에 `ApplySwayToRightHand`가 더합니다(5장).
 
@@ -113,7 +115,7 @@ Vec       = Lerp (ConvertedCurrentRecoil_Vec, AdsHand.Location, AdsAlpha)
 
 - `AdsAlpha = 0`(지향사격)일 때는 아무것도 바꾸지 않습니다. 기존 결과가 100% 그대로 유지됩니다.
 - `AdsAlpha = 1`(정조준)일 때는 손이 조준 자세에 고정됩니다. 지향사격용 SpringDamper 흔들림과 Crouch 손 위치는 쓰지 않고, 흔들림은 5장의 스프링 오프셋만 남습니다.
-- 진입/이탈 속도는 `AdsAlphaInterpSpeed`로 정합니다. AnimBP에 블렌드 노드를 추가할 필요가 없습니다.
+- 진입/이탈 속도는 `AdsAlphaInterpSpeed`에 조준경의 `AimSpeedMultiplier`(4배율 0.85, 8배율 0.7)를 곱해 정합니다. AnimBP에 블렌드 노드를 추가할 필요가 없습니다.
 - 계산에 쓰는 뼈는 `AdsHandBoneName`(기본 `hand_r`)으로, FABRIK의 Tip Bone과 같아야 합니다.
 
 ---
@@ -126,6 +128,7 @@ Vec       = Lerp (ConvertedCurrentRecoil_Vec, AdsHand.Location, AdsAlpha)
   - `BlendOutSpeed` 12
   - `Priority` 20 (손전등 줌 10보다 높음)
 - `UPlayerCameraComponent`는 이동 상태별 FOV 위에 **가산 오프셋**으로 줌을 적용합니다. 그래서 달리기/슬라이드 FOV 연출과 충돌하지 않습니다.
+- 2배율 이상의 조준경은 렌즈 안만 확대하므로 FOV 줌을 요청하지 않습니다. 레드도트는 이 줌을 그대로 씁니다. [WeaponAttachment_System.md](WeaponAttachment_System.md) 7장
 - 기존 `CamSetting_ZoomIn` / `StartCameraSettingChange` 경로는 업데이트 호출이 주석 처리되어 실제로는 동작하지 않던 코드라서 ADS에서는 더 이상 호출하지 않습니다. 함수 자체는 그대로 남겨 두었습니다.
 
 ---
@@ -217,13 +220,13 @@ ADS 중 한 발을 쏘면 다음이 함께 일어납니다.
 | `Private/Items/Weapons/Weapon.cpp` | 우클릭 ADS 바인딩, 홀드/토글, FOV 요청·해제, 상태 전환 시 ADS 정리 |
 | `Public/Animations/PlayerCharacterAnimInstance.h` | `AdsAlpha`, `AdsHandTargetTransform`, `AdsSwayRotation/Location`, `AdsHandBoneName`, 스프링 상태, ADS 함수 선언 |
 | `Private/Animations/PlayerCharacterAnimInstance.cpp` | `UpdateAdsAim/UpdateAdsSway/AddAdsRecoilKick/ComputeAdsHandTarget/ApplyAdsToRightHand/ApplySwayToRightHand` 추가, `AddArmRecoil`에서 ADS 킥 호출. legacy `SetTargetRightHandTransform`은 원래 코드 그대로입니다. |
-| `ABP_PlayerCharacter` | 변경 없음 |
+| `ABP_PlayerCharacter` | `RightArmIK`의 마지막 FABRIK 두 개: 정밀도 0.01, 최대 반복 50. 조준점이 중앙에서 벗어나는 오차를 줄입니다. (2026-12-30) |
 
 > 인코딩 참고: `Weapon.h`와 `PlayerCharacterAnimInstance.cpp`는 원래 CP949(EUC-KR) 인코딩이라서 기존 인코딩을 그대로 유지한 채 수정했습니다. 새로 추가한 코드 주석은 영어입니다.
 
 ## 9. 아직 하지 않은 것 (필요하면 후속 작업)
 
-- ADS 중 이동 속도 감소, 마우스 감도 배율
+- ADS 중 이동 속도 감소
 - 달리기/슬라이드 시작 시 ADS 자동 해제
 - 숨쉬기(Idle) 흔들림
-- 스코프(RenderTarget) 조준경
+- (완료) 마우스 감도 배율: 설정 시스템, 스코프 조준경: 2026-12-30

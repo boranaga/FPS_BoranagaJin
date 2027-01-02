@@ -47,6 +47,7 @@ private:
 	void OpenInventory();
 	void CloseInventory();
 	void OnTabToggled();
+	void ToggleVitalBars();
 	void OpenThrowableWeaponInventory();
 	void CloseThrowableWeaponInventory();
 
@@ -60,6 +61,9 @@ private:
 	TObjectPtr<UInputAction> IA_Tab = nullptr;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UInputAction> IA_V = nullptr;
+	// 체력 바와 스태미나 바 켜기 / 끄기
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UInputAction> IA_ToggleVitalBars = nullptr;
 
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TSubclassOf<UPauseMenuWidget> PauseMenuWidgetClass;

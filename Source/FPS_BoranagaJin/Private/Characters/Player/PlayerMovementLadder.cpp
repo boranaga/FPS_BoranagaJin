@@ -1,5 +1,6 @@
 #include "Characters/Player/PlayerMovementComponent.h"
 #include "Characters/Player/CharacterPlayer.h"
+#include "Characters/StaminaComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -168,6 +169,7 @@ UPlayerMovementComponent::ELadderRequest UPlayerMovementComponent::AdvanceLadder
 	};
 
 	float Left = DeltaTime;
+	Runtime.bSprinting = false;
 	if (Runtime.Phase != ELadderPhase::Climb)
 	{
 		const float Duration = FMath::Max(Runtime.PhaseDuration, 0.01f);
@@ -200,6 +202,14 @@ UPlayerMovementComponent::ELadderRequest UPlayerMovementComponent::AdvanceLadder
 	const int32 Wanted = Forward > LadderInputThreshold ? 1 : (Forward < -LadderInputThreshold ? -1 : 0);
 	if (Wanted >= 0) Runtime.bNeedNewBackPress = false;
 	const int32 Highest = Geometry.GetHighestBodyRung(LadderSettings);
+
+	// Sprint: the same steps, only faster. No dash, and the same stamina limit as running on the ground.
+	const bool bSprint = Input.bShiftHeld && (Wanted != 0 || Runtime.Climb.Direction != 0) && LadderSettings.SprintRate > 1.f &&
+		IsValid(StaminaComponent) && StaminaComponent->CanRun();
+	const float TargetRate = bSprint ? LadderSettings.SprintRate : 1.f;
+	Runtime.StepRate = LadderSettings.SprintBlendTime > 0.f
+		? FMath::FInterpConstantTo(Runtime.StepRate, TargetRate, Left, (LadderSettings.SprintRate - 1.f) / LadderSettings.SprintBlendTime) : TargetRate;
+	Left *= Runtime.StepRate;
 	for (int32 Guard = 0; Guard < 8 && Left > 0.f; ++Guard)
 	{
 		FLadderClimbState& Climb = Runtime.Climb;
@@ -217,9 +227,10 @@ UPlayerMovementComponent::ELadderRequest UPlayerMovementComponent::AdvanceLadder
 		const float After = Climb.Direction != 0 ? Climb.Progress : 1.f;
 		Passed(Before, After, FLadderClimbState::GetHandPlantProgress(Direction, LadderSettings), ELadderEvent::HandPlant);
 		Passed(Before, After, FLadderClimbState::GetFootStepProgress(Direction, LadderSettings), ELadderEvent::FootStep);
-		// The key that brought the climber down must not let go of the ladder as well.
-		if (Direction < 0 && Climb.Direction == 0 && Climb.Rung <= 0) Runtime.bNeedNewBackPress = true;
+		// A back key that has moved the climber also takes them off the ladder at the bottom, without a new press.
+		Runtime.bNeedNewBackPress = false;
 	}
+	Runtime.bSprinting = bSprint && Runtime.Climb.Direction != 0;
 	return ELadderRequest::None;
 }
 
@@ -307,7 +318,11 @@ void UPlayerMovementComponent::MoveLadder(float DeltaTime)
 	{
 		// Something came into the way. A climber waits in place, a path cannot be followed any more.
 		if (LadderRuntime.Phase != ELadderPhase::Climb || Before.Phase != ELadderPhase::Climb) LeaveLadder(FVector::ZeroVector);
-		else LadderRuntime.Climb = Before.Climb;
+		else
+		{
+			LadderRuntime.Climb = Before.Climb;
+			LadderRuntime.bSprinting = false;
+		}
 		return;
 	}
 	for (const ELadderEvent Event : Events)
@@ -443,6 +458,7 @@ FPlayerLadderPose UPlayerMovementComponent::GetLadderPose(float DeltaTime) const
 	Pose.Phase = Runtime.Phase;
 	Pose.PhaseAlpha = Runtime.PhaseDuration > 0.f && Runtime.Phase != ELadderPhase::Climb ? FMath::Clamp(Runtime.PhaseTime / Runtime.PhaseDuration, 0.f, 1.f) : 0.f;
 	Pose.Climb = Runtime.Climb;
+	Pose.StepRate = Runtime.StepRate;
 	return Pose;
 }
 

@@ -508,7 +508,7 @@ void AProjectile::ApplyExplosiveDamage(bool bCanExplosiveDamage, FVector CenterL
 	}
 }
 void AProjectile::ApplyDamage(AActor* OtherActor, float DamageAmount, EGameDamageType DamageType, bool bCanForceDamage,
-	const FName BoneName, TEnumAsByte<EPhysicalSurface> SurfaceType, const FVector ImpulseDirection, const FVector ImpactPoint)
+	const FName BoneName, TEnumAsByte<EPhysicalSurface> SurfaceType, const FVector ImpulseDirection, const FVector ImpactPoint, const FVector HitDirection)
 {
 	if (!IsValid(OtherActor) || !FMath::IsFinite(DamageAmount) || DamageAmount <= 0.f) return;
 	FDamageParams Damage; //TODO: 착탄 위치
@@ -519,6 +519,7 @@ void AProjectile::ApplyDamage(AActor* OtherActor, float DamageAmount, EGameDamag
 	Damage.ImpulseDirection = ImpulseDirection;
 	Damage.SurfaceType = SurfaceType;
 	Damage.ImpactPoint = ImpactPoint;
+	if (Cast<AEnemyBase>(OtherActor)) { Damage.HitDirection = HitDirection; } // Finds the body part with it.
 
 	Damage.DamageCauser = this->ProjectileOwner;
 
@@ -714,7 +715,7 @@ void AProjectile::OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimi
 
 				if (HeadShotAdditionalDamage > 0.f && CheckHeadHit(Hit))
 				{
-					ApplyDamage(OtherActor, DefaultDamage + AdditionalDamage + HeadShotAdditionalDamage, EGameDamageType::Melee, false, Hit.BoneName, UPhysicalMaterial::DetermineSurfaceType(Hit.PhysMaterial.Get()), Hit.ImpactNormal, Hit.ImpactPoint);
+					ApplyDamage(OtherActor, DefaultDamage + AdditionalDamage + HeadShotAdditionalDamage, EGameDamageType::Melee, false, Hit.BoneName, UPhysicalMaterial::DetermineSurfaceType(Hit.PhysMaterial.Get()), Hit.ImpactNormal, Hit.ImpactPoint, GetImpactTravelDirection(Hit));
 
 					if (OnHeadShot.IsBound())
 					{
@@ -723,7 +724,7 @@ void AProjectile::OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimi
 				}
 				else
 				{
-					ApplyDamage(OtherActor, DefaultDamage + AdditionalDamage, EGameDamageType::Melee, false, Hit.BoneName, UPhysicalMaterial::DetermineSurfaceType(Hit.PhysMaterial.Get()), Hit.ImpactNormal, Hit.ImpactPoint);
+					ApplyDamage(OtherActor, DefaultDamage + AdditionalDamage, EGameDamageType::Melee, false, Hit.BoneName, UPhysicalMaterial::DetermineSurfaceType(Hit.PhysMaterial.Get()), Hit.ImpactNormal, Hit.ImpactPoint, GetImpactTravelDirection(Hit));
 					//UE_LOG(LogTemp, Error, TEXT("bone11-1: %s"), *Hit.BoneName.ToString());
 					if (Cast<ACharacter>(OtherActor))
 					{
@@ -803,7 +804,7 @@ void AProjectile::OnComponentBeginOverlap(UPrimitiveComponent* OverlappedCompone
 				if (HeadShotAdditionalDamage > 0.f && CheckHeadOvelap(OtherActor, SweepResult))
 				{
 					SpawnImpactEffect(SweepResult.ImpactPoint, SweepResult.ImpactNormal.Rotation());
-					ApplyDamage(OtherActor, DefaultDamage + AdditionalDamage + HeadShotAdditionalDamage, EGameDamageType::Melee, false, SweepResult.BoneName, UPhysicalMaterial::DetermineSurfaceType(SweepResult.PhysMaterial.Get()), SweepResult.ImpactNormal, SweepResult.ImpactPoint);
+					ApplyDamage(OtherActor, DefaultDamage + AdditionalDamage + HeadShotAdditionalDamage, EGameDamageType::Melee, false, SweepResult.BoneName, UPhysicalMaterial::DetermineSurfaceType(SweepResult.PhysMaterial.Get()), SweepResult.ImpactNormal, SweepResult.ImpactPoint, GetImpactTravelDirection(SweepResult));
 
 					if (OnHeadShot.IsBound())
 					{
@@ -813,7 +814,7 @@ void AProjectile::OnComponentBeginOverlap(UPrimitiveComponent* OverlappedCompone
 				else
 				{
 					SpawnImpactEffect(SweepResult.ImpactPoint, SweepResult.ImpactNormal.Rotation());
-					ApplyDamage(OtherActor, DefaultDamage + AdditionalDamage, EGameDamageType::Melee, false, SweepResult.BoneName, UPhysicalMaterial::DetermineSurfaceType(SweepResult.PhysMaterial.Get()), SweepResult.ImpactNormal, SweepResult.ImpactPoint);
+					ApplyDamage(OtherActor, DefaultDamage + AdditionalDamage, EGameDamageType::Melee, false, SweepResult.BoneName, UPhysicalMaterial::DetermineSurfaceType(SweepResult.PhysMaterial.Get()), SweepResult.ImpactNormal, SweepResult.ImpactPoint, GetImpactTravelDirection(SweepResult));
 					//UE_LOG(LogTemp, Error, TEXT("Projectile Overlapped!!!"));
 					if (Cast<ACharacter>(OtherActor))
 					{
@@ -1071,7 +1072,7 @@ void AProjectile::PerformHitScan(FVector StartLocation, FVector TraceDirection, 
 						{
 							SpawnImpactEffect(HitResult.ImpactPoint, (-HitResult.ImpactNormal).Rotation());
 							ApplyDamage(HitResult.GetActor(), DefaultDamage + AdditionalDamage + HeadShotAdditionalDamage,
-								EGameDamageType::Melee, false, HitResult.BoneName, UPhysicalMaterial::DetermineSurfaceType(HitResult.PhysMaterial.Get()), TraceDirection, HitResult.ImpactPoint);
+								EGameDamageType::Melee, false, HitResult.BoneName, UPhysicalMaterial::DetermineSurfaceType(HitResult.PhysMaterial.Get()), TraceDirection, HitResult.ImpactPoint, GetImpactTravelDirection(HitResult));
 
 							if (OnHeadShot.IsBound())
 							{
@@ -1081,7 +1082,7 @@ void AProjectile::PerformHitScan(FVector StartLocation, FVector TraceDirection, 
 						else
 						{
 							SpawnImpactEffect(HitResult.ImpactPoint, (-HitResult.ImpactNormal).Rotation());
-							ApplyDamage(HitResult.GetActor(), DefaultDamage + AdditionalDamage, EGameDamageType::Melee, false, HitResult.BoneName, UPhysicalMaterial::DetermineSurfaceType(HitResult.PhysMaterial.Get()), TraceDirection, HitResult.ImpactPoint);
+							ApplyDamage(HitResult.GetActor(), DefaultDamage + AdditionalDamage, EGameDamageType::Melee, false, HitResult.BoneName, UPhysicalMaterial::DetermineSurfaceType(HitResult.PhysMaterial.Get()), TraceDirection, HitResult.ImpactPoint, GetImpactTravelDirection(HitResult));
 							//UE_LOG(LogTemp, Error, TEXT("bone11-2: %s"), *HitResult.BoneName.ToString());
 							if (OnBodyShot.IsBound())
 							{
@@ -1268,7 +1269,7 @@ void AProjectile::LaunchAutoAim(FVector StartLocation, FVector TraceDir, FVector
 				if (HeadShotAdditionalDamage > 0.f && CheckHeadHit(HitResult))
 				{
 					ApplyDamage(HitResult.GetActor(), DefaultDamage + AdditionalDamage + HeadShotAdditionalDamage,
-						EGameDamageType::Melee, false, HitResult.BoneName, UPhysicalMaterial::DetermineSurfaceType(HitResult.PhysMaterial.Get()), TraceDirection, HitResult.ImpactPoint);
+						EGameDamageType::Melee, false, HitResult.BoneName, UPhysicalMaterial::DetermineSurfaceType(HitResult.PhysMaterial.Get()), TraceDirection, HitResult.ImpactPoint, GetImpactTravelDirection(HitResult));
 
 					if (OnHeadShot.IsBound())
 					{
@@ -1277,7 +1278,7 @@ void AProjectile::LaunchAutoAim(FVector StartLocation, FVector TraceDir, FVector
 				}
 				else
 				{
-					ApplyDamage(HitResult.GetActor(), DefaultDamage + AdditionalDamage, EGameDamageType::Melee, false, HitResult.BoneName, UPhysicalMaterial::DetermineSurfaceType(HitResult.PhysMaterial.Get()), TraceDirection, HitResult.ImpactPoint);
+					ApplyDamage(HitResult.GetActor(), DefaultDamage + AdditionalDamage, EGameDamageType::Melee, false, HitResult.BoneName, UPhysicalMaterial::DetermineSurfaceType(HitResult.PhysMaterial.Get()), TraceDirection, HitResult.ImpactPoint, GetImpactTravelDirection(HitResult));
 					//UE_LOG(LogTemp, Error, TEXT("bone11-2: %s"), *HitResult.BoneName.ToString());
 					if (OnBodyShot.IsBound())
 					{
@@ -1378,7 +1379,7 @@ void AProjectile::LaunchAutoAim(FVector StartLocation, FVector TraceDir, FVector
 
 			//TODO: Impact Point 설정하기
 			ApplyDamage(AutoAimHitEnemy, DefaultDamage + AdditionalDamage,
-				EGameDamageType::Melee, false, AutoAimHitResult.BoneName, UPhysicalMaterial::DetermineSurfaceType(AutoAimHitResult.PhysMaterial.Get()), TraceDirection, AutoAimHitResult.ImpactPoint);
+				EGameDamageType::Melee, false, AutoAimHitResult.BoneName, UPhysicalMaterial::DetermineSurfaceType(AutoAimHitResult.PhysMaterial.Get()), TraceDirection, AutoAimHitResult.ImpactPoint, TraceDirection);
 
 			if (OnBodyShot.IsBound())
 			{
@@ -1421,11 +1422,14 @@ bool AProjectile::CheckHeadHit(const FHitResult& HitResult)
 	{
 		return true;
 	}
-	return false;
+	// The capsule of an Enemy stops the bullet in front of the head.
+	const AEnemyBase* Enemy = Cast<AEnemyBase>(HitResult.GetActor());
+	return Enemy && Enemy->FindHitBone(HitResult.ImpactPoint, GetImpactTravelDirection(HitResult), HitResult.BoneName) == "head";
 }
 bool AProjectile::CheckHeadOvelap(const AActor* OverlappedActor, const FHitResult& SweepResult)
 {
 	if (!OverlappedActor) return false;
+	if (Cast<AEnemyBase>(OverlappedActor) && !SweepResult.ImpactPoint.IsNearlyZero()) return CheckHeadHit(SweepResult);
 
 	USkeletalMeshComponent* SkeletalMesh = OverlappedActor->GetComponentByClass<USkeletalMeshComponent>();
 

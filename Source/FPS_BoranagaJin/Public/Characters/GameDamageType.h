@@ -15,4 +15,7 @@ enum class EGameDamageType : uint8
 	Charge		UMETA(DisplayName = "Charge"),
 	Gas		UMETA(DisplayName = "Gas"),
 	Suffocation	UMETA(DisplayName = "Suffocation"),
+	Cold		UMETA(DisplayName = "Cold"),
+	Heat		UMETA(DisplayName = "Heat"),
+	Electric	UMETA(DisplayName = "Electric"),
 };

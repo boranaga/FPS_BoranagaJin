@@ -39,6 +39,7 @@ namespace
 		case EEnemyEvidenceKind::DetectorCue:         return FColor::Purple;
 		case EEnemyEvidenceKind::Damage:              return FColor::White;
 		case EEnemyEvidenceKind::ClearSearch:         return FColor::Green;
+		case EEnemyEvidenceKind::MarkerSeen:          return FColor(80, 255, 140);
 		default:                                      return FColor::Silver;
 		}
 	}
@@ -59,6 +60,7 @@ UEnemyMemoryComponent::UEnemyMemoryComponent()
 	DecayByKind.Add(EEnemyEvidenceKind::DetectorCue, MakeDecay(5.f, 15.f));
 	DecayByKind.Add(EEnemyEvidenceKind::Damage, MakeDecay(3.f, 10.f));
 	DecayByKind.Add(EEnemyEvidenceKind::ClearSearch, MakeDecay(10.f, 30.f));
+	DecayByKind.Add(EEnemyEvidenceKind::MarkerSeen, MakeDecay(10.f, 30.f));
 }
 
 void UEnemyMemoryComponent::BeginPlay()
@@ -148,10 +150,22 @@ bool UEnemyMemoryComponent::NoteObjectSeen(AActor* Actor, FName NodeId, double N
 	}
 	const bool bWasOn = Known->bLightOn;
 	const bool bWasOpen = Known->bDoorOpen;
+	const bool bWasPowered = Known->bPowered;
 	EnemyEnvironment::ReadObservedState(Actor, *Known);
 	Known->NodeId = NodeId;
 	Known->LastSeenTime = static_cast<float>(Now);
-	return !bFirstLook && (Known->bLightOn != bWasOn || Known->bDoorOpen != bWasOpen);
+	Known->bPowerChanged = !bFirstLook && Known->bPowered != bWasPowered;
+
+	// Without power the switch cannot be read: the position seen before counts.
+	bool bSwitched = false;
+	if (Known->bIsMachine && (Known->MachineState == EPowerSwitchState::On || Known->MachineState == EPowerSwitchState::Off))
+	{
+		const bool bOn = Known->MachineState == EPowerSwitchState::On;
+		bSwitched = Known->SwitchSeenOn.IsSet() && Known->SwitchSeenOn.GetValue() != bOn;
+		Known->SwitchSeenOn = bOn;
+		if (bOn) { Known->bOffByOther = false; }
+	}
+	return !bFirstLook && (Known->bLightOn != bWasOn || Known->bDoorOpen != bWasOpen || bSwitched);
 }
 
 FEnemyKnownObject* UEnemyMemoryComponent::FindKnownObject(const AActor* Actor)
@@ -372,7 +386,7 @@ void UEnemyMemoryComponent::PruneOnTimer()
 	AdvanceBelief(1.f);
 	for (auto It = KnownObjects.CreateIterator(); It; ++It)
 	{
-		if (!It.Key().IsValid() || Now - It.Value().LastSeenTime > ObjectMemorySeconds) { It.RemoveCurrent(); }
+		if (!It.Key().IsValid() || (!It.Value().bIsMachine && Now - It.Value().LastSeenTime > ObjectMemorySeconds)) { It.RemoveCurrent(); }
 	}
 }
 

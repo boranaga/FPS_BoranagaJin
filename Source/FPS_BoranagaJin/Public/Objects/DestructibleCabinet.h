@@ -66,6 +66,26 @@ public:
 	/** 액터 중심이 InteriorVolume 안에 있는지 검사한다. 문의 상태와는 무관하다. */
 	UFUNCTION(BlueprintPure, Category = "Cabinet")
 	bool IsActorInside(const AActor* Actor) const;
+	/** 지점이 내부 공간 안에 있는지 검사한다. Margin만큼 넓혀서 볼 수 있다. */
+	bool ContainsPoint(const FVector& Point, float Margin = 0.f) const;
+	/** 지점을 내부에 포함하는 캐비넷. 없으면 nullptr */
+	static ADestructibleCabinet* FindAt(const UWorld* World, const FVector& Point, float Margin);
+
+	// ---- Enemy (Docs/EnemyAI_Design.md 12.40) ----
+
+	/** 안쪽에서 바깥쪽을 향하는 수평 방향 */
+	FVector GetOutwardDirection() const;
+	/** 앞면을 따라 경첩에서 손잡이 쪽을 향하는 수평 방향 */
+	FVector GetFreeSideDirection() const;
+	FVector GetInsideLocation() const;
+	FVector GetOutsideHandleLocation() const;
+	/** 문이 닫혀 있을 때의 바깥 손잡이 위치 */
+	FVector GetClosedHandleLocation() const;
+	/** 안의 플레이어를 끌어내 세울 자리(캡슐 중심). 막혀 있으면 false. Puller는 비켜설 것이므로 무시한다. */
+	bool FindPullOutLocation(ACharacterPlayer* Player, float Distance, const AActor* Puller, FVector& OutLocation) const;
+	/** 한 번에 한 Enemy만 살펴본다. */
+	bool ReserveForEnemy(AActor* InEnemy);
+	void ReleaseEnemy(const AActor* InEnemy);
 
 protected:
 	virtual void BreakObject(const FVector& HitLocation, const FVector& HitDirection) override;
@@ -166,8 +186,8 @@ private:
 	/** 문이 원하는 상태로 완전히 멈췄거나 부서졌으면 true. 아니면 문을 움직인다. */
 	bool DriveDoor(bool bOpen);
 
-	/** 안쪽에서 바깥쪽을 향하는 수평 방향 */
-	FVector GetOutwardDirection() const;
+	TWeakObjectPtr<AActor> SearchingEnemy;
+
 	/** 지점 아래의 바닥에 플레이어를 세웠을 때의 캡슐 중심 */
 	FVector GetStandingLocation(ACharacterPlayer* Player, const USceneComponent* Point) const { return GetStandingLocation(Player, Point->GetComponentLocation()); }
 	FVector GetStandingLocation(ACharacterPlayer* Player, const FVector& Location) const;
@@ -188,9 +208,9 @@ private:
 	FRotator GetHandleView(const FRotator& Base) const;
 	/** 손을 쓰는 단계의 이동과 회전 */
 	bool UpdateHandPose(float DeltaTime);
-	bool CanStandAt(ACharacterPlayer* Player, const FVector& Location) const;
+	bool CanStandAt(ACharacterPlayer* Player, const FVector& Location, const AActor* Ignored = nullptr) const;
 	/** 캐비넷 자신을 제외한 장애물이 경로를 막는지 검사한다. */
-	bool IsPathClear(ACharacterPlayer* Player, const FVector& Start, const FVector& End) const;
+	bool IsPathClear(ACharacterPlayer* Player, const FVector& Start, const FVector& End, const AActor* Ignored = nullptr) const;
 
 	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Cabinet")
 	ECabinetSequence Sequence = ECabinetSequence::None;

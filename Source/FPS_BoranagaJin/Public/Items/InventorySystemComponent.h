@@ -30,12 +30,14 @@ class AFlashlightItem;
 class AHeadgearItem;
 class AWeapon;
 class AThrowableWeapon;
+class AMeleeWeapon;
 class AItemPickUp;
 class AWeaponPickUp;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnHeadgearInventoryChanged, AHeadgearItem*, Headgear);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnHeadgearSlotChanged, const FInventorySlot&);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnItemDepletionChanged, const TArray<FInventorySlot>&);
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnMeleeWeaponInventoryChanged, const TArray<FInventorySlot>&);
 
 struct FInputActionValue;
 struct FInventorySlot;
@@ -52,17 +54,35 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Inventory|Input")
 	bool IsGameplayItemInputBlocked() const;
 	void SetGameplayItemInputBlockedByUI(bool bBlocked);
+	/** While a pickup is moved by hand: no firing, reloading or switching. Held movement keys keep working. */
+	void SetGameplayItemInputBlockedByCarry(bool bBlocked);
+	/** UPlayerMeleeComponent while the left hand strikes: the gun in the right hand does nothing. */
+	void SetGameplayItemInputBlockedByQuickMelee(bool bBlocked);
+	/** Like IsGameplayItemInputBlocked, without the block of the quick melee attack itself. */
+	bool IsInputBlockedBesidesQuickMelee() const;
+	/** Call right after a UI that takes no keyboard input is closed: keys that are still held, such as movement, keep working. */
+	void KeepPressedKeysAfterUI();
 	void RefreshMovementInputBlock();
 	bool TryTransferWeaponAttachment(FName WeaponInventoryName, int32 WeaponIndex,
 		EWeaponAttachmentSlot SlotType, int32 ItemIndex, bool bAttach);
+	/** Moves an attachment straight to the same slot of another weapon. A mounted one there comes back in exchange. */
+	bool TryMoveWeaponAttachment(FName FromInventoryName, int32 FromIndex, EWeaponAttachmentSlot FromSlot,
+		FName ToInventoryName, int32 ToIndex, EWeaponAttachmentSlot ToSlot);
+	/** Takes an attachment off a weapon and drops it as a pickup, without the bag. */
+	bool TryDropWeaponAttachment(FName WeaponInventoryName, int32 WeaponIndex, EWeaponAttachmentSlot SlotType);
 
 private:
+	/** nullptr unless the name is a weapon inventory and the index holds a weapon. */
+	AWeapon* FindWeaponInSlot(FName WeaponInventoryName, int32 WeaponIndex);
 	bool bGameplayItemInputBlockedByUI = false;
 	bool bGameplayItemInputBlockedByMovement = false;
+	bool bGameplayItemInputBlockedByCarry = false;
+	bool bGameplayItemInputBlockedByQuickMelee = false;
 	bool IsMovementInputBlockedNow() const;
 	void HandleCombinedInputBlockChange(bool bWasBlocked);
 	bool bWaitingForGameplayInputRelease = false;
 	bool bGameplayInputFlushed = false;
+	bool bKeepPressedKeys = false;
 	uint64 GameplayInputTransitionFrame = 0;
 	void UpdateGameplayItemInputRelease();
 	void NotifyEquippedItemInputBlockChanged(bool bBlocked);
@@ -177,11 +197,15 @@ private:
 	class UInputAction* RightMouseButtonAction;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Input, meta = (AllowPrivateAccess = "true"))
 	class UInputAction* FlashLightAction;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Input, meta = (AllowPrivateAccess = "true"))
+	class UInputAction* NightVisionAction;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Input, meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<class UInputAction> QuickMeleeAction;
 #pragma endregion
 #pragma region ItemInventory
 protected:
 	UPROPERTY(EditAnywhere)
-	int32 MaxItemSlotsCount = 10;
+	int32 MaxItemSlotsCount = 15;
 	// Distinct weapon inventories: two primary firearms and one sidearm.
 	UPROPERTY(EditAnywhere, Category = "Inventory|Weapons", meta = (ClampMin = "2"))
 	int32 MaxPrimaryWeaponSlotsCount = 2;
@@ -189,7 +213,7 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Inventory|Weapons", meta = (ClampMin = "1"))
 	int32 MaxSecondaryWeaponSlotsCount = 1;
 	UPROPERTY(EditAnywhere)
-	int32 MaxThrowableWeaponSlotsCount = 3;
+	int32 MaxThrowableWeaponSlotsCount = 6;
 
 	UPROPERTY()
 	TArray<FInventorySlot> ItemInventory;
@@ -201,6 +225,9 @@ protected:
 
 	UPROPERTY()
 	TArray<FInventorySlot> ThrowableWeaponInventory;
+
+	UPROPERTY()
+	TArray<FInventorySlot> MeleeWeaponInventory;
 
 	// Exactly one owning slot. Never resize or write it through generic inventory APIs.
 	UPROPERTY(Transient)
@@ -231,6 +258,7 @@ protected:
 	EPickupResult AddItemFromPickUp(AItemPickUp* NewItemPickUp, int32 AddCount = 1);
 	EPickupResult AddWeaponFromPickUp(AItemPickUp* NewItemPickUp, int32 AddCount = 1);
 	EPickupResult AddThrowableWeaponFromPickUp(AItemPickUp* NewItemPickUp, int32 AddCount = 1);
+	EPickupResult AddMeleeWeaponFromPickUp(AItemPickUp* NewItemPickUp, int32 AddCount = 1);
 	bool RemoveItem(TArray<FInventorySlot>& TargetInventory, EItemName ItemName, int32 RemoveCount = 1);
 	bool RemoveItemAtSlot(TArray<FInventorySlot>& TargetInventory, int32 SlotIndex, int32 RemoveCount = 1, bool bNotifyQuickSlot = true);
 	bool SwapSlots(TArray<FInventorySlot>& TargetInventory, int32 FromIndex, int32 ToIndex);
@@ -249,15 +277,19 @@ public:
 	UFUNCTION()
 	void DropItemInventorySlot(FName InventoryName, int32 SlotIndex);
 	void UseItemInventorySlot(FName InventoryName, int32 SlotIndex);
-	/** Uses up one battery from ItemInventory for the flashlight in the given slot. Only a low or depleted flashlight takes one. */
+	/** Uses up one battery from ItemInventory for the item in the given slot: flashlight, night vision, weapon light, or a weapon with a light on it.
+	 * Only a low or depleted item takes one. */
 	void ReplaceFlashlightBattery(FName InventoryName, int32 SlotIndex);
 	bool HasFlashlightBattery() const { return FindFlashlightBatterySlot() != INDEX_NONE; }
 	// Synchronous operation result, independent of presentation/audio.
 	DECLARE_MULTICAST_DELEGATE_OneParam(FOnInventoryOperationResolved, bool);
 	FOnInventoryOperationResolved OnInventoryOperationResolved;
 	// An item in ItemInventory became depleted, low or usable again. The slot contents themselves did not change.
+	// Worn headgear uses OnHeadgearSlotChanged instead, a light on a weapon the updates of the weapon inventories.
 	FOnItemDepletionChanged OnItemDepletionChanged;
-	/** Called by an item whose IsDepleted() or IsRunningLow() changed. Ignored unless the item is in ItemInventory. */
+	/** Sent together with the updates of the gun inventories. */
+	FOnMeleeWeaponInventoryChanged OnMeleeWeaponInventoryChanged;
+	/** Called by an item whose IsDepleted() or IsRunningLow() changed. Ignored unless it is in ItemInventory, worn on the head or mounted on a carried weapon. */
 	void NotifyItemDepletionChanged(const AItem* Item);
 private:
 	bool TrySwapItemInventorySlots(FName InventoryName, int32 FromIndex, int32 ToIndex);
@@ -318,6 +350,7 @@ private:
 	EPickupResult AddHeadgearFromPickUp(AItemPickUp* Pickup, int32 AddCount);
 	bool TryAttachHeadgear(AHeadgearItem* Item);
 	void NotifyHeadgearInventoryChanged();
+	void HandleNightVisionAction();
 	void RestorePreviousHeadgear(AHeadgearItem* Previous);
 #pragma endregion
 
@@ -410,6 +443,12 @@ public:
 	AWeapon* GetHeldWeapon() const;
 	// Throwable in the hand, otherwise nullptr.
 	AThrowableWeapon* GetHeldThrowableWeapon() const;
+	// Melee weapon in the right hand, otherwise nullptr.
+	AMeleeWeapon* GetHeldMeleeWeapon() const;
+	// Held or not.
+	AMeleeWeapon* GetOwnedMeleeWeapon() const;
+	// An item switch is in progress.
+	bool IsSwitchingItem() const { return IsValid(NextItem); }
 	// Item in the main hand. An off-hand flashlight is not included.
 	AItem* GetCurrentItem() const { return CurrItem; }
 	// True only when both hands are empty and nothing is about to be equipped. Owning a holstered weapon does not matter.
@@ -462,7 +501,9 @@ public:
 
 #pragma region QuickSlotInventory
 public:
-	static constexpr int32 QuickSlotCount = 5;
+	static constexpr int32 QuickSlotCount = 6;
+	static constexpr int32 MeleeQuickSlotIndex = 5;
+	static constexpr int32 MeleeWeaponSlotCount = 1;
 
 	// Native notifications for per-category UI widgets. Existing PlayerOwner
 	// OnWeaponInventoryUpdatedDelegate still receives the flattened legacy view.
@@ -501,6 +542,9 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "Input|QuickSlot")
 	TObjectPtr<UInputAction> QuickSlot5Action;
+
+	UPROPERTY(EditAnywhere, Category = "Input|QuickSlot")
+	TObjectPtr<UInputAction> QuickSlot6Action;
 
 	UPROPERTY(EditAnywhere, Category = "Input|QuickSlot")
 	TObjectPtr<UInputAction> QuickSlotScrollAction;

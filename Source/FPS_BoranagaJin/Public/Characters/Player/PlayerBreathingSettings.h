@@ -165,6 +165,12 @@ struct FPS_BORANAGAJIN_API FPlayerBreathingSettings
 	float ProneVolume = 0.5f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing|Volume", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float AdsVolume = 0.7f;
+	/** Enemies hear a panting or shaky breath out of a cabinet from this far. 0: never. Elsewhere they do not hear the breath. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing|Volume", meta = (ClampMin = "0.0", ClampMax = "2000.0", Units = "cm"))
+	float CabinetNoiseRange = 400.f;
+	/** Volume of the shivering breath in the worst cold, also at rest. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing|Volume", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float ColdVolume = 0.5f;
 	/** Pitch of the gas mask breath at load 0 (X) and 1 (Y). It has no tiers of its own. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing|Volume")
 	FVector2f MaskPitch = FVector2f(0.95f, 1.12f);
@@ -177,6 +183,9 @@ struct FPS_BORANAGAJIN_API FPlayerBreathingSettings
 	/** Random time (s) between two coughs in gas. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing|Voice")
 	FVector2f CoughInterval = FVector2f(2.5f, 4.f);
+	/** The cry at the first touch of a jet of gas is not cut off by a cough for this time (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing|Voice", meta = (ClampMin = "0.0", Units = "s"))
+	float CoughAfterGasJet = 0.8f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Breathing|Voice", meta = (ClampMin = "0.0", Units = "s"))
 	float HurtInterval = 0.4f;
 	/** Gasp for air when the lack of oxygen falls from X or more to Y or less. */

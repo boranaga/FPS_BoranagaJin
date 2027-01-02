@@ -1,5 +1,6 @@
 ﻿#include "Objects/DestructibleLadder.h"
 
+#include "Characters/Enemies/Traversal/TraversalLinkComponent.h"
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/PlayerMovementComponent.h"
 #include "Components/BoxComponent.h"
@@ -22,6 +23,9 @@ namespace
 
 ADestructibleLadder::ADestructibleLadder()
 {
+	bRepairable = true;
+	RepairSettings = FRepairSettings(3.f, 1, 6.f, 2);
+	RepairSettings.bCanRepairDamaged = false;
 	// Metal: hard to break, does not burn. Turn bIsDestructible off for a ladder that is the only way.
 	MaxHealth = 300.f;
 	CurrentHealth = MaxHealth;
@@ -75,6 +79,30 @@ void ADestructibleLadder::OnConstruction(const FTransform& Transform)
 	Super::OnConstruction(Transform);
 	BuildLadder();
 	RefreshLadderVisibility();
+}
+
+void ADestructibleLadder::BeginPlay()
+{
+	Super::BeginPlay();
+	if (!bHasTopExit) { return; }
+	// Where a body with a radius of 45 cm stands in front of the ladder and behind it.
+	const FTransform Transform = GetLadderTransform();
+	NavLink = NewObject<UTraversalLinkComponent>(this, NAME_None, RF_Transient);
+	NavLink->Setup(GetActorTransform(), Transform.TransformPosition(FVector(-75.0, 0.0, 0.0)),
+		Transform.TransformPosition(FVector(FMath::Max(TopExitDistance, 60.f) + 15.0, 0.0, GetGeometry().GetTopHeight())));
+	NavLink->RegisterComponent();
+}
+
+bool ADestructibleLadder::ReserveClimb(AActor* InClimber)
+{
+	if (Climber.IsValid() && Climber != InClimber) { return false; }
+	Climber = InClimber;
+	return true;
+}
+
+void ADestructibleLadder::ReleaseClimb(const AActor* InClimber)
+{
+	if (Climber == InClimber) { Climber.Reset(); }
 }
 
 void ADestructibleLadder::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -240,6 +268,12 @@ void ADestructibleLadder::RestoreDestructibleObject()
 	Super::RestoreDestructibleObject();
 	ClearDebris();
 	RefreshLadderVisibility();
+}
+
+FVector ADestructibleLadder::GetRepairPoint(const FVector& ViewLocation) const
+{
+	// The ladder is made of instances and has no intact mesh. In front of the chest.
+	return GetPromptLocation(ViewLocation - FVector(0.0, 0.0, 170.0));
 }
 
 void ADestructibleLadder::ClearDebris()

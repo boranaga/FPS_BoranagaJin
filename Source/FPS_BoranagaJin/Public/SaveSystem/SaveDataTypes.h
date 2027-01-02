@@ -61,6 +61,10 @@ public:
     UPROPERTY(SaveGame)
     TArray<FInventorySlotSaveData> ThrowableWeaponInventorySlots;
 
+    // Empty array in saves before v6.
+    UPROPERTY(SaveGame)
+    TArray<FInventorySlotSaveData> MeleeWeaponInventorySlots;
+
     // One owning equipment slot. Empty array is the legacy (pre-v5) representation.
     UPROPERTY(SaveGame)
     TArray<FInventorySlotSaveData> HeadgearInventorySlots;
@@ -82,6 +86,10 @@ public:
     UPROPERTY(SaveGame)
     int32 LadderRung = 0;
 
+    // Cold (-1) and heat (1) of the body. 0 in older saves.
+    UPROPERTY(SaveGame)
+    float ThermalLoad = 0.f;
+
     //UPROPERTY(SaveGame, BlueprintReadOnly)
     //FName EquippedWeaponID = NAME_None; //TODO: ����?
 
@@ -94,12 +102,14 @@ public:
         PrimaryWeaponInventorySlots.Reset();
         SecondaryWeaponInventorySlots.Reset();
         ThrowableWeaponInventorySlots.Reset();
+        MeleeWeaponInventorySlots.Reset();
         HeadgearInventorySlots.Reset();
         EquippedQuickSlotIndex = INDEX_NONE;
         bHasQuickSlotData = false;
         QuickSlots.Reset();
         LadderID.Invalidate();
         LadderRung = 0;
+        ThermalLoad = 0.f;
         //EquippedWeaponID = NAME_None;
     }
 };

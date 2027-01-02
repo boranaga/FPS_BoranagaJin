@@ -54,7 +54,10 @@ enum class EEnemyTransitionReason : uint8
 	PlanFinished,
 	PlanFailed,
 	Debug,
-	Death
+	Death,
+	FireHazard,
+	LightHazard,
+	CabinetSuspected
 };
 
 USTRUCT()
@@ -107,9 +110,17 @@ namespace EnemyAIConsole
 	FPS_BORANAGAJIN_API bool ShouldDrawTacticalPoints();
 	/** ai.Enemy.InfoPanel: strategy and state panel on the left of the player's screen (N key). */
 	FPS_BORANAGAJIN_API bool ShouldDrawInfoPanel();
-	/** ai.Enemy.DrawOverhead: State / HP / ST text and hide-location search shapes (M key). */
+	/**
+	 * ai.Enemy.DrawOverhead (M key): the master switch of everything an Enemy draws in the world. The other ShouldDraw functions
+	 * except ShouldDrawInfoPanel are false without it. New Enemy debug drawing has to ask one of them.
+	 */
 	FPS_BORANAGAJIN_API bool ShouldDrawOverhead();
 	FPS_BORANAGAJIN_API void ToggleInfoPanel();
+	/** -1: the settings of the Enemy decide. Otherwise the value of EEnemyLadderPursuit / EEnemySurfacePathMode. */
+	FPS_BORANAGAJIN_API int32 GetLadderPursuitOverride();
+	FPS_BORANAGAJIN_API int32 GetSurfacePathModeOverride();
+	/** ai.Enemy.DrawTraversal */
+	FPS_BORANAGAJIN_API bool ShouldDrawTraversal();
 	/** Turning it off also clears the search shapes that are still on screen. */
 	FPS_BORANAGAJIN_API void ToggleOverhead(const UWorld* World);
 }

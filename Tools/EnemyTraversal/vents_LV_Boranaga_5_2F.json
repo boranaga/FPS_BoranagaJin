@@ -1,0 +1,12 @@
+[
+ {"name": "EnemyVent_1F_Room19_Room8", "floor": 1, "a": [12184, 8902], "b": [12392, 8902], "inner": 110,
+  "hide": ["Hall_Vent_A_37"], "move": {}},
+ {"name": "EnemyVent_1F_Room33_Room17", "floor": 1, "a": [9530, 5440], "b": [9530, 5624], "inner": 100,
+  "hide": [], "move": {"Hall_Pipe_Handle_335": [0, 16, 125], "Hall_Pipe_Handle_337": [0, 16, 125], "Hall_Pipe_Handle_345": [0, 16, 125], "Hall_Pipe_Handle_348": [0, 16, 125]}},
+ {"name": "EnemyVent_1F_Room4_Room25", "floor": 1, "a": [13161, 4745], "b": [13865, 4745], "inner": 110,
+  "hide": [], "move": {"BP_DestructibleElectricWire_Room25_4": [0, 0, 125]}},
+ {"name": "EnemyVent_1F_StairB_Room43", "floor": 1, "a": [11636, 10905], "b": [11636, 11103], "inner": 110,
+  "hide": [], "move": {}},
+ {"name": "EnemyVent_2F_V2_34_D33", "floor": 2, "a": [11190, 9142], "b": [12324, 8900], "corners": [[11700, 9142], [11700, 8900]], "inner": 108,
+  "hide": [], "move": {}}
+]

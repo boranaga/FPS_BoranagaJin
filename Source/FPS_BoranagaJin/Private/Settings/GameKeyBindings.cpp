@@ -31,17 +31,21 @@ const TArray<FGameKeyBindingRow>& GameKeyBindings::GetRows()
 			{ "Reload", Combat, LOCTEXT("Reload", "재장전"), { "Reload" } },
 			{ "SwitchFireMode", Combat, LOCTEXT("SwitchFireMode", "발사 모드 전환"), { "SwitchFireMode" } },
 			{ "Skill", Combat, LOCTEXT("Skill", "스킬"), { "Skill" } },
+			{ "QuickMelee", Combat, LOCTEXT("QuickMelee", "빠른 근접 공격"), { "QuickMelee" } },
 
 			{ "Interact", Item, LOCTEXT("Interact", "상호작용"), { "Interact" } },
 			{ "SecondaryUse", Item, LOCTEXT("SecondaryUse", "손전등 / 보조 동작"), { "SecondaryUse" } },
+			{ "NightVision", Item, LOCTEXT("NightVision", "야간 투시경 켜기 / 끄기"), { "NightVision" } },
 			{ "Slot1", Item, LOCTEXT("Slot1", "슬롯 1"), { "Slot1" } },
 			{ "Slot2", Item, LOCTEXT("Slot2", "슬롯 2"), { "Slot2" } },
 			{ "Slot3", Item, LOCTEXT("Slot3", "슬롯 3"), { "Slot3" } },
 			{ "Slot4", Item, LOCTEXT("Slot4", "슬롯 4"), { "Slot4" } },
 			{ "Slot5", Item, LOCTEXT("Slot5", "슬롯 5"), { "Slot5" } },
+			{ "Slot6", Item, LOCTEXT("Slot6", "슬롯 6"), { "Slot6" } },
 			{ "ThrowableInventory", Item, LOCTEXT("ThrowableInventory", "투척 무기 선택"), { "ThrowableInventory" } },
 
 			{ "Inventory", UI, LOCTEXT("Inventory", "인벤토리"), { "Inventory" } },
+			{ "VitalBars", UI, LOCTEXT("VitalBars", "체력 / 스태미나 바 켜기 / 끄기"), { "VitalBars" } },
 		};
 	}();
 	return Rows;

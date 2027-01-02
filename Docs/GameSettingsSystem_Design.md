@@ -111,7 +111,8 @@
 | 옵션 | 값 / 기본값 | 등급 | 근거 | 적용 방법 |
 | --- | --- | --- | --- | --- |
 | 마우스 감도 | 0.10~5.00, 기본 1.00(현재 0.7과 동일한 속도) | P0 | 공통 | 5.1절 |
-| ADS 감도 배율 | 0.10~2.00, 기본 1.00 | P0 | 공통, 게임 | 5.1절 |
+| ADS 감도 배율 | 0.10~2.00, 기본 1.00 | P0 | 공통, 게임 | 기계식 조준과 레드도트. 5.1절 |
+| 2배율 / 4배율 / 8배율 조준경 감도 배율 | 각각 0.10~2.00, 기본 1.00 | 2026-12-30 추가 | 게임 | 5.1절 |
 | ADS 감도 FOV 보정 | 끔 / 켬. 기본: 켬 | P1 | 게임 | 5.1절 |
 | 모니터 조작 감도 배율 | 0.05~2.00, 기본 0.50 | 2026-12-27 추가 | 게임 | 모니터 포커싱 중 마우스 감도에 곱한다. [CCTVSystem.md](CCTVSystem.md#조작-감도) |
 | Y축 반전 | 끔 / 켬. 기본: 끔 | P0 | 공통 | 5.1절 |
@@ -120,6 +121,7 @@
 | 앉기 방식 | 누르고 있기 / 토글. 기본: 누르고 있기 | P0 | 공통 | 5.3절 |
 | 달리기 방식 | 누르고 있기 / 토글. 기본: 누르고 있기 | P1 | 공통 | 5.3절 |
 | 기울이기 방식 | 누르고 있기 / 토글. 기본: 누르고 있기 | P1 | 게임 | 5.3절 |
+| 투척 무기 휠 선택 방식 | 마우스 방향 / 커서 위치. 기본: 마우스 방향 | 2026-12-31 추가 | 게임 | [ThrowableWeaponWheel.md](ThrowableWeaponWheel.md) |
 
 - 감도는 슬라이더와 **숫자 직접 입력**을 함께 제공한다.
 - 마우스 스무딩은 현재 적용되지 않으므로 옵션도 만들지 않는다.
@@ -179,6 +181,7 @@
 | 카메라 흔들림 | 0~100%, 기본 100% | P0 | 게임 | 5.4절 |
 | 화면 보빙 | 0~100%, 기본 100% | P0 | 게임 | 5.4절 |
 | 섬광 완화 | 끔 / 켬. 기본: 끔 | P1 | 게임 | 5.5절 |
+| 방독면 김 서림 | 끔 / 약하게 / 보통. 기본: 보통 | P1 | 게임 | `GasMaskFogScale`, [GasMask_Design.md](GasMask_Design.md) 4.3절 |
 | 색각 보정 | 끔 / 적색약 / 녹색약 / 청색약, 강도 0~100% | P1 | 공통 | `UWidgetBlueprintLibrary::SetColorVisionDeficiencyType` |
 | 몬스터·중요 소리 자막 | 끔 / 켬, 방향 표시 | P2 | 게임 | `UEnemyAudioComponent`, 사이렌 이벤트 |
 | 자막 크기·배경 | 작게 / 보통 / 크게, 배경 불투명도 | P2 | 공통 | 위 자막 UI |
@@ -239,6 +242,7 @@ protected:
     UPROPERTY(Config) float MouseSensitivity = 1.f;   // 1.0 = 기존 0.7
     UPROPERTY(Config) float MouseYScale = 1.f;
     UPROPERTY(Config) float AdsSensitivityMultiplier = 1.f;
+    UPROPERTY(Config) float Scope2xSensitivityMultiplier = 1.f;   // 4x, 8x도 같다
     UPROPERTY(Config) bool bAdsFovCompensation = true;
     UPROPERTY(Config) bool bInvertY = false;
     UPROPERTY(Config) EHoldToggleMode AimMode = EHoldToggleMode::Hold;
@@ -300,6 +304,7 @@ Pitch = 입력 Y × 기본 × Y 배율 × (반전 ? -1 : 1) × ADS × (FOV 보�
 ```
 
 - `UPlayerCameraComponent`가 `FieldOfView`와 `CurrentZoomFOVOffset`을 모두 가지고 있으므로 줌 비율 조회 함수를 여기에 추가한다. 손전등 줌에도 같은 식이 적용된다. ADS 감도 배율은 무기 조준에만 곱한다.
+- 확대 조준경은 주변 시야를 줌하지 않으므로 줌 비율이 1이다. 대신 FOV 보정이 켜져 있으면 조준 진행도에 따라 `1 / 배율`을 곱하고, ADS 감도 배율 대신 해당 배율의 조준경 감도 배율을 쓴다(`GetLookScale`의 `ScopeMagnification`).
 - FOV 90 → 60이면 줌 비율은 약 0.58이다. 기본값을 켜면 **현재보다 조준이 느려진다.** 기존 조작감을 유지하려면 기본값을 끔으로 둔다(11절 D2).
 - 1.2의 3번 문제를 막기 위해 `UpdateLookInputVector2D`가 저장하는 값에도 **같은 반전과 배율을 적용**한다. 반동 회복 속도가 달라지므로 무기별로 다시 확인한다. ADS 흔들림(`UPlayerCharacterAnimInstance`)은 입력이 0인지 여부만 보므로 영향이 없다.
 - 반동은 `PlayerController->AddPitchInput`으로 직접 들어가므로 감도 설정의 영향을 받지 않는다. 이 동작은 유지한다.

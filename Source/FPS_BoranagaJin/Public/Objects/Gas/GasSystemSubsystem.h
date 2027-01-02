@@ -25,12 +25,18 @@ public:
     void RegisterPipe(AGasPipe* Pipe);
     void UnregisterPipe(AGasPipe* Pipe);
     ARoom* FindRoomAt(const FVector& Point) const;
+    /** The same, but only rooms that have a temperature: an old gas volume inside a room must not hide it. */
+    ARoom* FindTemperatureRoomAt(const FVector& Point) const;
     float GetOpticalDepth(const FVector& Start, const FVector& End) const;
+    /** Smoke of a grenade: it only blocks sight. It expires by itself after Duration + FadeTime. */
+    void AddSmoke(const FVector& Center, float Radius, float ExtinctionPerMeter, float GrowTime, float Duration, float FadeTime);
     static bool BlocksSight(const UWorld* World, const FVector& Start, const FVector& End, float Threshold=1.6f);
     static bool BlocksActorSight(const APawn* Observer, const AActor* Target, float Threshold=1.6f);
-    /** Harm time is the tail of the exposure interval after any grace period. */
+    /** A leaking jet that Burns(point, radius) reports as burning. See AGasPipe::TakeBurningLeak. */
+    bool TakeBurningLeak(TFunctionRef<bool(const FVector&, float)> Burns, float CooldownSeconds, FVector& OutPoint);
+    /** Harm time is the tail of the exposure interval after any grace period. JetPush is where a jet of gas blows the target, zero for gas in the air. */
     void ApplyGasExposure(APawn* Target, float ExposureSeconds, float HarmSeconds,
-        float DamagePerSecond, AActor* Source, const FVector& Point);
+        float DamagePerSecond, AActor* Source, const FVector& Point, const FVector& JetPush = FVector::ZeroVector);
 private:
     struct FRoomLink
     {
@@ -38,6 +44,20 @@ private:
         TWeakObjectPtr<ARoom> Second;
         TArray<TWeakObjectPtr<ADestructibleDoor>> SharedDoors;
     };
+    struct FSmokeVolume
+    {
+        FVector Center;
+        float Radius;
+        float Extinction;
+        float GrowTime;
+        float Duration;
+        float FadeTime;
+        double StartTime;
+    };
+    float GetSmokeOpticalDepth(const FVector& Start, const FVector& End) const;
+    TArray<FSmokeVolume> SmokeVolumes;
+    ARoom* FindRoom(const FVector& Point, bool bWithTemperature) const;
+    void UpdateTemperatures(const TArray<TWeakObjectPtr<ARoom>>& RoomSnapshot);
     void RebuildRoomLinks();
     void PropagateBetweenRooms(float DeltaSeconds);
     TArray<FRoomLink> RoomLinks;

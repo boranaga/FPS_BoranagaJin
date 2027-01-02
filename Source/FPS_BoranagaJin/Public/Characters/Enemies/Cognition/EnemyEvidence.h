@@ -16,6 +16,8 @@ enum class EEnemyEvidenceKind : uint8
 	DetectorCue,
 	Damage,
 	ClearSearch,
+	/** A glow stick: the player was here at some time. */
+	MarkerSeen,
 	Count UMETA(Hidden)
 };
 

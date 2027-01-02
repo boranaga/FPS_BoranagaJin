@@ -152,15 +152,15 @@ HandleFlashLightAction()
 
 | 변수 | 기본값 | 의미 |
 |---|---|---|
-| `MaxBatteryCharge` | 100 | 최대 충전량 |
-| `CurrentBatteryCharge` | 100 | 현재 잔량 (`SaveGame`) |
+| `MaxBatteryCharge` | C++ 100, `BP_FlashlightItem` 200 | 최대 충전량 |
+| `CurrentBatteryCharge` | 가득 참 | 현재 잔량 (`SaveGame`) |
 | `BatteryDrainAmount` | 1 | 한 번에 줄어드는 양 |
 | `BatteryDrainInterval` | 1초 | 줄어드는 간격 |
 | `LowBatteryPercent` | 0.2 | 이 비율 이하이면 배터리 부족 |
 
 새로 만든 손전등은 `PostInitializeComponents()`에서 `CurrentBatteryCharge`를 `MaxBatteryCharge`로 맞춘다. Blueprint에서 최대치를 바꿔도 완충으로 시작한다. 내구도도 같다. 저장된 값은 그 뒤에 복원되므로 덮어쓰지 않는다. `BeginPlay()`는 복원보다 늦게 불릴 수 있어서 쓰지 않았다.
 
-`BP_FlashlightItem`에서 이 값들을 바꾼 흔적은 없다. 그래서 완충 상태로 계속 켜 두면 **약 100초** 뒤에 소진된다.
+`BP_FlashlightItem`은 최대 충전량만 200으로 바꿨다. 그래서 완충 상태로 계속 켜 두면 **약 200초** 뒤에 소진된다. 배터리 하나는 100을 채우므로 교체하면 절반(100초)이 된다.
 
 ```text
 사용 시간(초) = CurrentBatteryCharge / BatteryDrainAmount × BatteryDrainInterval
@@ -215,7 +215,7 @@ TurnOnFlashlight()
 | `MinLowBatteryBlinks` / `MaxLowBatteryBlinks` | 2 / 4 | 한 번 깜빡일 때 꺼지는 횟수 |
 | `MinLowBatteryBlinkTime` / `MaxLowBatteryBlinkTime` | 0.04초 / 0.14초 | 꺼짐과 켜짐 하나의 길이 |
 
-- 기본 소모 속도에서는 부족 상태가 약 20초 이어지므로 소진될 때까지 2~4번쯤 깜빡인다. `BatteryDrainInterval`을 늘려 사용 시간을 늘리면 깜빡임 간격도 함께 늘리는 것이 좋다.
+- 기본 소모 속도에서는 부족 상태가 약 40초 이어지므로 소진될 때까지 5~9번쯤 깜빡인다. `BatteryDrainInterval`을 늘려 사용 시간을 늘리면 깜빡임 간격도 함께 늘리는 것이 좋다.
 - 항상 켜진 상태로 끝난다. 깜빡이는 도중에 배터리를 교체해도 바로 켜진 상태로 돌아온다.
 - 고장 난 손전등은 6장의 깜빡임만 쓴다.
 - 꺼진 순간에는 적 AI도 빛을 보지 못한다.
@@ -237,12 +237,14 @@ Swap Battery 클릭
  → UPlayerUISubsystem::RequestReplaceBattery()
  → ACharacterPlayer::OnInventoryBatteryReplaceRequestedDelegate
  → UInventorySystemComponent::ReplaceFlashlightBattery()
-     ├ 손전등이 아니거나 아직 충분하면 실패 (배터리를 쓰지 않는다)
+     ├ 배터리를 쓰는 아이템이 아니거나 아직 충분하면 실패 (배터리를 쓰지 않는다)
      ├ 배터리 수량을 하나 줄인다
-     ├ AFlashlightItem::ReplaceBatteryByCharge()
+     ├ AItem::ReplaceBatteryByCharge() (손전등, 야간 투시경, 무기 라이트가 재정의. 무기는 붙어 있는 라이트로 넘긴다)
      └ 인벤토리 UI 갱신
 ```
 
+- 같은 버튼과 배터리를 [야간 투시경](NightVision_Design.md)도 쓴다. 투시경은 가방과 헤드기어 슬롯에서 모두 교체할 수 있다.
+- [무기 라이트](WeaponAttachment_System.md)(5.7절)도 같은 배터리를 쓴다. 가방에서, 또는 무기에 붙인 채로 교체할 수 있다.
 - 메뉴가 열려 있는 동안 배터리가 부족해지면 버튼이 바로 나타난다.
 - `ReplaceBatteryByCharge()`는 기존 잔량에 **더하지 않고 덮어쓴다.** 최대 충전량을 넘으면 잘리고, 0 이하면 실패한다.
 - 켜져 있었거나 왼손에 들고 있으면 켜진 상태가 된다. 왼손에는 켜는 입력이 따로 없기 때문이다.
@@ -256,7 +258,7 @@ Swap Battery 클릭
 | `BatteryCharge` | 제공하는 충전량. 기본 100 |
 | `bIsStackable` | `true`. 한 슬롯에 여러 개가 쌓인다 |
 | `HasCharge()` | 충전량이 0보다 큰가 |
-| `UseItem()` | 항상 `false`. 배터리는 손전등 쪽 버튼으로만 쓴다 |
+| `UseItem()` | 항상 `false`. 배터리는 쓰는 아이템 쪽의 교체 버튼으로만 쓴다 |
 
 묶음 전체를 사용한 것으로 만들던 `bWasConsumed`와 이를 쓰던 `ConsumeBattery()`, `UseBatteryOnFlashlight()`, `AFlashlightItem::ReplaceBattery()`는 삭제했다. 사용 여부는 수량으로만 관리한다.
 

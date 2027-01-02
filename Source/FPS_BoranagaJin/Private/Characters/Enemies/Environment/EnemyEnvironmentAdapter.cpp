@@ -2,13 +2,20 @@
 
 #include "Characters/DamageParams.h"
 #include "Characters/Enemies/Environment/EnemyTacticalInteractable.h"
+#include "Characters/Enemies/Tactics/EnemyTacticalSubsystem.h"
 #include "Components/ActorComponent.h"
+#include "Components/ControlPanelButtonComponent.h"
+#include "Engine/World.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "Objects/DestructibleDoor.h"
+#include "Objects/DestructibleElevator.h"
 #include "Objects/DestructibleLight.h"
 #include "Objects/ElevatorLandingDoor.h"
 #include "Objects/EmergencyLight.h"
 #include "Objects/ExitDoor.h"
+#include "Objects/PowerGenerator.h"
+#include "Objects/PowerSwitchPanel.h"
 
 namespace EnemyEnvironment
 {
@@ -27,7 +34,7 @@ namespace EnemyEnvironment
 
 	bool IsCandidate(const AActor* Actor)
 	{
-		return IsValid(Actor) && (Actor->IsA<ADestructibleLight>() || Actor->IsA<ADestructibleDoor>() ||
+		return IsValid(Actor) && (Actor->IsA<ADestructibleLight>() || Actor->IsA<ADestructibleDoor>() || Actor->IsA<APowerSwitchPanel>() ||
 			FindInterface(Actor) != nullptr);
 	}
 
@@ -37,8 +44,11 @@ namespace EnemyEnvironment
 		if (Actor->ActorHasTag(BlockedTag)) { return true; }
 		// Built-in protection: the way out and the emergency lighting are never AI tools (E02).
 		if (Actor->IsA<AExitDoor>() || Actor->IsA<AEmergencyLight>()) { return true; }
+		if (const APowerSwitchPanel* Panel = Cast<APowerSwitchPanel>(Actor)) { return !IsValid(Panel->GetMachine()) || Panel->GetMachine()->ActorHasTag(BlockedTag); }
 		// Only the elevator itself moves its landing doors.
 		if (Actor->IsA<AElevatorLandingDoor>()) { return true; }
+		// A sensor undoes whatever an Enemy does to its door.
+		if (const ADestructibleDoor* Door = Cast<ADestructibleDoor>(Actor); Door && Door->IsAutomatic()) { return true; }
 		const IEnemyTacticalInteractable* Interface = FindInterface(Actor);
 		return Interface && Interface->IsEnemyInteractionBlocked();
 	}
@@ -94,6 +104,20 @@ namespace EnemyEnvironment
 			return;
 		}
 
+		if (const APowerSwitchPanel* Panel = Cast<APowerSwitchPanel>(Target))
+		{
+			const IPowerSwitchInterface* Switch = Cast<IPowerSwitchInterface>(Panel->GetMachine());
+			const EPowerSwitchState State = Switch ? Switch->GetPowerSwitchState() : EPowerSwitchState::Broken;
+			if (State != EPowerSwitchState::On && State != EPowerSwitchState::Off) { return; }
+			if (State == EPowerSwitchState::On && IsPlayerInPoweredElevator(Panel->GetMachine())) { return; }
+			FEnemyEnvironmentOffer Offer;
+			Offer.Target = Target;
+			Offer.Action = State == EPowerSwitchState::On ? EEnemyEnvironmentAction::TurnOffMachine : EEnemyEnvironmentAction::TurnOnMachine;
+			Offer.InteractionLocation = Panel->GetActorLocation() + Panel->GetActorForwardVector().GetSafeNormal2D() * 90.f;
+			OutOffers.Add(Offer);
+			return;
+		}
+
 		if (const IEnemyTacticalInteractable* Interface = FindInterface(Target))
 		{
 			Interface->QueryEnemyOffers(Requester, OutOffers);
@@ -141,6 +165,14 @@ namespace EnemyEnvironment
 			return true;
 		}
 
+		if (UControlPanelButtonComponent* Button = GetMachineButton(Target, Action))
+		{
+			UEnemyTacticalSubsystem* Tactics = Target->GetWorld() ? Target->GetWorld()->GetSubsystem<UEnemyTacticalSubsystem>() : nullptr;
+			if (!Tactics || !Button->CanPress(Requester)) { return false; }
+			Tactics->PressMachineButton(CastChecked<APowerSwitchPanel>(Target)->GetMachine(), *Button, Requester);
+			return IsActionDone(Target, Action);
+		}
+
 		IEnemyTacticalInteractable* Interface = FindInterface(Target);
 		return Interface && Interface->TryExecuteEnemyAction(Requester, PlanId, Action);
 	}
@@ -162,6 +194,13 @@ namespace EnemyEnvironment
 			const ADestructibleDoor* Door = Cast<ADestructibleDoor>(Target);
 			return IsValid(Door) && Door->IsDoorOpen() == (Action == EEnemyEnvironmentAction::OpenDoor);
 		}
+		case EEnemyEnvironmentAction::TurnOffMachine:
+		case EEnemyEnvironmentAction::TurnOnMachine:
+		{
+			const APowerSwitchPanel* Panel = Cast<APowerSwitchPanel>(Target);
+			const IPowerSwitchInterface* Switch = Panel ? Cast<IPowerSwitchInterface>(Panel->GetMachine()) : nullptr;
+			return Switch && Switch->GetPowerSwitchState() == (Action == EEnemyEnvironmentAction::TurnOnMachine ? EPowerSwitchState::On : EPowerSwitchState::Off);
+		}
 		default:
 			// Props: the impulse itself is the result.
 			return IsValid(Target);
@@ -175,6 +214,7 @@ namespace EnemyEnvironment
 		if (const ADestructibleLight* Light = Cast<ADestructibleLight>(Target))
 		{
 			InOutKnown.bIsLight = true;
+			InOutKnown.bPowered = Light->HasExternalPower();
 			InOutKnown.bLightOn = Light->IsLightOn() && Light->HasExternalPower() && !Light->IsDead();
 		}
 		else if (const ADestructibleDoor* Door = Cast<ADestructibleDoor>(Target))
@@ -183,6 +223,35 @@ namespace EnemyEnvironment
 			InOutKnown.bDoorOpen = Door->IsDoorOpen();
 			InOutKnown.bDoorLocked = Door->IsEmergencyLocked();
 		}
+		else if (const APowerSwitchPanel* Panel = Cast<APowerSwitchPanel>(Target))
+		{
+			InOutKnown.bIsMachine = true;
+			const IPowerSwitchInterface* Switch = Cast<IPowerSwitchInterface>(Panel->GetMachine());
+			InOutKnown.MachineState = Switch ? Switch->GetPowerSwitchState() : EPowerSwitchState::Broken;
+		}
+	}
+
+	UControlPanelButtonComponent* GetMachineButton(const AActor* Target, EEnemyEnvironmentAction Action)
+	{
+		const APowerSwitchPanel* Panel = Cast<APowerSwitchPanel>(Target);
+		if (!Panel) { return nullptr; }
+		return Action == EEnemyEnvironmentAction::TurnOnMachine ? Panel->GetOnButton() : Action == EEnemyEnvironmentAction::TurnOffMachine ? Panel->GetOffButton() : nullptr;
+	}
+
+	bool IsPlayerInPoweredElevator(const AActor* Generator)
+	{
+		const APowerGenerator* Source = Cast<APowerGenerator>(Generator);
+		if (!Source || !Source->GetWorld()) { return false; }
+		for (const ADestructibleElevator* Elevator : Source->GetPoweredElevators())
+		{
+			if (!IsValid(Elevator)) { continue; }
+			for (FConstPlayerControllerIterator It = Source->GetWorld()->GetPlayerControllerIterator(); It; ++It)
+			{
+				const APawn* Player = It->IsValid() ? (*It)->GetPawn() : nullptr;
+				if (Player && (Elevator->IsActorInCab(Player) || Elevator->IsActorOnRoof(Player))) { return true; }
+			}
+		}
+		return false;
 	}
 
 	FString ActionName(EEnemyEnvironmentAction Action)

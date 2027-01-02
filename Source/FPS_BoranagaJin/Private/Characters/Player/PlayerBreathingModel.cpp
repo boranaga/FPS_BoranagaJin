@@ -29,6 +29,7 @@ float FPlayerBreathBurstSettings::GetLanding(float FallSpeed) const
 void FPlayerBreathingSettings::Sanitize()
 {
 	Volume = FMath::Clamp(BreathFinite(Volume, 1.f), 0.f, 4.f);
+	CabinetNoiseRange = FMath::Clamp(BreathFinite(CabinetNoiseRange, 400.f), 0.f, 2000.f);
 	FatigueExponent = FMath::Clamp(BreathFinite(FatigueExponent, 1.2f), 0.1f, 5.f);
 	RiseHalfLife = FMath::Max(BreathFinite(RiseHalfLife, 1.2f), 0.01f);
 	FallHalfLife = FMath::Max(BreathFinite(FallHalfLife, 4.f), 0.01f);

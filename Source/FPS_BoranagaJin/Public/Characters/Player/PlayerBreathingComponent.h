@@ -56,6 +56,8 @@ public:
 
 	/** Damage that was really applied and that the player survived. */
 	void NotifyDamage(const FDamageParams& AppliedDamage);
+	/** First touch of a jet of gas: cries out, and only coughs after that. Call before NotifyDamage. */
+	void NotifyGasJet();
 
 	FOnPlayerBreath OnBreath;
 
@@ -72,6 +74,8 @@ private:
 	EPlayerBreathTier BreathTier = EPlayerBreathTier::Calm;
 	bool bBreathInjured = false;
 	bool bBreathMask = false;
+	/** 0..1, above 0 the breath shivers with cold. */
+	float BreathShiver = 0.f;
 	/** An exhale is only heard after its inhale. */
 	bool bBreathStarted = false;
 

@@ -45,7 +45,6 @@ public:
 	void InitUI();
 	void ReleaseUI();
 	void LoadData();
-	void LoadDataPost();
 	virtual void OnItemStateRestored() override;
 	virtual void OnActivateFromPool() override;
 	virtual void OnDeactivateToPool() override;
@@ -117,23 +116,11 @@ protected:
 	void EnterState(EThrowableWeaponStateType NewState);
 	void ExitState(EThrowableWeaponStateType OldState);
 	void UpdateState(float DeltaTime);
-	void UpdateIdle(float DeltaTime);
-	void UpdateAiming(float DeltaTime);
-	void UpdateThrown(float DeltaTime);
-	void UpdateSwitching(float DeltaTime);
-	virtual void OnEnterIdle();
-	virtual void OnEnterAiming();
-	virtual void OnEnterThrown();
-
-	// Throwable lifecycle
-	virtual void StartFuse();
-
-	UFUNCTION()
-	virtual void OnFuseExpired();
-
-	virtual void ActivateThrowable();
-	virtual void ResetThrowable();
-
+	virtual void OnAimStarted() {}
+	/** The throwable in the hand was already taken off the count: a lit flare. */
+	virtual bool IsThrowablePaid() const { return false; }
+	/** Right after the launch, before the hand mesh changes. */
+	virtual void OnProjectileLaunched(AThrowableWeaponProjectile* Projectile) {}
 	// Throw
 public:
 	void Throw(const FVector& BaseThrowDirection);
@@ -191,6 +178,9 @@ protected:
 	void EndBurstShot();
 
 	void PrepareToFire();
+	/** Reaches for a throwable that is not there: a sound and the flash of the quick slot, once for each press.
+	 *  @return true if there is nothing left to throw. */
+	bool TryThrowWithoutAmmo();
 
 	// Charge handling
 	void StartCharge();
@@ -224,12 +214,7 @@ protected:
 protected:
 	// Throwable settings
 	// UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable") TObjectPtr<UStaticMeshComponent> ItemMesh;
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Throwable|Throw") float ThrowStrength = 1500.f;
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Throwable|Throw") float ThrowUpwardBias = 0.15f;
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Throwable|Fuse") float FuseTime = 3.f;
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Throwable|Socket") FName HandSocketName = TEXT("ThrowableSocket");
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Throwable|State") EThrowableWeaponStateType CurrentState = EThrowableWeaponStateType::Idle;
-	FTimerHandle FuseTimerHandle;
 
 	// Weapon data
 	UPROPERTY(EditAnywhere, Category = "Weapon") TSoftObjectPtr<UDataTable> WeaponDataTable;
@@ -289,7 +274,7 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Animation|Character") UAnimMontage* AM_Reload_Character = nullptr;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Animation|Character") UAnimMontage* AM_Equip_Character = nullptr;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Animation|Character") UAnimMontage* AM_Unequip_Character = nullptr;
-	UPROPERTY(EditAnywhere, Category = "Animation") float WeaponSwitchingRate = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Animation") float WeaponSwitchingRate = 0.4f;
 	FTimerHandle SwitchingTimer;
 
 	// Ammo and reload
@@ -371,7 +356,7 @@ protected:
 	float TrajectorySimulationFrequency = 60.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Throwable|Trajectory", meta = (ClampMin = "0.016", UIMin = "0.033", UIMax = "0.1"))
-	float TrajectoryRefreshInterval = 0.01f;
+	float TrajectoryRefreshInterval = 0.033f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Throwable|Trajectory", meta = (ClampMin = "1", UIMin = "1", UIMax = "4"))
 	int32 TrajectoryRenderPointStride = 2;
@@ -399,4 +384,9 @@ protected:
 	//Sound
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sound")
 	USoundBase* ChargeSound = nullptr;
+	/** An empty hand that reaches for a throwable. Only the player hears it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sound")
+	TObjectPtr<USoundBase> EmptyThrowSound;
+	/** Inputs that are held come every frame. */
+	uint64 LastEmptyThrowFrame = 0;
 };

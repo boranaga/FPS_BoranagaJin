@@ -26,7 +26,9 @@ enum class EEnemyStateType : uint8
 	Relocate UMETA(DisplayName = "Relocate"),
 	AmbushWait UMETA(DisplayName = "AmbushWait"),
 	Deceive UMETA(DisplayName = "Deceive"),
-	InteractEnvironment UMETA(DisplayName = "InteractEnvironment")
+	InteractEnvironment UMETA(DisplayName = "InteractEnvironment"),
+	// Looks into a cabinet (EnemyAI_Design.md 12.40). Also without the strategy layer.
+	CabinetSearch UMETA(DisplayName = "CabinetSearch")
 };
 
 UCLASS()

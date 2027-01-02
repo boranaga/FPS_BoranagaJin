@@ -3,6 +3,8 @@
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/FPSPlayerController.h"
 #include "Characters/Player/PlayerMovementComponent.h"
+#include "Characters/Player/PlayerRepairComponent.h"
+#include "Characters/Player/PlayerMeleeComponent.h"
 #include "Characters/HealthComponent.h"
 #include "Characters/StaminaComponent.h"
 #include "Characters/BloodTrailComponent.h"
@@ -10,12 +12,20 @@
 #include "Characters/Player/PickupMotionComponent.h"
 #include "Characters/Player/PlayerCameraComponent.h"
 #include "Characters/Player/PlayerBreathingComponent.h"
+#include "Characters/BurnStatusComponent.h"
 #include "Characters/Player/PlayerHeartbeatComponent.h"
+#include "Characters/Player/PlayerThermalComponent.h"
 #include "Characters/InteractionComponent.h"
 #include "Objects/Monitor.h"
 #include "Characters/Enemies/EnemyBase.h"
 #include "SoundSystem/FootstepComponent.h"
+#include "PlayerUISubsystem.h"
+#include "Items/HeadgearItem.h"
+#include "Items/Weapons/ThrowableWeapon/FlashAfterimageCameraModifier.h"
 #include "Items/InventorySystemComponent.h"
+#include "Items/Weapons/Weapon.h"
+#include "Items/Weapons/WeaponOpticAttachmentItem.h"
+#include "Animations/PlayerCharacterAnimInstance.h"
 #include "GameModes/DefaultGameMode.h"
 #include "Instance/DefaultGameInstance.h"
 #include "Data/PlayerSoundData.h"
@@ -27,6 +37,7 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "Engine/LocalPlayer.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "InputActionValue.h"
@@ -114,10 +125,14 @@ ACharacterPlayer::ACharacterPlayer()
 
 	BreathingComponent = CreateDefaultSubobject<UPlayerBreathingComponent>(TEXT("BreathingComponent"));
 	HeartbeatComponent = CreateDefaultSubobject<UPlayerHeartbeatComponent>(TEXT("HeartbeatComponent"));
+	BurnStatusComponent = CreateDefaultSubobject<UBurnStatusComponent>(TEXT("BurnStatusComponent"));
+	ThermalComponent = CreateDefaultSubobject<UPlayerThermalComponent>(TEXT("ThermalComponent"));
 
 	// <InteractionComponent>
 	InteractionComponent = CreateDefaultSubobject<UInteractionComponent>(TEXT("InteractionComponent"));
 	PickupMotionComponent = CreateDefaultSubobject<UPickupMotionComponent>(TEXT("PickupMotionComponent"));
+	RepairComponent = CreateDefaultSubobject<UPlayerRepairComponent>(TEXT("RepairComponent"));
+	MeleeComponent = CreateDefaultSubobject<UPlayerMeleeComponent>(TEXT("MeleeComponent"));
 	// for damage interactions with enemies
 	//AttackTokensComponent = CreateDefaultSubobject<UACPlayerAttackTokens>(TEXT("Attack Tokens Component"));
 	//DamageSystemComponent = CreateDefaultSubobject<UACDamageSystem>(TEXT("Damage System Component"));
@@ -335,7 +350,7 @@ EWeaponStateType ACharacterPlayer::GetWeaponStateType() const
 
 void ACharacterPlayer::UpdateLookInputVector2D(const FInputActionValue& InputValue)
 {
-	PlayerLookInputVector2D = InputValue.Get<FVector2D>() * GetLookInputScale();
+	PlayerLookInputVector2D = IsThrowableWheelOpen() ? FVector2D::ZeroVector : InputValue.Get<FVector2D>() * GetLookInputScale();
 }
 
 void ACharacterPlayer::SetLookInputVector2DZero()
@@ -352,24 +367,46 @@ float ACharacterPlayer::FilterDamageExposure(const FDamageParams& DamageData, fl
 	return InventorySystem->FilterGasExposure(ExposureSeconds);
 }
 
-float ACharacterPlayer::ReceiveDamage(const FDamageParams& DamageInfo)
+void ACharacterPlayer::ReactToGasJet(const FDamageParams& AppliedDamage)
+{
+	// The damage comes in small steps all the time, the reaction does not.
+	const double Now = GetWorld()->GetTimeSeconds();
+	const bool bFirst = Now - LastGasJetTime > GasJetReaction.FirstTouchPause;
+	LastGasJetTime = Now;
+	if (!bFirst && Now < NextGasJetReaction) return;
+	NextGasJetReaction = Now + GasJetReaction.Interval;
+
+	// Whoever repairs the leak has to stand in the jet.
+	const float Speed = IsValid(RepairComponent) && RepairComponent->IsRepairing() ? 0.f : bFirst ? GasJetReaction.PushSpeed.X : GasJetReaction.PushSpeed.Y;
+	if (IsValid(MovementComponent)) MovementComponent->NotifyGasJet(AppliedDamage.ImpulseDirection.GetSafeNormal() * Speed, GasJetReaction.SlowMultiplier, bFirst ? GasJetReaction.SlowDuration : 0.f);
+	if (IsValid(CameraMovementComponent)) CameraMovementComponent->OnDamaged(bFirst ? GasJetReaction.ShakeScale.X : GasJetReaction.ShakeScale.Y);
+	if (!bFirst) return;
+	if (IsValid(BreathingComponent)) BreathingComponent->NotifyGasJet();
+	if (IsValid(HeartbeatComponent)) HeartbeatComponent->NotifyShock(AppliedDamage.DamageAmount);
+}
+
+float ACharacterPlayer::ReceiveDamage(const FDamageParams& IncomingDamage)
 {
 	if (!IsValid(HealthComponent) || HealthComponent->IsDead() ||
-		!FMath::IsFinite(DamageInfo.DamageAmount) || DamageInfo.DamageAmount <= 0.f) return 0.f;
-	if (IsValid(MovementComponent) && !MovementComponent->CanReceiveDamage(DamageInfo)) return 0.f;
+		!FMath::IsFinite(IncomingDamage.DamageAmount) || IncomingDamage.DamageAmount <= 0.f) return 0.f;
+	if (IsValid(MovementComponent) && !MovementComponent->CanReceiveDamage(IncomingDamage)) return 0.f;
+	FDamageParams DamageInfo = IncomingDamage;
+	if (IsValid(MeleeComponent)) MeleeComponent->ResolveGuard(DamageInfo);
 	const float RequestedDamage = DamageInfo.DamageAmount * (DamageInfo.bIsCritical ? 2.f : 1.f);
 	if (!FMath::IsFinite(RequestedDamage)) return 0.f;
 	const float AppliedDamage = HealthComponent->ApplyDamage(RequestedDamage);
 	if (AppliedDamage <= 0.f || HealthComponent->IsDead()) return AppliedDamage;
 	FDamageParams AppliedInfo = DamageInfo;
 	AppliedInfo.DamageAmount = AppliedDamage;
+	if (AppliedInfo.DamageType == EGameDamageType::Gas && !AppliedInfo.ImpulseDirection.IsNearlyZero()) ReactToGasJet(AppliedInfo);
 	if (IsValid(MovementComponent)) MovementComponent->NotifyDamageData(AppliedInfo);
 	if (IsValid(BreathingComponent)) BreathingComponent->NotifyDamage(AppliedInfo);
 	if (IsValid(HeartbeatComponent)) HeartbeatComponent->NotifyDamage(AppliedInfo);
+	if (IsValid(RepairComponent)) RepairComponent->NotifyDamage(AppliedInfo);
 	if (IsValid(InventorySystem)) InventorySystem->RefreshMovementInputBlock();
 	if (IsValid(CameraMovementComponent) && DamageInfo.DamageType != EGameDamageType::Charge &&
 		!UPlayerMovementComponent::IsEnvironmentalDamage(DamageInfo.DamageType))
-		CameraMovementComponent->OnDamaged();
+		CameraMovementComponent->OnDamaged(DamageInfo.bBlocked && IsValid(MeleeComponent) ? MeleeComponent->GetBlockShakeScale() : 1.f);
 	return AppliedDamage;
 }
 
@@ -393,6 +430,46 @@ float ACharacterPlayer::GetMaxHealth() const
 	return HealthComponent ? HealthComponent->GetMaxHealth() : 0.f;
 }
 
+float ACharacterPlayer::ApplyFlashBlind(float Intensity, float Duration, bool bFadeAudio)
+{
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	APlayerCameraManager* CameraManager = PlayerController && PlayerController->IsLocalController() ? PlayerController->PlayerCameraManager.Get() : nullptr;
+	if (!CameraManager || IsDead() || !(Duration > 0.f)) return 0.f;
+	Intensity = FMath::Clamp(Intensity, 0.f, 1.f);
+	const UInventorySystemComponent* Inventory = GetInventorySystemComponent();
+	if (IsValid(Inventory) && Inventory->IsHeadgearActuallyEquipped()) Duration *= Inventory->GetEquippedHeadgear()->GetFlashBlindDurationScale();
+	// A weak flash must not cut a strong one short.
+	if (CameraManager->bEnableFading && CameraManager->FadeAmount > Intensity) return 0.f;
+
+	const UFPSGameUserSettings* UserSettings = UFPSGameUserSettings::Get();
+	const FLinearColor Color = UserSettings && UserSettings->bReduceFlashes ? FLinearColor(0.02f, 0.02f, 0.02f) : FLinearColor::White;
+	const float HoldTime = FMath::Max(0.01f, Duration * 0.4f * Intensity);
+	CameraManager->StartCameraFade(Intensity, Intensity, HoldTime, Color, bFadeAudio, true);
+	GetWorldTimerManager().SetTimer(FlashBlindTimer, FTimerDelegate::CreateWeakLambda(this,
+		[this, WeakCamera = TWeakObjectPtr<APlayerCameraManager>(CameraManager), Intensity, Color, bFadeAudio, ClearTime = Duration - HoldTime]()
+		{
+			// The death fade has taken over the screen by then.
+			if (WeakCamera.IsValid() && !IsDead()) WeakCamera->StartCameraFade(Intensity, 0.f, ClearTime, Color, bFadeAudio, false);
+		}), HoldTime, false);
+	return Duration;
+}
+
+void ACharacterPlayer::ApplyFlashAfterimage(const FFlashAfterimageSettings& Settings, const FVector& FlashLocation, float Intensity, float Duration)
+{
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	APlayerCameraManager* CameraManager = PlayerController && PlayerController->IsLocalController() ? PlayerController->PlayerCameraManager.Get() : nullptr;
+	if (!CameraManager || IsDead() || !Settings.Material || !(Duration > 0.f)) return;
+	FVector Eyes;
+	FRotator View;
+	GetActorEyesViewPoint(Eyes, View);
+	const double Facing = FVector::DotProduct(View.Vector(), (FlashLocation - Eyes).GetSafeNormal());
+	if (Facing < FMath::Cos(FMath::DegreesToRadians(Settings.MaxViewAngle))) return;
+
+	UCameraModifier* Modifier = CameraManager->FindCameraModifierByClass(UFlashAfterimageCameraModifier::StaticClass());
+	if (!Modifier) Modifier = CameraManager->AddNewCameraModifier(UFlashAfterimageCameraModifier::StaticClass());
+	if (UFlashAfterimageCameraModifier* Afterimage = Cast<UFlashAfterimageCameraModifier>(Modifier)) Afterimage->Start(Settings, FlashLocation, Intensity, Duration);
+}
+
 void ACharacterPlayer::NotifyThrowableWeaponRelease()
 {
 	OnThrowableWeaponReleaseNotify.Broadcast();
@@ -403,6 +480,7 @@ void ACharacterPlayer::WritePlayerSaveData(FPlayerSaveData& OutSaveData) const
 	// Never retain a previous equipment snapshot when writing into reused save data.
 	OutSaveData.HeadgearInventorySlots.Reset();
 	OutSaveData.PlayerTransform = GetActorTransform();
+	OutSaveData.ThermalLoad = IsValid(ThermalComponent) ? ThermalComponent->GetThermalLoad() : 0.f;
 	OutSaveData.LadderID.Invalidate();
 	OutSaveData.LadderRung = 0;
 	if (IsValid(MovementComponent) && MovementComponent->IsOnLadder() && IsValid(MovementComponent->GetLadder()))
@@ -437,6 +515,7 @@ void ACharacterPlayer::WritePlayerSaveData(FPlayerSaveData& OutSaveData) const
 		const_cast<UInventorySystemComponent*>(InventorySystem.Get())->WriteInventorySaveData(OutSaveData.PrimaryWeaponInventorySlots, EInventoryName::PrimaryWeapon);
 		const_cast<UInventorySystemComponent*>(InventorySystem.Get())->WriteInventorySaveData(OutSaveData.SecondaryWeaponInventorySlots, EInventoryName::SecondaryWeapon);
 		const_cast<UInventorySystemComponent*>(InventorySystem.Get())->WriteInventorySaveData(OutSaveData.ThrowableWeaponInventorySlots, EInventoryName::ThrowableWeapon);
+		InventorySystem->WriteInventorySaveData(OutSaveData.MeleeWeaponInventorySlots, EInventoryName::MeleeWeapon);
 		if (!InventorySystem->WriteInventorySaveData(OutSaveData.HeadgearInventorySlots, EInventoryName::Headgear))
 		{
 			// The v5 snapshot validator rejects a missing Headgear array, even if the slot is empty.
@@ -456,6 +535,7 @@ void ACharacterPlayer::LoadPlayerSaveData(const FPlayerSaveData& SaveData)
 
 	SetActorTransform(SaveData.PlayerTransform, false, nullptr, ETeleportType::TeleportPhysics);
 	ResetPlayerMovementAfterTeleport();
+	if (IsValid(ThermalComponent)) ThermalComponent->SetThermalLoad(SaveData.ThermalLoad);
 	// An invalid id also cancels a restore that is still waiting.
 	if (IsValid(MovementComponent)) MovementComponent->RequestLadderRestore(SaveData.LadderID, SaveData.LadderRung);
 	if (InventorySystem)
@@ -466,6 +546,7 @@ void ACharacterPlayer::LoadPlayerSaveData(const FPlayerSaveData& SaveData)
 		InventorySystem->RestoreInventoryFromSaveData(SaveData.PrimaryWeaponInventorySlots, EInventoryName::PrimaryWeapon);
 		InventorySystem->RestoreInventoryFromSaveData(SaveData.SecondaryWeaponInventorySlots, EInventoryName::SecondaryWeapon);
 		InventorySystem->RestoreInventoryFromSaveData(SaveData.ThrowableWeaponInventorySlots, EInventoryName::ThrowableWeapon);
+		InventorySystem->RestoreInventoryFromSaveData(SaveData.MeleeWeaponInventorySlots, EInventoryName::MeleeWeapon);
 
 		if (!InventorySystem->WasInventoryRestoreSuccessful()) return;
 
@@ -577,6 +658,9 @@ void ACharacterPlayer::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 				this,
 				&ACharacterPlayer::InputInteract
 			);
+			// A held key repairs, so the release counts as well.
+			EnhancedInputComponent->BindAction(InteractInputAction, ETriggerEvent::Completed, this, &ACharacterPlayer::InputInteractEnd);
+			EnhancedInputComponent->BindAction(InteractInputAction, ETriggerEvent::Canceled, this, &ACharacterPlayer::InputInteractEnd);
 		}
 		if (InteractionComponent) { InteractionComponent->SetupControlPanelInput(EnhancedInputComponent); }
 
@@ -603,6 +687,7 @@ void ACharacterPlayer::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 	{
 		Monitor->ApplyFocusView(OutResult);
 	}
+	else if (IsValid(RepairComponent)) { RepairComponent->ApplyFocusView(OutResult); }
 }
 
 void ACharacterPlayer::PossessedBy(AController* NewController)
@@ -857,6 +942,11 @@ void ACharacterPlayer::HandleLookInput(const FInputActionValue& Value)
 		return;
 	}
 
+	// 투척 무기 휠은 마우스 이동으로 무기를 고른다.
+	if (IsThrowableWheelOpen()) { return; }
+	// The mouse works the inventory while it is open.
+	if (IsInventoryOpen()) { return; }
+
 	const FVector2D InputVector = Value.Get<FVector2D>() * GetLookInputScale() * UFPSGameUserSettings::BaseLookRate;
 	if (IsValid(InteractionComponent) && InteractionComponent->GetFocusedMonitor())
 	{
@@ -867,14 +957,41 @@ void ACharacterPlayer::HandleLookInput(const FInputActionValue& Value)
 			FVector2D(InputVector.X, Settings && Settings->bInvertY ? -InputVector.Y : InputVector.Y) * Sensitivity);
 		return;
 	}
+	// The view is held on the object.
+	if (IsValid(RepairComponent) && RepairComponent->IsRepairing()) { return; }
 	AddControllerYawInput(LimitLadderLook(InputVector.X));
 	AddControllerPitchInput(InputVector.Y);
+}
+
+bool ACharacterPlayer::IsInventoryOpen() const
+{
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	const ULocalPlayer* LocalPlayer = PC ? PC->GetLocalPlayer() : nullptr;
+	const UPlayerUISubsystem* UI = LocalPlayer ? LocalPlayer->GetSubsystem<UPlayerUISubsystem>() : nullptr;
+	return UI && UI->IsInventoryOpen();
+}
+
+bool ACharacterPlayer::IsThrowableWheelOpen() const
+{
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	const ULocalPlayer* LocalPlayer = PC ? PC->GetLocalPlayer() : nullptr;
+	const UPlayerUISubsystem* UI = LocalPlayer ? LocalPlayer->GetSubsystem<UPlayerUISubsystem>() : nullptr;
+	return UI && UI->IsThrowableWeaponInventoryOpen();
 }
 
 FVector2D ACharacterPlayer::GetLookInputScale()
 {
 	const UFPSGameUserSettings* Settings = UFPSGameUserSettings::Get();
 	if (!Settings || !IsValid(CameraMovementComponent)) { return FVector2D::UnitVector; }
+
+	const AWeapon* Weapon = IsValid(InventorySystem) ? InventorySystem->GetHeldWeapon() : nullptr;
+	const AWeaponOpticAttachmentItem* Optic = Weapon ? Weapon->GetMountedOptic() : nullptr;
+	if (Optic && Optic->IsMagnified())
+	{
+		// The view itself keeps its field of view, so the camera knows nothing about this zoom.
+		const UPlayerCharacterAnimInstance* Anim = Cast<UPlayerCharacterAnimInstance>(ArmMesh->GetAnimInstance());
+		return Settings->GetLookScale(CameraMovementComponent->GetZoomSensitivityRatio(), Anim ? Anim->GetAdsAlpha() : 0.f, Optic->Magnification);
+	}
 
 	const float ZoomAlpha = CameraMovementComponent->GetZoomAlpha();
 	if (IsValid(InventorySystem) && InventorySystem->IsZoomIn()) { bAimingZoom = true; }
@@ -926,6 +1043,8 @@ void ACharacterPlayer::StartShiftInput()
 		//UE_LOG(LogTemp, Error, TEXT("Player movement component is not valid!"));
 		return;
 	}
+	// No running or dashing with an item in hand.
+	if (IsValid(InteractionComponent) && InteractionComponent->GetCarriedPickup()) { return; }
 	if (IsToggleMode(&UFPSGameUserSettings::CrouchMode)) { MovementComponent->SetCrouchPressed(false); }
 	// 엎드린 상태에서 달리기를 누르면 일어선다. 대시는 일어선 뒤부터 된다.
 	MovementComponent->SetProneWanted(false);
@@ -1272,7 +1391,13 @@ void ACharacterPlayer::InputInteract(const FInputActionValue& InputActionValue)
 		return;
 	}
 
-	InteractionComponent->TryInteract();
+	if (IsValid(RepairComponent)) { RepairComponent->HandleInteractPressed(); }
+	else { InteractionComponent->TryInteract(); }
+}
+
+void ACharacterPlayer::InputInteractEnd(const FInputActionValue& InputActionValue)
+{
+	if (IsValid(RepairComponent)) { RepairComponent->HandleInteractReleased(); }
 }
 
 void ACharacterPlayer::InputEscape(const FInputActionValue& InputActionValue)

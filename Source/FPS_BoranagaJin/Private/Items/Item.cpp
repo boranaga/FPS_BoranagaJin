@@ -114,10 +114,24 @@ void AItem::LoadItemData()
 	LowItemImage = ItemData->LowItemImage;
 }
 
+FText AItem::GetItemDisplayName() const
+{
+	const FText Name = StaticEnum<EItemName>()->GetDisplayNameTextByValue(static_cast<int64>(ItemName));
+	// Packaged builds have no DisplayName metadata and return the raw value name, such as ItemName_GasMask.
+	FString RawName = Name.ToString();
+	return RawName.RemoveFromStart(TEXT("ItemName_")) ? FText::FromString(FName::NameToDisplayString(RawName, false)) : Name;
+}
+
 UTexture2D* AItem::GetInventoryImage() const
 {
 	if (IsDepleted()) return DepletedItemImage.Get();
 	return IsRunningLow() && LowItemImage ? LowItemImage.Get() : ItemImage;
+}
+
+bool AItem::HasSpareBattery() const
+{
+	const UInventorySystemComponent* Inventory = IsValid(Character) ? Character->GetInventorySystemComponent() : nullptr;
+	return IsValid(Inventory) && Inventory->HasFlashlightBattery();
 }
 
 bool AItem::AttachItemToPlayer(ACharacterPlayer* TargetCharacter)
@@ -203,6 +217,8 @@ bool AItem::CreateDroppedItemPickUp()
 	if (!WriteItemSaveData(Snapshot)) return false;
 	AItemPickUp* Pickup = OwningPool->SpawnFromPool(PickupClass, FindDropLocation(), Character->GetActorRotation(), true);
 	if (!IsValid(Pickup)) return false;
+	// The size is known only now.
+	Pickup->SetActorLocation(FindFreeDropLocation(*Pickup, Pickup->GetActorLocation()), false, nullptr, ETeleportType::TeleportPhysics);
 
 	// The pickup owns a snapshot, never a live inventory actor or a stale pooled pointer.
 	const int32 ThrowableAmmo = IsA(AThrowableWeapon::StaticClass()) ? GetItemNum() : INDEX_NONE;
@@ -238,6 +254,77 @@ FVector AItem::FindDropLocation() const
 		if (World->LineTraceSingleByChannel(Hit, Start, Start + Down, Channel, Params) && !Hit.bStartPenetrating) return Hit.ImpactPoint;
 	}
 	return Location;
+}
+
+FVector AItem::FindFreeDropLocation(const AItemPickUp& Pickup, const FVector& DropLocation) const
+{
+	constexpr double Reach = 150.0;       // From the player, so that dropped items stay close.
+	constexpr double Step = 10.0;
+	constexpr double MaxHeightStep = 30.0; // Not down a ledge or onto a table.
+	constexpr double SweepRadius = 15.0;
+
+	TArray<const AItemPickUp*> Others;
+	for (TActorIterator<AItemPickUp> It(GetWorld()); It; ++It)
+	{
+		if (*It != &Pickup && !It->IsHidden() && !It->IsDead() && FVector::DistSquared(It->GetActorLocation(), DropLocation) < FMath::Square(1000.0)) Others.Add(*It);
+	}
+	const auto IsFree = [&](const FVector& Location)
+	{
+		return !Others.ContainsByPredicate([&](const AItemPickUp* Other) { return Pickup.WouldOverlapPickup(Location, *Other); });
+	};
+	if (IsFree(DropLocation)) return DropLocation;
+
+	const FVector Origin = Character->GetActorLocation();
+	const ECollisionChannel Channel = Character->GetCapsuleComponent()->GetCollisionObjectType();
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(ItemDropLocation), false, this);
+	Params.AddIgnoredActor(Character);
+	for (TActorIterator<AItemPickUp> It(GetWorld()); It; ++It) Params.AddIgnoredActor(*It);
+
+	const auto FindFloor = [&](const FVector& Location, FVector& OutFloor)
+	{
+		FHitResult Hit;
+		const FVector Start(Location.X, Location.Y, FMath::Max(Origin.Z, DropLocation.Z));
+		const FVector End(Location.X, Location.Y, DropLocation.Z - MaxHeightStep);
+		if (!GetWorld()->LineTraceSingleByChannel(Hit, Start, End, Channel, Params) || Hit.bStartPenetrating) return false;
+		OutFloor = Hit.ImpactPoint;
+		return FMath::Abs(OutFloor.Z - DropLocation.Z) <= MaxHeightStep;
+	};
+	// Without a floor below the first place (zero gravity, in the air) the height is kept.
+	FVector Floor;
+	const bool bOnFloor = FindFloor(DropLocation, Floor);
+
+	TArray<FVector> Places;
+	const int32 Count = FMath::CeilToInt32(2.0 * Reach / Step);
+	for (int32 X = -Count; X <= Count; ++X)
+	{
+		for (int32 Y = -Count; Y <= Count; ++Y)
+		{
+			const FVector Place = DropLocation + FVector(X * Step, Y * Step, 0.0);
+			if (FVector::DistSquared2D(Place, Origin) <= FMath::Square(Reach)) Places.Add(Place);
+		}
+	}
+	Places.Sort([&](const FVector& A, const FVector& B) { return FVector::DistSquared2D(A, DropLocation) < FVector::DistSquared2D(B, DropLocation); });
+
+	const FBox ItemBox = Pickup.GetItemBox();
+	for (const FVector& Place : Places)
+	{
+		// The height changes little, so most places are ruled out without a trace.
+		if (!IsFree(Place)) continue;
+		FHitResult Hit;
+		const FVector Above(Place.X, Place.Y, Origin.Z);
+		if (GetWorld()->SweepSingleByChannel(Hit, Origin, Above, FQuat::Identity, Channel, FCollisionShape::MakeSphere(SweepRadius), Params)) continue;
+		FVector Location = Place;
+		if (bOnFloor && (!FindFloor(Place, Location) || !IsFree(Location))) continue;
+
+		// Not into a wall or furniture beside it. Starts above the floor, which may be uneven.
+		FBox Body = ItemBox;
+		Body.Min.Z = FMath::Max(Body.Min.Z, 5.0);
+		Body.Max.Z = FMath::Max(Body.Max.Z, Body.Min.Z + 2.0);
+		const FQuat Rotation = Pickup.GetActorQuat();
+		if (GetWorld()->OverlapBlockingTestByChannel(Location + Rotation.RotateVector(Body.GetCenter()), Rotation, Channel, FCollisionShape::MakeBox(Body.GetExtent()), Params)) continue;
+		return Location;
+	}
+	return DropLocation;
 }
 
 void AItem::DeactivateItem()

@@ -153,7 +153,7 @@ private:
 public:
 
 	void ApplyExplosiveDamage(bool bCanExplosiveDamage, FVector CenterLocation);
-	void ApplyDamage(AActor* OtherActor, float DamageAmount, EGameDamageType DamageType, bool bCanForceDamage, const FName BoneName, TEnumAsByte<EPhysicalSurface> SurfaceType = SurfaceType1, const FVector ImpulseDirection = FVector::ZeroVector, const FVector ImpactPoint = FVector::ZeroVector);
+	void ApplyDamage(AActor* OtherActor, float DamageAmount, EGameDamageType DamageType, bool bCanForceDamage, const FName BoneName, TEnumAsByte<EPhysicalSurface> SurfaceType = SurfaceType1, const FVector ImpulseDirection = FVector::ZeroVector, const FVector ImpactPoint = FVector::ZeroVector, const FVector HitDirection = FVector::ZeroVector);
 	bool SearchOverlappedActor(FVector CenterLocation, float SearchRadius, TArray<AActor*>& OverlappedActors);
 
 private:
@@ -353,7 +353,7 @@ protected:
 	float ProjectileHitNoiseLoudness = 2.0f;
 
 	UPROPERTY(EditAnywhere, Category = "Noise")
-	float ProjectileHitNoiseRange = 3000.f;
+	float ProjectileHitNoiseRange = 2500.f;
 protected:
 	/** Reports a physical surface impact at the actual hit point (not projectile actor position). */
 	void ReportImpactNoiseToAI(const FVector& ImpactLocation, const FVector& IncomingTravelDirection);

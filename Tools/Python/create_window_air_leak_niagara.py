@@ -1,9 +1,9 @@
-"""Create /Game/BORANAGA/Effect/Window/NS_WindowAirLeak from NS_GasJet.
+"""Create /Game/BORANAGA/Effect/Window/NS_WindowAirLeak from NS_GasJet_Base.
 
 Run headless (editor closed):
   UnrealEditor-Cmd <uproject> -run=pythonscript -script=<this file> -AllowCommandletRendering -unattended
 
-NS_GasJet already has the needed stack (SpawnRate 240/s, two Custom HLSL scratch modules, User.JetSpeed /
+NS_GasJet_Base already has the needed stack (SpawnRate 240/s, two Custom HLSL scratch modules, User.JetSpeed /
 JetLength / JetHalfAngle / HoleRadius). This script duplicates it, replaces the HLSL of both scratch modules and
 makes the sprites velocity aligned. Saving the system compiles it (UNiagaraSystem::PreSave waits for the compile).
 
@@ -13,7 +13,7 @@ so the HLSL is sent as one line with /* */ comments.
 """
 import unreal
 
-SRC = '/Game/BORANAGA/Effect/Gas/NS_GasJet'
+SRC = '/Game/BORANAGA/Effect/Gas/NS_GasJet_Base'
 DST = '/Game/BORANAGA/Effect/Window/NS_WindowAirLeak'
 
 SPAWN_HLSL = r"""

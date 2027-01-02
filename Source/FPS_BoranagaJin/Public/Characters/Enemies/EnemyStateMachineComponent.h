@@ -9,6 +9,13 @@
 #include "Characters/Enemies/Environment/EnemyEnvironmentTypes.h"
 #include "Engine/DataTable.h"
 #include "Navigation/PathFollowingComponent.h" // FAIRequestID, EPathFollowingResult
+#include "Characters/Enemies/EnemyGazeTracker.h"
+#include "Characters/Enemies/EnemyHitReactionTypes.h"
+#include "Characters/Enemies/EnemyAttackSettings.h"
+#include "Characters/Enemies/EnemyMeleeTypes.h"
+#include "Characters/Enemies/EnemyCabinetSettings.h"
+#include "Characters/Enemies/Traversal/EnemyTraversalSettings.h"
+#include "Objects/Gas/GasJet.h"
 #include "EnemyStateMachineComponent.generated.h"
 
 class AEnemyBase;
@@ -18,6 +25,8 @@ struct FNavigationPath;
 
 class UHealthComponent;
 class UStaminaComponent;
+class UAnimMontage;
+class USoundBase;
 class UEnemyAudioComponent;
 class UEnemyMemoryComponent;
 class UEnemyDecisionComponent;
@@ -31,6 +40,13 @@ class AEnemyTacticalPoint;
 class UEnemyTacticalSubsystem;
 class ADestructibleDoor;
 class ADoorControlPanel;
+class APowerSwitchPanel;
+class ADestructibleLadder;
+class ADestructibleCabinet;
+class AController;
+class AEnemyCrawlPassage;
+class AEnemyTraversalLink;
+class ACharacterPlayer;
 struct FEnemyStateMachineSettings;
 
 enum class EEnemyIdleLookPhase : uint8
@@ -209,6 +225,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 public:
 	virtual void TickComponent(
@@ -415,6 +432,32 @@ public:
 	bool IsOpeningDoor() const { return DoorOpenStep != EEnemyDoorOpenStep::None; }
 	/** One line for the debug displays, empty when no door is being opened. */
 	FString DescribeDoorOpen() const;
+
+	// ---- Ladders (EnemyStateMachineComponent_Traversal.cpp) ----
+	/** Asked by the NavMesh link of the ladder: paths of this Enemy may lead over it now. */
+	bool CanUseLadder(const ADestructibleLadder* Ladder) const;
+	/** The same for a wall or a gap. */
+	bool CanUseLink(const AEnemyTraversalLink* Link) const;
+	/** The same for a vent (EnemyStateMachineComponent_Passage.cpp). */
+	bool CanUsePassage(const AEnemyCrawlPassage* Passage) const;
+	/** On a ladder or falling off it. The state is paused, and every change except death waits for the floor. */
+	bool IsTraversing() const;
+	/** Behaves so that it keeps low: stalks or creeps up. */
+	bool IsSneaking() const;
+	/** May the state climb walls now? */
+	bool CanUseSurface() const;
+	/** Pauses the state, climbs the wall in this direction and comes down again. bInAnyState: for tests. */
+	bool StartWallClimb(const FVector& Direction, float Height, float HoldTime, bool bInAnyState = false);
+	bool IsWaitingAtLadder() const { return bWaitingAtLadder; }
+	/** To the ceiling (EnemyStateMachineComponent_Ceiling.cpp). HoldTime > 0: waits above Goal, 0: comes down near it. nullptr: on the way, otherwise why not. */
+	const TCHAR* StartCeiling(const FVector& Goal, float HoldTime, bool bInAnyState = false);
+	bool CanUseCeiling() const;
+	/** While it sneaks and sees the player: where the player looks. */
+	bool GetSightToAvoid(FVector& OutEyes, FVector& OutLook) const;
+	const FEnemyTraversalSettings& GetTraversalSettings() const { return Traversal; }
+	EEnemyLadderPursuit GetLadderPursuit() const;
+	/** One line for the debug displays, empty on the floor. */
+	FString DescribeTraversal() const;
 	bool IsSightDecisionPending() const { return bSightDecisionPending; }
 	/** A sound or other clue arrived while a strategy state runs: let Decision rethink. */
 	void RequestStrategyEvaluation(EEnemyTransitionReason Reason);
@@ -451,6 +494,80 @@ public:
 
 	bool IsInDefensiveState() const;
 	void NotifyThreatSeen(AActor* SeenThreat);
+
+	/** A flashbang went off in view (EnemyStateMachineComponent_Flash.cpp). bStun: it also stands still and cannot attack. */
+	void ApplyFlashBlind(float Duration, bool bStun);
+	bool IsFlashBlind() const;
+	bool IsFlashStunned() const { return bFlashStunned; }
+
+	/** Gas shot out of a new hole in a pipe and hit the body (EnemyStateMachineComponent_Gas.cpp). LeakAge: seconds since the hole. */
+	void ApplyGasBurst(const FGasJet& Jet, float LeakAge);
+	bool CanBeSurprisedByGas(float LeakAge) const;
+	bool IsGasBlind() const;
+	bool IsGasPanicking() const { return bGasPanicking; }
+
+	/** A noise of the player at this place (EnemyStateMachineComponent_Cabinet.cpp). true: it came from a cabinet, and the Enemy goes there. */
+	bool NotifyCabinetNoise(const FVector& Location, bool bDoor);
+	const FEnemyCabinetSettings& GetCabinetSettings() const { return Cabinet; }
+	/** Has hold of the player in the cabinet. */
+	bool IsPullingPlayer() const;
+	/** The button under a hand that presses a panel now: of a machine (12.44) or of a door (12.14). */
+	bool GetPressHand(FVector& OutPlace, bool& bOutRight) const;
+	/** For the debug panel: which machine it turns off or on. Empty when it does not. */
+	FString DescribeMachineAction() const;
+	/** Where its hands are on the door or the player (world space). */
+	bool GetCabinetHands(FVector& OutLeft, FVector& OutRight, bool& bOutLeft, bool& bOutRight) const;
+	/** One line for the debug displays, empty in other states. */
+	FString DescribeCabinetSearch() const;
+
+	/** The blow it strikes now (EnemyStateMachineComponent_Attack.cpp). */
+	const FEnemyAttackAction& GetAttackAction() const { return AttackAction; }
+	/** Winds up or strikes. The state pauses meanwhile. */
+	bool IsStriking() const;
+	/** One line for the debug displays, empty when it does not attack. */
+	FString DescribeAttack() const;
+
+	/** Sneaks up on a player who turned away (EnemyStateMachineComponent_Creep.cpp). */
+	bool IsCreeping() const;
+	/** One word for the debug displays, empty when it does not creep. */
+	FString DescribeCreep() const;
+	const FEnemyGazeTracker& GetGaze() const { return Gaze; }
+
+	/** Steps out of the line of the player's gun (EnemyStateMachineComponent_AimDodge.cpp). */
+	bool IsAimDodging() const { return bAimDodging; }
+	/** A bullet hit this bone while flying along Direction (EnemyStateMachineComponent_HitReaction.cpp). */
+	void NotifyBodyPartHit(FName Bone, const FVector& Direction);
+	bool IsHitStaggering() const { return bHitStaggering; }
+
+	/** A melee weapon of the player hit it (EnemyStateMachineComponent_Melee.cpp). Also when it does no damage. */
+	void NotifyMeleeHit(const struct FDamageParams& Damage);
+	/** The player blocked its blow. */
+	void NotifyAttackBlocked();
+	const FEnemyMeleeSettings& GetMeleeSettings() const { return Melee; }
+	void SetMeleeSettings(const FEnemyMeleeSettings& Settings) { Melee = Settings; }
+	bool IsImmuneToMelee() const { return Melee.Response == EEnemyMeleeResponse::Immune; }
+	/** Walking and running after hits on the legs. 1: unhurt. */
+	float GetLegHitSpeedScale() const;
+	/** Longer after hits on an arm. */
+	float GetAttackCooldown() const;
+	/** For the debug panel. Empty: nothing. */
+	FString DescribeHitReaction() const;
+	/** 0: does not feel aimed at. 1: dodges. */
+	float GetAimNotice() const { return AimNotice; }
+
+	/** The body caught fire (EnemyStateMachineComponent_Fire.cpp): leave the fire, then flee. */
+	void NotifyCaughtFire(AActor* Fire);
+	bool IsEvadingFire() const { return bEvadingFire; }
+	bool IsWaitingForFire() const { return bWaitingForFire; }
+
+	/** Light of a flare (EnemyStateMachineComponent_Flare.cpp). */
+	bool IsEvadingLight() const { return bEvadingLight; }
+	bool IsWaitingForLight() const { return bWaitingForLight; }
+	bool IsIgnoringLight() const;
+	/** A place this Enemy keeps away from now. */
+	bool IsLightAvoidedAt(const FVector& FloorPoint) const;
+	/** The player is in such a place, as far as this Enemy knows. */
+	bool IsKnownPlayerInLight() const;
 
 	// Called by AIController after UAISense_Hearing detects the sound. Never assigns TargetActor.
 	void NotifyGunshotHeard(const FVector& SoundLocation, float Loudness, float MaxRange,
@@ -600,6 +717,26 @@ private:
 	void UpdateAmbushWait(float DeltaTime);
 	bool ChooseStalkGoal(FVector& OutGoal) const;
 
+	// <Creep (12.29), EnemyStateMachineComponent_Creep.cpp>
+	enum class EEnemyCreepPhase : uint8 { Approach, Freeze, ToCover, Hide };
+	FEnemyGazeTracker Gaze;
+	EEnemyCreepPhase CreepPhase = EEnemyCreepPhase::Approach;
+	float CreepPhaseStartTime = 0.f;
+	float CreepHideDuration = 0.f;
+	int32 CreepHideCount = 0;
+	/** It has already chosen between freezing and cover for this look. */
+	bool bCreepReacted = false;
+	void UpdateGaze(float DeltaTime);
+	bool TryStartCreep();
+	void SetCreepPhase(EEnemyCreepPhase Phase);
+	void UpdateCreep(float DeltaTime);
+	void UpdateCreepMove(bool bVisible, float Now);
+	/** Right behind the player. */
+	FVector GetCreepGoal() const;
+	bool WantsCreepCover(float Distance) const;
+	/** Nearest place in a short walk that hides the whole body from the player. */
+	bool FindCreepCover(FVector& OutLocation) const;
+
 	// <Deceive (Phase 4)>
 	uint8 DeceivePhase = 0;
 	float DeceivePhaseStartTime = 0.f;
@@ -636,6 +773,16 @@ private:
 	bool bEnvironmentCommitted = false;
 
 	EEnemyEnvironmentAction GetEnvironmentAction() const;
+	/** No fight, no clue to follow and the player out of sight. Turning on is for the quiet states only. */
+	bool CanStartMachineAction(bool bTurnOff) const;
+	/** On the floor in front of the panel, with the buttons within reach and a way to it. */
+	bool FindMachineStandLocation(const APowerSwitchPanel& Panel, float ReachHeight, FVector& OutLocation) const;
+	bool IsMachineAction() const;
+	bool IsAtMachinePanel() const;
+	bool IsFacingPanel(const AActor* Panel) const;
+	/** Negative until the button is pressed. */
+	float MachinePressedAt = -1.f;
+	float DoorPressedAt = -BIG_NUMBER;
 	void EnterInteractEnvironment();
 	void ExitInteractEnvironment();
 	void UpdateInteractEnvironment(float DeltaTime);
@@ -861,6 +1008,404 @@ private:
 	void CancelDoorOpen();
 	/** Continue the move of the current state. */
 	void FinishDoorOpen(bool bOpened);
+	/** The current state goes on after a pause: its time limits are moved and its move is requested again. */
+	void ResumeStateAfterPause(float Elapsed, bool bKeepHideLocation);
+
+	/** true while stunned: the state does not run. */
+	bool UpdateFlashStun(float DeltaTime);
+	bool bFlashStunned = false;
+	float FlashBlindUntil = -BIG_NUMBER;
+	float FlashStunUntil = -BIG_NUMBER;
+	float FlashStunStartedAt = 0.f;
+	/** Does not forget the player during a pause. */
+	void HoldTargetMemory(float DeltaTime);
+
+	// <Gas>
+	/** A sudden burst of gas from a pipe makes the Enemy flinch, stagger out of the jet and lose sight. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Gas")
+	bool bReactToGasBurst = true;
+	/** Only a hole younger than this is a surprise. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Gas", meta = (ClampMin = "0.0", Units = "s"))
+	float GasSurpriseWindow = 1.f;
+	/** First part of the panic: stands still. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Gas", meta = (ClampMin = "0.0", Units = "s"))
+	float GasFlinchDuration = 0.5f;
+	/** Whole panic, including the flinch. 0: only the sight is lost. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Gas", meta = (ClampMin = "0.0", Units = "s"))
+	float GasPanicDuration = 1.5f;
+	/** Sees nothing for this long, counted from the hit. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Gas", meta = (ClampMin = "0.0", Units = "s"))
+	float GasBlindDuration = 3.f;
+	/** No new panic for this long, counted from the hit. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Gas", meta = (ClampMin = "0.0", Units = "s"))
+	float GasPanicCooldown = 8.f;
+	/** Fastest step while it staggers out of the jet. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Gas", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float GasPanicMovementSpeed = 200.f;
+	UPROPERTY(EditAnywhere, Category = "Enemy|Gas")
+	TObjectPtr<UAnimMontage> GasPanicMontage;
+	UPROPERTY(EditAnywhere, Category = "Enemy|Gas")
+	TObjectPtr<USoundBase> GasPanicSound;
+	/** true while panicking: the state does not run. */
+	bool UpdateGasPanic(float DeltaTime);
+	void StopGasPanic();
+	float GetGasPanicSpeed() const;
+	/** The nearest place outside the jet. */
+	bool FindGasExit(FVector& OutLocation) const;
+	bool bGasPanicking = false;
+	bool bHasGasPanicExit = false;
+	float GasPanicStartedAt = 0.f;
+	float GasPanicReadyAt = -BIG_NUMBER;
+	float GasBlindUntil = -BIG_NUMBER;
+	uint32 GasPanicMoveID = 0;
+	FVector GasPanicExit = FVector::ZeroVector;
+	FGasJet GasPanicJet;
+
+	// <Cabinet (12.40), EnemyStateMachineComponent_Cabinet.cpp>
+	UPROPERTY(EditAnywhere, Category = "Enemy|Cabinet")
+	FEnemyCabinetSettings Cabinet;
+	/** In this order. From Open on it sees inside. */
+	enum class EEnemyCabinetStep : uint8 { None, Approach, Listen, Grip, Open, StepIn, Grab, Pull, Release, Empty };
+	EEnemyCabinetStep CabinetStep = EEnemyCabinetStep::None;
+	EEnemyCabinetClue CabinetClue = EEnemyCabinetClue::Search;
+	TWeakObjectPtr<ADestructibleCabinet> CabinetToSearch;
+	/** Found inside. */
+	TWeakObjectPtr<ACharacterPlayer> CabinetPlayer;
+	FVector CabinetStand = FVector::ZeroVector;
+	float CabinetStepTime = 0.f;
+	float LastCabinetMoveTime = -BIG_NUMBER;
+	TMap<TWeakObjectPtr<ADestructibleCabinet>, float> CabinetCheckedAt;
+	TMap<TWeakObjectPtr<ADestructibleCabinet>, float> CabinetSkippedUntil;
+	/** The player was lost from sight, and no cabinet was considered for it yet. */
+	bool bCabinetSightLost = false;
+	bool bCabinetSightJudged = false;
+	FVector PullPlayerStart = FVector::ZeroVector;
+	FVector PullPlayerGoal = FVector::ZeroVector;
+	FVector PullEnemyStart = FVector::ZeroVector;
+	FVector PullEnemyGoal = FVector::ZeroVector;
+	TWeakObjectPtr<AController> PullController;
+	bool bPulledPlayerHeld = false;
+
+	bool CanSuspectCabinet() const;
+	bool FindCabinetStand(const ADestructibleCabinet& Target, FVector& OutLocation) const;
+	/** Decides by the clue whether to look, and goes there. ClueTime: newer than the last look, it counts again. */
+	bool TrySearchCabinet(ADestructibleCabinet* Target, EEnemyCabinetClue Clue, float ClueTime);
+	bool TrySearchCabinetNear(const FVector& Location, float Radius, EEnemyCabinetClue Clue, float ClueTime);
+	/** The player disappeared in the door of a cabinet. */
+	bool UpdateCabinetSighting();
+	/** At the last place it saw the player. */
+	bool TrySearchCabinetAfterChase();
+	bool IsInClosedCabinet(const FVector& Location) const;
+	void EnterCabinetSearch();
+	void ExitCabinetSearch();
+	void UpdateCabinetSearch(float DeltaTime);
+	void SetCabinetStep(EEnemyCabinetStep Step);
+	void FinishCabinetSearch(bool bFoundPlayer, bool bLookedInside);
+	bool HoldsCabinetTransition(EEnemyTransitionReason Reason, EEnemyTransitionPriority Priority) const;
+	/** The door is open: what it sees inside does not start another behavior. */
+	bool IsOccupiedWithCabinet() const;
+	float GetCabinetMovementSpeed() const;
+	ACharacterPlayer* FindPlayerInCabinet() const;
+	/** Without a path, over a few steps. true: there. */
+	bool WalkStraightTo(const FVector& Goal, float Tolerance);
+	/** false: no room, or the player cannot be moved now. */
+	bool StartCabinetPull(ACharacterPlayer* Player);
+	void UpdateCabinetPull(float DeltaTime);
+	/** Gives the control back to the player. */
+	void ReleasePulledPlayer();
+
+	// <Traversal>
+	UPROPERTY(EditAnywhere, Category = "Enemy|Traversal")
+	FEnemyTraversalSettings Traversal;
+	struct FEnemyHeldTransition
+	{
+		bool bValid = false;
+		EEnemyStateType State = EEnemyStateType::Idle;
+		EEnemyTransitionReason Reason = EEnemyTransitionReason::Debug;
+		EEnemyTransitionPriority Priority = EEnemyTransitionPriority::Strategy;
+		float Time = 0.f;
+	};
+	/** Asked for while it could not stop. */
+	FEnemyHeldTransition HeldTransition;
+	/** From the first rung until it stands on a floor again. */
+	bool bTraversing = false;
+	/** Climbs behind the player (FollowAndAttack). */
+	bool bFollowingClimber = false;
+	bool bWaitingAtLadder = false;
+	bool bLadderUp = true;
+	bool bLadderHadPlayer = false;
+	/** The place in front of the ladder it was sent to. */
+	float LadderPlaceX = 0.f;
+	/** Of the player: waiting only counts while they do not move. */
+	int32 LadderPlayerRung = INDEX_NONE;
+	float LadderWaited = 0.f;
+	float LadderFreeFor = 0.f;
+	float TraversalStartedAt = 0.f;
+	float TraversalFallStartedAt = -1.f;
+	TWeakObjectPtr<ADestructibleLadder> LadderToClimb;
+	static bool CanClimbInState(EEnemyStateType State);
+	/** Both return true while the state has to wait. The first one comes before all reactions, the second one after them. */
+	bool UpdateTraversal(float DeltaTime);
+	bool UpdateLadderApproach(float DeltaTime);
+	bool UpdateLadderWait(float DeltaTime);
+	void CancelLadderWait();
+	/** true: stands there. X in ladder space, negative = on the lower floor. */
+	bool GoToLadderPlace(float X, float Tolerance);
+	/** The path leads over a ladder that another Enemy is on, close ahead. */
+	ADestructibleLadder* FindOccupiedLadderAhead(bool& bOutUp) const;
+	void EndLadderWait(bool bBlock);
+	bool StartLadderClimb(bool bFollow);
+	bool StartTraversalLink(AEnemyTraversalLink* Link, bool bForward);
+	bool CanTraverseNow(const AActor* Way) const;
+	bool StartPassage(AEnemyCrawlPassage* Passage, bool bForward);
+	/** Strikes at a player right ahead in the vent. */
+	void UpdatePassageCrawl();
+	/** The chased player hides in a vent: goes to the opening it saw the player at, and in. true: on the way there. */
+	bool UpdatePassagePursuit(float DeltaTime);
+	void EndPassagePursuit(bool bBlock);
+	TWeakObjectPtr<AEnemyCrawlPassage> PursuedPassage;
+	bool bPursuedPassageForward = true;
+	float PassagePursuitTime = 0.f;
+	void UpdateLadderClimb();
+	void HoldTransition(EEnemyStateType NewState, EEnemyTransitionReason Reason, EEnemyTransitionPriority Priority);
+	void FinishTraversal();
+	void BeginSurfaceTraversal();
+
+	// ---- Ceilings (EnemyStateMachineComponent_Ceiling.cpp) ----
+	enum class EEnemyCeilingUse : uint8 { None, Ambush, Travel, Chase };
+	EEnemyCeilingUse CeilingUse = EEnemyCeilingUse::None;
+	bool TryCeilingAmbush();
+	bool TryCeilingTravel(const FVector& Goal);
+	void UpdateCeiling(float DeltaTime);
+	/** true: an ambush that waited to the end. */
+	bool FinishCeiling();
+	/** Behind the player, if it knows where that is. */
+	void DropFromCeiling(EEnemyPlanResult Result);
+	ACharacterPlayer* FindPlayerBelow(float Radius) const;
+	void NotePlayerBelow(ACharacterPlayer* Player);
+	bool IsCeilingRoomBlocked(const FName& Room) const;
+	void BlockCeilingRoom(const FName& Room);
+	/** No way was found there: not looked for again until then. */
+	TMap<FName, float> CeilingBlockedRooms;
+	float NextCeilingTryAt = -BIG_NUMBER;
+	float CeilingDropAt = -1.f;
+	/** The player below: for how long, and the nearest so far. */
+	float CeilingPlayerNear = 0.f;
+	float CeilingPlayerDistance = BIG_NUMBER;
+
+	/** While chasing, over fire, light, a long detour or out of the line of a gun. true: on the way up. */
+	bool TryCeilingChase(float DeltaTime);
+	/** Why the floor will not do. nullptr: it will. */
+	const TCHAR* FindCeilingChaseReason() const;
+	void UpdateCeilingChase(float DeltaTime);
+	/** A place on the floor beside the player to come down at. InOutTry: the next side to look at. */
+	bool FindChaseGoal(int32& InOutTry, FVector& OutGoal) const;
+	FVector CeilingChaseGoal = FVector::ZeroVector;
+	float NextCeilingRepathAt = 0.f;
+	/** The warning sound, and a moment later the drop. */
+	void AnnounceDrop();
+	/** Lands a few steps from the player it sees, or else right below. */
+	void DropInChase();
+	float NextCeilingChaseAt = -BIG_NUMBER;
+	/** Aimed at for this long. */
+	float CeilingAimedTime = 0.f;
+	float CeilingChaseTime = 0.f;
+	float CeilingChaseFloor = 0.f;
+	int32 CeilingChaseTries = 0;
+	/** Flash, gas or fire: lets go. */
+	void StartleOffLadder();
+	bool TryLadderAttack(ACharacterPlayer* Player);
+	ACharacterPlayer* FindPlayerOnLadder(const ADestructibleLadder* Ladder) const;
+	bool CanSeeClimber(ACharacterPlayer* Player) const;
+	/** The ladder the chased player is on, when the Enemy stands at one end of it. */
+	ADestructibleLadder* FindPursuedLadder(bool& bOutUp) const;
+
+	// <Attack Motion (12.42), EnemyStateMachineComponent_Attack.cpp>
+	UPROPERTY(EditAnywhere, Category = "Enemy|Attack Motion")
+	FEnemyAttackSettings AttackMotion;
+	FEnemyAttackAction AttackAction;
+	/** AttackAction holds a blow, maybe an old one. */
+	bool bHasStruck = false;
+	/** The last blow missed because the player was too far away. */
+	bool bLastBlowFellShort = false;
+	float LungeSpeed = 0.f;
+	/** DoorReach: how far the door may be away. 0: a player. */
+	void BeginAttackAction(AActor* Target, float DoorReach = 0.f);
+	/** true while it strikes: the state does not run. */
+	bool UpdateAttackAction(float DeltaTime);
+	void UpdateAttackAim();
+	void UpdateLunge();
+	void StrikeBlow();
+	bool CanBlowHit() const;
+	void CancelAttackAction();
+	bool HoldsAttackTransition(EEnemyTransitionPriority Priority) const;
+	EEnemyAttackMotion SelectAttackMotion(const AActor& Target) const;
+	/** Steps forward with the blow, or stands still. */
+	bool ShouldLunge(const AActor& Player) const;
+	/** Free way on the NavMesh without fire (cm). */
+	float GetRoomAhead(const FVector& Direction, float Distance) const;
+
+	// <Hit Reaction>
+	UPROPERTY(EditAnywhere, Category = "Enemy|Hit Reaction")
+	FEnemyHitReactionSettings HitReaction;
+	bool CanHitStagger() const;
+	void StartHitStagger(float Duration, UAnimSequence* Animation);
+	/** true while staggering: the state does not run. */
+	bool UpdateHitStagger(float DeltaTime);
+	void StopHitStagger();
+	bool bHitStaggering = false;
+	float HitStaggerStartedAt = 0.f;
+	float HitStaggerUntil = -BIG_NUMBER;
+	float LegSlowUntil = -BIG_NUMBER;
+	float LimpUntil = -BIG_NUMBER;
+	float ArmWeakUntil = -BIG_NUMBER;
+	/** Times of the hits on each EEnemyBodyPart that count for its next big reaction. */
+	TArray<float> RecentPartHits[static_cast<int32>(EEnemyBodyPart::Count)];
+	float BigHitReactionReadyAt[static_cast<int32>(EEnemyBodyPart::Count)] = {};
+
+	// <Melee>
+	/** Melee weapons of the player. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Melee")
+	FEnemyMeleeSettings Melee;
+	void StartMeleePush(const FVector& Direction, float Speed);
+	void StopMeleePush();
+	/** Time and stagger power of the last hits. */
+	TArray<FVector2f> RecentMeleeHits;
+	float MeleeStaggerReadyAt = -BIG_NUMBER;
+	uint16 MeleePushId = 0;
+
+	// <Aim Dodge>
+	/** Steps aside when it sees that the player points a gun at it. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge")
+	bool bDodgePlayerAim = true;
+	/** Has to be aimed at for this long before it reacts: aiming down sights, and from the hip. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge", meta = (ClampMin = "0.0", Units = "s"))
+	float AimDodgeSightsNoticeTime = 0.25f;
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge", meta = (ClampMin = "0.0", Units = "s"))
+	float AimDodgeHipNoticeTime = 0.5f;
+	/** No new dodge for this long, counted from the end of the last one. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge", meta = (ClampMin = "0.0", Units = "s"))
+	float AimDodgeCooldown = 2.f;
+	/** The aim line may miss the body by this much and still count. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge", meta = (ClampMin = "0.0", Units = "cm"))
+	float AimDodgeLineMargin = 50.f;
+	/** Closer than this it attacks instead. The attack range always counts as close. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge", meta = (ClampMin = "0.0", Units = "cm"))
+	float AimDodgeMinimumDistance = 300.f;
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge", meta = (ClampMin = "0.0", Units = "cm"))
+	float AimDodgeMaximumDistance = 3000.f;
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge", meta = (ClampMin = "100.0", Units = "cm"))
+	float AimDodgeMinimumStep = 200.f;
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge", meta = (ClampMin = "100.0", Units = "cm"))
+	float AimDodgeMaximumStep = 400.f;
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge", meta = (ClampMin = "0.0", Units = "cm/s"))
+	float AimDodgeMovementSpeed = 800.f;
+	/** Gives up the dodge after this long. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge", meta = (ClampMin = "0.1", Units = "s"))
+	float AimDodgeMaximumDuration = 1.2f;
+	UPROPERTY(EditAnywhere, Category = "Enemy|Aim Dodge")
+	TObjectPtr<UAnimMontage> AimDodgeMontage;
+	/** true while dodging: the state does not run. */
+	bool UpdateAimDodge(float DeltaTime);
+	void StopAimDodge();
+	bool CanAimDodgeInState() const;
+	bool CanStartAimDodge() const;
+	/** false: the player holds no gun that is ready to shoot. */
+	bool GetPlayerAimLine(FVector& OutOrigin, FVector& OutDirection, bool& bOutAimingDownSights) const;
+	bool IsAimedAtByPlayer(bool& bOutAimingDownSights) const;
+	bool IsHiddenFromAim(const FVector& Origin, const FVector& Point) const;
+	bool FindAimDodgeGoal(FVector& OutLocation) const;
+	bool bAimDodging = false;
+	/** It stood at its observation point when the dodge began. */
+	bool bAimDodgeLeavesPost = false;
+	float AimNotice = 0.f;
+	float AimDodgeStartedAt = 0.f;
+	float AimDodgeReadyAt = -BIG_NUMBER;
+	uint32 AimDodgeMoveID = 0;
+	FVector AimDodgeGoal = FVector::ZeroVector;
+
+	// <Fire>
+	/** An Enemy waits this far from a fire that lies on its way. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Fire", meta = (ClampMin = "50.0", Units = "cm"))
+	float FireStopDistance = 150.f;
+	/** true while a fire blocks the way: the state does not run. */
+	bool UpdateFireHazard(float DeltaTime);
+	void BeginFireEvasion();
+	void FinishFireEvasion();
+	bool UpdateFireWait(float DeltaTime);
+	/** The nearest place outside every fire. */
+	bool FindFireExit(FVector& OutLocation) const;
+	bool IsFireOnPath(const FNavigationPath& Path) const;
+	bool bEvadingFire = false;
+	bool bFleeFromFire = false;
+	bool bWaitingForFire = false;
+	EEnemyStateType FireWaitState = EEnemyStateType::Idle;
+	FVector FireWaitGoal = FVector::ZeroVector;
+	TWeakObjectPtr<AActor> FireWaitGoalActor;
+	float FireWaitStartedAt = 0.f;
+	float LastFireCheckAt = -BIG_NUMBER;
+
+	// <ChemLight>
+public:
+	bool CanNoticeChemLights() const;
+	float GetChemLightNoticeRange() const { return ChemLightNoticeRange; }
+	bool KnowsChemLight(const class AChemLightMarker& Stick) const;
+	/** Goes to look at a stick it sees for the first time, unless it has something better to do. */
+	void NotifyChemLightSeen(const class AChemLightMarker& Stick);
+private:
+	UPROPERTY(EditAnywhere, Category = "Enemy|ChemLight")
+	bool bInvestigateChemLight = true;
+	UPROPERTY(EditAnywhere, Category = "Enemy|ChemLight", meta = (ClampMin = "0.0", Units = "cm"))
+	float ChemLightNoticeRange = 1200.f;
+	/** Sticks seen this long after it went to look at one are only remembered, so that a trail does not lead to the player. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|ChemLight", meta = (ClampMin = "0.0", Units = "s"))
+	float ChemLightInvestigateCooldown = 30.f;
+	TSet<FGuid> SeenChemLights;
+	float ChemLightReadyAt = -BIG_NUMBER;
+
+	// <Flare>
+	/** Keeps out of the light of a burning flare. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Flare")
+	bool bAvoidFlareLight = true;
+	/** Leaves the light by this much more, so that it does not go in and out at the edge. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Flare", meta = (ClampMin = "0.0", Units = "cm"))
+	float LightLeaveMargin = 100.f;
+	/** Waits this far from a light that lies on its way. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Flare", meta = (ClampMin = "50.0", Units = "cm"))
+	float LightStopDistance = 150.f;
+	/** Strategic Enemies do something else after waiting this long. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Flare", meta = (ClampMin = "0.0", Units = "s"))
+	float LightWaitLimit = 3.f;
+	/** Without a way out for this long it stops caring about the light and fights. */
+	UPROPERTY(EditAnywhere, Category = "Enemy|Flare", meta = (ClampMin = "0.0", Units = "s"))
+	float LightCorneredTime = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Enemy|Flare", meta = (ClampMin = "0.0", Units = "s"))
+	float LightIgnoreDuration = 4.f;
+	/** true while a light blocks the way: the state does not run. */
+	bool UpdateFlareLight(float DeltaTime);
+	void BeginLightEvasion();
+	void FinishLightEvasion();
+	void RethinkInFrontOfLight();
+	/** Asks Decision again while the player is in sight and in the light, and once more when the light is gone. */
+	void KeepThinkingAboutLight();
+	bool UpdateLightWait(float DeltaTime);
+	/** The nearest place in the dark that can be reached without going closer to the flare. */
+	bool FindLightExit(FVector& OutLocation) const;
+	bool IsLightOnPath(const FNavigationPath& Path) const;
+	/** nullptr if nothing burns or this Enemy does not care now. */
+	const class UFlareSubsystem* GetAvoidedFlares() const;
+	bool bEvadingLight = false;
+	bool bWaitingForLight = false;
+	EEnemyStateType LightWaitState = EEnemyStateType::Idle;
+	FVector LightWaitGoal = FVector::ZeroVector;
+	TWeakObjectPtr<AActor> LightWaitGoalActor;
+	float LightWaitStartedAt = 0.f;
+	float LastLightCheckAt = -BIG_NUMBER;
+	float LastLightThoughtAt = -BIG_NUMBER;
+	float LightThoughtUntil = -BIG_NUMBER;
+	/** < 0: there is a way out. */
+	float LightCorneredSince = -1.f;
+	float IgnoreLightUntil = -BIG_NUMBER;
 
 	// <Patrol Point>
 private:
@@ -1108,7 +1653,7 @@ private:
 	// <Damaged>
 public:
 	void NotifyDamageReceived(float DamageAmount, AActor* DamageInstigator,
-		EGameDamageType DamageType = EGameDamageType::None);
+		EGameDamageType DamageType = EGameDamageType::None, bool bMeleeWeapon = false);
 
 	// <Flee>
 private:

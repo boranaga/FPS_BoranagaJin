@@ -94,6 +94,7 @@ namespace
 		Collect(Save.PlayerData.PrimaryWeaponInventorySlots);
 		Collect(Save.PlayerData.SecondaryWeaponInventorySlots);
 		Collect(Save.PlayerData.ThrowableWeaponInventorySlots);
+		Collect(Save.PlayerData.MeleeWeaponInventorySlots);
 		Collect(Save.PlayerData.HeadgearInventorySlots);
 	}
 
@@ -153,7 +154,8 @@ namespace
 		return !ContainsID(Data.ItemInventorySlots) &&
 			!ContainsID(Data.PrimaryWeaponInventorySlots) &&
 			!ContainsID(Data.SecondaryWeaponInventorySlots) &&
-			!ContainsID(Data.ThrowableWeaponInventorySlots);
+			!ContainsID(Data.ThrowableWeaponInventorySlots) &&
+			!ContainsID(Data.MeleeWeaponInventorySlots);
 	}
 
 	bool ValidateInventorySnapshot(ACharacterPlayer* Player, const UFPSGameSave& Save)
@@ -174,7 +176,12 @@ namespace
 				}
 				return true;
 			};
-		return Matches(EInventoryName::Item, Save.PlayerData.ItemInventorySlots) &&
+		// Saves before v6 have no melee weapon slot: it has to be empty.
+		const TArray<FInventorySlot>* MeleeSlots = Inventory->GetInventoryConst(EInventoryName::MeleeWeapon);
+		const bool bMeleeMatches = Save.SaveVersion < 6 && Save.PlayerData.MeleeWeaponInventorySlots.IsEmpty()
+			? MeleeSlots && !MeleeSlots->ContainsByPredicate([](const FInventorySlot& Slot) { return !Slot.IsEmpty(); })
+			: Matches(EInventoryName::MeleeWeapon, Save.PlayerData.MeleeWeaponInventorySlots);
+		return bMeleeMatches && Matches(EInventoryName::Item, Save.PlayerData.ItemInventorySlots) &&
 			Matches(EInventoryName::PrimaryWeapon, Save.PlayerData.PrimaryWeaponInventorySlots) &&
 			Matches(EInventoryName::SecondaryWeapon, Save.PlayerData.SecondaryWeaponInventorySlots) &&
 			Matches(EInventoryName::ThrowableWeapon, Save.PlayerData.ThrowableWeaponInventorySlots) &&
@@ -192,6 +199,7 @@ namespace
 			Inventory->CanRestoreInventory(Data.PrimaryWeaponInventorySlots, EInventoryName::PrimaryWeapon) &&
 			Inventory->CanRestoreInventory(Data.SecondaryWeaponInventorySlots, EInventoryName::SecondaryWeapon) &&
 			Inventory->CanRestoreInventory(Data.ThrowableWeaponInventorySlots, EInventoryName::ThrowableWeapon) &&
+			Inventory->CanRestoreInventory(Data.MeleeWeaponInventorySlots, EInventoryName::MeleeWeapon) &&
 			Inventory->CanRestoreInventory(Data.HeadgearInventorySlots, EInventoryName::Headgear);
 	}
 
@@ -200,7 +208,7 @@ namespace
 		if (!IsValid(Player)) return;
 		UInventorySystemComponent* Inventory = Player->GetInventorySystemComponent();
 		if (!IsValid(Inventory)) return;
-		for (EInventoryName Type : { EInventoryName::Item, EInventoryName::PrimaryWeapon, EInventoryName::SecondaryWeapon, EInventoryName::ThrowableWeapon, EInventoryName::Headgear })
+		for (EInventoryName Type : { EInventoryName::Item, EInventoryName::PrimaryWeapon, EInventoryName::SecondaryWeapon, EInventoryName::ThrowableWeapon, EInventoryName::MeleeWeapon, EInventoryName::Headgear })
 		{
 			if (const TArray<FInventorySlot>* Slots = Inventory->GetInventoryConst(Type))
 				for (const FInventorySlot& Slot : *Slots)

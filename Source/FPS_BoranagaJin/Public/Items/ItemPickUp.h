@@ -14,6 +14,7 @@ class AItem;
 class ACharacterPlayer;
 class UPickUpComponent;
 class UInteractionPointComponent;
+class UItemCarryBodyComponent;
 
 UCLASS()
 class FPS_BORANAGAJIN_API AItemPickUp : public ADestructibleObject, public IPoolableActorInterface
@@ -48,7 +49,20 @@ public:
 	FGuid GetLegacyItemInstanceID() const { return ItemInstanceID; }
 #pragma region SaveableActorInterface
 	virtual bool ShouldSaveTransform() const override { return true; }
+	virtual void OnBeforeSave() override;
 	virtual void OnAfterLoad() override;
+#pragma endregion
+#pragma region Carry
+	/** Box around the visible meshes in actor space, without the actor's rotation. */
+	FBox GetItemBox() const;
+	/** Whether this item at Location, with its current rotation, would lie in or directly on Other. */
+	bool WouldOverlapPickup(const FVector& Location, const AItemPickUp& Other) const;
+	/** The physics body, only while the item is carried or falls. */
+	UItemCarryBodyComponent* GetCarryBody() const;
+private:
+	/** Saved in someone's hand or in the air: it has to fall after loading. */
+	UPROPERTY(SaveGame)
+	bool bSavedWhileMoving = false;
 #pragma endregion
 #pragma region PoolableActorInterface
 public:
@@ -103,6 +117,7 @@ public:
 	EItemName GetItemName() const { return DroppedItemState.IsValid() ? DroppedItemState.ItemName : ItemName; }
 	bool IsWeapon() const; // Firearms only.
 	bool IsThrowableWeapon() const;
+	bool IsMeleeWeapon() const;
 	bool IsMagazine() const { return bIsMagazine; }
 	bool IsStackable() const;
 	int32 GetAmmo() const { return NumAmmo; }

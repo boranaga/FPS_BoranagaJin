@@ -1,6 +1,6 @@
 # CCTV 시스템
 
-최종 갱신: 2026-12-27 (Monitor 부모 클래스, 포커싱, 카메라 조작, 화면 반전 수정, 포커싱 중 HUD 숨김, 모니터 조작 감도 설정)
+최종 갱신: 2026-12-31 (화면 모드: 일반, 야간투시 녹색, 야간투시 흑백)
 
 ## 맵에 설치하기
 
@@ -117,14 +117,49 @@ Aim 이동 각도 = 마우스 입력 × 마우스 감도(세로는 세로 감도
 
 | CCTVMonitor 설정 (CCTV → Control) | 기본값 | 의미 |
 | --- | ---: | --- |
-| Show Camera Controls | 켜짐 | 조작 버튼 사용 여부 |
-| Control Anchor | 0.89, 0.22 | 화면에서 버튼 묶음의 중심. 왼쪽 위가 (0, 0). Hide HUD를 끄면 오른쪽 아래는 퀵슬롯에 가려진다 |
+| Show Camera Controls | 켜짐 | 화살표와 모드 버튼 사용 여부 |
+| Control Anchor | 0.89, 0.22 | 화면에서 화살표 4개의 중심. 모드 버튼은 그 아래에 붙는다. 왼쪽 위가 (0, 0). Hide HUD를 끄면 오른쪽 아래는 퀵슬롯에 가려진다 |
 | Control Button Size | 0.09 | 화면 높이 대비 버튼 하나의 크기 |
 | Control Color 등 | | 기본, 조준, 한계, 배경 색. 발광색이라 어두운 방에서는 자동 노출 때문에 훨씬 밝게 보인다 |
 
 - Yaw는 월드의 위쪽 축을 기준으로 돌기 때문에 아래를 보게 배치한 카메라도 영상이 기울지 않는다.
 - 한 카메라를 여러 모니터가 보고 있으면 모든 화면이 함께 바뀐다.
 - 회전 각도는 세이브에 포함된다. 블루프린트에서는 `Set Pan Tilt`, `Turn`을 쓴다.
+
+## 화면 모드 (2026-12-31 추가)
+
+포커싱하면 화살표 아래에 모드 버튼 3개가 나온다. Aim을 올리고 마우스 왼쪽 버튼을 한 번 누르면 바뀐다. 현재 모드의 버튼은 녹색이다. 글자가 영어인 것은 텍스트 컴포넌트의 기본 글꼴에 한글이 없기 때문이다.
+
+| 버튼 | `ECCTVViewMode` | 화면 |
+| --- | --- | --- |
+| NORMAL | `Normal` | 기존 화면 그대로 |
+| NIGHT GREEN | `NightVisionGreen` | 야간 투시경과 같은 계열의 녹색 + 노이즈 |
+| NIGHT B/W | `NightVisionMono` | 적외선 CCTV 같은 흑백 + 노이즈 |
+
+- 모드는 **카메라**에 저장된다. 같은 카메라를 보는 모든 모니터가 함께 바뀌고, 포커싱을 풀어도 유지되며, 세이브에 포함된다.
+- 시작 모드는 배치한 카메라의 **CCTV → View Mode → View Mode**에서 정한다. 블루프린트에서는 `Set View Mode`를 쓴다.
+- 자동 전환과 배터리 소모는 없다.
+
+### 적외선 조명
+
+야간투시 모드에서는 Lens에 붙은 `InfraredLight`가 빛이 없는 방도 비춘다. **이 카메라가 캡처하는 순간에만 켜고 바로 끄므로** 플레이어의 눈, 야간 투시경, 다른 CCTV에는 보이지 않는다. 적의 조명 목록(`UEnemyLightSourceSubsystem`)에도 등록하지 않으므로 적은 반응하지 않는다.
+
+LV_1에서 조명을 모두 끄고 잰 영상의 평균 밝기(0~255)는 일반 모드 0.69, 야간투시 모드 41.26이었다. 같은 자리에 둔 다른 카메라의 영상은 두 경우 모두 0.686으로 같았다.
+
+밝기, 거리(3000cm), 각도(안 45°, 밖 65°)는 카메라 블루프린트의 `InfraredLight`에서 조정한다. Lens의 FOV를 90보다 많이 넓히면 바깥 각도도 넓힌다.
+
+### 화면 머티리얼
+
+색은 영상이 아니라 모니터의 머티리얼에서 입힌다. 야간투시 모드에서는 Screen의 머티리얼이 `M_CCTVNightVision`으로 바뀌고 일반 모드에서는 원래 머티리얼로 돌아온다. 모니터의 **CCTV → Night Vision Material**에서 교체할 수 있다. 교체할 머티리얼에는 `SlateUI`(영상), `Brightness`, `Mono`(0 녹색, 1 흑백) 파라미터가 필요하다. Camera Brightness와 Monitor Brightness는 야간투시 모드에도 적용된다.
+
+| `M_CCTVNightVision` 파라미터 | 기본값 | 의미 |
+| --- | ---: | --- |
+| Gain | 1 | 밝기 증폭. 높이면 어두운 곳이 더 보이고 밝은 곳은 하얗게 번진다 |
+| NoiseAmount | 0.12 | 노이즈 세기 |
+
+수식은 `Tools/CCTV/cctv_nightvision.hlsl`에 있다. 고친 뒤 에디터를 닫고 `Tools/CCTV/create_cctv_assets.py`를 실행한다. 버튼 색은 모니터의 **CCTV → Control**에 있는 Mode Active / Inactive / Aimed Color에서 바꾼다.
+
+불을 켠 방을 야간투시 모드로 보면 밝은 부분이 하얗게 번진다. 투시경과 같은 의도된 약점이다.
 
 ## 화면 반전 수정 (2026-12-27)
 
@@ -137,7 +172,8 @@ Aim 이동 각도 = 마우스 입력 × 마우스 감도(세로는 세로 감도
 | `FPS.Monitor.Focus` | 시작과 해제, 1단계와 2단계 범위, 스프링, 이동 잠금, 상태 복구, 텔레포트와 모니터 삭제 |
 | `FPS.Monitor.ScreenOrientation` | 영상의 상하좌우 방향 |
 | `FPS.Monitor.CameraTurn` | 회전 한계, 수평 유지, 버튼 4개의 조준과 회전 |
-| `FPS.MonitorRuntime.UseCCTV` | LV_1에서 실제 입력으로 포커싱, 버튼 클릭, 해제, HUD 숨김과 복구, 감도 설정. `-game`으로 실행하며 방법은 `MonitorTests.cpp` 맨 위에 있다 |
+| `FPS.Monitor.ViewMode` | 모드 버튼 3개의 조준과 전환, 포커싱 해제 후 유지, 저장 대상 표시 |
+| `FPS.MonitorRuntime.UseCCTV` | LV_1에서 실제 입력으로 포커싱, 버튼 클릭, 화면 모드 전환, 적외선 조명이 다른 화면에 보이지 않는지, 해제, HUD 숨김과 복구, 감도 설정. `-game`으로 실행하며 방법은 `MonitorTests.cpp` 맨 위에 있다 |
 
 ## Lens의 Capture Source
 
@@ -214,3 +250,4 @@ ACCTVCamera는 ADestructibleObject를, ACCTVMonitor는 AMonitor(ADestructibleObj
 3. 한 모니터를 파괴하고 다른 모니터가 계속 표시되는지 확인한다. Restore Destructible Object로 복구한다.
 4. 카메라를 파괴하면 두 화면이 꺼지는지 확인한다. 기존 카메라를 복구하거나 다른 카메라를 지정한 뒤 영상이 재개되는지 확인한다.
 5. 모니터 앞에서 상호작용 키로 포커싱하고 Aim의 범위와 스프링 세기, 화살표 버튼의 회전 속도가 적당한지 확인한다. 다시 상호작용 키를 눌러 돌아온다.
+6. 불이 꺼진 방의 카메라를 NIGHT GREEN과 NIGHT B/W로 바꿔 밝기와 노이즈가 적당한지 확인한다. 저장하고 불러온 뒤 모드가 유지되는지도 확인한다.

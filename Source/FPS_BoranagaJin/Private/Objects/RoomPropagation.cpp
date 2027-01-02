@@ -2,6 +2,8 @@
 
 #include "Components/BoxComponent.h"
 #include "Objects/DestructibleDoor.h"
+#include "Objects/Atmosphere/RoomTemperatureModel.h"
+#include "Objects/Atmosphere/TemperatureSettings.h"
 #include "Objects/Room.h"
 
 namespace
@@ -108,6 +110,7 @@ void UGasSystemSubsystem::RebuildRoomLinks()
 void UGasSystemSubsystem::PropagateBetweenRooms(float Dt)
 {
     if (bRoomLinksDirty) RebuildRoomLinks();
+    const float HeatExchangeRate = GetDefault<UTemperatureSettings>()->RoomExchangeRate;
 
     for (const FRoomLink& Link : RoomLinks)
     {
@@ -132,6 +135,9 @@ void UGasSystemSubsystem::PropagateBetweenRooms(float Dt)
             A->SetOxygenConcentration(static_cast<float>(OxygenA - Exchange / VolumeA));
             B->SetOxygenConcentration(static_cast<float>(OxygenB + Exchange / VolumeB));
         }
+
+        if (A->IsTemperatureEnabled() && B->IsTemperatureEnabled())
+            RoomTemperature::Exchange(A->Temperature, B->Temperature, VolumeA, VolumeB, HeatExchangeRate, Dt);
 
         const double GasFraction = ExchangeFraction(A->GasExchangeRate, B->GasExchangeRate, Dt);
         if (GasFraction <= 0.0) continue;

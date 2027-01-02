@@ -86,6 +86,12 @@ public:
 	virtual bool IsDepleted() const { return false; }
 	/** Nearly used up, but not depleted yet. */
 	virtual bool IsRunningLow() const { return false; }
+	/** Battery powered and low or depleted: the inventory offers the battery replacement. */
+	virtual bool NeedsBatteryReplacement() const { return false; }
+	/** Puts in a new battery with this charge. The old charge is lost. The inventory uses up the battery item itself. */
+	virtual bool ReplaceBatteryByCharge(float NewBatteryCharge) { return false; }
+	/** True if the owning inventory holds a battery to swap in. */
+	bool HasSpareBattery() const;
 	UTexture2D* GetInventoryImage() const;
 protected:
 	UPROPERTY(Transient)
@@ -95,6 +101,8 @@ protected:
 public:
 	EItemName GetItemName() const { return ItemName; }
 	FName GetItemID() const { return ItemID; }
+	/** Name shown to the player in the inventory. */
+	virtual FText GetItemDisplayName() const;
 	virtual int32 GetItemNum() const { return ItemNum; }
 	// GetItemNum may be overridden by a weapon to expose ammunition.
 	int32 GetStackItemNum() const { return ItemNum; }
@@ -162,6 +170,9 @@ public:
 	void DeactivateItem();
 private:
 	FVector FindDropLocation() const;
+
+	/** Closest place around DropLocation where the pickup lies next to the others. Returns DropLocation if there is none. */
+	FVector FindFreeDropLocation(const AItemPickUp& Pickup, const FVector& DropLocation) const;
 	UPROPERTY()
 	TObjectPtr<UObjectPoolSubsystem> OwningPool;
 	bool bIsActiveInPool = false;

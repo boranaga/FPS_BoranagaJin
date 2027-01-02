@@ -75,6 +75,31 @@ bool FEnemyStrategySettings::Validate()
 	Fix(StalkExposedSeconds, 0.1f, Big, 0.8f, bChanged);
 	Fix(StalkMaxSeconds, 1.f, Big, 20.f, bChanged);
 
+	Fix(CreepLookAngle, 0.0f, 180.0f, 25.f, bChanged);
+	Fix(CreepContactSeconds, 0.0f, Big, 0.5f, bChanged);
+	Fix(CreepContactMemory, 0.0f, Big, 10.f, bChanged);
+	Fix(CreepTurnAngle, 0.0f, 180.0f, 100.f, bChanged);
+	Fix(CreepTurnSeconds, 0.0f, Big, 0.4f, bChanged);
+	Fix(CreepFreezeAngle, 0.0f, 180.0f, 60.f, bChanged);
+	Fix(CreepResumeAngle, 0.0f, 180.0f, 75.f, bChanged);
+	FixRange(CreepFreezeAngle, CreepResumeAngle, bChanged);
+	Fix(CreepCaughtSeconds, 0.1f, Big, 1.5f, bChanged);
+	Fix(CreepReactSeconds, 0.0f, Big, 0.3f, bChanged);
+	Fix(CreepMinStartDistance, 0.0f, Big, 500.f, bChanged);
+	Fix(CreepMaxStartDistance, 0.0f, Big, 2000.f, bChanged);
+	FixRange(CreepMinStartDistance, CreepMaxStartDistance, bChanged);
+	Fix(CreepMaxDistance, 100.0f, Big, 2500.f, bChanged);
+	Fix(CreepSpeed, 1.0f, Big, 150.f, bChanged);
+	Fix(CreepRepathInterval, 0.1f, Big, 0.5f, bChanged);
+	Fix(CreepMaxSeconds, 1.0f, Big, 20.f, bChanged);
+	Fix(CreepCooldown, 0.0f, Big, 15.f, bChanged);
+	Fix(CreepHideDistance, 0.0f, Big, 900.f, bChanged);
+	Fix(CreepHideHealth, 0.0f, 1.0f, 0.5f, bChanged);
+	Fix(CreepHideMaxPath, 100.0f, Big, 700.f, bChanged);
+	Fix(CreepHideMinSeconds, 0.0f, Big, 2.f, bChanged);
+	Fix(CreepHideMaxSeconds, 0.0f, Big, 4.f, bChanged);
+	FixRange(CreepHideMinSeconds, CreepHideMaxSeconds, bChanged);
+
 	Fix(AmbushMinWait, 0.5f, Big, 4.f, bChanged);
 	Fix(AmbushMaxWait, 0.5f, Big, 12.f, bChanged);
 	FixRange(AmbushMinWait, AmbushMaxWait, bChanged);
@@ -117,6 +142,19 @@ bool FEnemyStrategySettings::Validate()
 	Fix(EnvironmentTargetMoveTolerance, 0.f, Big, 150.f, bChanged);
 	Fix(HazardTolerance, 0.f, 1.f, 0.f, bChanged);
 	Fix(HazardAvoidThreshold, 0.f, 1.f, 0.6f, bChanged);
+
+	const FEnemyMachineSettings Defaults;
+	Fix(Machines.MaxDistance, 100.f, Big, Defaults.MaxDistance, bChanged);
+	Fix(Machines.ReachHeight, 0.f, Big, Defaults.ReachHeight, bChanged);
+	Fix(Machines.ApproachTimeout, 1.f, Big, Defaults.ApproachTimeout, bChanged);
+	Fix(Machines.MinimumScore, 0.f, 1.f, Defaults.MinimumScore, bChanged);
+	Fix(Machines.MinPlayerDistance, 0.f, Big, Defaults.MinPlayerDistance, bChanged);
+	Fix(Machines.DarkHoldTime, 0.f, Big, Defaults.DarkHoldTime, bChanged);
+	Fix(Machines.ColdHoldTime, 0.f, Big, Defaults.ColdHoldTime, bChanged);
+	Fix(Machines.EnemyCooldown, 0.f, Big, Defaults.EnemyCooldown, bChanged);
+	Fix(Machines.TurnOffCooldown, 0.f, Big, Defaults.TurnOffCooldown, bChanged);
+	Fix(Machines.TurnOnCooldown, 0.f, Big, Defaults.TurnOnCooldown, bChanged);
+	Fix(Machines.PlayerRestoredProtection, 0.f, Big, Defaults.PlayerRestoredProtection, bChanged);
 
 	return bChanged;
 }

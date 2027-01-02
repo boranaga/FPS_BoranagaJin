@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameUserSettings.h"
+#include "Items/NightVisionViewSettings.h"
 #include "FPSGameUserSettings.generated.h"
 
 UENUM(BlueprintType)
@@ -17,6 +18,16 @@ enum class EControlPanelInputMode : uint8
 {
 	MouseClick,
 	InteractKey
+};
+
+/** 투척 무기 휠에서 칸을 고르는 방법 */
+UENUM(BlueprintType)
+enum class EThrowableWheelInputMode : uint8
+{
+	/** 커서 없이 마우스를 움직인 방향 */
+	MouseDirection,
+	/** 화면에 보이는 커서의 위치 */
+	Cursor
 };
 
 struct FFPSSettingRange
@@ -82,8 +93,10 @@ public:
 	static float VolumeToGain(float Volume) { return FMath::Square(FMath::Clamp(Volume, 0.f, 1.f)); }
 	/** 확대된 화면에서 같은 마우스 이동이 같은 화면 거리로 보이게 하는 비율. 확대가 없으면 1. */
 	static float GetZoomRatio(float BaseFOV, float ViewFOV);
-	/** 감도 1.0 대비 시점 입력 배율. 반전이 켜져 있으면 Y가 음수다. */
-	FVector2D GetLookScale(float ZoomRatio, float AimAlpha) const;
+	/** 감도 1.0 대비 시점 입력 배율. 반전이 켜져 있으면 Y가 음수다. ScopeMagnification은 조준경 렌즈의 배율(1 = 렌즈 확대 없음). */
+	FVector2D GetLookScale(float ZoomRatio, float AimAlpha, float ScopeMagnification = 1.f) const;
+	/** 조준 중 곱하는 감도. 배율에 가장 가까운 조준경 설정을 쓴다. */
+	float GetAimSensitivity(float ScopeMagnification) const;
 	static TConstArrayView<FLinearColor> GetCrosshairColors();
 
 	/** 감도 1.0의 실제 배율. 설정 시스템 도입 전 기본값과 같다. */
@@ -112,7 +125,11 @@ public:
 	// ---- 조작 ----
 	UPROPERTY(Config) float MouseSensitivity;
 	UPROPERTY(Config) float MouseYScale;
+	/** 기계식 조준기와 레드도트 사이트 */
 	UPROPERTY(Config) float AdsSensitivityMultiplier;
+	UPROPERTY(Config) float Scope2xSensitivityMultiplier;
+	UPROPERTY(Config) float Scope4xSensitivityMultiplier;
+	UPROPERTY(Config) float Scope8xSensitivityMultiplier;
 	UPROPERTY(Config) bool bAdsFovCompensation;
 	/** 모니터(AMonitor)에 포커싱한 동안 마우스 감도에 곱하는 값 */
 	UPROPERTY(Config) float MonitorSensitivityMultiplier;
@@ -122,6 +139,7 @@ public:
 	UPROPERTY(Config) EHoldToggleMode SprintMode;
 	UPROPERTY(Config) EHoldToggleMode LeanMode;
 	UPROPERTY(Config) EControlPanelInputMode ControlPanelInput;
+	UPROPERTY(Config) EThrowableWheelInputMode ThrowableWheelInput;
 
 	// ---- 오디오 ----
 	UPROPERTY(Config) float MasterVolume;
@@ -136,11 +154,15 @@ public:
 	UPROPERTY(Config) bool bShowCrosshair;
 	/** 0 = 위젯 원래 색. 나머지는 GetCrosshairColors 순서 + 1. */
 	UPROPERTY(Config) int32 CrosshairColor;
+	/** 야간 투시경의 렌즈 모양. Custom은 아이템 Blueprint에서만 고를 수 있다. */
+	UPROPERTY(Config) ENightVisionViewShape NightVisionViewShape;
 
 	// ---- 접근성 ----
 	UPROPERTY(Config) float CameraShakeScale;
 	UPROPERTY(Config) float HeadBobScale;
 	UPROPERTY(Config) bool bReduceFlashes;
+	/** 방독면 유리창에 서리는 김의 진하기. 0 = 끔 */
+	UPROPERTY(Config) float GasMaskFogScale;
 	/** EColorVisionDeficiency 값. 0 = 끔 */
 	UPROPERTY(Config) int32 ColorVisionMode;
 	UPROPERTY(Config) float ColorVisionSeverity;

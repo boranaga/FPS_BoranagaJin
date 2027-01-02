@@ -14,6 +14,7 @@ enum class EInventoryName : uint8
 	PrimaryWeapon UMETA(DisplayName = "Primary Weapon"),
 	SecondaryWeapon UMETA(DisplayName = "Secondary Weapon"),
 	ThrowableWeapon UMETA(DisplayName = "ThrowableWeapon"),
-	Headgear UMETA(DisplayName = "Headgear")
+	Headgear UMETA(DisplayName = "Headgear"),
+	MeleeWeapon UMETA(DisplayName = "Melee Weapon")
 };
-ENUM_RANGE_BY_FIRST_AND_LAST(EInventoryName, EInventoryName::Item, EInventoryName::Headgear);
+ENUM_RANGE_BY_FIRST_AND_LAST(EInventoryName, EInventoryName::Item, EInventoryName::MeleeWeapon);

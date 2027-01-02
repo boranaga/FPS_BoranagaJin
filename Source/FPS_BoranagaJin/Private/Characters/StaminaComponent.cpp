@@ -126,7 +126,7 @@ void UStaminaComponent::RecoverStamina(float DeltaTime)
     if (CurrentStamina >= MaxStamina || RecoveryRate <= 0.f)
         return;
     const float Old = CurrentStamina;
-    CurrentStamina = FMath::Clamp(CurrentStamina + RecoveryRate * DeltaTime, 0.f, MaxStamina);
+    CurrentStamina = FMath::Clamp(CurrentStamina + RecoveryRate * RecoveryScale * DeltaTime, 0.f, MaxStamina);
     if (CurrentStamina != Old) BroadcastStaminaChanged();
 }
 

@@ -13,6 +13,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshSocket.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Controller.h"
 #include "Items/ItemPickUp.h"
 
@@ -38,6 +39,7 @@ namespace
 
 ADestructibleCabinet::ADestructibleCabinet()
 {
+	bRepairable = false;
 	CabinetMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CabinetMesh"));
 	CabinetMesh->SetupAttachment(SceneRoot);
 	CabinetMesh->SetMobility(EComponentMobility::Movable);
@@ -119,10 +121,33 @@ void ADestructibleCabinet::BreakObject(const FVector& HitLocation, const FVector
 
 bool ADestructibleCabinet::IsActorInside(const AActor* Actor) const
 {
-	if (!IsValid(Actor) || !IsValid(InteriorVolume)) return false;
-	const FVector Local = InteriorVolume->GetComponentTransform().InverseTransformPosition(Actor->GetActorLocation());
-	const FVector Extent = InteriorVolume->GetUnscaledBoxExtent();
+	return IsValid(Actor) && ContainsPoint(Actor->GetActorLocation());
+}
+
+bool ADestructibleCabinet::ContainsPoint(const FVector& Point, float Margin) const
+{
+	if (!IsValid(InteriorVolume)) return false;
+	const FTransform& Box = InteriorVolume->GetComponentTransform();
+	// 배율이 있어도 여유는 월드 단위로 더한다.
+	const FVector Local = Box.InverseTransformPositionNoScale(Point);
+	const FVector Extent = InteriorVolume->GetScaledBoxExtent() + FVector(Margin);
 	return FMath::Abs(Local.X) <= Extent.X && FMath::Abs(Local.Y) <= Extent.Y && FMath::Abs(Local.Z) <= Extent.Z;
+}
+
+ADestructibleCabinet* ADestructibleCabinet::FindAt(const UWorld* World, const FVector& Point, float Margin)
+{
+	// 나란히 놓인 캐비넷은 여유 범위가 겹치므로 가장 가까운 것을 고른다.
+	ADestructibleCabinet* Best = nullptr;
+	double BestDistance = TNumericLimits<double>::Max();
+	for (TActorIterator<ADestructibleCabinet> It(World); It; ++It)
+	{
+		if (!It->ContainsPoint(Point, Margin)) continue;
+		const double Distance = FVector::DistSquared2D(Point, It->InteriorVolume->GetComponentLocation());
+		if (Distance >= BestDistance) continue;
+		BestDistance = Distance;
+		Best = *It;
+	}
+	return Best;
 }
 
 bool ADestructibleCabinet::CanInteract_Implementation(AActor* Interactor) const
@@ -622,21 +647,59 @@ FVector ADestructibleCabinet::GetStandingLocation(ACharacterPlayer* Player, cons
 	return Floor + FVector(0.0, 0.0, Capsule->GetScaledCapsuleHalfHeight() + FloorGap);
 }
 
-bool ADestructibleCabinet::CanStandAt(ACharacterPlayer* Player, const FVector& Location) const
+FVector ADestructibleCabinet::GetInsideLocation() const { return InsidePoint->GetComponentLocation(); }
+
+FVector ADestructibleCabinet::GetOutsideHandleLocation() const { return OutsideHandle->GetComponentLocation(); }
+
+FVector ADestructibleCabinet::GetClosedHandleLocation() const
 {
+	const USceneComponent* Parent = DoorPivot->GetAttachParent();
+	const FTransform Closed = FTransform(FQuat::Identity, DoorPivot->GetRelativeLocation(), DoorPivot->GetRelativeScale3D()) * (Parent ? Parent->GetComponentTransform() : GetActorTransform());
+	return Closed.TransformPosition(OutsideHandle->GetRelativeLocation());
+}
+
+FVector ADestructibleCabinet::GetFreeSideDirection() const
+{
+	const FVector Side = FVector::CrossProduct(FVector::UpVector, GetOutwardDirection());
+	return ((GetClosedHandleLocation() - DoorPivot->GetComponentLocation()) | Side) >= 0.0 ? Side : -Side;
+}
+
+bool ADestructibleCabinet::FindPullOutLocation(ACharacterPlayer* Player, float Distance, const AActor* Puller, FVector& OutLocation) const
+{
+	if (!IsValid(Player) || !IsValid(Player->GetCapsuleComponent())) return false;
+	OutLocation = GetStandingLocation(Player, GetActorLocation() + GetOutwardDirection() * Distance);
+	return CanStandAt(Player, OutLocation, Puller) && IsPathClear(Player, Player->GetActorLocation(), OutLocation, Puller);
+}
+
+bool ADestructibleCabinet::ReserveForEnemy(AActor* InEnemy)
+{
+	if (SearchingEnemy.IsValid() && SearchingEnemy != InEnemy) return false;
+	SearchingEnemy = InEnemy;
+	return true;
+}
+
+void ADestructibleCabinet::ReleaseEnemy(const AActor* InEnemy)
+{
+	if (SearchingEnemy == InEnemy) SearchingEnemy.Reset();
+}
+
+bool ADestructibleCabinet::CanStandAt(ACharacterPlayer* Player, const FVector& Location, const AActor* Ignored) const
+{
+	FCollisionQueryParams Params = MakePlayerQueryParams(Player);
+	if (Ignored) Params.AddIgnoredActor(Ignored);
 	const UCapsuleComponent* Capsule = Player->GetCapsuleComponent();
 	const FCollisionShape Shape = FCollisionShape::MakeCapsule(
 		Capsule->GetScaledCapsuleRadius() - 1.f, Capsule->GetScaledCapsuleHalfHeight() - 1.f);
 	TArray<FOverlapResult> Overlaps;
 	GetWorld()->OverlapMultiByChannel(Overlaps, Location + FVector(0.0, 0.0, 1.0), FQuat::Identity, Capsule->GetCollisionObjectType(),
-		Shape, MakePlayerQueryParams(Player), FCollisionResponseParams(Capsule->GetCollisionResponseToChannels()));
+		Shape, Params, FCollisionResponseParams(Capsule->GetCollisionResponseToChannels()));
 	return !Overlaps.ContainsByPredicate([](const FOverlapResult& Overlap)
 	{
 		return Overlap.bBlockingHit && !Cast<AItemPickUp>(Overlap.GetActor());
 	});
 }
 
-bool ADestructibleCabinet::IsPathClear(ACharacterPlayer* Player, const FVector& Start, const FVector& End) const
+bool ADestructibleCabinet::IsPathClear(ACharacterPlayer* Player, const FVector& Start, const FVector& End, const AActor* Ignored) const
 {
 	const UCapsuleComponent* Capsule = Player->GetCapsuleComponent();
 	// 아래쪽을 턱 높이만큼 줄인 캡슐로 검사한다.
@@ -646,6 +709,7 @@ bool ADestructibleCabinet::IsPathClear(ACharacterPlayer* Player, const FVector& 
 		Radius, FMath::Max(Radius, Capsule->GetScaledCapsuleHalfHeight() - PathStepHeight * 0.5f - 1.f));
 	FCollisionQueryParams Params = MakePlayerQueryParams(Player);
 	Params.AddIgnoredActor(this);
+	if (Ignored) Params.AddIgnoredActor(Ignored);
 	for (int32 Try = 0; Try < 8; ++Try)
 	{
 		FHitResult Hit;

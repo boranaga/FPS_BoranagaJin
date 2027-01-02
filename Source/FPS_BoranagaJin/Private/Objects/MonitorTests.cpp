@@ -15,13 +15,16 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/ControlPanelButtonComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
+#include "Components/LightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "EnhancedInputSubsystems.h"
@@ -279,6 +282,46 @@ bool FCCTVCameraTurnTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+MONITOR_TEST(FCCTVViewModeTest, "FPS.Monitor.ViewMode")
+bool FCCTVViewModeTest::RunTest(const FString& Parameters)
+{
+	MonitorTests::FScope Scope;
+	if (!TestNotNull(TEXT("Player"), Scope.Player)) { return false; }
+	ACCTVCamera* Camera = Scope.Camera;
+	UInteractionComponent* Interaction = Scope.Player->GetInteractionComponent();
+	TestTrue(TEXT("Starts in the normal mode"), Camera->GetViewMode() == ECCTVViewMode::Normal);
+	const FProperty* Saved = ACCTVCamera::StaticClass()->FindPropertyByName(TEXT("ViewMode"));
+	TestTrue(TEXT("The mode is saved"), Saved && Saved->HasAnyPropertyFlags(CPF_SaveGame));
+
+	Scope.Monitor->StartScreenFocus(Scope.Player);
+	Scope.Tick(0.7f);
+	if (!TestTrue(TEXT("Focused"), Scope.Monitor->IsScreenFocused())) { return false; }
+	const TPair<const TCHAR*, ECCTVViewMode> Buttons[] = { { TEXT("ModeNightGreenButton"), ECCTVViewMode::NightVisionGreen },
+		{ TEXT("ModeNightMonoButton"), ECCTVViewMode::NightVisionMono }, { TEXT("ModeNormalButton"), ECCTVViewMode::Normal } };
+	for (const TPair<const TCHAR*, ECCTVViewMode>& Entry : Buttons)
+	{
+		UControlPanelButtonComponent* Button = MonitorTests::Find<UControlPanelButtonComponent>(Scope.Monitor, Entry.Key);
+		if (!TestNotNull(Entry.Key, Button)) { continue; }
+		const FRotator Angles = (Button->GetComponentLocation() - Scope.View().Location).Rotation();
+		Scope.Monitor->AddAimInput((FVector2D(Angles.Yaw, Angles.Pitch) - Scope.Monitor->GetFocusAim()));
+		Scope.Tick(0.04f);
+		TestTrue(FString(Entry.Key) + TEXT(" aimed"), Interaction->GetAimedPanelButton() == Button);
+		Button->Press(Scope.Player);
+		TestTrue(FString(Entry.Key) + TEXT(" sets the mode"), Camera->GetViewMode() == Entry.Value);
+		Scope.Tick(0.1f);
+		TestTrue(TEXT("The camera does not turn"), Camera->GetPanYaw() == 0.f && Camera->GetPanPitch() == 0.f);
+	}
+
+	Camera->SetViewMode(ECCTVViewMode::NightVisionGreen);
+	Scope.Monitor->StopScreenFocus(true);
+	Scope.Tick(0.1f);
+	TestTrue(TEXT("Kept without the focus"), Camera->GetViewMode() == ECCTVViewMode::NightVisionGreen);
+	UControlPanelButtonComponent* Normal = MonitorTests::Find<UControlPanelButtonComponent>(Scope.Monitor, TEXT("ModeNormalButton"));
+	if (Normal) { Normal->Press(Scope.Player); }
+	TestTrue(TEXT("No press without the focus"), Camera->GetViewMode() == ECCTVViewMode::NightVisionGreen);
+	return true;
+}
+
 namespace MonitorTests
 {
 	ULocalPlayer* LocalPlayer() { return GEngine && GEngine->GameViewport ? GEngine->GetFirstGamePlayer(GEngine->GameViewport) : nullptr; }
@@ -314,6 +357,32 @@ namespace MonitorTests
 	{
 		FString Folder;
 		if (FParse::Value(FCommandLine::Get(), TEXT("MonitorShots="), Folder)) { FScreenshotRequest::RequestScreenshot(Folder / Name, true, false); }
+	}
+
+	/** Moves the aim of a focused monitor onto one of its buttons. */
+	void AimAt(ACCTVMonitor* Monitor, const TCHAR* ButtonName)
+	{
+		FVector Start;
+		FVector Direction;
+		Monitor->AddAimInput(-Monitor->GetFocusAim());
+		Monitor->GetAimRay(Start, Direction);
+		const FVector Local = FRotationMatrix::MakeFromXZ(Direction, -Find<UStaticMeshComponent>(Monitor, TEXT("Screen"))->GetRightVector())
+			.InverseTransformVector(Find<UControlPanelButtonComponent>(Monitor, ButtonName)->GetComponentLocation() - Start);
+		Monitor->AddAimInput(FVector2D(Local.Rotation().Yaw, Local.Rotation().Pitch));
+	}
+
+	/** Mean brightness (0 to 255) of what the camera sends in its current mode. */
+	double Capture(ACCTVCamera* Camera)
+	{
+		UTextureRenderTarget2D* Target = NewObject<UTextureRenderTarget2D>();
+		Target->RenderTargetFormat = RTF_RGBA8_SRGB;
+		Target->InitAutoFormat(320, 180);
+		Camera->CaptureForMonitor(Target);
+		TArray<FColor> Pixels;
+		Target->GameThread_GetRenderTargetResource()->ReadPixels(Pixels);
+		double Sum = 0.0;
+		for (const FColor& Pixel : Pixels) { Sum += (Pixel.R + Pixel.G + Pixel.B) / 3.0; }
+		return Pixels.IsEmpty() ? 0.0 : Sum / Pixels.Num();
 	}
 
 	void Step(TFunction<void()> Action, float Wait = 0.3f)
@@ -436,6 +505,62 @@ bool FMonitorRuntimeTest::RunTest(const FString& Parameters)
 		GetTarget(Monitor->Get())->SetPanTilt(Yaw, 90.f); // The up arrow shows the limit.
 	});
 	Step([] { Shot(TEXT("5_turned.png")); });
+	// The view modes, with the lights on and off.
+	const TPair<const TCHAR*, ECCTVViewMode> Modes[] = { { TEXT("NightGreen"), ECCTVViewMode::NightVisionGreen }, { TEXT("NightMono"), ECCTVViewMode::NightVisionMono } };
+	const TSharedRef<TArray<TWeakObjectPtr<ULightComponent>>> Lights = MakeShared<TArray<TWeakObjectPtr<ULightComponent>>>();
+	for (const bool bDark : { false, true })
+	{
+		if (bDark)
+		{
+			Step([Monitor, Lights]
+			{
+				if (!Monitor->IsValid()) { return; }
+				GetTarget(Monitor->Get())->SetViewMode(ECCTVViewMode::Normal);
+				for (TObjectIterator<ULightComponent> It; It; ++It)
+				{
+					if (It->GetWorld() == Player()->GetWorld() && It->IsVisible()) { It->SetVisibility(false); Lights->Add(*It); }
+				}
+			}, 2.f);
+			Step([] { Shot(TEXT("dark_Normal.png")); });
+		}
+		for (const TPair<const TCHAR*, ECCTVViewMode>& Mode : Modes)
+		{
+			const FString Name = Mode.Key;
+			const ECCTVViewMode Wanted = Mode.Value;
+			Step([Monitor, Name] { if (Monitor->IsValid()) { AimAt(Monitor->Get(), *(TEXT("Mode") + Name + TEXT("Button"))); } });
+			Step([] { Click(true); }, 0.2f);
+			Step([] { Click(false); }, 0.8f);
+			Step([this, Monitor, Name, Wanted, bDark]
+			{
+				TestTrue(Name + TEXT(" chosen with the mouse"), Monitor->IsValid() && GetTarget(Monitor->Get())->GetViewMode() == Wanted);
+				Shot((bDark ? TEXT("dark_") : TEXT("lit_")) + Name + TEXT(".png"));
+			});
+		}
+	}
+	Step([this, Monitor]
+	{
+		if (!Monitor->IsValid()) { return; }
+		// A second camera at the same place stands for every other view.
+		ACCTVCamera* Camera = GetTarget(Monitor->Get());
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		ACCTVCamera* Other = Camera->GetWorld()->SpawnActor<ACCTVCamera>(Camera->GetClass(), Camera->GetActorTransform(), Params);
+		Other->SetPanTilt(Camera->GetPanYaw(), Camera->GetPanPitch());
+		Other->SetActorEnableCollision(false);
+		Camera->SetViewMode(ECCTVViewMode::Normal);
+		const double Dark = Capture(Camera);
+		const double Before = Capture(Other);
+		Camera->SetViewMode(ECCTVViewMode::NightVisionGreen);
+		const double Night = Capture(Camera);
+		const double After = Capture(Other);
+		TestTrue(FString::Printf(TEXT("Night vision lights a dark room (%.2f, %.2f)"), Dark, Night), Night > Dark + 5.0);
+		TestTrue(FString::Printf(TEXT("Other views do not see the light (%.3f, %.3f)"), Before, After), FMath::IsNearlyEqual(Before, After, 0.05));
+		AddInfo(FString::Printf(TEXT("dark %.3f night %.3f other before %.3f after %.3f"), Dark, Night, Before, After));
+		TestFalse(TEXT("The light is off between captures"), Find<USpotLightComponent>(Camera, TEXT("InfraredLight"))->IsVisible());
+		Other->Destroy();
+		Camera->SetViewMode(ECCTVViewMode::Normal);
+	});
+	Step([Lights] { for (const TWeakObjectPtr<ULightComponent>& Light : *Lights) { if (Light.IsValid()) { Light->SetVisibility(true); } } }, 1.f);
 	Step([Monitor] { if (Monitor->IsValid()) { (*Monitor)->AddAimInput(FVector2D(100, -100)); } }, 0.f);
 	Step([] { Shot(TEXT("6_range2.png")); }, 1.5f);
 	Step([] { Interact(); }, 1.2f);

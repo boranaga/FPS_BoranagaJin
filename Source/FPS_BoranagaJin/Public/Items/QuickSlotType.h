@@ -10,5 +10,6 @@ enum class EQuickSlotType : uint8
     PrimaryWeapon,
     SecondaryWeapon,
     ThrowableWeapon,
-    Flashlight
+    Flashlight,
+    MeleeWeapon
 };

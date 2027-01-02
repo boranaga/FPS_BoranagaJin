@@ -98,5 +98,31 @@ enum class ESoundID : uint8
     // Climbing a ladder: a hand on a rung, a foot on a rung, letting go (append only).
     Ladder_Grab,
     Ladder_Step,
-    Ladder_Release
+    Ladder_Release,
+
+    // Night vision goggles, heard by the player only (append only).
+    NightVision_On,
+    NightVision_Off,
+    NightVision_Empty,
+
+    // Shivering breath of a player who is freezing (append only).
+    Player_Breath_Cold_In,
+    Player_Breath_Cold_Out,
+
+    // Breath of an Enemy, one ID for each half of a breath (append only).
+    Enemy_Breath_Light_In,
+    Enemy_Breath_Light_Out,
+    Enemy_Breath_Medium_In,
+    Enemy_Breath_Medium_Out,
+    Enemy_Breath_Heavy_In,
+    Enemy_Breath_Heavy_Out,
+    Enemy_Breath_Injured_In,
+    Enemy_Breath_Injured_Out,
+
+    // Special movement of an Enemy: a hand or foot on a wall or ceiling, one in a vent, the grate of a vent falling off,
+    // the warning before it lets go of the ceiling (append only).
+    Enemy_Climb,
+    Enemy_VentCrawl,
+    Enemy_VentCover,
+    Enemy_CeilingDrop
 };

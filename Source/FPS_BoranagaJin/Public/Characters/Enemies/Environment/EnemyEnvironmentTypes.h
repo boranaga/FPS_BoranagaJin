@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Interface/PowerSwitchInterface.h"
 #include "EnemyEnvironmentTypes.generated.h"
 
 /** What an Enemy can do to a world object (EnemyAI_Design.md 8.1, Step 5-1). */
@@ -11,7 +12,10 @@ enum class EEnemyEnvironmentAction : uint8
 	DamageLight,
 	TurnOffLight,
 	OpenDoor,
-	CloseDoor
+	CloseDoor,
+	/** APowerSwitchPanel of a generator or temperature regulator (12.44). */
+	TurnOffMachine,
+	TurnOnMachine
 };
 
 /** One thing an object lets this Enemy do right now. */
@@ -39,6 +43,16 @@ struct FEnemyKnownObject
 	bool bDoorLocked = false;
 	bool bIsLight = false;
 	bool bIsDoor = false;
+	/** A light with power. bPowerChanged: that is what changed since the look before. */
+	bool bPowered = false;
+	bool bPowerChanged = false;
+	/** An APowerSwitchPanel: on the wall for good, so it is never forgotten. */
+	bool bIsMachine = false;
+	EPowerSwitchState MachineState = EPowerSwitchState::NoPower;
+	/** The last switch position seen; unknown until the first On or Off. */
+	TOptional<bool> SwitchSeenOn;
+	/** Seen on and later off, and no Enemy did it. */
+	bool bOffByOther = false;
 	/** A request failed (locked, refused): do not ask again before this time (P03). */
 	float FailedUntil = -BIG_NUMBER;
 	/** This Enemy changed it itself: the change is no clue about the player. */

@@ -616,6 +616,8 @@ private:
 	float ThrowSprintAlpha = 0.f;
 	float ThrowSprintVelocity = 0.f;
 	float ThrowBusyAlpha = 0.f;
+	/** Keeps the poses of melee weapons apart from those of throwables. */
+	static constexpr int32 MeleePoseIdOffset = 100;
 #pragma endregion
 
 #pragma region Pickup
@@ -676,6 +678,11 @@ private:
 	};
 	FPickupArmState PickupLeftArm;
 	FPickupArmState PickupRightArm;
+
+	/** The left hand strikes with the melee weapon while the right one holds a gun. Uses the outputs of the pick-up layer. */
+	void UpdateQuickMeleeArm(float DeltaTime);
+	FPickupArmState QuickMeleeArm;
+	int32 QuickMeleePoseId = 0;
 	int32 PickupPlayId = 0;
 	/** Camera axes. Follows the view until the item is in the hand. */
 	FVector PickupItem = FVector::ForwardVector;

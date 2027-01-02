@@ -4,8 +4,8 @@
 | --- | --- |
 | 프로젝트 | Unreal Engine FPS (`FPS_BORANAGAJIN`) |
 | 목표 엔진 | Unreal Engine 5.7 / C++ 중심 |
-| 문서 버전 | 1.11 (문소리 반응) |
-| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황), 2026-12-22 (v1.3 Phase 4), 2026-12-22 (v1.4 Phase 5), 2026-12-26 (v1.5 Flee 수정), 2026-12-26 (v1.6 Patrol 수정), 2026-12-26 (v1.7 문 열기), 2026-12-26 (v1.8 Hearing 설명), 2026-12-26 (v1.9 도착 판정 수정), 2026-12-26 (v1.10 Flee 중 문 열기), 2026-12-27 (v1.11 문소리 반응) |
+| 문서 버전 | 1.40 (발전기와 온도 유지장치 조작) |
+| 작성일 | 2026-12-21 (v1.0), 2026-12-21 (v1.1 개정), 2026-12-22 (v1.2 구현 현황), 2026-12-22 (v1.3 Phase 4), 2026-12-22 (v1.4 Phase 5), 2026-12-26 (v1.5 Flee 수정), 2026-12-26 (v1.6 Patrol 수정), 2026-12-26 (v1.7 문 열기), 2026-12-26 (v1.8 Hearing 설명), 2026-12-26 (v1.9 도착 판정 수정), 2026-12-26 (v1.10 Flee 중 문 열기), 2026-12-27 (v1.11 문소리 반응), 2026-12-28 (v1.12 섬광탄과 연막탄), 2026-12-28 (v1.13 소음기 총성), 2026-12-28 (v1.14 화염병과 불길), 2026-12-29 (v1.15 자동문 통과), 2026-12-29 (v1.16 가스 분사에 당황), 2026-12-29 (v1.17 플레어의 빛), 2026-12-29 (v1.18 케미라이트 조사), 2026-12-30 (v1.19 방 온도), 2026-12-30 (v1.20 수리 소음), 2026-12-30 (v1.21 숨소리), 2026-12-30 (v1.22 조준 회피), 2026-12-31 (v1.23 부위별 피격 반응), 2026-12-31 (v1.24 총성 거리), 2027-01-01 (v1.35 머리 회전), 2027-01-01 (v1.36 캐비닛 수색), 2027-01-01 (v1.37 보관 박스 소리), 2027-01-01 (v1.38 공격 모션), 2027-01-02 (v1.39 플레이어 근접 무기), 2027-01-02 (v1.40 발전기와 온도 유지장치 조작) |
 | 코드 기준 | Git `c5a5159` (Enemy 관련 소스는 `8af2420` 이후 변경 없음) |
 | 대상 | 우주선 내부의 고지능 괴물 크리쳐 Enemy AI |
 | 권장 경로 | `Docs/EnemyAI_Design.md` |
@@ -35,7 +35,7 @@ v1.0은 저장소 없이 2026-11-22 스냅샷으로 작성했다. **v1.1에서�
 
 | 기존 기능 | 실제 API / 위치 | 설계 방향 |
 | --- | --- | --- |
-| Sight + 가스 필터 | `AEnemyBaseAIController::ApplyGasFilteredSight` → `SM::OnTargetFound/OnTargetMissed` | Evidence `SightConfirmed/SightLost`로 이중 기록. 전략 모드에서는 Sight 직후 Chase 강제를 결정 계층으로 위임 (§2.5.3) |
+| Sight + 가스 필터 (v1.12부터 연막과 섬광 실명, v1.16부터 가스 분사 시야 방해도 여기서 걸러짐, §12.18, §12.21) | `AEnemyBaseAIController::ApplyGasFilteredSight` → `SM::OnTargetFound/OnTargetMissed` | Evidence `SightConfirmed/SightLost`로 이중 기록. 전략 모드에서는 Sight 직후 Chase 강제를 결정 계층으로 위임 (§2.5.3) |
 | 일반 Hearing | `HandleHearingStimulus` → `SM::SetLastHeardLocation` + `SetState(Investigate)` | Evidence `Hearing`. 전환은 `RequestStateTransition` 경유 |
 | 전투 소음 | `UEnemyCombatNoiseSubsystem` 태그 → `NotifyGunshotHeard`, `NotifyProjectileImpactHeard` | 가청도·오차 반경이 이미 계산되므로 Evidence의 `Confidence`, `ErrorRadiusCm`에 그대로 사용 |
 | 플레이어 조명 | `UEnemyLightSourceSubsystem` → Controller 빔 샘플링 → `NotifyPlayerLightObserved` | Evidence `LightCue`. 직접 발광원(0.5)/간접 패치(0.25) 보간 계수를 신뢰도 차등에 사용 |
@@ -110,7 +110,7 @@ v1.0은 저장소 없이 2026-11-22 스냅샷으로 작성했다. **v1.1에서�
 
 - MVP: 단일 Enemy, 기존 지상 NavMesh 및 현재 맵, 관찰/추적/수색/매복/기만 중심.
 - MVP 이후: 환경 조작, 탐지기 회피, 플레이어 모델, 다수 Enemy 협력, Horror Director.
-- 천장/환풍구 이동, 음성 모방, 완전한 역학 학습은 별도 이동·오디오·에셋 비용이 발생하여 옵션으로 분리한다.
+- 천장/환풍구 이동, 음성 모방, 완전한 역학 학습은 별도 이동·오디오·에셋 비용이 발생하여 옵션으로 분리한다. 사다리, 벽 넘기, 점프, 웅크리기, 벽타기, 천장, 환풍구 이동은 [EnemyTraversal_Design.md](EnemyTraversal_Design.md)에 따로 설계했다(2026-12-31). 모두 구현했다(§12.30~§12.38).
 - 런타임 LLM, 강화학습 모델, 네트워크 연결을 필수 전제로 하지 않는다.
 
 ## 2. 시스템 아키텍처
@@ -362,7 +362,7 @@ State 하나를 추가할 때마다 아래 지점을 모두 수정한다. Step 2
 | `EnemyStateMachineComponent.cpp` | `EnterState`, `ExitState`, `UpdateState`, `SelectBaseMovementSpeed`, `IsStationaryMovementState`, `IsDefensiveState`(신규는 모두 false), `DrawDebug` 상태 문자열 |
 | `EnemyStateMachineComponent.h` | `Update<State>` 선언, 속도 UPROPERTY, 상태 전용 런타임 필드 |
 | `EnemyStateMachineSettings.h/.cpp` | 속도·시간 필드 + `ReloadSettingsFromDataTable` 복사 |
-| `EnemyAudioComponent.cpp` | `NotifyStateChanged` switch(349행), 호흡/루프 switch(507행) |
+| `EnemyAudioComponent.cpp` | `NotifyStateChanged` switch. 호흡은 v1.21부터 `EnemyBreathingComponent.cpp`의 `FEnemyBreathStateLoads::Get`(§12.26) |
 | `EnemyAnimInstance` / ABP | 상태 enum → 자세(낮은 자세, 정지 관찰 등) 매핑 (에디터 작업) |
 | `EnemyBaseAIController.cpp` | `ApplyGasFilteredSight`의 상태 예외 목록, `HandleHearingStimulus`의 "조사 전환 허용 상태" 목록 |
 | `SM::NotifyProjectileImpactHeard` / `NotifyDamageReceived` | 상태별 예외 분기에 신규 State 포함 여부 결정 |
@@ -417,7 +417,8 @@ FOnEnemyPlanFinished OnPlanFinished;
 // UHT 매크로/모듈 API 표기 및 실제 enum 이름은 구현 시 프로젝트와 대조한다.
 enum class EEnemyEvidenceKind : uint8 {
     SightConfirmed, SightLost, Hearing, LightCue, BloodTrace,
-    EnvironmentalChange, DetectorCue, Damage, ClearSearch
+    EnvironmentalChange, DetectorCue, Damage, ClearSearch,
+    MarkerSeen // v1.18
 };
 struct FEnemyEvidence {
     uint64 EvidenceId = 0;
@@ -444,6 +445,7 @@ Evidence는 Actor의 실제 위치에 대한 포인터가 아니라 **감지 시
 | Environment | 관찰된 문/조명/경보/물체 변화 | 모든 Room 이벤트를 신뢰도 1의 타겟 단서로 처리 |
 | DetectorCue | 실제 감지 가능한 신호, 적이 영향받은 사건 | 게임 UI 또는 플레이어 장비 데이터 직접 조회 |
 | ClearSearch | 직접 조사한 가시 부분이 비었음 | 방 전체의 플레이어 부재를 무조건 확정 |
+| MarkerSeen (v1.18, §12.23) | 플레이어가 언젠가 놓은 케미라이트의 위치 | 플레이어가 지금 그 근처에 있다고 판단 |
 
 기존 스냅샷은 `IsTargetCurrentlyVisible()`, `HasPriorityPlayerPositionMemory()`, `GetPriorityPlayerMemoryLocation()`을 구분하며, 시야가 끊기면 라이브 위치를 사용하지 않는 규칙을 명시한다. 이 의미를 유지한다. `NotifyGunshotHeard`, `NotifyPlayerLightObserved`, `NotifyProjectileImpactHeard`, `NotifyDamageReceived`의 신규 인지 어댑터를 점진적으로 연결한다.
 
@@ -522,7 +524,7 @@ flowchart TD
 
 | 단계 | 담당 | 역할 |
 | --- | --- | --- |
-| 발생 | `UFootstepComponent`, `ADestructibleDoor`, `AWeapon`, `AProjectile`, `AThrowableWeaponProjectile`, `UEnemyDisturbablePropComponent` | 소리 위치, 크기(Loudness), 최대 거리, 태그를 보고 |
+| 발생 | `UFootstepComponent`, `ADestructibleDoor`, `ADestructibleContainer`, `AWeapon`, `AProjectile`, `AThrowableWeaponProjectile`, `UEnemyDisturbablePropComponent` | 소리 위치, 크기(Loudness), 최대 거리, 태그를 보고 |
 | 전투 소음 보관 | `UEnemyCombatNoiseLibrary`, `UEnemyCombatNoiseSubsystem` | 종류, 진행 방향, 발생자를 5초간 보관. 태그는 최대 4096개를 재사용하고, 위치와 발생자가 맞지 않으면 무시 |
 | 감지 | `UAISense_Hearing` (엔진) | 거리만으로 1차 판정 |
 | 분류 | `AEnemyBaseAIController::HandleHearingStimulus` | 자기 소리와 Enemy 소리 제외, 태그별 분기 |
@@ -550,16 +552,21 @@ $$d \le \min(\text{HearingRange},\ \text{MaxRange}) \times \text{Loudness}$$
 | 문 열기 | `Door` | 1.0 | 1200 | 12m |
 | 문 닫기 | `Door` | 1.2 | 1200 | 14.4m |
 | 캐비닛 문 열기 / 닫기 | `Door` | 1.0 / 1.2 | 400 | 4m / 4.8m |
-| 총성 | `CN_` (Gunshot) | 2.0 | 3000 | 60m, 이후 3.4.3의 2차 판정 |
-| 탄환 착탄 | `CN_` (ProjectileImpact) | 2.0 | 3000 | 위와 같음 |
-| 투척물 충돌 | `CN_` (ProjectileImpact, 방향 추정 안 함) | 2.0 | 3000 | 위와 같음 |
-| 수류탄, 섬광탄, 연막탄 작동 | `CN_` (PayloadActivation) | 2.0 | 3000 | 위와 같음 |
+| 보관 박스, 철제 사물함 열기 / 닫기 | `Container` | 1.0 / 1.2 | 800 | 8m / 9.6m (§12.41) |
+| 총성 (저격총 제외) | `CN_` (Gunshot) | 2.5 | 3000 | 75m, 이후 3.4.3의 2차 판정 |
+| 총성 (저격총) | `CN_` (Gunshot) | 3.0 | 6000 | 105m, 이후 3.4.3의 2차 판정으로 다른 총과 같음 |
+| 총성 (소음기) | `CN_` (Gunshot) | 0.5 | 3000 | 15m, 이후 3.4.3의 2차 판정으로 약 14.1m |
+| 탄환 착탄 | `CN_` (ProjectileImpact) | 2.0 | 2500 | 50m, 이후 3.4.3의 2차 판정으로 약 47m |
+| 투척물 충돌 | `CN_` (ProjectileImpact, 방향 추정 안 함) | 2.0 | 2500 | 위와 같음 |
+| 수류탄, 섬광탄, 연막탄 작동 | `CN_` (PayloadActivation) | 2.0 | 2500 | 위와 같음 |
+| 캐비닛 안의 거친 숨 | `Breath` | 1.0 | 400 | 4m. 지치거나 크게 다쳤을 때만 (§12.40) |
 | Enemy가 건드린 물리 소품 | `EnemyProp` | 1.0 | 1500 | Enemy 소리로 분류되어 무시됨 |
 
 - 발소리 값은 게이트 기준 속도로 움직일 때다. 더 느리게 걸으면 속도 비율만큼 줄어든다.
 - 샷건은 산탄 수와 상관없이 총성 1회로 보고한다.
 - 문은 플레이어가 움직였을 때만 단서가 된다. 자세한 규칙은 §12.17에 있다.
-- **듣지 못하는 소리:** 저절로 움직인 문(비상 폐쇄, 엘리베이터, ExitDoor 잠금 해제), 문이 멈추거나 부서지는 소리, 사이렌, 유리창, 발전기, 투척 동작은 AI 청각 이벤트를 보고하지 않는다. 다만 투척물의 충돌과 작동은 듣는다. Enemy 발소리도 `bReportNoise`가 꺼져 있어 보고하지 않는다.
+- 닫힌 캐비닛 안에서 난 소리는 조사 대신 그 캐비닛을 여는 행동으로 이어진다(§12.40).
+- **듣지 못하는 소리:** 캐비닛 밖의 플레이어 숨소리, 저절로 움직인 문(비상 폐쇄, 엘리베이터, ExitDoor 잠금 해제), 문이 멈추거나 부서지는 소리, 사이렌, 유리창, 발전기, 투척 동작은 AI 청각 이벤트를 보고하지 않는다. 다만 투척물의 충돌과 작동은 듣는다. Enemy 발소리도 `bReportNoise`가 꺼져 있어 보고하지 않는다.
 - 엔진 단계에서는 벽을 고려하지 않는다. `LoSHearingRange`는 설정에 있지만 UE 5.7의 `UAISense_Hearing`이 사용하지 않으므로 바꿔도 효과가 없다.
 - Enemy에는 팀이 설정되어 있지 않다. 다른 Enemy의 소리는 `bIgnoreEnemyGeneratedNoise`가 켜져 있고 발생자에 `Enemy` 태그가 있을 때 걸러진다.
 
@@ -567,20 +574,21 @@ $$d \le \min(\text{HearingRange},\ \text{MaxRange}) \times \text{Loudness}$$
 
 전투 소음은 `TryHearCombatNoise`에서 한 번 더 판정한다. 귀 위치는 Enemy 중심에서 위로 75cm다.
 
-$$R = \min(\text{CombatHearingRange},\ \text{MaxRange} \times \text{Loudness}) = \min(5000,\ 6000) = 5000\text{cm}$$
+$$R = \min(\text{CombatHearingRange},\ \text{MaxRange} \times \text{Loudness}) = \min(7500,\ 7500) = 7500\text{cm}$$
 
 $$A = \left(1 - \frac{d}{R}\right) \times \begin{cases}1 & \text{가려지지 않음}\\ 0.55 & \text{사이에 벽이 있음}\end{cases}$$
 
-`A`가 `MinimumAudibility`(0.06) 이상이면 들은 것으로 본다. 벽은 `ECC_Visibility` 트레이스로 확인하고, 소리 위치 35cm 이내의 충돌은 벽으로 치지 않는다. 결과적으로 최대 거리는 트인 곳에서 약 47m, 벽 너머에서 약 44.5m다.
+`A`가 `MinimumAudibility`(0.06) 이상이면 들은 것으로 본다. 벽은 `ECC_Visibility` 트레이스로 확인하고, 소리 위치 35cm 이내의 충돌은 벽으로 치지 않는다. 결과적으로 총성의 최대 거리는 트인 곳에서 약 70.5m, 벽 너머에서 약 66.8m다(v1.24에서 확대. 전에는 약 47m, 44.5m). 소음기를 붙인 총성은 `R`이 1500cm가 되어 각각 약 14.1m, 13.4m다. 착탄과 투척물은 `R`이 5000cm라 약 47m, 44.5m다. 착탄 소리는 소음기의 영향을 받지 않는다.
 
 총성 위치는 `EstimateGunshotLocation`이 방향과 거리에 오차를 넣어 추정한다. 오차 반경은 `Lerp(800, 120, A)`cm다.
 
 | 거리 | 트인 곳 A / 오차 | 벽 너머 A / 오차 |
 | --- | --- | --- |
-| 10m | 0.80 / 2.6m | 0.44 / 5.0m |
-| 20m | 0.60 / 3.9m | 0.33 / 5.8m |
-| 30m | 0.40 / 5.3m | 0.22 / 6.5m |
-| 40m | 0.20 / 6.6m | 0.11 / 7.3m |
+| 10m | 0.87 / 2.1m | 0.48 / 4.8m |
+| 20m | 0.73 / 3.0m | 0.40 / 5.3m |
+| 30m | 0.60 / 3.9m | 0.33 / 5.8m |
+| 40m | 0.47 / 4.8m | 0.26 / 6.3m |
+| 60m | 0.20 / 6.6m | 0.11 / 7.3m |
 
 - **연사:** `GunshotMemoryDuration`(10초) 안에 다시 들으면 기존 추정에 새 추정을 35% 섞는다.
 - **착탄으로 보정:** 튕기지 않은 탄환의 진행 방향을 거꾸로 따라간 선 쪽으로 총성 추정을 25% 옮긴다. 보정 거리가 7m를 넘으면 쓰지 않는다.
@@ -588,7 +596,7 @@ $$A = \left(1 - \frac{d}{R}\right) \times \begin{cases}1 & \text{가려지지 �
 
 #### 3.4.4. 소리별 반응
 
-**일반 소리(발소리, 착지, 재장전, 문).** 전달받은 실제 소리 위치를 그대로 조사 목표로 삼는다.
+**일반 소리(발소리, 착지, 재장전, 문, 보관 박스).** 전달받은 실제 소리 위치를 그대로 조사 목표로 삼는다.
 
 | 현재 상태 | 반응 |
 | --- | --- |
@@ -616,6 +624,8 @@ $$A = \left(1 - \frac{d}{R}\right) \times \begin{cases}1 & \text{가려지지 �
 4. 10m(`ImpactReactionRadius`)보다 멀면, 총성 기억이 있는 Idle·Patrol·TrackBlood에서만 Investigate로 전환한다.
 5. 10m 이내면 EvadeImpact로 전환해 착탄 지점에서 멀어진다. 회피 후 최근 총성 추정이 착탄 지점에서 5.6m 이상 떨어져 있으면 그곳을 조사한다.
 
+섬광에 맞아 멈춘 동안에도 소리는 듣고 상태도 바뀔 수 있지만, 움직이는 것은 멈춤이 끝난 뒤다(v1.12, §12.18). 가스 분사에 당황한 동안도 같다(v1.16, §12.21). 조준을 피하는 동안에도 소리는 듣지만, EvadeImpact로 바뀌면 조준 회피는 바로 끝난다(v1.22, §12.27). 불길에서 빠져나오는 동안에는 착탄과 투척물 작동 소리를 무시한다(v1.14, §12.19). EvadeImpact의 회피 지점에서는 플레어의 빛 안도 제외한다(v1.17, §12.22).
+
 #### 3.4.5. 조사(Investigate)와 기억
 
 조사는 `LastHeardLocation`으로 500cm/s로 이동해 도착하면 1초 기다린 뒤 끝난다. 도착은 발 위치로 판정하며, 반경은 이동이 실제로 멈추는 거리(`CalculateMoveStopDistance`)다(§12.17). 12초 안에 도착하지 못하면 포기한다. 길을 막은 문은 ControlPanel로 열고(§12.14), 부수기(BreachDoor)는 최근 총성이나 빛 단서가 있을 때만 허용한다. 발소리나 문소리만으로는 문을 부수지 않는다.
@@ -642,10 +652,10 @@ $$A = \left(1 - \frac{d}{R}\right) \times \begin{cases}1 & \text{가려지지 �
 | 착탄 회피 거리 | `DT_EnemyStateMachine` > `ImpactReactionRadius`, `ImpactSafeDistance` |
 | 플레이어 발소리 거리 | `BP_PlayerCharacter` > FootstepComponent의 `NoiseMaxRange`, 카메라 컴포넌트의 게이트별 `NoiseLoudness` |
 | 문소리 | 문 블루프린트 > `Door\|Enemy AI`의 `bReportDoorNoise`, `OpenNoiseLoudness`, `CloseNoiseLoudness`, `DoorNoiseRange` |
-| 총성 | 무기 블루프린트 > `FiringSoundLoudness`, `FiringSoundRange` |
+| 총성 | 무기 블루프린트 > `FiringSoundLoudness`, `FiringSoundRange`. 소음기는 `BP_WeaponSuppressorAttachmentItem` > `NoiseLoudnessMultiplier` ([무기 부착물](WeaponAttachment_System.md) 6장) |
 | 착탄과 투척물 | 발사체 블루프린트 > `ProjectileHitNoiseLoudness`, `ProjectileHitNoiseRange` |
 
-- 총성의 실제 상한은 `CombatHearingRange`(5000)다. `FiringSoundRange x FiringSoundLoudness`를 5000 아래로 낮춰야 무기별 차이가 생긴다. 지금은 확인한 무기 5종의 값이 모두 같아 권총과 로켓 런처가 같은 거리에서 들린다.
+- 전투 소음의 상한은 `CombatHearingRange`(7500)다. 총성을 더 멀리 들리게 하려면 이 값과 `FiringSoundLoudness`를 함께 올린다. 하나만 올리면 다른 쪽에 막힌다. 저격총(`BP_Weapon_SniperRifle`)만 자체 값(3.0, 6000)을 쓰지만 상한에 걸려 다른 총과 같은 거리에서 들린다.
 - 재장전 소리 값(`ReloadingSoundLoudness`, `ReloadingSoundRange`)은 `Weapon.h`에만 있고 에디터에 노출되어 있지 않다.
 - `ai.Enemy.DrawMemory 1`은 Hearing Evidence를 하늘색 구와 오차 원으로 표시한다. `ai.Enemy.LogTransitions 1`은 `HearingClue`, `CombatNoiseClue`, `ImpactHazard` 사유로 전환을 기록한다. 머리 위 디버그 표시를 켜면(M 키) 총성 추정 위치가 하늘색, 착탄 지점이 빨간색 구로 보인다.
 
@@ -954,7 +964,7 @@ struct FEnemyEnvironmentOffer {
 | 시스템 | 권장 게임 내 활용 | 구현 및 공정성 제약 |
 | --- | --- | --- |
 | Light | 일부 조명에 변화 유발, 밝은 영역 피해 이동 | `ADestructibleLight` 기존 훼손 API, 실제 위치 근처에서만 동작, 진행·안전용 광원 보호 |
-| (Generator) | v1.1: 발전기 클래스가 없어 범위에서 제외. v1.2: `APowerGenerator`·`AEmergencyLight`가 생겼으나 아직 범위 밖 | Phase 5에서 `APowerGenerator` 조작과 구역 전력 변화(`ADestructibleLight::SetExternalPowerAvailable`)를 함께 재검토 |
+| (Generator) | v1.1: 발전기 클래스가 없어 범위에서 제외. v1.2: `APowerGenerator`·`AEmergencyLight`가 생겼으나 아직 범위 밖. **v1.40: Enemy가 패널로 끄고 켠다(§12.44)** | 보호 규칙은 §12.44.6 |
 | Door | 문 너머 탐색 여부 판단, 선택적으로 문과 상호작용. 진로를 막은 문을 ControlPanel로 여는 것은 환경 행동이 아니라 이동의 일부다(§12.14) | 기존 이동 중 잠금/비상 잠금 및 `BreachDoor` 규칙 존중, 강제 통행 차단 금지 옵션 |
 | Siren | 실제 경보 상태의 소음을 환경 단서로 활용 | 실제 존재하는 경보음만 발생. 자동 비상 시스템을 우회하지 않음 |
 | Window/GasPipe/Room | 현실감 있는 위험 상태를 인식하여 회피 또는 설정된 크리쳐 저항에 따라 이동 | 기존 농도·피해·유출·흡인력 시스템 그대로 사용, 첫 통합에서는 의도적으로 위험 상태를 생성하지 않음 |
@@ -1124,7 +1134,7 @@ Enemy마다 필요 시 다음 항목을 표시한다(Shipping에서 비활성화
 - Player Model 표본 수와 추정치, 자기 HP/Stamina, Confidence/Suspicion
 - 예약 소유자/기한, 경로 요청 실패, 환경 인터랙션 결과, Director 예산
 
-디버그 콘솔 옵션(v1.1 확정 명칭): `ai.Enemy.StrategicAI`, `ai.Enemy.Debug`, `ai.Enemy.LogTransitions`, `ai.Enemy.LogDecisions`, `ai.Enemy.DrawMemory`, `ai.Enemy.DrawRoomGraph`, `ai.Enemy.DrawTacticalPoints`. 2026-12-26에 `ai.Enemy.InfoPanel`(N 키, 화면 왼쪽 중간의 전략·상태 패널)과 `ai.Enemy.DrawOverhead`(M 키, 머리 위 글자와 은신처 검색 표시)를 추가했다. 코드 위치는 [EnemyAI_DebugLog_Map.md](EnemyAI_DebugLog_Map.md)에 있다. 모두 `!UE_BUILD_SHIPPING`에서만 등록한다. 기존 `DrawDebug()` 및 각 State의 디버그 플래그를 보존하고 중복 선/텍스트를 줄인다. PIE에서만 가시화하며 플레이어 일반 UI에 내부 실제 타겟 정보와 판단 근거를 노출하지 않는다.
+디버그 콘솔 옵션(v1.1 확정 명칭): `ai.Enemy.StrategicAI`, `ai.Enemy.Debug`, `ai.Enemy.LogTransitions`, `ai.Enemy.LogDecisions`, `ai.Enemy.DrawMemory`, `ai.Enemy.DrawRoomGraph`, `ai.Enemy.DrawTacticalPoints`. 2026-12-26에 `ai.Enemy.InfoPanel`(N 키, 화면 왼쪽 중간의 전략·상태 패널)과 `ai.Enemy.DrawOverhead`(M 키, 머리 위 글자와 은신처 검색 표시)를 추가했다. 2027-01-02부터 M 키는 Enemy가 월드에 그리는 디버그 표시 전체의 스위치다. 코드 위치는 [EnemyAI_DebugLog_Map.md](EnemyAI_DebugLog_Map.md)에 있다. 모두 `!UE_BUILD_SHIPPING`에서만 등록한다. 기존 `DrawDebug()` 및 각 State의 디버그 플래그를 보존하고 중복 선/텍스트를 줄인다. PIE에서만 가시화하며 플레이어 일반 UI에 내부 실제 타겟 정보와 판단 근거를 노출하지 않는다.
 
 ```text
 [EnemyAI] Enemy=E_03 Plan=42 Strategy=Ambush State=Relocate
@@ -1370,7 +1380,7 @@ Phase 0~3(MVP)의 코드 작업을 마쳤다. 모두 `bEnableStrategicAI == fals
 | 3-4 Intent·Sight 위임 | 완료 | `SubmitIntent`, `OnPlanFinished`, `HandleSightAcquired`, 0.5초 안전장치. 전략 모드에서 `CanStartChaseFromMemory`는 강제 교전 조건이나 DirectEngage 계획일 때만 참 |
 | 3-5 ~ 3-7 State 13~16 | 완료 | Observe, Stalk, Relocate, AmbushWait. 예약 해제는 계획 종료·사망 시 Decision이 담당 |
 | 3-8 내부 상태값 | 완료 | Confidence / Suspicion / Frustration (이벤트 + 초당 0.02 감쇠) |
-| 3-9 표현 연결 | 일부 | 오디오 switch만 반영(전략 State는 보컬 정지, Stalk·AmbushWait는 호흡 끔, 매복 예고는 기존 `Alert` 이벤트 재사용). `StalkBreath`·`AmbushAlert` 신규 이벤트와 ABP 자세 매핑은 에셋 작업 (E) |
+| 3-9 표현 연결 | 일부 | 오디오 switch만 반영(전략 State는 보컬 정지, Stalk·AmbushWait는 호흡 끔(v1.21에서 실제 숨소리로 구현, §12.26), 매복 예고는 기존 `Alert` 이벤트 재사용). `StalkBreath`·`AmbushAlert` 신규 이벤트와 ABP 자세 매핑은 에셋 작업 (E) |
 | 3-10 전략 디버그 | 완료 | `ai.Enemy.LogDecisions 1`(선택·상위 3개 점수·제외 사유·Context), `ai.Enemy.Debug 1`(머리 위 전략/State/PlanId/점수/내부 상태), `ai.Enemy.DrawMemory 1`(Belief), `ai.Enemy.DrawRoomGraph 1`, `ai.Enemy.DrawTacticalPoints 1` |
 | 3-11 MVP 검증 | 미완 | PIE P01·P02·P04·P10·P12, 정보 공정성, 1/4/8마리 프로파일 |
 
@@ -1429,7 +1439,7 @@ Phase 5(환경 통합)의 코드 작업을 마쳤다. 전략 모드에서만 동
 **설계와 다르게 구현한 점:**
 
 - 조명·문에 인터페이스를 직접 넣지 않고 어댑터로 처리했다(§8.1 권장 방식). 두 클래스의 파일과 Save 형식은 그대로다.
-- `APowerGenerator` 조작은 넣지 않았다. 구역 전력 차단은 영향 범위가 커서 진행 보호 규칙을 먼저 정한 뒤 다룬다.
+- `APowerGenerator` 조작은 넣지 않았다. 구역 전력 차단은 영향 범위가 커서 진행 보호 규칙을 먼저 정한 뒤 다룬다. (v1.40: §12.44)
 - 문 상태는 그래프 간선 통행 여부로 따로 쓰지 않고, 기억과 실패 쿨다운으로만 쓴다. 길찾기는 계속 NavMesh와 기존 `BreachDoor` 규칙을 따른다. (v1.7: 패널이 있는 문은 NavMesh 링크로 이어진다. §12.14)
 - 같은 소리를 Hearing과 EnvironmentalChange 양쪽에서 받는 경우의 `CorrelationId` 병합은 아직 없다.
 
@@ -1649,6 +1659,1006 @@ flowchart LR
 - 테스트: `FPS.EnemyAI.Hearing.DoorNoise`(주체별 반응, 거리, 끄기, Hide 중 무시), `FPS.EnemyAI.Hearing.DoorDuringWait`(대기 중 들은 소리).
 - 에디터에서 직접 플레이한 확인은 아직 하지 않았다. 거리 값은 시작값이며 플레이하며 조정해야 한다.
 
+### 12.18. 섬광탄과 연막탄 (2026-12-28, v1.12)
+
+**요구:** 섬광탄에 맞은 Enemy는 앞을 보지 못하고 멈춘다(사용자 선택). 연막은 Enemy의 시야만 막는다. 투척 무기 전체 설명은 [ThrowableWeapon_Analysis.md](ThrowableWeapon_Analysis.md)에 있다.
+
+**섬광탄 규칙:**
+
+| 항목 | 내용 |
+| --- | --- |
+| 맞는 조건 | 섬광 지점에서 18m 이내이고, 몸 중심이나 눈높이 중 한 곳이 벽에 가리지 않음 |
+| 지속 시간 | 1~5초. 가까울수록, 섬광 쪽을 보고 있을수록 길다. 등지면 강도가 1/4이다 |
+| 실명 | Sight와 플레이어 손전등 감지를 모두 막는다. 소리는 듣는다 |
+| 멈춤 | 이동 속도 0, 공격 불가. 재생 중인 공격 몽타주와 열던 문은 취소한다 |
+| 기억 | 플레이어를 보고 있었다면 마지막으로 본 위치를 기억한다. 멈춘 동안에는 이 기억이 만료되지 않는다 |
+| 피해 | 없음 |
+| 다시 맞음 | 남은 시간과 새 시간 중 긴 쪽을 쓴다 |
+
+- 새 State를 만들지 않았다. 문 열기(§12.14)처럼 현재 State를 잠시 멈추는 단계이며, `TickComponent`에서 State 갱신보다 먼저 검사한다.
+- 멈춘 동안 피격이나 소리로 State가 바뀔 수 있다. 바뀐 State는 멈춤이 끝난 뒤에 움직이기 시작한다.
+- 10m 이내에서는 섬광탄이 터지는 소리 때문에 EvadeImpact로 바뀐다(§3.4.4). 회피 시간(`ImpactEvadeMaximumTime`, 기본 6초)은 멈춘 동안에도 흐르므로, 멈춤이 끝나면 남은 시간만 섬광 지점에서 멀어진 뒤 이전 행동으로 돌아간다.
+- 끝나면 `ResumeStateAfterPause`가 State의 제한 시간을 멈춘 만큼 늦추고 이동을 다시 요청한다. 문 열기를 마칠 때 쓰던 코드를 분리해 함께 쓴다.
+
+**연막 규칙:** 연막은 `UGasSystemSubsystem`에 등록되는 구 모양의 부피다. 시선이 연막을 지나는 1m마다 광학 깊이 1.5를 더하고, `GasSightOpticalDepthThreshold`(기본 1.6)를 넘으면 가스와 똑같이 시야가 막힌다. 약 1.1m를 지나면 가려진다. 가스 필터를 쓰던 Sight, 손전등 감지, 시야 확인이 모두 그대로 적용되므로 Enemy 쪽에 연막 전용 코드는 없다. 벽 너머의 시선에는 더하지 않는다.
+
+**수류탄:** 피해를 주도록 고쳤다. Enemy는 기존 피격 반응을 그대로 쓴다.
+
+**구현:**
+
+| 파일 | 변경 |
+| --- | --- |
+| `EnemyStateMachineComponent_Flash.cpp` (신규) | `ApplyFlashBlind(Duration, bStun)`, `IsFlashBlind`, `UpdateFlashStun` |
+| `EnemyStateMachineComponent.cpp` | 멈춘 동안 State 갱신을 건너뛰고 목표 속도를 0으로 함 |
+| `EnemyStateMachineComponent_Door.cpp` | `FinishDoorOpen`에서 `ResumeStateAfterPause` 분리. 문 열기 동작은 같다 |
+| `EnemyBaseAIController.cpp` | `IsBlindedByFlash`(v1.16부터 `IsBlinded`)를 `IsSightBlockedByGas`와 `CanObserveLightPoint`에서 확인 |
+| `GasSystemSubsystem.cpp` | `AddSmoke`, `GetSmokeOpticalDepth` |
+
+**설정:** `DT_ThrowableWeaponProjectile`의 Flashbang 행에 있는 `EnemyFlashReaction`(`Stun and Blind`, `Blind Only`, `None`), `EnemyFlashMinDuration`, `EnemyFlashMaxDuration`, `FlashBehindScale`과 SmokeGrenade 행의 `SmokeExtinctionPerMeter`, `bSmokeBlocksEnemySight`.
+
+**검증:** `FPS.Throwable.FlashStunsEnemy`(반응 3종, 벽 뒤, 방향에 따른 시간, 회복), `FPS.Throwable.SmokeBlocksEnemySight`(연막 통과, 옆, 벽 너머, 사라진 뒤), `FPS.Throwable.GrenadeDamage`. 기존 `FPS.EnemyAI` 테스트도 통과했다. NavMesh가 있는 레벨에서 추적 중에 맞고 다시 추적하는 모습은 아직 PIE로 확인하지 않았다.
+
+**남은 점:** 섬광에 맞았을 때의 전용 애니메이션과 소리가 없어, 지금은 그 자리에 서 있기만 한다.
+
+### 12.19. 화염병과 불길 (2026-12-28, v1.14)
+
+**요구:** Enemy는 불길을 피해 돌아가고, 돌아갈 길이 없으면 기다리며, 몸에 불이 붙으면 달아난다(사용자 선택). 화염병 전체 설명은 [ThrowableWeapon_Analysis.md](ThrowableWeapon_Analysis.md) 13장에 있다. 아래 규칙은 불타는 문이나 물체의 불에도 똑같이 적용된다.
+
+**규칙:**
+
+| 상황 | 행동 |
+| --- | --- |
+| 불길 안 | 공격 중이어도 EvadeImpact로 바꿔 가장 가까운 바깥으로 나간다. 나올 때까지 죽음을 제외한 다른 전환을 막고, 0.5초마다 출구를 다시 찾는다 |
+| 불이 붙은 채 밖으로 나옴 | `BeginFlee`로 달아나 숨는다. 위협 위치는 플레이어가 아니라 불길이다. 한 번 붙을 때마다 한 번만 시도한다 |
+| 도주 대기 시간이라 달아날 수 없음 | 불길 밖에서 이전 State로 돌아간다 |
+| 이동 경로 앞에 불길 | 다른 길이 있으면 돌아간다. 없으면 불길 `FireStopDistance`(1.5m) 앞에 멈춰 목표를 바라본다. 0.5초마다 길을 다시 찾고, 열리면 이어서 간다 |
+| Flee 중 앞에 불길 | 기다리지 않고 다른 은신점을 고른다. 불길을 지나야 하는 은신점은 처음부터 제외한다 |
+| EvadeImpact 중 앞에 불길 | 다른 회피 지점을 고른다 |
+| 공격 범위 안에 보이는 대상 | 불길 때문에 기다리지 않는다 |
+| 불 피해 | 추격을 일으키지 않고, 던진 사람의 위치 단서도 만들지 않는다. 고통 소리와 전략의 피해 기록에는 반영한다 |
+
+**몸에 붙은 불:** 불길 안에서 초당 10, 벗어난 뒤 3초 동안 초당 5의 피해를 받는다. 플레이어와 같은 `UBurnStatusComponent`를 쓴다.
+
+**구현:**
+
+| 파일 | 변경 |
+| --- | --- |
+| `EnemyStateMachineComponent_Fire.cpp` (신규) | `UpdateFireHazard`, 불길 탈출, 도주 연결, 불길 앞 대기 |
+| `EnemyStateMachineComponent.cpp` | `TickComponent`에서 섬광 멈춤 다음, State 갱신보다 먼저 불길을 검사. 전환 제한, 회피 지점에서 불길 제외, `Fire` 피해 처리 |
+| `EnemyStateMachineComponent_Door.cpp` | 불길을 지나는 은신 경로 제외 |
+| `EnemyAITypes.h` | `EEnemyTransitionReason` 끝에 `FireHazard` 추가. 우선순위는 `Emergency`(P1) |
+| `EnemyBase.h/.cpp` | `BurnStatusComponent` 추가. 불이 붙으면 `NotifyCaughtFire` 호출 |
+| `FireAreaComponent`, `FireSubsystem` | NavMesh에 비용 20배의 `UNavArea_Fire`를 표시하고, 위치와 경로가 불길에 걸리는지 알려 준다 |
+
+- 우회는 NavMesh 비용이 맡는다. 3m의 불길을 지나는 비용이 60m를 돌아가는 것과 같다. 지나갈 수 없는 영역으로 만들지 않은 이유는 불길 안의 Enemy가 길을 찾지 못해 갇히기 때문이다.
+- 대기는 새 State가 아니라 현재 State를 잠시 멈추는 단계다. 끝나면 `ResumeStateAfterPause`가 제한 시간을 멈춘 만큼 늦추고 이동을 다시 요청하므로, 추격의 막힘 판정이나 문 부수기로 넘어가지 않는다.
+- 문을 여는 동안에는 불길 대기를 시작하지 않는다. 불길 안에 들어가면 탈출이 우선이다.
+
+**설정:** `Enemy|Fire`의 `FireStopDistance`(기본 150cm). 불길의 피해와 시간은 `DT_ThrowableWeaponProjectile`의 Molotov 행과 프로젝트 설정 > Game > Fire에 있다.
+
+**검증:** `FPS.Throwable.Molotov.EnemyEscape`(0.7초 만에 탈출, 도주와 은신), `EnemyPath`(우회, 외길에서 대기 후 피해 없이 통과), `EnemyChase`(추격 중 대기 후 플레이어에게 도달), `Damage`. 기존 `FPS.EnemyAI` 테스트 48개도 통과했다. 실제 레벨에서의 모습은 아직 PIE로 확인하지 않았다.
+
+**남은 점:**
+
+- 보지 못한 불길도 경로 계산에서 피한다. 불길이 10초면 꺼지므로 단순하게 두었다.
+- 불이 붙었을 때의 전용 애니메이션이 없다. 몸에는 불꽃 이펙트만 붙는다.
+- 불빛을 보고 조사하러 오지는 않는다.
+
+### 12.20. 자동문 통과 (2026-12-29, v1.15)
+
+**요구:** 센서로 열리는 `AAutomaticDoor`를 플레이어와 Enemy가 똑같이 쓴다. 문 자체의 설명은 [AutomaticDoor.md](AutomaticDoor.md)에 있다.
+
+**규칙:**
+
+| 상황 | 행동 |
+| --- | --- |
+| 진로에 닫힌 자동문 | 장애물로 보지 않고 그대로 걸어간다. 센서가 문을 연다. 패널 단계(§12.14)를 거치지 않으므로 모든 State에서 통과한다 |
+| 은신 경로에 자동문 | 막히지 않은 경로로 본다. 위협과의 거리 비교(§12.16)는 하지 않는다 |
+| 내구도가 낮은 자동문 | 부수지 않는다 |
+| 비상 잠금, 센서 꺼짐 | 자동문으로 취급하지 않는다. 패널이 없으므로 다른 길을 찾거나 BreachDoor 조건을 따른다 |
+| 환경 행동(InteractEnvironment) | 문을 여닫는 행동의 대상에서 제외한다. 센서가 결과를 되돌리기 때문이다 |
+| 소리 | 플레이어가 연 문소리만 단서가 된다(§12.17). 저절로 닫히는 소리는 단서가 아니다 |
+
+**구현:** 자동문도 양쪽을 잇는 `UDoorNavLinkComponent`를 만든다. `ADestructibleDoor::OpensByItselfFor(Enemy)`가 참이면 링크 통과를 허용하고, `FindClosedDoorOnSegment`와 `FindDoorBlockingDestination`이 그 문을 건너뛴다.
+
+**검증:** `FPS.Door.Automatic` 7개 통과. LV_Boranaga_5의 슬라이드 문 12개를 실행 중에만 자동문으로 바꾸고 `BP_EnemyMonster_B`를 문 너머로 보냈을 때 12마리 모두 통과했다. 6m 앞에서 출발해 통과까지 약 1.5초가 걸렸고(같은 자리의 패널 문은 약 4초), 문은 통과한 뒤 저절로 닫혔다.
+
+**남은 점:** 링크를 지나는 추가 비용 300은 패널 문과 같다. 자동문을 더 자주 쓰게 하려면 비용이 낮은 영역 클래스를 따로 만든다.
+
+### 12.21. 가스 분사에 당황 (2026-12-29, v1.16)
+
+**요구:** 플레이어가 Enemy 근처의 GasPipe를 쏴 구멍을 내고, 갑자기 분사된 가스에 Enemy가 직접 맞으면 일시적으로 당황하고 시야를 방해받는다. 세부 규칙은 사용자가 골랐다.
+
+**규칙:**
+
+| 항목 | 동작 |
+| --- | --- |
+| 맞는 조건 | 구멍이 난 지 1초 이내이고, 몸(캡슐)의 어느 부분이든 분사 원뿔(기본 길이 2.5m, 반각 13도)에 닿으며, 사이에 벽이 없음. 누가 뚫었는지는 상관없다 |
+| 당황 (1.5초) | 처음 0.5초는 움찔하며 멈춘다. 나머지 1초는 고르지 않은 걸음으로 가장 가까운 분사 범위 밖까지 물러난다. 진행 중인 공격과 문 열기는 끊긴다 |
+| 시야 방해 (3초) | 맞은 순간부터 플레이어와 손전등 빛을 보지 못한다. 소리는 듣는다 |
+| 끝난 뒤 | 하던 State를 이어서 한다. 플레이어가 보이면 다시 Chase로 바꾸고, 안 보이면 마지막으로 본 위치를 찾는다. 당황하는 1.5초는 기억 시간(3초)에서 빼지 않는다 |
+| 재발동 | 맞은 순간부터 8초 동안 다시 당황하지 않는다. 가스 피해는 그대로 받는다 |
+| 제외 | 사망, 불길에서 탈출 중, 섬광으로 멈춘 중, 이미 새고 있던 분사, 가스 공급이 끊긴 파이프, 저장을 불러온 뒤의 기존 구멍 |
+
+**구현:**
+
+| 파일 | 변경 |
+| --- | --- |
+| `EnemyStateMachineComponent_Gas.cpp` (신규) | `ApplyGasBurst`, `UpdateGasPanic`, 물러날 곳 찾기(`FindGasExit`) |
+| `Objects/Gas/GasJet.h` (신규) | 분사 원뿔과 몸이 닿는지 계산하는 `FGasJet` |
+| `GasPipe.h/.cpp` | 구멍이 난 시각(`OpenedAt`, 저장하지 않음)을 기록하고, `Simulate`(0.2초마다)에서 새 구멍의 분사에 맞은 Enemy에게 알린다 |
+| `EnemyStateMachineComponent.cpp` | `TickComponent`에서 섬광, 불길 다음에 가스 당황을 검사. 당황 중 이동 속도 |
+| `EnemyStateMachineComponent_Flash.cpp`, `_Fire.cpp` | 당황 중 섬광을 맞으면 섬광이 이어받는다. 당황 중에는 불길 앞 대기를 하지 않는다 |
+| `EnemyBaseAIController` | `IsBlindedByFlash`를 `IsBlinded`로 바꾸고 가스 시야 방해도 포함 |
+| `EnemyDebugPanelSubsystem.cpp` | 디버그 패널(N 키)에 `Gas panic` / `Gas blind` 표시 |
+
+- 새 State가 아니라 현재 State를 잠시 멈추는 단계다. 당황 중 소리나 피해로 State가 바뀌어도 물러나는 이동이 우선이고, 끝나면 `ResumeStateAfterPause`가 그 State의 이동을 다시 요청한다.
+- 반응 판정은 피해 판정과 다르다. 분사 피해는 기존대로 몸 중심과 눈높이 두 점만 검사하므로, 다리에만 맞으면 피해 없이 당황할 수 있다.
+- 총알이 파이프에 맞는 소리도 들으므로 EvadeImpact(§3.4.4)로 함께 바뀔 수 있다. 이때는 당황이 끝난 뒤 남은 시간 동안 착탄 지점에서 계속 멀어진다.
+- 방에 퍼진 가스의 시야 차단(`GasSightOpticalDepthThreshold`)과 별개다. 3초가 지나도 방의 가스가 짙으면 계속 보지 못한다.
+
+**설정:** Enemy 블루프린트의 StateMachine 컴포넌트 > `Enemy|Gas`
+
+| 값 | 기본값 | 설명 |
+| --- | --- | --- |
+| `bReactToGasBurst` | 켜짐 | 끄면 이 반응 전체를 쓰지 않는다 |
+| `GasSurpriseWindow` | 1초 | 구멍이 난 뒤 이 시간 안에 맞아야 당황한다 |
+| `GasFlinchDuration` | 0.5초 | 멈춰 있는 시간 |
+| `GasPanicDuration` | 1.5초 | 당황 전체 시간(멈춤 포함). 0이면 시야만 방해받는다 |
+| `GasBlindDuration` | 3초 | 시야 방해 시간 |
+| `GasPanicCooldown` | 8초 | 다시 당황하기까지의 시간 |
+| `GasPanicMovementSpeed` | 200cm/s | 물러나는 최고 속도 |
+| `GasPanicMontage`, `GasPanicSound` | 비어 있음 | 당황할 때 재생할 애니메이션과 소리 |
+
+분사 길이와 각도는 GasPipe 블루프린트의 `JetLength`, `JetHalfAngle`이 정한다.
+
+**검증:** `FPS.EnemyAI.Gas.Panic`(0.1초 뒤 반응, 약 0.95초에 분사 범위 이탈, 1.5초 뒤 행동 재개, 3초 실명, 8초 재발동 제한), `Rules`(옆, 먼 거리, 벽 뒤, 오래된 구멍, 끔, 공급 차단에서는 반응 없음. 섬광과 겹침, 당황 중 사망), `SightReturns`(`BP_EnemyMonster_B`의 실제 감지로 시야 방해 뒤 플레이어를 다시 보고 Chase와 Attack). 실제 레벨에서의 모습은 아직 PIE로 확인하지 않았다.
+
+**남은 점:**
+
+- 전용 애니메이션과 소리가 없어 지금은 멈춤과 걸음으로만 표현한다.
+- 당황이 끝난 뒤의 경로는 분사를 피하지 않는다. 플레이어가 분사 너머에 있으면 다시 지나가며 피해를 받을 수 있다.
+
+### 12.22. 플레어의 빛 (2026-12-29, v1.17)
+
+**요구:** Enemy는 플레어의 빛을 싫어해서 가까이 오지 않는다(사용자 선택). 플레어 전체 설명은 [ThrowableWeapon_Analysis.md](ThrowableWeapon_Analysis.md) 14장에 있다.
+
+**피하는 범위:** 타는 플레어에서 5m 안이면서 벽이나 닫힌 문에 가리지 않은 곳. 플레어가 어두워지면 함께 줄어든다. 물러날 때는 1m 더 나가서 경계에서 떨지 않는다.
+
+**규칙:**
+
+| 상황 | 행동 |
+| --- | --- |
+| 이동 경로가 빛을 지남 | 다른 길이 있으면 돌아간다. 없으면 빛 1.5m 앞에서 멈춰 목표를 바라본다. 0.5초마다 길을 다시 찾는다 |
+| 3초를 기다려도 막혀 있음 | 전략 모드에서는 계획을 끝내고 Decision이 다시 고른다. 전략을 쓰지 않는 Enemy는 계속 기다린다 |
+| 빛 안에 있음 | EvadeImpact로 바꿔 가장 가까운 바깥으로 나간다. 플레어를 든 플레이어를 지나치는 길은 고르지 않는다. 이미 시작한 공격 모션은 끝까지 한다 |
+| 1초 동안 나갈 길이 없음 | 4초 동안 빛을 무시한다. 플레이어가 보이면 공격한다 |
+| Hide, Recover 중 빛이 닿음 | Flee로 바꿔 다른 은신점을 찾는다 |
+| Flee, 전술 지점 선택 | 빛 안의 지점과 빛을 지나는 은신 경로를 제외한다 |
+| 빛 밖에서 공격 범위 안에 플레이어가 보임 | 기다리지 않고 공격한다 |
+| 플레이어가 빛 안에 있다고 알고 있음 | 속임수 전략을 후보에서 빼고, DirectEngage는 바로 공격할 수 있을 때만 남긴다. Observe, Stalk 등으로 어두운 곳에서 지켜본다 |
+| 불길과 겹침 | 불길에서 나오는 것이 먼저다. 이때는 빛 안으로 들어갈 수 있다 |
+
+빛은 플레이어의 위치를 알려 주지 않는다. `LightCue`를 만들지 않고, 플레이어가 빛 안에 있는지는 Enemy가 보고 있거나 기억하는 위치로만 판단한다.
+
+**구현:**
+
+| 파일 | 변경 |
+| --- | --- |
+| `EnemyStateMachineComponent_Flare.cpp` (신규) | `UpdateFlareLight`, 빛에서 나가기(`FindLightExit`), 빛 앞 대기(`UpdateLightWait`), 반격, 다시 판단하기 |
+| `EnemyStateMachineComponent.cpp` | `TickComponent`에서 섬광, 불길, 가스 당황 다음에 빛을 검사. 회피 지점에서 빛 제외, 추격으로 바로 돌아가는 조건에 빛 추가 |
+| `EnemyStateMachineComponent_Door.cpp`, `_Strategic.cpp` | 빛을 지나는 은신 경로와 빛 안의 도주 지점 제외 |
+| `EnemyUtilityEvaluator.cpp`, `EnemyStrategyTypes.h` | 후보 제외 조건 `player in light` (`bPlayerInLight`) |
+| `EnemyDecisionComponent.cpp` | Observe, Ambush, Retreat, Reveal 지점에서 빛 안을 제외 |
+| `EnemyAITypes.h` | `EEnemyTransitionReason` 끝에 `LightHazard` 추가. 우선순위는 `Survival`(P2)로, 불길의 `Emergency`(P1)보다 낮다 |
+| `FlareSubsystem`, `FlareBurnComponent` | 위치와 경로가 빛에 걸리는지 알려 주고, 바닥에 멈춘 플레어만 NavMesh에 비용 20배의 `UNavArea_FlareLight`를 표시한다 |
+
+- 들고 있거나 날아가는 플레어는 NavMesh를 바꾸지 않는다. Enemy가 0.1초마다 앞의 경로와 현재 위치를 검사한다.
+- 전략 모드에서 플레이어가 빛 안에 계속 보이면 1초마다 다시 판단한다. DirectEngage가 빠지면 모든 전략이 재사용 대기 중일 수 있고, 시야를 잃은 적이 없으므로 새 감지도 오지 않아 Enemy가 가만히 서 있던 문제를 막는다.
+
+**설정:** Enemy 블루프린트의 StateMachine 컴포넌트 > `Enemy|Flare`
+
+| 값 | 기본값 | 설명 |
+| --- | --- | --- |
+| `bAvoidFlareLight` | 켜짐 | 끄면 빛을 무시한다 |
+| `LightLeaveMargin` | 100cm | 나갈 때 더 멀어지는 거리 |
+| `LightStopDistance` | 150cm | 빛 앞에서 멈추는 거리 |
+| `LightWaitLimit` | 3초 | 전략 모드에서 기다리는 시간 |
+| `LightCorneredTime` | 1초 | 나갈 길이 없을 때 반격하기까지의 시간 |
+| `LightIgnoreDuration` | 4초 | 반격하며 빛을 무시하는 시간 |
+
+피하는 거리 5m는 `DT_ThrowableWeaponProjectile`의 Flare 행 `AvoidRadius`가 정한다.
+
+**검증:** `FPS.Throwable.Flare`
+
+| 테스트 | 결과 |
+| --- | --- |
+| `EnemyAvoid` | 열린 곳에서는 빛에 들어가지 않고 돌아갔다. 복도가 막히면 6m 거리에서 기다렸다가 플레어가 어두워진 뒤 지나갔다. 벽 너머의 플레어는 3m 옆이어도 무시했다 |
+| `EnemyBackOff` | 플레어를 들고 다가가면 물러났고 가장 가까웠던 거리는 4.9m였다. 12초 동안 빛 안에 있던 시간은 0.4초 이하이고, 플레이어는 공격받지 않았다. 전략 모드에서는 Observe와 Stalk로 지켜봤다 |
+| `EnemyCornered` | 막다른 복도에서 1.3초 뒤 반격했다 |
+
+기존 `FPS.EnemyAI` 테스트 51개도 모두 통과했다. 실제 레벨에서의 모습은 아직 PIE로 확인하지 않았다.
+
+**남은 점:**
+
+- 보지 못한 플레어도 경로 계산에서 피한다. 불길(§12.19)과 같은 단순화다.
+- 전략 모드에서 전략이 모두 재사용 대기 중이면 Observe와 Idle을 짧게 오갈 수 있다. 테스트를 되풀이했을 때 한 번은 12초 중 Idle이 3초였다.
+- 전용 애니메이션과 소리가 없어 멈춤과 걸음으로만 표현한다.
+
+### 12.23. 케미라이트 조사 (2026-12-29, v1.18)
+
+**요구:** Enemy는 처음 보는 케미라이트를 보면 다가와서 조사한다(사용자 선택). 케미라이트 전체 설명은 [ThrowableWeapon_Analysis.md](ThrowableWeapon_Analysis.md) 15장에 있다.
+
+**규칙:**
+
+| 상황 | 행동 |
+| --- | --- |
+| Idle, Patrol, TrackBlood, Search 중 12m 안에서 처음 보는 스틱이 보임 | Investigate로 가서 조사하고, 기존 대기 시간 뒤 하던 일로 돌아간다. 여러 개가 보이면 가장 가까운 것을 고른다 |
+| 스틱 조사를 시작한 뒤 30초 | 새로 본 스틱은 기억만 한다. 길 표시를 따라 플레이어에게 가지 않게 한다 |
+| 이미 본 스틱 | 다시 조사하지 않는다. Enemy마다 따로 기억한다. 주워서 다시 던진 것은 새 스틱이다 |
+| 이미 Investigate 중 | 기억만 하고 30초 제한을 시작한다. 대부분 그 스틱의 소리를 듣고 온 경우이고, 총성 같은 단서는 스틱보다 중요하다 |
+| 플레이어를 보고 있거나 기억함, Chase, Attack, 전략 상태 | 하던 일을 계속하고 기억만 한다 |
+| Flee, Hide, Recover | 확인하지 않는다 |
+| 벽, 닫힌 문, 연막 뒤에 있거나 Enemy가 실명 중 | 보지 못한 것이다. 기억하지 않는다 |
+| 스틱이 플레어의 빛이나 불길 안에 있음 | 기억만 하고 들어가지 않는다 |
+| 저장에서 불러온 스틱 | 모든 Enemy가 이미 본 것으로 친다 |
+| 떨어지는 소리 | 8m 안에서 들리는 일반 소리(태그 `ChemLight`)다. 조사하러 오며, 다른 투척 무기의 충돌 소리처럼 피하지 않는다 |
+
+스틱은 플레이어의 위치를 알려 주지 않는다. 문 부수기를 허용하는 `LightCue`를 만들지 않고, 신뢰도 0.15, 오차 8m의 `MarkerSeen`만 기억에 남긴다.
+
+**구현:**
+
+| 파일 | 변경 |
+| --- | --- |
+| `EnemyStateMachineComponent_ChemLight.cpp` (신규) | `NotifyChemLightSeen`: 본 스틱 기억, 30초 제한, 상태별 판단. 조사는 기존 `ProcessUnconfirmedInvestigationClue`를 쓴다 |
+| `EnemyBaseAIController.cpp` | `PollChemLights`: 손전등을 확인하는 주기(0.3초)에 가까운 스틱을 `CanObserveLightPoint`로 검사한다 |
+| `EnemyEvidence.h`, `EnemyMemoryComponent.cpp` | 증거 종류 `MarkerSeen`과 감쇠, 디버그 색 |
+| `ThrowableWeaponProjectile.cpp` | 케미라이트의 충돌만 `UAISense_Hearing::ReportNoiseEvent`로 알린다 |
+| `ChemLightSubsystem` | 놓인 스틱의 목록과 거리 검색 |
+
+**설정:** Enemy 블루프린트의 StateMachine 컴포넌트 > `Enemy|ChemLight`
+
+| 값 | 기본값 | 설명 |
+| --- | --- | --- |
+| `bInvestigateChemLight` | 켜짐 | 끄면 스틱을 봐도 반응하지 않는다. 떨어지는 소리는 계속 듣는다 |
+| `ChemLightNoticeRange` | 1200cm | 스틱을 알아보는 거리 |
+| `ChemLightInvestigateCooldown` | 30초 | 다음 스틱을 조사하기까지의 시간 |
+
+소리가 들리는 거리는 `DT_ThrowableWeaponProjectile`의 ChemLight 행 `ImpactNoiseRange`가 정한다.
+
+**검증:** `FPS.Throwable.ChemLight`
+
+| 테스트 | 결과 |
+| --- | --- |
+| `EnemyInvestigate` | 8m 앞의 스틱으로 가서 조사하고 돌아갔다. 벽 뒤, 15m 거리, 저장에서 온 것, 플레어 빛 안의 것은 조사하지 않았다. 가는 중에 스틱을 주워도 그 자리까지 갔다. 제한이 끝난 뒤 새 스틱에는 다시 반응했다 |
+| `EnemyTrail` | 5m 간격으로 놓은 6개 중 첫 번째만 조사하고 따라오지 않았다 |
+| `EnemyBusy` | 추격을 멈추지 않았다. 등 뒤 5m에 떨어진 소리에는 조사하러 왔고 10m에서는 반응하지 않았다. 어느 경우에도 도망가지 않았다 |
+
+기존 `FPS.EnemyAI` 테스트도 통과했다. 다만 `Gas.SightReturns`(§12.21)는 되풀이하면 가끔 실패한다. 시야가 돌아온 뒤 추격 대신 Observe나 Stalk를 고르는 경우를 테스트가 받아들이지 않기 때문이다. 실제 레벨에서의 모습은 아직 PIE로 확인하지 않았다.
+
+**남은 점:**
+
+- 주워서 다시 던지면 30초마다 같은 Enemy를 부를 수 있다. 너무 강하면 제한 시간을 늘린다.
+- 스틱을 살펴보는 전용 애니메이션이 없어 기존 조사 동작을 쓴다.
+
+### 12.24. 방 온도: 고온만 기피 (2026-12-30, v1.19)
+
+**요구:** Enemy는 추위에 영향을 받지 않고, 고온만 피한다(사용자 결정). 온도 시스템 전체 설명은 [RoomTemperature_Design.md](RoomTemperature_Design.md)에 있다.
+
+**규칙:** `UEnemyDecisionComponent::ComputeRoomHazard01`이 구하는 Room 위험도(§12.11의 5-6)에 고온 항을 더했다. 가스, 산소, 비상 단계, 고온 중 가장 큰 값을 쓴다.
+
+| 방 온도 | 40℃ 이하 (영하 포함) | 50℃ | 55℃ | 60℃ 이상 |
+| --- | ---: | ---: | ---: | ---: |
+| 위험도 | 0 | 0.4 | 0.6 | 0.8 |
+
+- **55℃부터** `HazardAvoidThreshold`(0.6)에 이르러 그 방의 수색 지점과 전술 지점이 후보에서 빠진다. 40~55℃에서는 점수만 낮아진다. 이 온도는 `HazardTolerance`가 0일 때의 값이다. 저항이 있는 개체는 더 뜨거운 방도 고른다.
+- Enemy는 자기가 들어가 본 방의 온도만 안다. 떠난 뒤에는 기억이 옅어져 다시 후보가 된다.
+- 바뀌는 것은 다음에 갈 곳을 고르는 판단뿐이다. 전략 모드에서만 동작한다. 플레이어를 쫓는 중에는 뜨거운 방에도 들어가고, 이미 안에 있다고 뛰쳐나오지 않는다. 불꽃을 피하는 행동(§12.19)은 그대로다.
+- 온도는 Enemy에게 피해나 감속을 주지 않는다. 피해 종류 `Cold`와 `Heat`는 플레이어 체온 컴포넌트만 만든다.
+- 온도 유지장치(`ATemperatureRegulator`)를 일부러 부수지는 않는다. v1.40부터 패널로 끄고 켠다(§12.44).
+
+**플레이에 미치는 결과:** 추운 방은 플레이어에게만 불리하다. 추운 방에 숨어도 Enemy는 평소처럼 수색한다.
+
+**설정:** Project Settings > Game > Temperature > Enemy
+
+| 값 | 기본값 | 설명 |
+| --- | --- | --- |
+| `EnemyHeatStart` | 40℃ | 위험도가 오르기 시작하는 온도 |
+| `EnemyHeatFull` | 60℃ | 위험도가 최대가 되는 온도 |
+| `EnemyHeatHazard` | 0.8 | 최대 위험도. 0이면 고온도 무시한다 |
+
+**검증:** `FPS.Temperature.Enemy`와 `FPS.Temperature.Model`에서 -60℃의 위험도 0, 55℃의 위험도 0.6, -60℃ 방에 20초 있어도 체력이 줄지 않는 것을 확인했다. 뜨거운 방을 실제로 피해 다니는 모습은 자동 테스트나 PIE로 확인하지 않았다.
+
+### 12.25. 수리 소음 (2026-12-30, v1.20)
+
+플레이어가 오브젝트를 수리하는 동안 1.5초마다 소음이 난다. 수리 시스템 전체 설명은 [DestructibleRepair_Design.md](DestructibleRepair_Design.md)에 있다.
+
+- **소음:** `UAISense_Hearing::ReportNoiseEvent`, 태그 `Repair`, 원인은 플레이어, 위치는 플레이어의 발밑. 범위는 오브젝트의 `RepairSettings.NoiseRange`(기본 1200cm)이고 0이면 나지 않는다.
+- **반응:** 발소리와 같은 일반 소음으로 처리한다. `Repair` 전용 코드는 없다. 들린 위치를 단서로 기억하고 조사하러 가며, 매복이나 미행 중이면 다음 판단에 반영한다. 이미 플레이어를 쫓거나 공격하는 중이면 무시한다.
+- 키를 떼면 소음도 멈춘다. Enemy는 마지막으로 들린 위치를 조사한다.
+- Enemy는 오브젝트를 수리하지 않는다. 플레이어가 고친 문과 조명은 다시 부술 수 있다.
+
+**검증:** `FPS.Repair.Noise`에서 청각을 가진 AI가 10m에서 듣고 15m에서 듣지 못하는 것을 확인했다. Enemy가 실제로 찾아오는 모습은 확인하지 않았다.
+
+### 12.26. Enemy 숨소리 (2026-12-30, v1.21)
+
+Enemy가 들숨과 날숨 소리를 낸다. 전체 설명과 조정 방법은 [EnemyBreathing_System.md](EnemyBreathing_System.md)에 있다.
+
+- **구조:** `UEnemyBreathingComponent`가 플레이어 숨소리의 계산(`FPlayerBreathState`)을 다시 쓴다. State, 이동 속도, 스태미나, 체력을 읽기만 하고 AI의 판단에는 영향을 주지 않는다.
+- **은밀 상태:** Stalk과 AmbushWait에서는 숨을 참는다(`SneakVolume` 0). Observe는 가장 약하게 숨 쉰다.
+- **공포 단서:** 추격이나 도주가 끝나도 한동안 헐떡이므로, 플레이어는 지치거나 다친 Enemy를 소리로 알아챌 수 있다.
+- **청각:** `ReportNoiseEvent`를 부르지 않으므로 다른 Enemy가 듣지 않는다.
+- **새 State를 추가할 때:** `FEnemyBreathStateLoads::Get`에 넣지 않으면 쉬는 상태와 같은 부하 0을 쓴다. 숨을 참아야 하면 `FEnemyBreathingSettings::IsSneaking`에도 추가한다.
+
+**검증:** `FPS.EnemyAI.Breathing.Settings`, `.States`, `.Assets`가 통과했고, `LV_Boranaga_5`에서 숨소리가 재생되는 것을 화면 없이 확인했다. 음색과 크기는 귀로 확인하지 않았다.
+
+### 12.27. 조준 회피 (2026-12-30, v1.22)
+
+**요구:** 플레이어가 총으로 조준하고 있다는 것을 Enemy가 알아차리면 조준 방향에서 벗어나는 회피 이동을 한다. 세부 규칙은 사용자가 골랐다.
+
+기존 회피(EvadeImpact, 지그재그)는 총소리나 착탄이 있어야 시작한다. 이 회피는 쏘기 전, 조준 단계에서 시작한다.
+
+**규칙:**
+
+| 항목 | 동작 |
+| --- | --- |
+| 알아차리는 조건 | Enemy가 플레이어를 직접 보고 있고, 플레이어가 쏠 수 있는 총을 들고 있으며, 조준선이 몸(캡슐)에서 50cm 이내를 지나고, 사이가 막히지 않음. 거리는 3m~30m |
+| 반응 시간 | 조준이 유지된 시간으로 센다. 정조준(ADS) 0.25초, 일반 조준 0.5초. 조준선이 벗어나면 쌓인 만큼 같은 속도로 줄어든다 |
+| 조준으로 보지 않는 경우 | 장전 중, 무기 교체 중, 정조준 없이 달리는 중, 메뉴·오브젝트 운반 등으로 총을 쓸 수 없을 때, 투척 무기나 손전등만 든 경우 |
+| 이동 | 조준선의 옆으로 2~4m, 최고 800cm/s. 후보는 좌우 각각 세 방향(바로 옆, 플레이어 쪽 30도, 반대쪽 30도)과 세 거리, 모두 18곳 |
+| 후보 선택 | 플레이어에게 가려지는 자리가 있으면 먼저 고른다. 없으면 이미 치우쳐 있는 쪽을 고르고, 조준선이 몸 한가운데면 좌우를 무작위로 고른다. 닫힌 문, 불길, 플레어의 빛을 지나는 곳은 제외 |
+| 끝난 뒤 | 하던 State를 이어서 한다. Observe에서 관찰 지점에 서 있었다면 돌아가지 않고 새 자리에서 계속 관찰한다 |
+| 재발동 | 회피가 끝난 뒤 2초 동안 다시 피하지 않는다. 그 뒤 다시 반응 시간만큼 조준되어야 한다 |
+| 피하지 않는 State | Attack, Flee, Hide, Recover, Dead, EvadeImpact, BreachDoor, 이미 시작한 환경 행동 |
+| 그 밖의 제외 | 공격 범위 안 또는 3m 이내, 공격 동작 중, ControlPanel로 문을 여는 중, 지그재그 이동 중(이미 옆으로 움직이고 있음), 공중, 섬광·불길·가스·플레어 빛에 반응하는 중 |
+
+**구현:**
+
+| 파일 | 변경 |
+| --- | --- |
+| `EnemyStateMachineComponent_AimDodge.cpp` (신규) | 조준 판정(`GetPlayerAimLine`, `IsAimedAtByPlayer`), `UpdateAimDodge`, 피할 곳 찾기(`FindAimDodgeGoal`) |
+| `EnemyStateMachineComponent.h/.cpp` | 설정값. `TickComponent`에서 섬광, 불길, 가스, 플레어 다음에 검사. 회피 중 이동 속도. `SetState`에서 피하지 않는 State가 되면 회피를 끝냄 |
+| `EnemyStateMachineComponent_Flash.cpp`, `_Gas.cpp` | 섬광이나 가스에 맞으면 회피를 끝낸다 |
+| `EnemyDebugPanelSubsystem.cpp` | 디버그 패널(N 키)에 `Aim noticed N%` / `Aim dodging` 표시 |
+| `Tests/EnemyAimDodgeTests.cpp` (신규) | 아래 검증 |
+
+- 새 State가 아니라 가스 당황(§12.21)처럼 현재 State를 잠시 멈추는 단계다. 회피 중 소리나 피해로 다른 State가 되면, 피할 수 있는 State에서는 회피를 마저 하고 나머지에서는 바로 끝낸다.
+- 조준선은 총알과 같은 카메라의 위치와 정면이다. 기울이기, 앉기, 엎드리기가 그대로 반영된다. 탄 퍼짐은 반영하지 않는다.
+- **정보 공정성:** `bTargetCurrentlyVisible`이 아니면 조준을 검사하지 않는다. 등 뒤나 벽 너머의 조준은 알 수 없다.
+- 회피 중에는 플레이어를 바라보며, 가려져서 시야를 잃어도 기억 시간 3초를 쓰지 않는다.
+- 추격 중 맞으면 피격 감속이 회피 속도에도 적용된다.
+
+**설정:** Enemy 블루프린트의 StateMachine 컴포넌트 > `Enemy|Aim Dodge`
+
+| 값 | 기본값 | 설명 |
+| --- | --- | --- |
+| `bDodgePlayerAim` | 켜짐 | 끄면 이 회피를 쓰지 않는다 |
+| `AimDodgeSightsNoticeTime` | 0.25초 | 정조준에 반응하는 시간 |
+| `AimDodgeHipNoticeTime` | 0.5초 | 일반 조준에 반응하는 시간 |
+| `AimDodgeCooldown` | 2초 | 회피가 끝난 뒤 다시 피하기까지의 시간. 늘리면 맞히기 쉬워진다 |
+| `AimDodgeLineMargin` | 50cm | 조준선이 몸에서 이만큼 벗어나도 조준으로 본다 |
+| `AimDodgeMinimumDistance` | 300cm | 이보다 가까우면 피하지 않는다 |
+| `AimDodgeMaximumDistance` | 3000cm | 이보다 멀면 알아차리지 못한다 |
+| `AimDodgeMinimumStep`, `AimDodgeMaximumStep` | 200cm, 400cm | 피하는 거리 |
+| `AimDodgeMovementSpeed` | 800cm/s | 피하는 속도 |
+| `AimDodgeMaximumDuration` | 1.2초 | 이 시간이 지나면 도착하지 못해도 끝낸다 |
+| `AimDodgeMontage` | 비어 있음 | 회피할 때 재생할 애니메이션 |
+
+**검증:** `FPS.EnemyAI.AimDodge.Step`(정조준 0.25초, 일반 조준 0.5초에 반응, 조준선에서 1.5m 이상 이탈, 2초 이상 간격, 추격 재개), `Rules`(몸에서 먼 조준, 보지 못함, 벽, 총 없음, 근거리, 끔, 먼 거리, 도주, 총을 쓸 수 없음에서는 반응 없음. Observe와 Investigate에서는 반응), `Cover`(기둥이 있는 쪽으로 피함), `Interrupt`(섬광, 도주, 사망으로 끝남), `Senses`(`BP_EnemyMonster_B`의 실제 감지로 앞에서는 피하고 등 뒤의 조준에는 반응하지 않음). 실제 레벨에서의 모습과 난이도는 아직 PIE로 확인하지 않았다.
+
+**남은 점:**
+
+- 전용 애니메이션이 없어 지금은 빠른 옆 이동으로만 보인다.
+- 피할 곳을 찾지 못하면(좁은 통로 등) 0.5초 뒤부터 다시 시도하고, 그동안 하던 행동을 계속한다.
+
+### 12.28. 신체 부위별 피격 반응 (2026-12-31, v1.23)
+
+**요구:** 총알에 맞은 신체 부위에 따라 Enemy가 다르게 반응한다. 세부 규칙은 사용자가 골랐다.
+
+**부위 판정:** 총알은 대부분 메시보다 바깥에 있는 캡슐에 먼저 맞아 뼈 이름이 비어 있다. `AEnemyBase::FindHitBone`이 총알 경로를 몸 안쪽까지 이어 실제로 닿는 뼈를 찾고, `GetBodyPart`가 뼈를 머리, 몸통, 왼팔, 오른팔, 왼다리, 오른다리로 나눈다. 등 쪽의 작은 팔도 팔이다. 어느 부위에도 닿지 않으면 가까운 부위를, 그것도 없으면 몸통으로 본다. 물리 에셋에 머리 충돌체가 없어, 머리는 `head` 뼈 앞쪽 10cm를 중심으로 반지름 20cm인 구로 계산한다. 캡슐과 에셋은 바꾸지 않았다.
+
+**반응:**
+
+| 부위 | 한 발 | 3초 안에 여러 발 |
+| --- | --- | --- |
+| 머리 | 윗몸과 목이 총알 방향으로 젖혀짐 | 2발: 0.5초 비틀거리며 멈추고, 다음 공격까지의 대기가 처음부터 다시 시작 |
+| 몸통 | 상체가 움찔함. Chase의 피격 감속은 그대로 | 8발: 0.4초 멈칫함 |
+| 팔 | 맞은 팔이 튕김 | 5발: 공격 대기가 다시 시작되고 4초 동안 공격 간격 1.5배 |
+| 다리 | 맞은 다리가 꺾이고 1초 동안 속도 80% | 5발: 0.7초 휘청인 뒤 5초 동안 속도 60% |
+
+- 좌우 팔과 다리는 따로 센다. 산탄은 한 번 쏠 때 부위마다 최대 3발로 센다.
+- 큰 반응 뒤 6초 동안은 같은 부위의 큰 반응이 다시 나오지 않고, 그동안 맞은 것은 세지 않는다.
+- 비틀거림은 새 State가 아니라 가스 당황(§12.21)처럼 현재 State를 잠시 멈추는 단계다. 끝나면 `ResumeStateAfterPause`로 이어서 한다. 비틀거리는 동안 플레이어를 기억하는 시간은 줄지 않는다.
+- 비틀거리지 않는 때: Flee, Hide, Recover, Dead, 섬광, 가스 당황, 불길이나 플레어 빛에서 벗어나는 중, 이미 시작한 환경 행동. 다리 감속은 Flee에서도 적용한다. 비틀거리는 중에 Flee가 되면 비틀거림(최대 0.7초)을 마친 뒤 도망친다.
+- 다리 감속은 Chase의 피격 감속과 곱해지고, 지그재그와 조준 회피에도 적용된다.
+- 조준 회피와 문 열기는 비틀거리면 끝난다. 섬광, 가스, 사망은 비틀거림을 끝낸다.
+- 폭발, 불, 가스 피해와 방향이 없는 피해는 부위 반응을 일으키지 않는다.
+
+**헤드샷 피해:** 총알의 머리 판정도 같은 방법을 쓴다. 전에는 캡슐에 막혀 `HeadShotAdditionalDamage`가 사실상 더해지지 않았다. 계산식은 그대로다: 머리 피해 = `DefaultDamage` + 추가 피해 + `HeadShotAdditionalDamage`. Enemy가 아닌 대상의 판정은 바뀌지 않았다.
+
+**움직임 표현:** `UEnemyAnimInstance`의 Proxy가 애니메이션 블루프린트의 결과 위에 뼈 회전과 비틀거림 애니메이션을 더한다. 블루프린트에 노드나 몽타주 슬롯이 필요 없다. `Anim_Monster_10_Damage`(머리, 몸통)와 `Damage2`(다리)는 몸을 옆으로 돌린 자세로 만들어져 있어 재생할 때 현재 골반 방향에 맞춰 돌린다.
+
+**구현:**
+
+| 파일 | 변경 |
+| --- | --- |
+| `EnemyHitReactionTypes.h` (신규) | `EEnemyBodyPart`, `FEnemyHitReactionSettings` |
+| `EnemyStateMachineComponent_HitReaction.cpp` (신규) | 부위별 횟수, 큰 반응, 비틀거림, 감속, 공격 간격 |
+| `EnemyStateMachineComponent.h/.cpp`, `_Flash.cpp`, `_Gas.cpp` | 설정값, `TickComponent`에서 가스 다음에 검사, 속도와 공격 간격 반영, 섬광·가스·사망 때 끝냄 |
+| `EnemyBase.h/.cpp` | `FindHitBone`, `GetBodyPart`, `ReceiveDamage`에서 부위 전달 |
+| `Projectile.h/.cpp` | Enemy에게 총알 방향 전달, 머리 판정에 `FindHitBone` 사용 |
+| `EnemyAnimInstance.h/.cpp` | 뼈 꺾임과 비틀거림 재생 |
+| `EnemyDebugPanelSubsystem.cpp` | 디버그 패널(N 키)에 `Hit stagger / limp / leg slow / arm weak` 표시 |
+| `Tests/EnemyHitReactionTests.cpp` (신규) | 아래 검증 |
+
+**설정:** Enemy 블루프린트의 StateMachine 컴포넌트 > `Enemy|Hit Reaction`
+
+| 값 | 기본값 | 설명 |
+| --- | --- | --- |
+| `bEnabled` | 켜짐 | 끄면 부위별 반응을 쓰지 않는다. 헤드샷 피해는 유지 |
+| `HitMemory` | 3초 | 이 시간 안에 맞은 것을 함께 센다 |
+| `MaximumHitsPerShot` | 3 | 산탄 한 번에 부위마다 세는 최대 수 |
+| `BigReactionCooldown` | 6초 | 같은 부위의 큰 반응 사이 간격 |
+| `HeadHits`, `TorsoHits`, `ArmHits`, `LegHits` | 2, 8, 5, 5 | 큰 반응에 필요한 발수. 0이면 나오지 않는다 |
+| `HeadStaggerDuration`, `TorsoStaggerDuration`, `LegStaggerDuration` | 0.5초, 0.4초, 0.7초 | 멈추는 시간 |
+| `ArmWeakDuration`, `ArmAttackCooldownScale` | 4초, 1.5 | 팔 부상 시간과 공격 간격 배율 |
+| `LegSlowDuration`, `LegSlowSpeedScale` | 1초, 0.8 | 다리에 한 발 맞았을 때 |
+| `LimpDuration`, `LimpSpeedScale` | 5초, 0.6 | 절뚝거림 |
+| `FlinchScale` | 1 | 뼈가 꺾이는 정도. 0이면 꺾이지 않는다 |
+| `StaggerAnimation`, `LegStaggerAnimation` | `Damage`, `Damage2` | 비틀거릴 때 재생할 애니메이션 |
+
+머리 구의 크기와 위치는 Enemy 블루프린트의 `Enemy|Combat` > `HeadHitRadius`(20cm), `HeadHitOffset`(10cm)에서 조절한다.
+
+**검증:** `FPS.EnemyAI.HitReaction.Parts`(`BP_EnemyMonster_B`를 네 방향에서 겨눠 14개 뼈의 부위 확인), `Bullet`(권총탄을 실제로 발사해 머리 21, 몸통과 다리 1의 피해. 관통탄도 한 발에 한 번만 피해), `Big`(필요한 발수, 멈추는 시간, 감속, 재발동 제한, 회복), `Rules`(산탄, 오래된 피격, 도주, 섬광, 끔, 폭발, 사망), `Pose`(맞은 부위만 총알 방향으로 움직이고 돌아옴, 비틀거림 중 몸 방향 유지). 실제 레벨에서의 모습과 난이도는 아직 PIE로 확인하지 않았다.
+
+**남은 점:**
+
+- `SK_Monster_B`에는 `neck_01`과 `head` 뼈에 붙은 메시가 없다. 머리 판정은 어깨 사이 가시가 모인 곳이며, 머리에 맞으면 윗가슴이 함께 젖혀지게 했다.
+- 등 쪽에서 쏘면 등이 머리를 가려 몸통으로 판정될 수 있다.
+- 몸통 피해 1, 체력 10,000에서는 권총 헤드샷 2발(42)이 2초 안에 들어가면 피해 35 기준을 넘어 도주한다(재도주 제한 6초). 비틀거림보다 도주가 잦으면 헤드샷 피해나 도주 기준을 함께 조절해야 한다.
+- 절뚝거림은 속도로만 표현한다. 전용 걷기 애니메이션이 없다.
+- 공격 피해는 시작 0.5초 뒤에 들어가므로(§12.42, v1.38), 그 전에 비틀거리면 그 공격은 피해 없이 끊긴다.
+
+### 12.29. 뒤돌면 다가오기: Creep (2026-12-31, v1.25)
+
+플레이어와 마주쳐 서로 본 뒤 플레이어가 뒤돌면, Enemy가 소리를 죽이고 등 뒤로 천천히 다가온다. 다시 돌아보면 상황에 따라 멈추거나 엄폐물 뒤로 숨는다.
+
+**왜 따로 만들었나:** Stalk은 플레이어와 6~14m를 유지하고 6m 안으로는 다가가지 않는다. 플레이어가 보이면서 5m(`DirectChaseOverrideDistance`) 이내면 시선과 상관없이 바로 Chase가 된다. 그래서 등 뒤까지 몰래 다가오는 행동이 나올 수 없었다.
+
+**흐름:**
+
+| 단계 | 조건 | 동작 |
+| --- | --- | --- |
+| 1. 마주침 | Enemy가 플레이어를 보고 있고, 플레이어의 시선이 Enemy에서 25도 이내로 합계 0.5초 이상. 마지막으로 본 뒤 10초 동안 기억 | 기억만 한다. 하던 Observe나 Stalk을 계속한다 |
+| 2. 뒤돎 | 시선이 100도 이상 벗어난 채 0.4초 유지, 거리 5~20m, Observe나 Stalk 중 | 하던 계획을 바꿔 Creep 시작 |
+| 3. 접근 (`Approach`) | 시선이 60도 밖 | 150cm/s로 플레이어의 등 뒤 1m를 향해 이동 |
+| 4. 돌아봄 | 시선이 60도 이내로 돌아옴 | 일단 멈추고(`Freeze`) 0.3초 뒤 아래 표에 따라 한 번 고른다 |
+| 5. 도달 | 공격 거리 안 | 경고(Alert) 0.35초 뒤 Chase와 Attack |
+
+각도는 수평 방향만 본다. 위아래를 보는 것은 뒤돈 것이 아니다.
+
+**돌아봤을 때 멈출지 숨을지:**
+
+| 상황 | 행동 |
+| --- | --- |
+| 5m 이내 | 멈춘다. 1.5초 이상 똑바로(25도 이내) 바라보면 경고 뒤 덮친다 |
+| 5~9m | 멈춘다. 플레이어가 총으로 조준하고 있거나 Enemy 체력이 50% 이하면 숨는다 |
+| 9m 이상 | 숨는다 |
+| 숨어야 하는데 7m 안에 갈 수 있는 엄폐물이 없음 | 멈춘다 |
+| 5m보다 먼 곳에 멈춰 있는데 1.5초 이상 똑바로 바라봄 | 엄폐물이 있으면 숨고, 없으면 Creep을 끝내고 다른 전략을 고른다 |
+
+- 멈춘 동안 플레이어를 바라보고 서 있다. 시선이 75도 밖으로 벗어나면 다시 접근한다.
+- 엄폐물은 플레이어의 눈에서 몸 가운데, 머리, 양쪽이 모두 가려지는 가장 가까운 곳이다. 플레이어에게서 5m 이내, 닫힌 문, 불길, 플레어 빛을 지나는 곳은 제외한다. `RelocateMovementSpeed`(360)로 이동한다.
+- 엄폐물 뒤에서 2~4초 기다린 뒤 마지막으로 본 위치로 다시 다가간다. 한 번의 Creep에서 두 번까지만 숨는다. 그 뒤에는 멈추기만 한다.
+- 엄폐물 뒤에서 다시 눈에 띄었을 때 5m 이내면 경고 뒤 덮친다.
+
+**끝나거나 시작하지 않는 경우:**
+
+- 20초(숨는 시간 제외)가 지나거나 거리가 25m를 넘으면 끝낸다. 끝난 뒤 15초 동안 다시 시작하지 않는다.
+- 플레이어가 시야에서 사라지면 마지막으로 본 위치까지 가고, 없으면 끝내 Decision이 다음 전략을 고른다.
+- 최근 3초 안에 맞았으면 시작하지 않고, 도중에 맞으면 Chase가 된다. 도주, 섬광, 불길, 가스, 플레어, 조준 회피는 지금처럼 먼저 처리한다. 엄폐물로 가는 중에는 조준 회피를 하지 않는다.
+- 플레어 빛 안의 플레이어에게는 시작하지 않는다.
+- 전략 모드(`bEnableStrategicAI`)의 Enemy만 한다. 지금은 `BP_EnemyMonster_B`다.
+
+**정보 공정성:** 시선은 `bTargetCurrentlyVisible`일 때만 읽는다. 벽 너머에서 돌아선 것은 알 수 없다.
+
+**구현:**
+
+| 파일 | 변경 |
+| --- | --- |
+| `EnemyGazeTracker.h` (신규) | 시선 각도와 마주침, 뒤돎, 응시 시간. World 없이 테스트할 수 있는 구조체 |
+| `EnemyStateMachineComponent_Creep.cpp` (신규) | 시작, 접근, 멈춤, 엄폐물 찾기, 숨기, 덮치기 |
+| `EnemyStateMachineComponent.h/.cpp`, `_Strategic.cpp` | 매 Tick 시선 기록, Stalk State에서 Creep 실행, Creep 속도. Creep 중에는 5m 이내 즉시 Chase(D9)를 적용하지 않는다 |
+| `EnemyStateMachineComponent_AimDodge.cpp` | 엄폐물로 가는 중에는 회피하지 않음 |
+| `EnemyStrategyTypes.h`, `EnemyUtilityEvaluator.cpp`, `EnemyDecisionComponent.h/.cpp` | `EEnemyStrategy::Creep`, `StartCreep()`, 쿨다운. 점수 경쟁에는 들어가지 않고 뒤돎으로만 시작한다 |
+| `EnemyStrategySettings.h/.cpp` | `Creep` 설정값과 검증 |
+| `EnemyDebugPanelSubsystem.cpp` | 디버그 패널(N 키)에 `Gaze 134 deg  approach` 표시 |
+| `Tests/EnemyCreepTests.cpp` (신규) | 아래 검증 |
+
+새 State가 아니라 Stalk State에서 실행하는 별도 계획이다. 문 열기, 무음 음성, 작은 숨소리가 그대로 적용된다. 발소리는 느린 속도에 맞춰 작게(볼륨 0.45) 난다.
+
+**설정:** `DT_EnemyStrategy` > `Creep`
+
+| 값 | 기본값 | 설명 |
+| --- | --- | --- |
+| `bEnableCreep` | 켜짐 | 끄면 이 행동을 하지 않는다 |
+| `CreepLookAngle` / `CreepContactSeconds` / `CreepContactMemory` | 25도 / 0.5초 / 10초 | 마주침으로 보는 각도, 시간, 기억 시간 |
+| `CreepTurnAngle` / `CreepTurnSeconds` | 100도 / 0.4초 | 뒤돈 것으로 보는 각도와 시간 |
+| `CreepFreezeAngle` / `CreepResumeAngle` | 60도 / 75도 | 멈추는 각도와 다시 움직이는 각도 |
+| `CreepReactSeconds` / `CreepCaughtSeconds` | 0.3초 / 1.5초 | 멈출지 숨을지 고르는 시간, 들킨 것으로 보는 시간 |
+| `CreepMinStartDistance` / `CreepMaxStartDistance` / `CreepMaxDistance` | 500 / 2000 / 2500cm | 시작 거리와 포기 거리 |
+| `CreepSpeed` | 150cm/s | 접근 속도 |
+| `CreepRepathInterval` | 0.5초 | 목표 갱신 간격 |
+| `CreepMaxSeconds` / `CreepCooldown` | 20초 / 15초 | 최대 시간과 다시 시작하기까지의 시간 |
+| `CreepHideDistance` / `CreepHideHealth` | 900cm / 0.5 | 이 거리 이상이거나 체력 비율이 이 이하면 숨기를 고른다 |
+| `CreepHideMaxPath` | 700cm | 엄폐물까지의 최대 경로 |
+| `CreepHideMinSeconds` / `CreepHideMaxSeconds` / `CreepMaxHides` | 2초 / 4초 / 2회 | 숨어 있는 시간과 횟수 |
+
+**결정 (2026-12-31, 사용자):** 1 지켜보는 중에만 시작(A), 2 멈춤(A)과 숨기(C)를 상황에 따라 선택, 3 공격 거리까지 와서 공격(A), 4 작은 발소리와 숨소리 유지(A), 5 항상 시작하고 15초 쿨다운(A).
+
+**검증:** `FPS.EnemyAI.Creep` 8개 통과(Gaze, Approach, Rules, Freeze, Pounce, Cover, Interrupt, Senses). `Senses`는 실제 `BP_EnemyMonster_B`의 시각과 전략으로 12~18m에서 마주친 뒤 뒤도는 상황을 5번 돌리며, 확인한 실행에서는 5번 모두 접근을 시작했다. `FPS.EnemyAI` 전체 73개와 `FPS.Throwable`, `FPS.Weapon`, `FPS.Gas`, `FPS.Fire` 46개도 통과했다.
+
+**남은 점:**
+
+- PIE에서 느낌과 실제 맵의 엄폐물 선택을 확인하지 않았다.
+- Enemy의 `AudioDataAsset`이 비어 있으면 덮치기 전 경고 소리(Alert)가 들리지 않는다. 시간 0.35초는 그대로 적용된다.
+- 처음 마주친 거리가 5m 이내면 지금처럼 바로 Chase가 되므로 Creep이 나오지 않는다.
+
+### 12.30. 사다리 이동: 특수 이동 0, 1단계 (2026-12-31, v1.26)
+
+Enemy가 `ADestructibleLadder`로 층을 오간다. 설계, 설정값, 구현 기록은 [EnemyTraversal_Design.md](EnemyTraversal_Design.md)에 있고, 여기에는 이 문서의 다른 규칙과 만나는 부분만 적는다.
+
+| 항목 | 규칙 |
+|---|---|
+| 새 State 여부 | 아니다. 문 열기처럼 지금 State를 멈췄다가 바닥에 서면 이어 간다 |
+| 쓰는 State | Patrol, Investigate, Search, TrackBlood, Chase, Stalk, Relocate, Flee. Creep 중에는 쓰지 않는다 |
+| 매달린 동안의 전환 요청 | 거절하고 기억했다가, 바닥에 선 뒤 가장 급한 것 하나를 적용한다. 사망만 바로 적용한다. 1.5초보다 오래된 EvadeImpact는 버린다 |
+| 전략 계층 | 매달린 동안 새 판단과 Intent를 받지 않는다. 진행 중이던 Intent의 만료 시간은 걸린 시간만큼 늘린다 |
+| Tick 순서 | 매달림과 추락은 섬광보다 먼저, 사다리 앞에서 기다리기는 모든 반응 뒤, 조준 회피 앞에서 확인한다 |
+| 섬광, 가스, 화염 | 손을 놓고 떨어진 뒤 반응한다 |
+| 피격 | 매달린 동안 비틀거리지 않는다. 1초 안에 최대 체력의 15% 이상을 잃으면 떨어지고 0.6초 비틀거린다 |
+| 공중 사망 | 바닥까지 떨어진 뒤 이동과 충돌을 끈다. 사다리가 아니라 공중에서 죽어도 같다 |
+| 플레이어가 사다리에 있을 때 | `LadderPursuit`: `WaitForPlayer`(기본) 또는 `FollowAndAttack` |
+
+**검증:** `FPS.EnemyAI` 82개 통과(새 `FPS.EnemyAI.Traversal` 9개 포함). `LV_Boranaga_5_2F`의 사다리 2개를 양방향으로 통과했다. 플레이하며 본 느낌은 확인하지 않았다.
+
+### 12.31. 벽 넘기와 점프: 특수 이동 2단계 (2026-12-31, v1.27)
+
+맵에 놓은 `AEnemyTraversalLink`를 따라 상자에 오르고, 낮은 벽을 넘고, 틈을 건너거나 뛰어내린다. 놓는 방법과 설정값은 [EnemyTraversal_Design.md](EnemyTraversal_Design.md) 12장에 있다.
+
+- State를 멈췄다가 이어 가는 방식, 쓰는 State, 전환 보류는 §12.30의 사다리와 같다.
+- 1~2초 안에 끝나므로 섬광, 가스, 화염에는 착지한 뒤 반응한다. 점프 중 큰 피해를 받으면 착지한 뒤 비틀거린다.
+- 뛰기 전 0.25초 웅크리고, 착지한 뒤 0.3초 멈춘다. 플레이어가 대응할 시간이다.
+- `LV_Boranaga_5_2F`에 링크 16개를 놓았다(테이블 6개, 선반, 사물함, 계단실 2곳). 다른 맵에는 없다.
+- 넘다가 막히면 1.5초 뒤 온 길로 되돌아 내려온다.
+
+**검증:** `FPS.EnemyAI` 86개 통과(새 테스트 `Traversal.Mantle`, `Jump`, `LinkInterrupt`, `ClimbBack` 포함). 맵의 링크 16개도 게임 모드에서 통과했다.
+
+### 12.32. 웅크리기: 특수 이동 3단계 (2026-12-31, v1.28)
+
+천장이 낮은 자리 앞에서 몸을 240cm에서 140cm로 낮추고, 지나가면 일어선다. 자세한 조건과 설정값은 [EnemyTraversal_Design.md](EnemyTraversal_Design.md) 13장에 있다.
+
+- State나 이동 명령을 바꾸지 않는 자세다. 이동하는 모든 State에서 작동하고, 가던 길을 그대로 간다.
+- 낮은 천장 아래에서는 State 속도의 0.6배로 걷는다.
+- Stalk와 Creep(§12.29)은 넓은 곳에서도 웅크린 채 접근한다. 속도는 그대로다. 엄폐물로 달려갈 때와 공격 직전 경고에서는 일어선다. `bCrouchToSneak`으로 끈다.
+- 웅크린 동안 눈과 맞는 범위도 낮아진다. 낮은 가구 뒤의 Enemy는 서로 보이지 않을 수 있다.
+
+**검증:** `FPS.EnemyAI` 88개 통과(새 테스트 `Traversal.Crouch`, `CrouchSneak` 포함).
+
+### 12.33. 벽타기와 기는 자세: 특수 이동 4단계 (2026-12-31, v1.29)
+
+네 발로 벽을 오르고, 머물고, 머리부터 내려온다. 자세한 동작과 조건은 [EnemyTraversal_Design.md](EnemyTraversal_Design.md) 14장에 있다.
+
+- **아직 AI가 스스로 쓰지 않는다.** 천장 이동을 만드는 6단계에서 Stalk, Relocate, AmbushWait, Chase에 연결한다. 지금은 콘솔 명령 `ai.Enemy.ClimbWall`로 볼 수 있다.
+- 벽에 있는 동안 State는 멈추고, 바닥에 서면 이어진다(사다리와 같다, §12.30).
+- 부위별 피격 반응(§12.28)은 벽에서도 맞은 부위대로 나온다. 1초 안에 최대 체력의 15% 이상 맞거나 섬광, 화염, 가스를 맞으면 떨어진다.
+- 눈의 위치와 시선은 벽에 붙은 머리를 따른다.
+
+**검증:** `FPS.EnemyAI` 92개 통과(새 테스트 `Traversal.Wall`, `WallRules`, `WallFall`, `WallHit`).
+
+### 12.34. 환풍구 기어가기: 특수 이동 5단계 (2026-12-31, v1.30)
+
+맵에 놓은 `AEnemyCrawlPassage`가 두 방을 NavMesh 링크로 잇고, Enemy가 네 발로 지나간다. 자세한 동작, 놓는 방법, 후보 방은 [EnemyTraversal_Design.md](EnemyTraversal_Design.md) 15장에 있다. `LV_Boranaga_5_2F`에 5개를 놓았다(§12.38).
+
+- **쓰는 State:** Patrol, Investigate, Search, Chase, Stalk, Relocate, Flee. 경로가 통로를 지나면 스스로 쓴다. 지나는 동안 State는 멈추고, 나와서 일어서면 이어진다(§12.30).
+- **통로에 숨은 플레이어:** Chase 중에 들어가는 것을 보았거나 입구 250cm 안에서 놓쳤을 때만 따라 들어간다. 머리 앞 약 1m에서 멈추고 공격한다.
+- **끼어들기:** 큰 피해를 받으면 0.3초 멈춘다. 섬광, 화염, 가스를 맞으면 가까운 입구로 나간 뒤 반응한다. 막히면 뒤로 기어 나온다. 죽으면 그 자리에 남는다.
+- 한 통로는 한 번에 한 명만 쓴다.
+
+**검증:** `FPS.EnemyAI` 96개 통과(새 테스트 `Traversal.Vent`, `VentRules`, `VentInterrupt`, `VentPlayer`).
+
+### 12.35. 천장 매복과 은밀한 이동: 특수 이동 6단계 (2026-12-31, v1.31)
+
+벽을 타고 천장에 올라가 매복하거나 방 안을 이동한다. 자세한 동작, 설정, 방별 성공률은 [EnemyTraversal_Design.md](EnemyTraversal_Design.md) 16장에 있다. 천장 매복 지점은 `LV_Boranaga_5_2F`에 27개를 놓았다(§12.38).
+
+- **매복:** 지점 종류 `CeilingAmbush`가 새로 생겼다. Ambush 전략이 이 지점도 고른다. AmbushWait에서 올라가고, 길이 없으면 바닥에서 기다린다. 플레이어가 아래를 지나가면 소리를 내고 0.4초 뒤 등 뒤로 떨어져 Chase로 이어진다.
+- **은밀한 이동:** Stalk과 Relocate에서 목표가 같은 방 6m 이상 떨어져 있고 플레이어가 보고 있지 않을 때 쓴다. 15초 간격을 둔다.
+- **들키거나 총을 맞으면** 떨어져서 추격한다. 계획 결과는 `Exposed`로 남는다.
+- **공정성:** 떨어지기 전에 소리가 나고, 착지하고 0.5초 뒤부터 공격한다.
+- 매달린 동안 State는 멈춘다(§12.30). 매복이 플레이어 없이 끝나면 계획 결과는 `Timeout`이다.
+
+**검증:** `FPS.EnemyAI` 101개, `FPS.Throwable` 39개, 사다리 6개, 엎드리기 2개 통과. 새 테스트는 `Traversal.Ceiling`, `CeilingRules`, `CeilingFall`, `CeilingAmbush`, `CeilingSneak`이다.
+
+### 12.36. 추격 중 천장: 특수 이동 7단계 (2026-12-31, v1.32)
+
+Chase에서 바닥 길이 나쁘거나 총구가 향해 있으면 천장으로 다가온다. 자세한 동작과 설정은 [EnemyTraversal_Design.md](EnemyTraversal_Design.md) 17장에 있다.
+
+- **시작:** 플레이어가 지금 보이고, 같은 방에서 6~20m 떨어져 있고, 다음 중 하나일 때다. 바닥 길에 불이나 빛이 있다, 길이 직선의 2배 이상이다, 총구가 0.7초 동안 향했다. 조준 회피(§12.27)가 먼저 일어난다.
+- **끝:** 소리를 내고 0.4초 뒤 떨어져 플레이어에게서 2~4m 떨어진 곳에 선다. 첫 공격은 착지 0.5초 뒤부터다.
+- **제한:** 천장에는 8초까지만 있고, 내려온 뒤 15초 동안 다시 쓰지 않는다.
+- **정보 공정성:** 시야를 잃으면 마지막으로 본 자리까지만 간다(§1.2).
+- 도주는 바로 떨어진 뒤 적용한다. 스치는 총알은 무시하고, 큰 피해에는 떨어진다.
+
+**검증:** `FPS.EnemyAI` 103개, `FPS.Throwable` 39개, 사다리 6개, 엎드리기 2개 통과. 새 테스트는 `Traversal.CeilingChase`, `CeilingChaseLimits`다.
+
+### 12.37. 벽과 천장의 자유로운 길 `FreeCrawl`: 특수 이동 8단계 (2026-12-31, v1.33)
+
+천장으로 가는 길을 찾는 두 번째 방식이다. 기본값은 `Planned`이고, `SurfacePathMode`로 바꾼다. 자세한 내용은 [EnemyTraversal_Design.md](EnemyTraversal_Design.md) 18장에 있다.
+
+- 방마다 벽과 천장의 그래프를 여러 프레임에 나누어 만들고, A*로 장애물을 돌아가는 길을 찾는다.
+- 매복, 은밀한 이동, 추격 중 천장의 시작 조건은 바뀌지 않는다. 길을 더 자주 찾을 뿐이다.
+- 은밀히 움직일 때는 플레이어가 보고 있는 곳을 피한다. 추격할 때는 지금 보이는 플레이어만 따라간다(§1.2).
+- `LV_Boranaga_5_2F`에서 이동 성공률은 16%에서 67%, 매복은 26%에서 71%로 올랐다.
+
+**검증:** `FPS.EnemyAI` 105개, `FPS.Throwable` 39개, `FPS.Ladder` 6개, Prone 2개 모두 통과. `Gas.SightReturns`(가끔 실패하던 테스트)는 중간 실행에서 한 번 실패했고, 그 뒤 세 번은 통과했다. 새 테스트는 `Traversal.SurfaceGraph`, `FreeCrawlChase`다.
+
+### 12.38. 소리, 환풍구와 천장 매복 지점 배치: 특수 이동 9단계 (2026-12-31, v1.34)
+
+자세한 내용은 [EnemyTraversal_Design.md](EnemyTraversal_Design.md) 15.8, 16.9, 19장에 있다.
+
+- **배치:** `LV_Boranaga_5_2F`에 환풍구 5개와 천장 매복 지점(`CeilingAmbush`) 27개를 놓았다.
+- **매복 지점 고르기:** `FindAmbushPoint`가 점수가 비슷하면 지난번과 다른 종류(천장 또는 바닥)를 고른다. Ambush 전략의 점수는 바뀌지 않는다.
+- **소리 4종:** 벽과 천장, 환풍구 안, 덮개가 떨어질 때, 천장에서 떨어지기 전. 떨어지기 전 신호는 목소리 데이터가 비어 있어 들리지 않던 것을 고쳤다. 모두 임시 소리이고 AI 청각에는 영향이 없다.
+
+**검증:** `FPS.EnemyAI` 106개, `FPS.Throwable` 39개, `FPS.Ladder` 6개, Prone 2개 모두 통과. 새 테스트는 `Traversal.Sounds`다. 소리와 난이도는 PIE에서 확인해야 한다.
+
+### 12.39. 플레이어를 쳐다보는 머리 (2027-01-01, v1.35)
+
+Enemy가 플레이어를 보고 있고 몸이 플레이어 쪽을 향하면, 목과 머리를 돌려 플레이어의 얼굴(카메라 위치)을 쳐다본다. 표현만 바꾸며 시야, 청각, 전략, 피격 판정 방법은 바뀌지 않는다.
+
+**쳐다보는 조건 (모두 만족):**
+
+- 플레이어가 지금 시야에 보인다(`IsTargetCurrentlyVisible`). 소리를 들었거나 마지막 위치를 기억할 뿐이면 돌리지 않는다. 모르는 위치를 머리 방향으로 알려 주지 않기 위해서다.
+- 플레이어가 몸 정면에서 90도 안에 있다. 쳐다보기 시작한 뒤에는 105도까지 유지해 경계에서 머리가 왔다 갔다 하지 않는다.
+- Enemy와 플레이어가 살아 있고, 섬광이나 가스로 눈이 멀지 않았다.
+
+State는 가리지 않는다. 등을 보이고 달아날 때(Flee, `FakeRetreat`)는 각도 조건 때문에 돌아보지 않는다.
+
+**움직임:**
+
+- 좌우 65도, 위아래 45도까지 돌린다. 그보다 옆에 있으면 끝까지 돌린 채로 둔다.
+- 회전의 40%는 `neck_01`, 60%는 `head`가 맡는다. 애니메이션의 머리 방향에서 85도 넘게는 꺾지 않는다.
+- 0.35초에 걸쳐 돌아보고, 같은 시간에 걸쳐 원래 자세로 돌아간다. 플레이어가 움직이면 조금 늦게 따라간다.
+- 메쉬 기준으로 계산하므로 웅크린 자세와 벽, 천장에서도 동작한다.
+
+**구현:** `UpdateHeadLook`이 방향과 비중을 정하고, Proxy의 `ApplyLook`이 블루프린트 결과 위에 뼈를 돌린다. 순서는 점프, 웅크리기, 사다리, 기기, **머리**, 비틀거림, 꺾임이다. 그래서 피격 반응은 그대로 위에 더해진다. 애니메이션 블루프린트의 노드는 바꾸지 않았다.
+
+**설정:** `ABP_EnemyAnimInstance`의 Class Defaults > `Enemy | Head Look`
+
+| 이름 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `bLookAtPlayer` | 켜짐 | 기능 켜기 |
+| `LookFacingAngle` | 90도 | 몸이 플레이어를 향한다고 보는 각도 |
+| `LookMaxYaw` / `LookMaxPitch` | 65도 / 45도 | 머리가 돌아가는 한계 |
+| `LookFollowSpeed` | 8 | 플레이어를 따라가는 빠르기. 낮추면 느리게 따라온다 |
+| `LookBlendTime` | 0.35초 | 돌아보고 되돌아가는 시간 |
+
+**검증:** `FPS.EnemyAI` 107개, `FPS.Throwable` 39개, `FPS.Ladder` 6개, Prone 2개 모두 통과. 새 테스트는 `HeadLook`이다. 보이지 않을 때 돌리지 않음, 좌우와 위의 플레이어를 오차 5도 안에서 쳐다봄, 한계 각도, 뒤에 있을 때 돌아옴, 웅크린 자세를 확인한다. 서기, 웅크리기, 천장 자세는 화면으로도 확인했다. 느낌은 PIE에서 확인해야 한다.
+
+### 12.40. 캐비닛 수색과 플레이어 끌어내기 (2027-01-01, v1.36)
+
+플레이어가 숨어 있다고 의심되는 `ADestructibleCabinet`에 다가가 문을 연다. 안에 플레이어가 있으면 그 자리에서 공격하거나, 붙잡아 밖으로 끌어낸 뒤 공격한다. 새 State `CabinetSearch`가 맡으며, 전략 시스템이 꺼져 있어도 동작한다.
+
+Enemy는 문을 열기 전까지 안에 누가 있는지 모른다. 소리와 정황만으로 움직이므로 빈 캐비닛을 열 수도 있다.
+
+**의심하는 단서:**
+
+| 단서 | 조건 | 열어 볼 확률 |
+| --- | --- | --- |
+| 안에서 난 소리 | 닫힌 캐비닛 내부에서 난 플레이어의 소리를 들음. 거친 숨소리(4m), 발소리, 재장전, 15m 안의 총성 | 100% |
+| 들어가는 것을 봄 | 마지막으로 본 위치가 캐비닛 안이거나 문 앞 | 100% |
+| 혈흔 | 따라간 혈흔이 캐비닛 2.5m 안에서 끝남 | 90% |
+| 캐비닛 문소리 | 플레이어가 여닫은 문소리를 들음 | 80% |
+| 근처에서 놓침 | 추격하다 놓친 위치에서 4.5m 안에 캐비닛이 있음 | 60% |
+| 수색 | 수색하거나 조사한 지점에서 7m 안에 있음 (캐비닛마다 판정) | 35% |
+
+- 거리 조건에 벽은 통하지 않는다. 벽 너머의 캐비닛은 후보가 아니다.
+- 닫힌 캐비닛 안의 혈흔은 보이지 않으므로 따라가지 않는다. 흔적은 문 앞에서 끝난 것으로 본다.
+- 확률에서 빠지면 그 캐비닛은 20초 동안 정황만으로 다시 판정하지 않는다.
+- 열어 봤는데 비어 있으면 60초 동안 다시 열지 않는다. 그 뒤에 새로 난 소리나 새 혈흔이 있으면 바로 다시 의심한다.
+- 한 캐비닛은 한 번에 한 Enemy만 살핀다.
+- 플레이어가 보이는 동안, Flee/Hide/Recover, 회피, 문 파괴 중에는 시작하지 않는다.
+
+**거친 숨소리:** `UPlayerBreathingComponent`가 숨을 내쉴 때 소음(`Breath`, 4m)을 보고한다. 지쳐서 헐떡이거나(Heavy) 크게 다쳐 숨이 떨릴 때만이고, 평온한 숨은 보고하지 않는다. 캐비닛 밖의 숨소리는 보고하지 않는다.
+
+**문을 열기까지:**
+
+1. **접근(approach):** 조사 속도로 걷고(들어가는 것을 봤으면 추격 속도), 마지막 4m는 130cm/s로 천천히 간다. 문이 열리는 범위를 피해 손잡이 옆에 선다. 길을 막은 문은 ControlPanel로 연다.
+2. **멈춤(listen):** 문 앞에 1초 서 있는다. 플레이어가 드나드는 중이면 끝날 때까지 기다린다.
+3. **열기(grip, open):** 손잡이 쪽 손을 뻗어 잡고 문을 연다.
+4. **확인(step in):** 안을 보고 플레이어가 있으면 한 걸음 다가선다.
+
+접근하는 동안 플레이어를 발견하면 평소처럼 추격한다. 정황만으로 가던 중에 다른 곳에서 새 소리를 들으면 그쪽을 조사한다.
+
+**플레이어가 있을 때:**
+
+- **끌어내기(70%, `PullChance`):** 두 손으로 어깨를 잡고(0.3초) 뒷걸음으로 끌어낸다. 플레이어가 놓일 때까지 약 1초 걸린다. 그동안 플레이어는 움직이거나 아이템을 쓸 수 없고, 시선은 Enemy의 얼굴로 돌아간다. 이때는 피해가 없다. 놓아준 뒤 0.6초가 지나면 공격을 시작한다. 플레이어가 버티는 조작은 없다.
+- **바로 공격(30%):** 문만 연 채 안의 플레이어를 공격한다.
+- 앞에 공간이 없거나 플레이어가 쓰러진 상태라 끌어낼 수 없으면 바로 공격한다.
+- Enemy가 죽거나, 섬광탄이나 가스에 맞거나, 제거되거나, 플레이어가 죽으면 즉시 놓아준다.
+
+**비어 있을 때:** 0.8초 안을 들여다보고, 문을 열어 둔 채 수색 결과를 기억(`ClearSearch`)에 남기고 떠난다.
+
+**State 규칙:** 접근이 끝난 뒤에는 사망, 방어(Flee)보다 낮은 우선순위의 전환을 받지 않는다(`HoldsCabinetTransition`). 문을 연 뒤에는 안의 플레이어가 보여도 `RequestChaseFromSight`가 State를 바꾸지 않는다. 끌어내는 동안에는 조준 회피와 비틀거림도 하지 않는다.
+
+**설정:** `DT_EnemyStateMachine` > `Enemy_A` > `Cabinet`. 게임을 시작할 때 이 값이 컴포넌트에 복사되므로 DataTable에서 바꾼다.
+
+| 이름 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `bEnable` | 켜짐 | 기능 켜기 |
+| `DoorSoundChance` / `BloodChance` / `LostSightChance` / `SearchChance` | 0.8 / 0.9 / 0.6 / 0.35 | 단서별 확률 |
+| `BloodRadius` / `LostSightRadius` / `SearchRadius` | 250 / 450 / 700cm | 단서와 캐비닛의 거리 |
+| `GunshotDistance` | 1500cm | 총성이 캐비닛에서 난 것을 알아채는 거리 |
+| `RecheckTime` / `SkipTime` | 60 / 20초 | 빈 캐비닛, 확률에서 빠진 캐비닛을 다시 의심하지 않는 시간 |
+| `ApproachSpeed` / `SlowDistance` | 130cm/s / 400cm | 천천히 다가가는 속도와 구간 |
+| `ListenTime` | 1초 | 문 앞에서 멈추는 시간 |
+| `PullChance` | 0.7 | 끌어낼 확률. 나머지는 바로 공격 |
+| `GrabTime` / `PullSpeed` / `PullAttackDelay` | 0.3초 / 260cm/s / 0.6초 | 잡는 시간, 끌어내는 속도, 놓은 뒤 공격까지의 시간 |
+
+숨소리가 들리는 거리는 플레이어 블루프린트의 BreathingComponent > `CabinetNoiseRange`(400cm, 0이면 끔)에서 바꾼다.
+
+**구현:** `EnemyStateMachineComponent_Cabinet.cpp`, `EnemyCabinetSettings.h`. 손 자세는 `UEnemyAnimInstance::UpdateReachPose`가 코드로 그린다. 디버그 패널(N)에 `Cabinet` 줄로 단계와 단서가 나온다.
+
+**범위:** `ASteelLocker`에는 플레이어가 들어갈 수 없으므로 대상이 아니다. 끌어내는 전용 애니메이션과 소리는 없다.
+
+**검증:** `FPS.EnemyAI` 113개, `FPS.Throwable`·`FPS.Cabinet`·`FPS.Breathing` 48개, `FPS.Ladder`·`FPS.Prone`·`FPS.Door` 18개 모두 통과. 새 테스트 `FPS.EnemyAI.Cabinet` 6개는 끌어내기(순서, 시간, 시선, 피해 없음, 조작 복구), 바로 공격, 빈 캐비닛, 단서별 반응(전략 시스템 켬과 끔), 숨소리, 도중에 끊김을 확인한다. `LV_Boranaga_5_2F`의 캐비닛 15개 모두 앞에 Enemy가 설 NavMesh가 있다. 손 자세와 1인칭 화면은 정지 화면으로 확인했다. 느낌은 PIE에서 확인해야 한다.
+
+### 12.41. 보관 박스와 사물함 여닫는 소리 (2027-01-01, v1.37)
+
+플레이어가 `ADestructibleContainer`를 열거나 닫으면 Enemy가 듣고 조사하러 온다. 이를 상속한 `ASteelLocker`(철제 사물함)도 같다.
+
+- **소음:** `UAISense_Hearing::ReportNoiseEvent`, 태그 `Container`, 원인은 플레이어. 여닫기를 시작할 때 한 번 보고한다.
+- **위치:** 박스가 아니라 그 앞에 선 플레이어의 발밑이다. 박스 안은 Enemy가 걸어갈 수 없는 곳이라서 그렇다(§12.25의 수리 소음과 같은 방식).
+- **거리:** 열기 8m, 닫기 9.6m. 문(12m / 14.4m)보다 작고 캐비닛 문(4m / 4.8m)보다 크다.
+- **반응:** 발소리와 같은 일반 소음으로 처리한다(§3.4.4). `Container` 전용 코드는 없다. Idle, Patrol 등에서는 Investigate로 바뀌고, 매복이나 미행 중이면 다음 판단에 반영하며, 쫓거나 공격하거나 도망치는 중이면 무시한다.
+- **소음이 나지 않는 경우:** 코드나 블루프린트가 `SetLidOpen`을 직접 불러 움직였을 때, 박스가 부서졌을 때. 박스를 부순 총성과 착탄은 따로 들린다.
+- Enemy는 박스를 열지 않는다. 플레이어가 들어갈 수 없으므로 캐비닛 수색(§12.40)의 대상도 아니다.
+
+**설정:** 박스와 사물함 BP의 `Container > Enemy AI`. 배치한 액터마다 바꿀 수도 있다.
+
+| 이름 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `bReportLidNoise` | 켜짐 | Enemy가 듣게 하기 |
+| `LidNoiseRange` | 800cm | 기준 거리. 0이면 소음이 나지 않는다 |
+| `OpenNoiseLoudness` / `CloseNoiseLoudness` | 1.0 / 1.2 | 기준 거리에 곱하는 값 |
+
+`OpenSound`, `CloseSound`의 크기와는 별개다. 들리는 소리를 바꿔도 Enemy가 듣는 거리는 그대로다.
+
+**검증:** `FPS.EnemyAI` 114개, `FPS.Container`·`FPS.Cabinet`·`FPS.Door`·`FPS.Repair` 30개 모두 통과. 새 테스트 `FPS.EnemyAI.ContainerNoise`는 박스와 사물함 각각에서 7m의 Enemy가 여는 소리를 듣고 1.5m 안까지 다가오는 것, 8.8m에서는 닫는 소리만 듣는 것, 10.5m에서는 둘 다 듣지 못하는 것, 플레이어 없이 움직인 문에는 반응하지 않는 것을 확인한다. 전략 시스템을 끈 상태의 테스트다. 느낌은 PIE에서 확인해야 한다.
+
+### 12.42. 공격 모션 (2027-01-01, v1.38)
+
+공격을 시작하면 팔을 들어 올리는 준비 동작이 나오고, 0.5초 뒤 손이 닿는 순간 피해가 들어간다. 팔, 어깨, 허리 자세는 애니메이션 클립 없이 `UEnemyAnimInstance`가 매 프레임 계산한다. 플레이어 공격과 문 부수기에 쓴다. 사다리, 벽, 천장에서의 공격은 기존 동작 그대로다.
+
+**순서**
+
+| 구간 | 시간 | 내용 |
+| --- | --- | --- |
+| 준비 | 0~0.5초 | 팔을 든다. 앞 70%(0.35초)까지만 플레이어를 따라 몸을 돌리고 그 뒤에는 방향이 고정된다 |
+| 타격 | 0.5초 | 이때 한 번만 명중을 판정하고 피해를 준다 |
+| 마무리 | 0.2초 | 팔이 끝까지 휘둘러진다. 제자리에 서 있다 |
+| 복귀 | 0.35초 | 팔이 돌아온다. 이미 다시 움직일 수 있다 |
+
+- **명중 조건:** 거리 `AttackRange + 40cm`(240cm) 이내, 정면에서 35도 이내, 사이에 벽이 없을 것. 하나라도 어긋나면 헛친다.
+- **공격 간격:** 공격을 시작한 시각부터 센다. `AttackCooldown` 1.5초, 스태미나 20, 피해 10은 그대로다.
+- **모션 5종:** 오른손 할퀴기, 왼손 할퀴기, 두 손 내려치기, 오른손 찌르기, 두 손으로 양옆에서 덮치기. 무작위이며 같은 모션이 연달아 나오지 않는다. 피해는 모두 같다. 캐비닛 안의 플레이어에게는 내려치기와 찌르기만, 자세가 낮은 플레이어에게는 찌르기와 덮치기를 뺀 나머지만 쓴다.
+- **다리:** 공격하는 동안, 그리고 Attack·BreachDoor에서 서 있는 동안 ABP에 `Idle`을 넘긴다. 전에는 제자리에서 달리는 클립이 재생되었다.
+
+**내딛기: 상황에 따른 판단**
+
+공격을 시작할 때 플레이어의 속도로 타격 시점의 거리를 예측해 제자리 공격과 앞으로 내딛는 공격 중에서 고른다.
+
+| 상황 | 선택 |
+| --- | --- |
+| 예상 거리 150cm 이하 | 제자리 |
+| 150~190cm | 거리가 멀수록 높은 확률로 내딛기 |
+| 190cm 이상 | 내딛기 |
+| 직전 공격이 거리가 모자라 빗나감 | 확률 +25% |
+| 플레이어가 옆으로 200cm/s보다 빠르게 이동 | 확률 -25% |
+| 다리 부상, 스태미나 20% 미만, 플레이어가 캐비닛 안, 앞에 NavMesh나 공간이 없음, 앞에 불길 | 항상 제자리 |
+
+내딛기는 준비 구간의 35%부터 타격까지이며 최대 130cm를 움직이고 플레이어 110cm 앞에서 멈춘다. 왼발을 들어 앞에 딛고 오른발은 뒤에서 민다.
+
+**취소:** 비틀거림(§12.28), 섬광, 가스 분사, 불길 탈출, 특수 이동, 다른 State로의 전환, 사망. 타격 전에 취소되면 피해가 없다. 준비와 마무리 동안에는 Survival보다 약한 이유로 State가 바뀌지 않는다. 플레이어가 물러나도 공격은 끝까지 이어진다.
+
+**설정:** `DT_EnemyStateMachine`의 `AttackMotion`
+
+| 이름 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `bEnable` | 켜짐 | 끄면 이전처럼 시작과 동시에 피해가 들어가고 모션이 없다 |
+| `WindupTime` / `FollowTime` / `ReturnTime` | 0.5 / 0.2 / 0.35초 | 준비, 마무리, 복귀 |
+| `TrackingPortion` | 0.7 | 준비 중 플레이어를 따라 도는 비율 |
+| `HitTolerance` / `HitAngle` | 40cm / 35도 | 명중 여유 거리와 각도 |
+| `bEnableLunge` | 켜짐 | 내딛기 사용 |
+| `LungeNearDistance` / `LungeFarDistance` | 150 / 190cm | 내딛지 않는 거리 / 반드시 내딛는 거리 |
+| `LungeDistance` / `LungeStopDistance` | 130 / 110cm | 최대 이동 거리 / 플레이어 앞에서 멈추는 거리 |
+
+**구현:** `EnemyStateMachineComponent_Attack.cpp`, `EnemyAttackSettings.h`, 자세는 `UEnemyAnimInstance::UpdateAttackPose`. 디버그 패널(N)에 `Attack` 줄로 모션과 단계, 결과가 나온다.
+
+**참고**
+
+- 이 경로는 `AttackMontage`를 재생하지 않는다. 몽타주를 지정해도 사다리 공격과 `bEnable`이 꺼졌을 때만 쓰인다.
+- 공격을 보고 피할 수 있으므로 이전보다 전투가 쉬워진다. `WindupTime`을 줄이거나 `HitAngle`을 늘리면 어려워진다.
+
+**검증:** `FPS.EnemyAI` 119개 모두 통과. 새 테스트 `FPS.EnemyAI.Attack` 5개는 다음을 확인한다. `Timing`(0.5초 뒤 한 번만 피해, 간격 1.5초, 5종이 모두 나오고 연달아 반복되지 않음, 손이 가슴 35cm 안까지 닿음), `Miss`(뒤나 옆으로 피하거나 벽 뒤에 있으면 헛침), `Cancel`(머리·팔 비틀거림, 섬광, 도주, 사망에서 피해 없음), `Lunge`(거리와 상황에 따른 선택, 이동 거리), `Door`(문 부수기). 가스 분사, 불길, 특수 이동의 취소는 코드에만 있고 전용 테스트가 없다. 모션 5종과 내딛기는 정지 화면으로 자세를 확인했다. 실제 플레이에서의 느낌과 난이도는 PIE에서 확인해야 한다.
+
+### 12.43. 플레이어의 근접 무기 (2027-01-02, v1.39)
+
+쇠지렛대와 파이프 렌치에 맞으면 비틀거리며 밀려난다. 플레이어가 도망치거나 한두 번 더 칠 틈을 주는 무기이며, 이 공격으로는 도주하지 않는다. 플레이어 쪽 규칙은 `Docs/MeleeWeapon_Design.md`에 있다.
+
+**맞았을 때**
+
+| 결과 | `Vulnerable` (기본) | `Immune` |
+| --- | --- | --- |
+| 피해 | 쇠지렛대 12, 렌치 25 | 0 |
+| 움찔거림 | 맞은 부위 (§12.28) | 없음 |
+| 비틀거림 | 수치 합이 2가 되면 0.8초. 쇠지렛대 1, 렌치 2 | 없음 |
+| 밀림 | 비틀거릴 때만. 쇠지렛대 약 40cm, 렌치 약 60cm | 없음 |
+| 플레이어 무기 | 그대로 휘두른다 | 튕기고 회복이 0.35초 길어진다 |
+| 인식 | 맞은 방향만 안다 | 맞은 방향만 안다 |
+
+- 수치는 3초 동안 쌓인다. 비틀거리기 시작하면 4초 동안 다시 비틀거리지 않으므로 계속 쳐서 묶어 둘 수 없다.
+- 비틀거리면 하던 공격은 피해 없이 끊기고, 다음 공격은 그 순간부터 `AttackCooldown` 뒤에 시작된다.
+- 비틀거릴 수 없는 상황(§12.28의 `CanHitStagger`)에서는 피해와 움찔거림만 있다.
+- 밀림은 0.3초 동안 줄어드는 Root Motion Source다. 속도를 직접 쓰면 서 있는 몸의 제동에 먹혀 13cm만 움직였다. 뒤에 NavMesh나 공간이 모자라면 그만큼 덜 민다.
+
+**도주:** 근접 무기의 피해는 순간 피해(`AccumulatedBurstDamage`)에 더하지 않고 `ShouldFlee()`도 검사하지 않는다. 총의 도주 규칙은 그대로다.
+
+**막힌 공격:** 플레이어가 막으면 `NotifyAttackBlocked`가 불려 공격 대기 시간이 막은 순간부터 다시 시작된다. 막지 않았을 때보다 0.5초 늦다.
+
+**소리:** 적을 때리면 12m, 막으면 15m, 벽이나 물건을 치거나 튕기면 25m까지 들린다. 태그는 `MeleeImpact`이며 일반 소음으로 조사한다.
+
+**설정:** `UEnemyStateMachineComponent`의 `Melee`. 적 Blueprint마다 다르게 정할 수 있다.
+
+| 이름 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `Response` | `Vulnerable` | `Immune`이면 근접 무기가 통하지 않는다 |
+| `DamageScale` | 1.0 | 근접 피해 배율 |
+| `StaggerThreshold` / `StaggerMemory` | 2 / 3초 | 비틀거리는 데 필요한 수치 / 수치가 쌓여 있는 시간 |
+| `StaggerDuration` / `StaggerCooldown` | 0.8 / 4초 | 비틀거리는 시간 / 다시 비틀거리기까지의 시간 |
+| `PushScale` | 1.0 | 밀리는 정도 |
+| `bAttackCanBeBlocked` | 켜짐 | 끄면 이 적의 공격은 막을 수 없다 |
+
+**구현:** `EnemyStateMachineComponent_Melee.cpp`, `EnemyMeleeTypes.h`.
+
+**검증:** 새 테스트 `FPS.EnemyAI.Melee` 5개(`Stagger`, `Immune`, `NoFlee`, `Interrupt`, `Block`)를 포함해 `FPS.EnemyAI` 전체가 통과했다. 벽이나 난간 앞에서 덜 밀리는 것은 전용 테스트가 없다. 밀리는 거리와 비틀거리는 시간이 도망치기에 충분한지는 PIE에서 확인해야 한다.
+
+### 12.44. 발전기와 온도 유지장치 조작 (2027-01-02, v1.40)
+
+Enemy가 `APowerGenerator`와 `ATemperatureRegulator`의 `ON` / `OFF` 패널(`APowerSwitchPanel`)까지 걸어가 플레이어와 같은 버튼(`UControlPanelButtonComponent`)을 손으로 눌러 장치를 끄고 켠다. 패널 자체의 동작은 [PowerSwitchPanel.md](PowerSwitchPanel.md)에 있다.
+
+#### 12.44.1. 전제와 결정
+
+- Enemy는 추위의 영향을 받지 않고(§12.24), 시야 거리도 방의 어둠에 따라 줄지 않는다. 그래서 장치를 끄는 것은 플레이어에게만 불리하다.
+- `LV_Boranaga_5`는 방마다 발전기와 온도 유지장치가 하나씩 있어, 장치 하나의 영향은 그 방에 그친다. 발전기를 끄면 그 방의 온도 유지장치도 멈춘다.
+
+| 항목 | 결정 (사용자, 2027-01-02) |
+| --- | --- |
+| 언제 끄는가 | 들키지 않은 상태에서, 플레이어가 있거나 곧 올 것 같은 방의 장치 |
+| 언제 켜는가 | 플레이어가 꺼 둔 장치를 발견했을 때, 그리고 Enemy가 끈 장치의 매복이 끝났을 때 |
+| 아는 범위 | 직접 본 장치만. 위치와 마지막으로 본 상태를 기억해 보이지 않아도 찾아간다 |
+| 전투 중 | 쓰지 않는다 |
+| 높은 패널 | 손이 닿는 높이까지만 |
+| 플레이어 보호 | 재사용 대기시간, 플레이어가 다시 켠 장치는 한동안 끄지 않음, 엘리베이터에 연결된 발전기는 **플레이어가 그 엘리베이터에 타고 있지 않을 때만** |
+| 모션 | `UEnemyAnimInstance`에서 코드로 한 손을 뻗어 누른다. 문 패널에도 적용 |
+
+#### 12.44.2. 장치 기억
+
+- 환경 스캔(1초마다, 2000cm)의 대상에 `APowerSwitchPanel`을 더한다. 패널의 **앞면이 보일 때만** 상태(`On`, `Off`, `NoPower`, `Broken`)를 읽는다.
+- 패널은 벽에 고정되어 있으므로 위치를 잊지 않는다. 조명과 문은 기존대로 180초 뒤에 잊는다.
+- 전에 켜져 있던 장치가 꺼져 있고 Enemy가 끈 것이 아니면 **플레이어가 끈 장치**로 기억한다. 처음 볼 때부터 꺼져 있던 장치는 레벨이 정한 상태로 보고 켜지 않는다.
+- 플레이어가 켜거나 끈 흔적은 `EnvironmentalChange` 단서(신뢰도 0.4, 장치 위치)가 된다. Enemy가 발전기를 조작해서 꺼지거나 켜진 조명은 단서로 삼지 않는다.
+- 실제 상태가 기억과 다르면 도착해서 보고 알게 되고, 그때 계획을 취소한다.
+
+#### 12.44.3. 끄는 판단
+
+전략 모드에서 `Idle`, `Patrol`, `Search`, `Observe`, `Stalk` 중이고 플레이어가 보이지 않을 때 1초마다 검토한다. `Investigate`, `Chase`, `Attack`, 매복, 도주, 특수 이동 중에는 검토하지 않는다.
+
+```
+RoomChance = 장치가 맡은 방들의 max(Belief, 4초 뒤 예측 Belief) 합, 1로 제한
+Score      = RoomChance × (발전기 1.0 / 온도 유지장치 0.8) × (1 - 0.4 × 거리 / MaxDistance)
+             + 0.1 (지난번에 끈 것과 다른 종류) - 0.5 × 방 위험도
+```
+
+`Score`가 `MinimumScore`(0.25) 이상인 것 중 가장 높은 장치를 고른다. 플레이어 위치를 짐작할 근거가 없으면(`LocationConfidence`가 `MinimumCueConfidence` 미만) 끄지 않는다. 플레이어를 마지막으로 본 지 얼마 되지 않았다면 그 자리에서 `MinPlayerDistance`(600cm) 안의 패널도 제외한다.
+
+끈 뒤에는 바로 전략을 다시 평가하므로, 매복 지점이 있으면 어두워진 방에서 `Ambush`가 이어질 수 있다.
+
+#### 12.44.4. 켜는 판단
+
+`Idle`, `Patrol`, `Search` 중이고 플레이어가 보이지 않을 때만 켠다. 순서는 플레이어가 끈 장치 켜기, 끄기(§12.44.3), Enemy가 끈 장치 켜기다.
+
+| 누가 껐나 | 조건 |
+| --- | --- |
+| 플레이어 | 발견하면 켠다. 같은 장치를 다시 켜는 것은 `TurnOnCooldown`(60초) 뒤 |
+| Enemy | 발전기는 45초(`DarkHoldTime`), 온도 유지장치는 300초(`ColdHoldTime`)가 지났고, 플레이어가 그 방에 있을 확률이 낮을 때(`RoomChance` 0.25 미만) |
+
+- 추위는 몇 분에 걸쳐 쌓이므로(21℃에서 0℃까지 약 5분) 온도 유지장치는 오래 꺼 둔다.
+- 여러 Enemy가 있을 때 한 Enemy가 끈 장치를 다른 Enemy가 플레이어가 끈 것으로 오해하지 않도록, 누가 껐는지는 `UEnemyTacticalSubsystem`에 함께 기록한다.
+- 발전기를 켜면 끊어진 전깃줄에 다시 전기가 흐르므로 플레이어에게 함정이 될 수 있다.
+
+#### 12.44.5. 이동과 누르기
+
+기존 `InteractEnvironment` State(§12.11의 5-2)에 행동 `TurnOffMachine`, `TurnOnMachine`을 더한다.
+
+1. **접근:** 패널 앞 NavMesh 위의 설 자리로 걷는다(230cm/s, 최대 20초). 길을 막은 문은 §12.14대로 열고 간다. 플레이어가 보이면 바로 취소한다.
+2. **손 뻗기:** 패널을 바라보고 가까운 쪽 손을 버튼으로 뻗는다(0.5초). 여기부터는 §12.11의 커밋 구간이다.
+3. **누르기:** `UControlPanelButtonComponent::Press(Enemy)`. 버튼의 규칙, 소리, 표시가 플레이어가 누를 때와 같다.
+4. **확인:** 0.6초 뒤 실제 상태로 성공 여부를 정하고 전략을 다시 평가한다. 실패한 패널은 30초 동안 다시 고르지 않는다.
+
+조명을 부술 때 내는 `Alert` 소리는 내지 않는다. 플레이어에게는 버튼 소리와 발전기가 멎는 소리가 단서가 된다.
+
+**높이:** 설 자리 바닥에서 버튼까지의 높이가 `ReachHeight` 이하인 패널만 쓴다. 더 높은 패널은 후보가 되지 않는다.
+
+#### 12.44.6. 플레이어 보호 규칙
+
+| 규칙 | 값 |
+| --- | --- |
+| 한 Enemy가 장치를 조작한 뒤 다음 장치까지 | `EnemyCooldown` 60초 |
+| Enemy가 끈 장치를 다시 끄기까지 (Enemy 전체 공유) | `TurnOffCooldown` 180초 |
+| 플레이어가 켜거나 수리한 장치를 끄지 않는 시간 (Enemy 전체 공유) | `PlayerRestoredProtection` 120초 |
+| 엘리베이터에 연결된 발전기 | 플레이어가 그 엘리베이터 안이나 지붕에 있으면 끄지 않는다. 누르기 직전에 다시 확인한다 |
+| `AI.Interaction.Blocked` 태그 | 장치나 패널에 붙이면 Enemy가 조작하지 않는다 |
+
+#### 12.44.7. 설정
+
+`DT_EnemyStrategy`의 `Machines`. 기존 `bEnableEnvironmentalActions`(기본 꺼짐)와 상관없이 따로 켜고 끈다.
+
+| 이름 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `bEnable` | 켜짐 | 장치 조작 전체 |
+| `bTurnOffGenerators` / `bTurnOffRegulators` / `bTurnOn` | 켜짐 | 종류별로 끄기 |
+| `MaxDistance` | 3000cm | 이보다 먼 패널은 찾아가지 않는다 |
+| `ReachHeight` | 285cm | 손이 닿는 높이. 정지 화면에서 270cm까지 손이 닿는 것을 확인했다 |
+| `ApproachTimeout` | 20초 | 걸어가는 시간 제한 |
+| 나머지 | 위 표 | `MinimumScore`, `MinPlayerDistance`, `DarkHoldTime`, `ColdHoldTime`, `TurnOnCooldown`, `EnemyCooldown`, `TurnOffCooldown`, `PlayerRestoredProtection` |
+
+#### 12.44.8. 구현 단계
+
+| 단계 | 작업 | 완료 기준 |
+| --- | --- | --- |
+| 1 | 설정 `FEnemyMachineSettings`, 패널을 환경 대상에 추가, 장치 기억 | 앞면을 본 패널만 기억하고, 플레이어가 끈 장치를 구분한다 |
+| 2 | 끄기·켜기 판단, `UEnemyTacticalSubsystem`의 공유 기록, 보호 규칙 | 조건별 테스트 통과 |
+| 3 | `InteractEnvironment`에서 실제 버튼 누르기, 플레이어가 보이면 취소 | 실제 BP 장치가 꺼지고 켜진다 |
+| 4 | 손 뻗는 모션, 문 패널에 적용 | 손이 버튼에 닿는다 |
+| 5 | 테스트, 정지 화면 확인, 문서 | `FPS.EnemyAI` 전체 통과 |
+
+#### 12.44.9. 구현 결과 (2027-01-02)
+
+1~5단계를 모두 구현했다.
+
+| 내용 | 위치 |
+| --- | --- |
+| 설정 | `FEnemyMachineSettings` (`EnemyMachineSettings.h`), `FEnemyStrategySettings::Machines` |
+| 판단 | `UEnemyDecisionComponent::TryStartMachineAction`, `FindMachineOffer`, `GetPlayerChanceAt` (`EnemyDecisionComponent_Machines.cpp`) |
+| 설 자리, 누르는 손 | `UEnemyStateMachineComponent::FindMachineStandLocation`, `GetPressHand` (`EnemyStateMachineComponent_Machine.cpp`) |
+| 버튼 누르기 | `EnemyEnvironment::TryExecute`, `GetMachineButton`, `IsPlayerInPoweredElevator` (`EnemyEnvironmentAdapter.cpp`) |
+| 누가 켜고 껐는지의 공유 기록 | `FEnemyMachineRecord`, `UEnemyTacticalSubsystem::PressMachineButton` |
+| 모션 | `UEnemyAnimInstance::UpdateReachPose` |
+
+- 낮은 버튼은 팔이 닿을 때까지 무릎을 굽히고 몸을 숙인다(최대 45cm). 온도 유지장치의 패널(바닥에서 90~130cm)이 여기에 해당한다.
+- 접근 중에는 기억한 상태로 계획을 유지하고, 패널이 보여 상태가 달라진 것을 알면 그때 취소한다. 누르기 직전에는 실제 상태와 엘리베이터 규칙을 다시 확인한다.
+- 버튼을 누르지 못하고 끝난 계획은 `EnemyCooldown` 대신 10초 뒤에 다시 검토한다.
+- 디버그 패널(N)의 `Machine` 줄에 대상 장치와 단계(walks there / presses / done)가 나온다.
+- 공유 기록은 저장하지 않는다. 세이브를 불러오면 누가 껐는지와 대기시간이 초기화된다.
+
+**검증**
+
+- 자동화 테스트 `FPS.EnemyAI.Machine.*` 5개(`TurnsOff`, `TurnsOn`, `Rules`, `Cancel`, `ThroughDoor`)를 포함해 `FPS.EnemyAI` 129개가 모두 통과했다. 실제 발전기와 온도 유지장치 BP, `BP_EnemyMonster_B`, NavMesh를 쓴다.
+- 패널 높이 110, 160, 210, 250, 270cm의 정지 화면에서 손목이 버튼에서 12cm(손바닥 길이)까지 간다.
+- `LV_Boranaga_5_2F`의 NavMesh에서 발전기 82개 모두와 온도 유지장치 82개 중 81개의 패널 앞에 설 자리가 있다. 예외는 `BP_TemperatureRegulator_2F_W3_1`로, 패널 앞의 가장 가까운 NavMesh가 288cm 아래에 있다. 그 자리까지 가는 경로는 맵에서 따로 확인하지 않았다.
+- 남은 일: PIE에서 빈도(대기시간, `MinimumScore`)와 긴장감, 소리 확인.
+
 ## 13. 검증 계획 및 수용 기준
 
 ### 13.1. 자동화 테스트 (수학/전환/수명주기)
@@ -1693,6 +2703,8 @@ flowchart LR
 | P12 | 기존 Chase/Attack/Flee/Hide/Recover와 신규 시스템 비교 | 피격 반응/지그재그/근접 추격/혈흔/문 등 기존 규칙 유지 |
 | P13 | ControlPanel이 있는 닫힌 문이 진로를 막음 | 패널 앞으로 가서 OPEN을 누르고, 열린 뒤 같은 State와 목표로 이동 |
 | P14 | 비상 잠금된 문이 진로를 막음 | 패널을 쓰지 않음. 내구도 50% 이하면 BreachDoor, 아니면 다른 경로 |
+| P15 | 플레이어가 멀리서 Enemy를 정조준 | 약 0.25초 뒤 옆으로 피하고 하던 행동을 계속함. 회피가 끝난 뒤 2초 이상 다시 피하지 않아 쏠 틈이 있음 |
+| P16 | 같은 부위를 이어서 맞힘 | 머리 2발, 몸통 8발, 다리 5발에 비틀거림. 팔 5발 뒤 공격이 느려지고, 다리 5발 뒤 절뚝거림. 6초 안에 같은 부위의 비틀거림이 반복되지 않음 |
 
 ### 13.3. 플레이테스트 지표 (초기 목표)
 
@@ -1732,7 +2744,7 @@ flowchart LR
 - D6: 수치와 신규 클래스 이름은 구현·플레이테스트에서 확인할 출발점이며, 현재 소스의 확정 API가 아니다.
 - D7 (v1.1): 신규 State는 `EEnemyStateType` 끝에 append한다. 기존 12개 값과 순서는 바꾸지 않는다.
 - D8 (v1.1): 모든 상태 변경은 `RequestStateTransition`(사유·우선순위·PlanId)으로만 한다. `SetState`는 private 구현 세부로 내린다.
-- D9 (v1.1): 전략 모드에서도 근거리 발견·최근 피격·공격 범위는 즉시 Chase(P4)한다. 전략 계층은 "거리가 있고 안전한 발견"에서만 행동을 바꾼다.
+- D9 (v1.1): 전략 모드에서도 근거리 발견·최근 피격·공격 범위는 즉시 Chase(P4)한다. 전략 계층은 "거리가 있고 안전한 발견"에서만 행동을 바꾼다. 예외: Creep 중에는 거리만으로 Chase하지 않는다(v1.25, §12.29).
 - D10 (v1.1): 신규 State 구현은 같은 클래스의 별도 번역 단위(`EnemyStateMachineComponent_Strategic.cpp`)에 둔다. Action Handler 클래스 분리는 MVP 이후 필요할 때 검토한다.
 - D11 (v1.1): Room 그래프는 기존 `ARoom`(가스 전파용 Doors/Neighbors)을 읽어 만들고, Room이 없는 공간만 `AEnemySearchZone`으로 보완한다.
 
@@ -1805,3 +2817,32 @@ v1.1 문서 작업에서 정적 분석으로 끝낸 항목은 체크했다. 나�
 | 1.9 | 2026-12-26 | 전략 이동 도착 판정 수정: §12.15 추가(이동이 멈추는 거리보다 작은 도착 반경을 쓰지 않음) |
 | 1.10 | 2026-12-26 | Flee 중 문 열기: §12.16 추가(문 너머 은신점 선택, 위협에 더 가까운 문 제외, 실패 시 다른 은신점), §12.12와 §12.14 갱신 |
 | 1.11 | 2026-12-27 | 문소리 반응: §12.17 추가(주체별 규칙, 소음 위치와 거리), 조사 도착 판정과 대기 중 소리를 놓치는 문제 수정, §3.4 갱신 |
+| 1.12 | 2026-12-28 | 섬광탄과 연막탄: §12.18 추가(섬광 실명과 멈춤, 멈춘 뒤 State 재개, 연막의 시야 차단), §0.2와 §3.4.4 갱신 |
+| 1.13 | 2026-12-28 | 소음기 총성: §3.4.2, §3.4.3, §3.4.6에 듣는 거리 추가. Enemy 코드 변경 없음 |
+| 1.14 | 2026-12-28 | 화염병과 불길: §12.19 추가(불길 탈출, 불이 붙으면 도주, 우회와 대기, 불 피해는 단서가 되지 않음), 전환 이유 `FireHazard` 추가, §3.4.4 갱신 |
+| 1.15 | 2026-12-29 | 자동문 통과: §12.20 추가(닫힌 자동문을 지나는 경로, 부수기와 환경 행동에서 제외, 소리 규칙) |
+| 1.16 | 2026-12-29 | 가스 분사에 당황: §12.21 추가(움찔하고 물러남, 3초 시야 방해, 재발동 제한), `FPS.EnemyAI.Gas` 테스트 3개, §0.2와 §3.4.4 갱신 |
+| 1.17 | 2026-12-29 | 플레어의 빛: §12.22 추가(우회와 대기, 빛에서 물러남, 막다른 곳에서 반격, 빛 안의 플레이어에 대한 전략 제한), 전환 이유 `LightHazard` 추가, §3.4.4 갱신 |
+| 1.18 | 2026-12-29 | 케미라이트 조사: §12.23 추가(처음 본 스틱만 조사, 30초 제한, 떨어지는 소리), 증거 종류 `MarkerSeen` 추가, §3.1 갱신 |
+| 1.19 | 2026-12-30 | 방 온도: §12.24 추가(추위 무시, 55℃부터 후보에서 제외, 온도 피해 없음), Room 위험도에 고온 항 추가 |
+| 1.20 | 2026-12-30 | 수리 소음: §12.25 추가(태그 `Repair`, 일반 소음으로 조사) |
+| 1.21 | 2026-12-30 | Enemy 숨소리: §12.26 추가(상태, 속도, 스태미나, 부상에 따른 호흡, 은밀 상태는 무음), `FPS.EnemyAI.Breathing` 테스트 3개, §2.5.5 갱신 |
+| 1.22 | 2026-12-30 | 조준 회피: §12.27 추가(조준을 알아차리는 조건, 옆으로 이탈, 엄폐 자리 우선, 재발동 제한), `FPS.EnemyAI.AimDodge` 테스트 5개, §3.4.4와 §13.2 갱신 |
+| 1.23 | 2026-12-31 | 신체 부위별 피격 반응: §12.28 추가(부위 판정, 부위별 반응, 헤드샷 피해가 적용되도록 수정), `FPS.EnemyAI.HitReaction` 테스트 5개, §13.2 갱신 |
+| 1.24 | 2026-12-31 | 총성 인지 거리 확대: 약 47m에서 70.5m(§3.4.2, §3.4.3, §3.4.6). 소음기, 착탄, 투척물, 폭발의 거리는 유지. `FPS.EnemyAI.Hearing.Gunshot` 테스트 추가 |
+| 1.25 | 2026-12-31 | 뒤돌면 다가오기: §12.29 추가(시선 기록, 등 뒤 접근, 멈춤과 숨기 선택, 덮치기), 전략 `Creep` 추가, `FPS.EnemyAI.Creep` 테스트 8개, D9 갱신 |
+| 1.26 | 2026-12-31 | 사다리 이동: §12.30 추가(특수 이동 0, 1단계), 매달린 동안의 전환 보류, 공중 사망, `FPS.EnemyAI.Traversal` 테스트 9개 |
+| 1.27 | 2026-12-31 | 벽 넘기와 점프: §12.31 추가(특수 이동 2단계), `AEnemyTraversalLink`, `LV_Boranaga_5_2F`에 16개 배치, 테스트 4개 |
+| 1.28 | 2026-12-31 | 웅크리기: §12.32 추가(특수 이동 3단계), 낮은 통로와 Stalk·Creep 접근 자세, 테스트 2개 |
+| 1.29 | 2026-12-31 | 벽타기: §12.33 추가(특수 이동 4단계), 기는 자세와 벽에서의 피격 부위, 테스트 4개 |
+| 1.30 | 2026-12-31 | 환풍구: §12.34 추가(특수 이동 5단계), `AEnemyCrawlPassage`, 통로에 숨은 플레이어 추격, 테스트 4개 |
+| 1.31 | 2026-12-31 | 천장: §12.35 추가(특수 이동 6단계), 지점 종류 `CeilingAmbush`, 천장을 쓰는 은밀한 이동, 테스트 5개 |
+| 1.32 | 2026-12-31 | 추격 중 천장: §12.36 추가(특수 이동 7단계), 테스트 2개 |
+| 1.33 | 2026-12-31 | `FreeCrawl`: §12.37 추가(특수 이동 8단계), 테스트 2개 |
+| 1.34 | 2026-12-31 | 특수 이동 9단계: §12.38 추가, 환풍구와 천장 매복 지점 배치, 소리 4종, 매복 지점 번갈아 쓰기, 테스트 1개 |
+| 1.35 | 2027-01-01 | 플레이어를 쳐다보는 머리: §12.39 추가(`UEnemyAnimInstance`의 목·머리 회전), `FPS.EnemyAI.HeadLook` 테스트 추가 |
+| 1.36 | 2027-01-01 | 캐비닛 수색과 플레이어 끌어내기: §12.40 추가(State `CabinetSearch`, 설정 `Cabinet`), §3.4.2에 캐비닛 안의 거친 숨소리 추가, `FPS.EnemyAI.Cabinet` 테스트 6개 |
+| 1.37 | 2027-01-01 | 보관 박스와 사물함 여닫는 소리: §12.41 추가(태그 `Container`, 일반 소음으로 조사), §3.4.2 소리 표에 추가, 테스트 `FPS.EnemyAI.ContainerNoise` |
+| 1.38 | 2027-01-01 | 공격 모션: §12.42 추가(코드로 그리는 공격 5종, 0.5초 뒤 명중 판정, 상황에 따른 내딛기, 취소), 설정 `AttackMotion`, `FPS.EnemyAI.Attack` 테스트 5개, §12.28 갱신 |
+| 1.39 | 2027-01-02 | 플레이어 근접 무기: §12.43 추가(비틀거림과 밀림, 통하지 않는 적, 도주 제외, 막힌 공격), 설정 `Melee`, `FPS.EnemyAI.Melee` 테스트 5개 |
+| 1.40 | 2027-01-02 | 발전기와 온도 유지장치 조작: §12.44 추가(장치 기억, 끄고 켜는 판단, 보호 규칙, 패널을 누르는 모션) |

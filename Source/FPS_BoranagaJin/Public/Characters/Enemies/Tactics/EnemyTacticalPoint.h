@@ -16,7 +16,9 @@ enum class EEnemyTacticalPointType : uint8
 	Ambush = 1 << 1,
 	Search = 1 << 2,
 	Hide = 1 << 3,
-	Retreat = 1 << 4
+	Retreat = 1 << 4,
+	/** An ambush from the ceiling above the point. Without a way up it waits on the floor. */
+	CeilingAmbush = 1 << 5
 };
 ENUM_CLASS_FLAGS(EEnemyTacticalPointType);
 

@@ -24,6 +24,7 @@ public:
         UInventoryUIWidget* Inventory);
     bool IsAttachmentDrag() const { return bAttachmentDrag; }
     EWeaponAttachmentSlot GetSourceAttachmentSlot() const;
+    bool IsFromAttachmentSlot(const UWeaponAttachmentSlotWidget* Attachment) const;
     UInventoryUIWidget* GetSourceInventory() const;
     bool IsSourceValid() const;
     bool TryConsume();

@@ -11,6 +11,8 @@ class URectLightComponent;
 class USceneComponent;
 class UMeshComponent;
 class UMaterialInstanceDynamic;
+class UNiagaraSystem;
+class USoundBase;
 
 UENUM(BlueprintType)
 enum class EDestructibleLightType : uint8
@@ -80,6 +82,9 @@ public:
 	ADestructibleLight();
 	virtual float ReceiveDamage(const FDamageParams& DamageData) override;
 	virtual void RestoreDestructibleObject() override;
+protected:
+	virtual void HandleDamageRepaired() override;
+public:
 
 #pragma region SaveableActorInterface
 	// Inherited ISaveableActorInterface: do not add another interface or GUID.
@@ -156,6 +161,66 @@ protected:
 	void ScheduleNextFlicker();
 	void RefreshLightOutputAndFlicker();
 	void ClearMalfunctionFlickerTimer();
+#pragma endregion
+
+#pragma region Sparks
+public:
+	/** Broken, flickering or destroyed, and there is current in it. */
+	UFUNCTION(BlueprintPure, Category = "Light|Sparks")
+	bool ShouldSpark() const;
+protected:
+	/** The current reaches the fixture, also when the lamp itself is gone. */
+	virtual bool HasCurrentForSparks() const { return bLightEnabled && bHasExternalPower; }
+	/** Starts or stops the sparks to match the current state. Call it after the state changed. */
+	void RefreshSparks();
+	void StopSparks();
+	void ScheduleNextSpark();
+	void Spark();
+	void UpdateSparkFlash();
+	/** A place on the underside of the fixture, and the way the sparks go: down, or up when it lies on the floor. */
+	void FindSparkPlace(FVector& OutPoint, FVector& OutDirection) const;
+	void HurtWithSparks(const FVector& Point, const FVector& End);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light|Sparks")
+	bool bEnableSparks = true;
+	/** Time between two bursts while the light flickers. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light|Sparks", meta = (EditCondition = "bEnableSparks", Units = "s"))
+	FVector2f DamagedSparkInterval = FVector2f(2.f, 8.f);
+	/** Time between two bursts after the light was destroyed. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light|Sparks", meta = (EditCondition = "bEnableSparks", Units = "s"))
+	FVector2f DestroyedSparkInterval = FVector2f(4.f, 15.f);
+	/** Damage of a burst to the player and Enemies below the light. 0 = only a look. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light|Sparks", meta = (EditCondition = "bEnableSparks", ClampMin = "0.0"))
+	float SparkDamage = 0.f;
+	/** Sparks explode leaked gas, by the rules of the project setting Fire and of the room. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light|Sparks", meta = (EditCondition = "bEnableSparks"))
+	bool bSparksIgniteGas = false;
+	/** How far the falling sparks hurt and ignite gas. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light|Sparks", meta = (EditCondition = "bEnableSparks", ClampMin = "0.0", Units = "cm"))
+	float SparkReach = 200.f;
+	/** Half of the width of the shower, for damage and gas. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light|Sparks", meta = (EditCondition = "bEnableSparks", ClampMin = "0.0", Units = "cm"))
+	float SparkRadius = 40.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light|Sparks", meta = (EditCondition = "bEnableSparks", ClampMin = "0.0"))
+	float SparkLightIntensity = 350.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light|Sparks", meta = (EditCondition = "bEnableSparks"))
+	TObjectPtr<UNiagaraSystem> SparkEffect;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light|Sparks", meta = (EditCondition = "bEnableSparks"))
+	TObjectPtr<UNiagaraSystem> SparkSmokeEffect;
+	/** One of them is played for each burst. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Light|Sparks", meta = (EditCondition = "bEnableSparks"))
+	TArray<TObjectPtr<USoundBase>> SparkSounds;
+
+private:
+	/** Made for the first burst: most lights never break. */
+	UPROPERTY(Transient)
+	TObjectPtr<UPointLightComponent> SparkLight;
+	FTimerHandle SparkTimerHandle;
+	FTimerHandle SparkFlashTimerHandle;
+	float SparkFlashLeft = 0.f;
+	/** The flickering lamp is dark for a moment while it sparks. */
+	bool bDarkFromSpark = false;
+	bool bSparksOfDestroyed = false;
 #pragma endregion
 
 #pragma region Output

@@ -104,6 +104,56 @@ namespace GameSettingsRuntimeTests
 }
 using namespace GameSettingsRuntimeTests;
 
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FVitalBarsToggleTest, FTestBase, "FPS.SettingsRuntime.VitalBars", RuntimeTestFlags)
+bool FVitalBarsToggleTest::RunTest(const FString& Parameters)
+{
+	ADD_LATENT_AUTOMATION_COMMAND(FUntilCommand([] { return Player() != nullptr && Player()->HasActorBegunPlay(); },
+		[this] { AddError(TEXT("플레이어가 있는 맵에서 실행해야 한다.")); return true; }, 60.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(2.f));
+
+	auto Check = [this](const TCHAR* What, bool bShown)
+	{
+		for (const EUIType Type : { EUIType::Health, EUIType::Stamina })
+		{
+			const UBaseUIWidget* Widget = PlayerUI()->GetUIWidget(Type);
+			if (TestNotNull(What, Widget)) { TestEqual(What, Widget->IsVisible(), bShown); }
+		}
+		const UBaseUIWidget* QuickSlot = PlayerUI()->GetUIWidget(EUIType::QuickSlot);
+		TestTrue(TEXT("퀵슬롯은 그대로"), QuickSlot && QuickSlot->IsVisible());
+	};
+	// 실제 키 입력과 같이 게임 화면에 포커스를 두고, 여러 프레임 동안 눌렀다 뗀다.
+	auto PressL = []
+	{
+		const FKeyEvent Event(EKeys::L, FModifierKeysState(), 0, false, 0, 0);
+		Step([Event]
+		{
+			FSlateApplication::Get().SetAllUserFocusToGameViewport();
+			FSlateApplication::Get().ProcessKeyDownEvent(Event);
+		});
+		Step([Event] { FSlateApplication::Get().ProcessKeyUpEvent(Event); });
+	};
+	Step([this, Check]
+	{
+		TestTrue(TEXT("기본 키는 L"), UGameSettingsSubsystem::GetKey(LocalPlayer(), "VitalBars") == EKeys::L);
+		Check(TEXT("처음에는 숨겨져 있다"), false);
+		Shot(TEXT("VitalBars_Off.png"));
+	}, 0.5f);
+	PressL();
+	Step([Check] { Check(TEXT("L로 켠다"), true); Shot(TEXT("VitalBars_On.png")); }, 0.5f);
+	Step([Check]
+	{
+		// 캐릭터를 다시 조종해도 켜진 상태를 유지한다.
+		ACharacterPlayer* Character = Player();
+		APlayerController* PC = Controller();
+		PC->UnPossess();
+		PC->Possess(Character);
+		Check(TEXT("다시 조종해도 켜져 있다"), true);
+	});
+	PressL();
+	Step([Check] { Check(TEXT("L로 다시 끈다"), false); });
+	return true;
+}
+
 IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FGameSettingsInGameTest, FTestBase, "FPS.SettingsRuntime.InGame", RuntimeTestFlags)
 bool FGameSettingsInGameTest::RunTest(const FString& Parameters)
 {

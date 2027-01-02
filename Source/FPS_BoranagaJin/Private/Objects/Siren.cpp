@@ -17,6 +17,9 @@ namespace
 
 ASiren::ASiren()
 {
+    bRepairable = true;
+    RepairSettings = FRepairSettings(3.f, 1, 5.f, 1);
+    RepairSettings.Reach = 350.f;
     PrimaryActorTick.bCanEverTick = true;
     PrimaryActorTick.bStartWithTickEnabled = false;
 

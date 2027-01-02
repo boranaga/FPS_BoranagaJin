@@ -5,6 +5,8 @@
 #include "Characters/Enemies/EnemyCombatNoiseSubsystem.h"
 #include "Characters/Enemies/EnemyLightSourceSubsystem.h"
 #include "Characters/Player/CharacterPlayer.h"
+#include "Items/Weapons/ThrowableWeapon/ChemLightMarker.h"
+#include "Items/Weapons/ThrowableWeapon/ChemLightSubsystem.h"
 #include "Objects/Gas/GasSystemSubsystem.h"
 
 #include "Perception/AIPerceptionComponent.h"
@@ -200,11 +202,19 @@ void AEnemyBaseAIController::OnTargetPerceptionUpdated(AActor* Actor, FAIStimulu
     }
 }
 
+bool AEnemyBaseAIController::IsBlinded() const
+{
+    const AEnemyBase* Enemy = GetEnemyCharacter();
+    const UEnemyStateMachineComponent* SM = IsValid(Enemy) ? Enemy->GetStateMachineComponent() : nullptr;
+    return SM && (SM->IsFlashBlind() || SM->IsGasBlind());
+}
+
 // AIPerception owns the raw sight result (range, FOV, affiliation and geometry).
 // Gas only filters successful raw sight; it never manufactures a new sight stimulus.
 bool AEnemyBaseAIController::IsSightBlockedByGas(AActor* Actor) const
 {
     if (!IsValid(Actor) || !IsValid(GetPawn())) return false;
+    if (IsBlinded()) return true;
     const bool bWasBlocked = GasBlockedSightActors.Contains(TWeakObjectPtr<AActor>(Actor));
     const float Threshold = FMath::Max(0.01f, GasSightOpticalDepthThreshold);
     const float EffectiveThreshold = bWasBlocked
@@ -329,6 +339,11 @@ void AEnemyBaseAIController::HandleHearingStimulus(AActor* Actor, const FAIStimu
             // No SetTarget/Chase. We know only an approximate bearing.
             SM->NotifyGunshotHeard(Event.Location, Event.Loudness, Event.MaxRange,
                 Event.Instigator.Get());
+            // Close enough to tell that the shot came out of a cabinet.
+            if (FVector::Dist(Event.Location, Enemy->GetActorLocation()) <= SM->GetCabinetSettings().GunshotDistance)
+            {
+                SM->NotifyCabinetNoise(Event.Location, false);
+            }
             return;
 
         case EEnemyCombatNoiseType::ProjectileImpact:
@@ -359,6 +374,13 @@ void AEnemyBaseAIController::HandleHearingStimulus(AActor* Actor, const FAIStimu
         SM->NotifyProjectileImpactHeard(
             HeardLocation, FVector::ZeroVector, Stimulus.Strength, HearingConfig->HearingRange,
             false, Actor);
+        return;
+    }
+
+    // Before the rest: even a chase after a player out of sight follows a sound from inside a cabinet.
+    if (SM->NotifyCabinetNoise(HeardLocation, Stimulus.Tag == TEXT("Door")))
+    {
+        SM->RememberHeardClue(HeardLocation, Stimulus.Strength);
         return;
     }
 
@@ -722,7 +744,7 @@ bool AEnemyBaseAIController::MoveToExactLocationPoint(const FVector& Location, f
 }
 
 FAIRequestID AEnemyBaseAIController::MoveToLocationPoint_Upgrade(
-    const FVector& Location, float AcceptanceRadius)
+    const FVector& Location, float AcceptanceRadius, bool bExact)
 {
     ResetChaseMoveCache();
     FVector GroundLocation;
@@ -740,9 +762,18 @@ FAIRequestID AEnemyBaseAIController::MoveToLocationPoint_Upgrade(
     Request.SetUsePathfinding(true);
     Request.SetProjectGoalLocation(false);
     Request.SetAllowPartialPath(false);
+    // Exact: the capsule radius is not added to the acceptance radius.
+    Request.SetReachTestIncludesAgentRadius(!bExact);
     FNavPathSharedPtr Path;
     const FPathFollowingRequestResult Result = MoveTo(Request, &Path);
     return Result.Code == EPathFollowingRequestResult::Failed ? FAIRequestID::InvalidRequest : Result.MoveId;
+}
+
+FPathFollowingRequestResult AEnemyBaseAIController::MoveTo(const FAIMoveRequest& MoveRequest, FNavPathSharedPtr* OutPath)
+{
+    const AEnemyBase* EnemyCharacter = GetEnemyCharacter();
+    if (EnemyCharacter && EnemyCharacter->GetStateMachineComponent() && EnemyCharacter->GetStateMachineComponent()->IsTraversing()) { return FPathFollowingRequestResult(); }
+    return Super::MoveTo(MoveRequest, OutPath);
 }
 
 void AEnemyBaseAIController::StopAIMovement()
@@ -793,7 +824,7 @@ bool AEnemyBaseAIController::CanObserveLightPoint(
     const FVector& LitSurfaceNormal) const
 {
     const AEnemyBase* Enemy = GetEnemyCharacter();
-    if (!IsValid(Enemy) || !GetWorld()) return false;
+    if (!IsValid(Enemy) || !GetWorld() || IsBlinded()) return false;
 
     if (UGasSystemSubsystem::BlocksSight(GetWorld(), EyeLocation, Point, GasSightOpticalDepthThreshold)) return false;
 
@@ -943,12 +974,29 @@ bool AEnemyBaseAIController::TryObserveSpotLight(
     return true;
 }
 
+void AEnemyBaseAIController::PollChemLights(UEnemyStateMachineComponent& SM)
+{
+    const UChemLightSubsystem* Sticks = GetWorld()->GetSubsystem<UChemLightSubsystem>();
+    if (!Sticks || Sticks->GetCount() == 0 || !SM.CanNoticeChemLights()) return;
+
+    FVector Eyes;
+    FRotator Unused;
+    GetEnemyCharacter()->GetActorEyesViewPoint(Eyes, Unused);
+    TArray<AChemLightMarker*> Near;
+    Sticks->FindWithin(Eyes, SM.GetChemLightNoticeRange(), Near);
+    for (const AChemLightMarker* Stick : Near)
+    {
+        if (!SM.KnowsChemLight(*Stick) && CanObserveLightPoint(Eyes, Stick->GetGlowLocation(), Stick, Stick)) { SM.NotifyChemLightSeen(*Stick); }
+    }
+}
+
 void AEnemyBaseAIController::PollVisiblePlayerLights()
 {
     PollGasFilteredSight();
     AEnemyBase* Enemy = GetEnemyCharacter();
     if (!IsValid(Enemy) || Enemy->IsDead() || !GetWorld()) return;
     UEnemyStateMachineComponent* SM = Enemy->GetStateMachineComponent();
+    if (IsValid(SM)) { PollChemLights(*SM); }
     if (!IsValid(SM) || SM->IsTargetCurrentlyVisible() || SM->IsInDefensiveState() ||
         SM->GetCurrentState() == EEnemyStateType::Dead) return;
 
@@ -1005,7 +1053,7 @@ void AEnemyBaseAIController::PollVisiblePlayerLights()
     SM->NotifyPlayerLightObserved(BestEstimate, bBestDirect, BestLight->GetOwner());
 
 #if ENABLE_DRAW_DEBUG
-    if (bDrawLightObservationDebug)
+    if (bDrawLightObservationDebug && EnemyAIConsole::ShouldDrawOverhead())
     {
         DrawDebugSphere(GetWorld(), BestEstimate, 24.f, 8,
             bBestDirect ? FColor::Yellow : FColor::Cyan, false,

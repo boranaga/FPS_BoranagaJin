@@ -2,29 +2,31 @@
 
 namespace ThrowMotion
 {
-	constexpr int32 NumKeys = 6;
 	constexpr int32 NumChannels = 10; // hand 3, elbow 3, quaternion 4
 
-	static FThrowArmPose EvaluateTrack(const FThrowArmTrack& Track, const FThrowPoseKey& Hold, float KeyTime, const FVector* ReleaseVelocity)
+	FThrowArmPose EvaluateKeys(TConstArrayView<FThrowPoseKey> Keys, float KeyTime, int32 VelocityKey, const FVector& Velocity)
 	{
-		const FThrowPoseKey* Keys[NumKeys] = { &Track.Aim, &Track.WindUp, &Track.Release, &Track.Follow, &Track.Lower, &Hold };
-		double Times[NumKeys];
-		double Values[NumKeys][NumChannels];
+		const int32 NumKeys = Keys.Num();
+		if (NumKeys == 0) { return FThrowArmPose(); }
+		TArray<double, TInlineAllocator<8>> Times;
+		TArray<TStaticArray<double, NumChannels>, TInlineAllocator<8>> Values;
+		Times.SetNumUninitialized(NumKeys);
+		Values.SetNumUninitialized(NumKeys);
 		for (int32 Key = 0; Key < NumKeys; ++Key)
 		{
-			Times[Key] = Key == NumKeys - 1 ? 1.0 : Keys[Key]->Time;
-			const FQuat Q = Keys[Key]->Rotation.Quaternion();
-			double* V = Values[Key];
+			Times[Key] = Keys[Key].Time;
+			const FQuat Q = Keys[Key].Rotation.Quaternion();
+			TStaticArray<double, NumChannels>& V = Values[Key];
 			for (int32 Axis = 0; Axis < 3; ++Axis)
 			{
-				V[Axis] = Keys[Key]->Hand[Axis];
-				V[3 + Axis] = Keys[Key]->Elbow[Axis];
+				V[Axis] = Keys[Key].Hand[Axis];
+				V[3 + Axis] = Keys[Key].Elbow[Axis];
 			}
 			V[6] = Q.X; V[7] = Q.Y; V[8] = Q.Z; V[9] = Q.W;
 			if (Key > 0)
 			{
 				// q and -q are the same rotation. Keep neighbours on the same side, so the curve takes the short way.
-				const double* P = Values[Key - 1];
+				const TStaticArray<double, NumChannels>& P = Values[Key - 1];
 				if (P[6] * V[6] + P[7] * V[7] + P[8] * V[8] + P[9] * V[9] < 0.0)
 				{
 					for (int32 Channel = 6; Channel < NumChannels; ++Channel) { V[Channel] = -V[Channel]; }
@@ -32,7 +34,15 @@ namespace ThrowMotion
 			}
 		}
 
-		const double Time = FMath::Clamp(static_cast<double>(KeyTime), 0.0, 1.0);
+		if (NumKeys == 1)
+		{
+			FThrowArmPose Only;
+			Only.Hand = Keys[0].Hand;
+			Only.Elbow = Keys[0].Elbow;
+			Only.Rotation = Keys[0].Rotation.Quaternion();
+			return Only;
+		}
+		const double Time = FMath::Clamp(static_cast<double>(KeyTime), Times[0], Times[NumKeys - 1]);
 		int32 First = 0;
 		while (First < NumKeys - 2 && Time >= Times[First + 1]) { ++First; }
 		const double Length = FMath::Max(Times[First + 1] - Times[First], 1e-4);
@@ -42,7 +52,7 @@ namespace ThrowMotion
 		const auto GetTangent = [&](int32 Key, int32 Channel) -> double
 		{
 			if (Key == 0 || Key == NumKeys - 1) { return 0.0; }
-			if (Key == 2 && Channel < 3 && ReleaseVelocity) { return (*ReleaseVelocity)[Channel]; }
+			if (Key == VelocityKey && Channel < 3) { return Velocity[Channel]; }
 			// Harmonic mean of both slopes, 0 at a turning point: the curve does not run past its keys.
 			const double A = (Values[Key][Channel] - Values[Key - 1][Channel]) / FMath::Max(Times[Key] - Times[Key - 1], 1e-4);
 			const double B = (Values[Key + 1][Channel] - Values[Key][Channel]) / FMath::Max(Times[Key + 1] - Times[Key], 1e-4);
@@ -61,6 +71,13 @@ namespace ThrowMotion
 		Pose.Elbow = FVector(Out[3], Out[4], Out[5]);
 		Pose.Rotation = FQuat(Out[6], Out[7], Out[8], Out[9]).GetNormalized();
 		return Pose;
+	}
+
+	static FThrowArmPose EvaluateTrack(const FThrowArmTrack& Track, const FThrowPoseKey& Hold, float KeyTime, const FVector* ReleaseVelocity)
+	{
+		FThrowPoseKey Keys[] = { Track.Aim, Track.WindUp, Track.Release, Track.Follow, Track.Lower, Hold };
+		Keys[UE_ARRAY_COUNT(Keys) - 1].Time = 1.f;
+		return EvaluateKeys(Keys, KeyTime, ReleaseVelocity ? 2 : INDEX_NONE, ReleaseVelocity ? *ReleaseVelocity : FVector::ZeroVector);
 	}
 }
 

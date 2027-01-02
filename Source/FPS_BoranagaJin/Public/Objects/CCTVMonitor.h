@@ -5,14 +5,17 @@
 #include "CCTVMonitor.generated.h"
 
 class ACCTVCamera;
+enum class ECCTVViewMode : uint8;
 class UControlPanelButtonComponent;
 class UControlPanelComponent;
 class UMaterialInstanceDynamic;
+class UMaterialInterface;
+class UTextRenderComponent;
 class UTextureRenderTarget2D;
 
 /**
  * Shows the picture of an ACCTVCamera. While the player's view is focused on the screen, four arrow buttons on the
- * picture turn that camera for as long as they are held.
+ * picture turn that camera for as long as they are held, and three buttons below them choose its view mode.
  */
 UCLASS(Blueprintable)
 class FPS_BORANAGAJIN_API ACCTVMonitor : public AMonitor
@@ -50,11 +53,18 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "CCTV", meta = (ClampMin = "0.0", Units = "cm"))
 	float MaxViewDistance = 3000.f;
 
-	/** Show the buttons that turn the camera while focused. */
+	/**
+	 * Shows the picture in the night vision modes, in place of the Screen's own material. Parameters: SlateUI (the
+	 * picture), Brightness, and Mono (0 is green, 1 is black and white).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "CCTV")
+	TObjectPtr<UMaterialInterface> NightVisionMaterial;
+
+	/** Show the buttons that turn the camera and choose its view mode while focused. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CCTV|Control")
 	bool bShowCameraControls = true;
 
-	/** Center of the four buttons on the picture. (0, 0) is the upper left corner, (1, 1) the lower right, which the quick slots cover when bHideHUD is off. */
+	/** Center of the four arrow buttons on the picture. (0, 0) is the upper left corner, (1, 1) the lower right, which the quick slots cover when bHideHUD is off. */
 	UPROPERTY(EditAnywhere, Category = "CCTV|Control", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	FVector2D ControlAnchor = FVector2D(0.89, 0.22);
 
@@ -75,6 +85,16 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "CCTV|Control")
 	FLinearColor ControlPlateColor = FLinearColor(0.f, 0.f, 0.f);
 
+	/** Button of the current view mode. */
+	UPROPERTY(EditAnywhere, Category = "CCTV|Control")
+	FLinearColor ModeActiveColor = FLinearColor(0.f, 0.012f, 0.003f);
+	/** Buttons of the other view modes. */
+	UPROPERTY(EditAnywhere, Category = "CCTV|Control")
+	FLinearColor ModeInactiveColor = FLinearColor(0.0015f, 0.0015f, 0.0015f);
+	/** View mode button under the aim. Darker than the arrows', so its text stays readable. */
+	UPROPERTY(EditAnywhere, Category = "CCTV|Control")
+	FLinearColor ModeAimedColor = FLinearColor(0.015f, 0.0015f, 0.f);
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CCTV|Control")
 	TObjectPtr<UControlPanelComponent> ControlPanel;
 	/** Left, right, up, down. */
@@ -84,6 +104,13 @@ protected:
 	TArray<TObjectPtr<UStaticMeshComponent>> ControlArrows;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CCTV|Control")
 	TObjectPtr<UStaticMeshComponent> ControlPlate;
+	/** Normal, green night vision, black and white night vision. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CCTV|Control")
+	TArray<TObjectPtr<UControlPanelButtonComponent>> ModeButtons;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CCTV|Control")
+	TArray<TObjectPtr<UStaticMeshComponent>> ModePlates;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CCTV|Control")
+	TArray<TObjectPtr<UTextRenderComponent>> ModeLabels;
 
 private:
 	friend class UCCTVMonitorSchedulerSubsystem;
@@ -92,6 +119,10 @@ private:
 	float GetDisplayBrightness() const;
 	bool NeedsRefresh() const;
 	void RefreshScreen();
+	/** Puts the material of this mode on the Screen. */
+	void ShowViewMode(ECCTVViewMode Mode);
+	UFUNCTION()
+	void HandleModePressed(UControlPanelButtonComponent* Button, AActor* Presser);
 	void SetControlsVisible(bool bVisible);
 	void UpdateControlColors();
 	static UMaterialInstanceDynamic* MakePlainMaterial(UStaticMeshComponent& Mesh);
@@ -104,6 +135,9 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> DisplayMaterial;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> NightVisionDisplay;
+
 	float AppliedBrightness = -1.f;
 	float BaseBrightness = 1.f;
 	bool bUseBrightnessScalar = false;
@@ -111,5 +145,7 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> ControlMaterials;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> ModeMaterials;
 	bool bControlsVisible = false;
 };

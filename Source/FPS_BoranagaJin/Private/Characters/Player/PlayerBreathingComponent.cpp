@@ -6,6 +6,7 @@
 #include "Characters/HealthComponent.h"
 #include "Characters/Player/CharacterPlayer.h"
 #include "Characters/Player/PlayerMovementComponent.h"
+#include "Characters/Player/PlayerThermalComponent.h"
 #include "Characters/StaminaComponent.h"
 #include "Components/AudioComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -17,6 +18,8 @@
 #include "Items/InventorySystemComponent.h"
 #include "Objects/Atmosphere/DecompressionSubsystem.h"
 #include "Objects/Atmosphere/OxygenVolume.h"
+#include "Objects/DestructibleCabinet.h"
+#include "Perception/AISense_Hearing.h"
 #include "SoundSystem/GameAudioSubsystem.h"
 
 DEFINE_LOG_CATEGORY(LogPlayerBreathing);
@@ -183,6 +186,7 @@ float UPlayerBreathingComponent::GetActivity() const
 	{
 		const FPlayerLadderPose Ladder = Movement->GetLadderPose();
 		if (Ladder.Phase != ELadderPhase::Climb) { return Activity.LadderUp; }
+		if (Movement->IsLadderSprinting()) { return Activity.Run; }
 		return Ladder.Climb.Direction > 0 ? Activity.LadderUp : (Ladder.Climb.Direction < 0 ? Activity.LadderDown : Activity.LadderHang);
 	}
 	case EMovementState::EMS_Downed: return Activity.Downed;
@@ -229,7 +233,7 @@ float UPlayerBreathingComponent::GetLadderBreathRate() const
 	if (Ladder.Phase != ELadderPhase::Climb || Ladder.Climb.Direction <= 0) { return 1.f; }
 	// The pull is strongest at this share of a step.
 	constexpr float Pull = 0.25f;
-	const float Period = Movement->GetLadderSettings().StepUpTime;
+	const float Period = Movement->GetLadderSettings().StepUpTime / FMath::Max(Ladder.StepRate, 1.f);
 	const float NextPull = FMath::Fmod(Pull - Ladder.Climb.Progress + 1.f, 1.f) * Period;
 	const float TimeToExhale = State.InhaleRatio * 60.f / FMath::Max(State.GetBreathsPerMinute(Settings), 1.f);
 	return FPlayerBreathState::GetAlignRate(TimeToExhale, NextPull, Period, Settings.Activity.LadderAlign);
@@ -249,6 +253,9 @@ void UPlayerBreathingComponent::HandleBreathStep(bool bInhale)
 		bBreathInjured = BreathTier != EPlayerBreathTier::Heavy && (IsDowned() || State.Injury >= Settings.InjuredTimbreThreshold);
 		const UInventorySystemComponent* Inventory = Player->GetInventorySystemComponent();
 		bBreathMask = IsValid(Inventory) && Inventory->IsHeadgearActuallyEquipped() && Cast<AGasMaskItem>(Inventory->GetEquippedHeadgear());
+		const UPlayerThermalComponent* Thermal = Player->GetThermalComponent();
+		// Panting drowns the shivering.
+		BreathShiver = !bBreathMask && BreathTier != EPlayerBreathTier::Heavy && IsValid(Thermal) ? Thermal->GetShiver01() : 0.f;
 		bBreathStarted = true;
 	}
 	else if (!bBreathStarted) { return; }
@@ -258,11 +265,20 @@ void UPlayerBreathingComponent::HandleBreathStep(bool bInhale)
 	Event.Tier = BreathTier;
 	Event.SoundID = GetBreathSound(bInhale);
 	Event.Load = State.Load;
-	Event.Volume = State.GetVolume(Settings, GetStealthScale()) * (bInhale ? Settings.InhaleVolume : Settings.ExhaleVolume);
+	const float Stealth = GetStealthScale();
+	float Volume = State.GetVolume(Settings, Stealth);
+	// Teeth chatter at rest too, where the breath is silent otherwise.
+	if (BreathShiver > 0.f) { Volume = FMath::Max(Volume, Settings.ColdVolume * FMath::Lerp(0.4f, 1.f, BreathShiver) * Stealth); }
+	Event.Volume = Volume * (bInhale ? Settings.InhaleVolume : Settings.ExhaleVolume);
 	if (Settings.bEnableSound && Event.Volume > 0.01f)
 	{
 		const float Pitch = bBreathMask ? FMath::Lerp(Settings.MaskPitch.X, Settings.MaskPitch.Y, State.Load) : 1.f;
 		Event.bPlayed = PlayVoice(Event.SoundID, Voice_Breath, Event.Volume, Pitch);
+	}
+	if (!bInhale && Settings.CabinetNoiseRange > 0.f && Event.Volume > 0.01f && (BreathTier == EPlayerBreathTier::Heavy || bBreathInjured) &&
+		ADestructibleCabinet::FindAt(GetWorld(), Player->GetActorLocation(), 0.f))
+	{
+		UAISense_Hearing::ReportNoiseEvent(this, Player->GetActorLocation(), 1.f, Player, Settings.CabinetNoiseRange, TEXT("Breath"));
 	}
 	UE_LOG(LogPlayerBreathing, Verbose, TEXT("%s %s load=%.2f volume=%.2f played=%d"), bInhale ? TEXT("In ") : TEXT("Out"),
 		*UEnum::GetValueAsString(Event.SoundID), Event.Load, Event.Volume, Event.bPlayed);
@@ -272,6 +288,7 @@ void UPlayerBreathingComponent::HandleBreathStep(bool bInhale)
 ESoundID UPlayerBreathingComponent::GetBreathSound(bool bInhale) const
 {
 	if (bBreathMask) { return bInhale ? ESoundID::Player_Breath_Mask_In : ESoundID::Player_Breath_Mask_Out; }
+	if (BreathShiver > 0.f) { return bInhale ? ESoundID::Player_Breath_Cold_In : ESoundID::Player_Breath_Cold_Out; }
 	if (bBreathInjured) { return bInhale ? ESoundID::Player_Breath_Injured_In : ESoundID::Player_Breath_Injured_Out; }
 	switch (BreathTier)
 	{
@@ -311,6 +328,14 @@ bool UPlayerBreathingComponent::IsVoiceActive(int32 AbovePriority) const
 	return VoicePriority > AbovePriority && IsValid(VoiceComponent) && VoiceComponent->IsPlaying();
 }
 
+void UPlayerBreathingComponent::NotifyGasJet()
+{
+	if (!Player || Player->IsDead() || !GetWorld()) { return; }
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now >= NextHurtTime && PlayVoice(ESoundID::Player_Hurt, Voice_Hurt)) { NextHurtTime = Now + Settings.HurtInterval; }
+	NextCoughTime = FMath::Max(NextCoughTime, Now + Settings.CoughAfterGasJet);
+}
+
 void UPlayerBreathingComponent::NotifyDamage(const FDamageParams& AppliedDamage)
 {
 	if (!Player || Player->IsDead() || !GetWorld() || AppliedDamage.DamageAmount <= 0.f) { return; }
@@ -328,6 +353,7 @@ void UPlayerBreathingComponent::NotifyDamage(const FDamageParams& AppliedDamage)
 	case EGameDamageType::Melee:
 	case EGameDamageType::Explosion:
 	case EGameDamageType::Charge:
+	case EGameDamageType::Electric:
 		if (Now >= NextHurtTime && PlayVoice(ESoundID::Player_Hurt, Voice_Hurt)) { NextHurtTime = Now + Settings.HurtInterval; }
 		break;
 	default:

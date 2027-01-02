@@ -78,10 +78,14 @@ namespace
 
 ADestructibleElevator::ADestructibleElevator()
 {
+	bRepairable = true;
+	RepairSettings = FRepairSettings(5.f, 1, 12.f, 3);
 	PrimaryActorTick.bCanEverTick = true;
 	// Before the player's movement (TG_DuringPhysics), which then finds the cab floor in its new place.
 	PrimaryActorTick.TickGroup = TG_PrePhysics;
 
+	// The way out must not burn down.
+	bCanBurn = false;
 	MaxHealth = 1000.f;
 	ButtonClass = AElevatorButton::StaticClass();
 
@@ -918,6 +922,20 @@ void ADestructibleElevator::RestoreDestructibleObject()
 	Super::RestoreDestructibleObject();
 	UpdatePlaceholderParts();
 	if (bWasOut && !IsOutOfService()) HandleBackInService();
+}
+
+FVector ADestructibleElevator::GetRepairPoint(const FVector& ViewLocation) const
+{
+	FVector Best = CabPanel->GetComponentLocation();
+	for (const FElevatorFloor& Floor : Floors)
+	{
+		const USceneComponent* Panel = IsValid(Floor.LandingDoor) ? Floor.LandingDoor->GetHallPanel() : nullptr;
+		if (Panel && FVector::DistSquared(Panel->GetComponentLocation(), ViewLocation) < FVector::DistSquared(Best, ViewLocation))
+		{
+			Best = Panel->GetComponentLocation();
+		}
+	}
+	return Best;
 }
 
 void ADestructibleElevator::HandleOutOfService()

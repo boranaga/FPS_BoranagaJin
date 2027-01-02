@@ -45,6 +45,11 @@ void AWeaponAttachmentItem::DetachFromWeapon()
     OnMountPresentationChanged();
 }
 
+FText AWeaponAttachmentItem::GetItemDisplayName() const
+{
+    return ItemID.IsNone() ? Super::GetItemDisplayName() : FText::FromString(FName::NameToDisplayString(ItemID.ToString(), false));
+}
+
 void AWeaponAttachmentItem::OnActivateFromPool()
 {
     Super::OnActivateFromPool();

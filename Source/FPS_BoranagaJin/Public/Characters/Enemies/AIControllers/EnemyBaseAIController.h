@@ -41,6 +41,10 @@ protected:
     virtual void OnUnPossess() override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
     virtual void OnMoveCompleted(FAIRequestID RequestID, const FPathFollowingResult& Result) override;
+public:
+    /** Fails while the Enemy is on a ladder: its state asks again on the floor. */
+    virtual FPathFollowingRequestResult MoveTo(const FAIMoveRequest& MoveRequest, FNavPathSharedPtr* OutPath = nullptr) override;
+protected:
 
 private:
     UPROPERTY(VisibleAnywhere, Category = "AI - Components")
@@ -60,6 +64,7 @@ private:
     void PollGasFilteredSight();
     /** Raw Sight remains owned by AIPerception; this cache tracks only gas occlusion. */
     TSet<TWeakObjectPtr<AActor>> GasBlockedSightActors;
+    bool IsBlinded() const;
     bool IsSightBlockedByGas(AActor* Actor) const;
     bool bObservationEnabled = false;
     UPROPERTY(EditAnywhere, Category = "Perception - Gas", meta = (ClampMin = "0.01"))
@@ -92,6 +97,8 @@ private:
     void StartLightObservation();
     void StopLightObservation();
     void PollVisiblePlayerLights();
+    /** Glow sticks that this Enemy has not seen before. */
+    void PollChemLights(class UEnemyStateMachineComponent& SM);
     bool CanObserveLightPoint(const FVector& EyeLocation,
         const FVector& Point, const AActor* Emitter, const AActor* Player,
         const AActor* SurfaceActor = nullptr,
@@ -180,7 +187,7 @@ public:
     /** Complete paths only, and stops within AcceptanceRadius of the exact point (no agent radius added). */
     bool MoveToExactLocationPoint(const FVector& Location, float AcceptanceRadius = 30.f);
     /** Returns the move request id (invalid when no ground point or path was found). */
-    FAIRequestID MoveToLocationPoint_Upgrade(const FVector& Location, float AcceptanceRadius = 50.f);
+    FAIRequestID MoveToLocationPoint_Upgrade(const FVector& Location, float AcceptanceRadius = 50.f, bool bExact = false);
     FOnEnemyLocationMoveFinished OnLocationMoveFinished;
     void StopAIMovement();
     void DisablePerception();

@@ -9,6 +9,49 @@
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Application/NavigationConfig.h"
+#include "Blueprint/WidgetTree.h"
+#include "Components/BackgroundBlur.h"
+#include "Components/BackgroundBlurSlot.h"
+#include "Components/Border.h"
+#include "Components/CanvasPanel.h"
+#include "Components/CanvasPanelSlot.h"
+
+bool UPlayerDisplayWidget::Initialize()
+{
+    if (!Super::Initialize()) return false;
+    UCanvasPanel* Root = WidgetTree ? Cast<UCanvasPanel>(WidgetTree->RootWidget) : nullptr;
+    if (IsDesignTime() || !Root) return true;
+
+    BackgroundBlur = WidgetTree->ConstructWidget<UBackgroundBlur>();
+    BackgroundShade = WidgetTree->ConstructWidget<UBorder>();
+    // Drops on the background still have to reach this widget.
+    BackgroundBlur->SetVisibility(ESlateVisibility::HitTestInvisible);
+    UBackgroundBlurSlot* ShadeSlot = Cast<UBackgroundBlurSlot>(BackgroundBlur->AddChild(BackgroundShade));
+    ShadeSlot->SetPadding(FMargin(0.f));
+    ShadeSlot->SetHorizontalAlignment(HAlign_Fill);
+    ShadeSlot->SetVerticalAlignment(VAlign_Fill);
+    UCanvasPanelSlot* BlurSlot = Root->AddChildToCanvas(BackgroundBlur);
+    BlurSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+    BlurSlot->SetOffsets(FMargin(0.f));
+    BlurSlot->SetZOrder(-1);
+    UpdateBackground();
+    return true;
+}
+
+void UPlayerDisplayWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+    Super::NativeTick(MyGeometry, InDeltaTime);
+    if (OpenTime >= BackgroundFadeTime) return;
+    OpenTime += InDeltaTime;
+    UpdateBackground();
+}
+
+void UPlayerDisplayWidget::UpdateBackground()
+{
+    const float Alpha = BackgroundFadeTime > 0.f ? FMath::Clamp(OpenTime / BackgroundFadeTime, 0.f, 1.f) : 1.f;
+    if (BackgroundBlur) BackgroundBlur->SetBlurStrength(BackgroundBlurStrength * Alpha);
+    if (BackgroundShade) BackgroundShade->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, BackgroundDarkness * Alpha));
+}
 
 void UPlayerDisplayWidget::NativePreConstruct()
 {
@@ -89,11 +132,12 @@ void UPlayerDisplayWidget::ConfigureInventories()
     Configure(PrimaryWeaponInventoryUIWidget, TEXT("PrimaryWeaponInventory"));
     Configure(SecondaryWeaponInventoryUIWidget, TEXT("SecondaryWeaponInventory"));
     Configure(HeadgearInventoryUIWidget, TEXT("HeadgearInventory"));
+    Configure(MeleeWeaponInventoryUIWidget, TEXT("MeleeWeaponInventory"));
 }
 
 void UPlayerDisplayWidget::SetInventoryInteractionEnabled(bool bEnabled)
 {
-    for (UInventoryUIWidget* Inventory : { ItemInventoryUIWidget, PrimaryWeaponInventoryUIWidget, SecondaryWeaponInventoryUIWidget, HeadgearInventoryUIWidget.Get() })
+    for (UInventoryUIWidget* Inventory : { ItemInventoryUIWidget, PrimaryWeaponInventoryUIWidget, SecondaryWeaponInventoryUIWidget, HeadgearInventoryUIWidget.Get(), MeleeWeaponInventoryUIWidget.Get() })
         if (IsValid(Inventory)) Inventory->SetInteractionEnabled(bEnabled);
 }
 
@@ -119,6 +163,8 @@ void UPlayerDisplayWidget::OpenInventory()
 {
     ConfigureInventories();
     bInventoryOpen = true;
+    OpenTime = 0.f;
+    UpdateBackground();
     DisableInventoryTabNavigation();
     SetInventoryInteractionEnabled(true);
     ShowMouseCursor();
@@ -174,9 +220,27 @@ void UPlayerDisplayWidget::CloseActiveItemTool()
 
 bool UPlayerDisplayWidget::IsInventoryPanelPosition(const FVector2D& ScreenPosition) const
 {
-    for (const UInventoryUIWidget* Inventory : { ItemInventoryUIWidget, PrimaryWeaponInventoryUIWidget, SecondaryWeaponInventoryUIWidget, HeadgearInventoryUIWidget.Get() })
+    for (const UInventoryUIWidget* Inventory : { ItemInventoryUIWidget, PrimaryWeaponInventoryUIWidget, SecondaryWeaponInventoryUIWidget, HeadgearInventoryUIWidget.Get(), MeleeWeaponInventoryUIWidget.Get() })
         if (IsValid(Inventory) && Inventory->IsScreenPositionInsideInventory(ScreenPosition)) return true;
     return false;
+}
+
+// The game viewport captures the mouse for a button it receives, and the captured mouse turns the camera and uses the held item.
+// Other buttons still reach the game, because a player can bind the inventory key to them.
+static bool IsBackgroundClick(const FPointerEvent& Event)
+{
+    const FKey Button = Event.GetEffectingButton();
+    return Button == EKeys::LeftMouseButton || Button == EKeys::RightMouseButton || Button == EKeys::MiddleMouseButton;
+}
+
+FReply UPlayerDisplayWidget::NativeOnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+    return IsInventoryOpen() && IsBackgroundClick(Event) ? FReply::Handled() : Super::NativeOnMouseButtonDown(Geometry, Event);
+}
+
+FReply UPlayerDisplayWidget::NativeOnMouseButtonDoubleClick(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+    return IsInventoryOpen() && IsBackgroundClick(Event) ? FReply::Handled() : Super::NativeOnMouseButtonDoubleClick(Geometry, Event);
 }
 
 bool UPlayerDisplayWidget::NativeOnDrop(const FGeometry& Geometry, const FDragDropEvent& Event, UDragDropOperation* InOperation)
@@ -184,12 +248,19 @@ bool UPlayerDisplayWidget::NativeOnDrop(const FGeometry& Geometry, const FDragDr
     auto* Operation = Cast<UInventoryDragDropOperation>(InOperation);
     if (!Operation) return Super::NativeOnDrop(Geometry, Event, InOperation);
     UInventoryUIWidget* Source = Operation->GetSourceInventory();
-    if (!Operation->IsAttachmentDrag() && IsInventoryOpen() && bAllowDropOnInventoryBackground &&
+    if (IsInventoryOpen() && bAllowDropOnInventoryBackground &&
         IsValid(Source) && Source->GetOwnerDisplay() == this &&
         Event.GetEffectingButton() == EKeys::LeftMouseButton &&
         !IsInventoryPanelPosition(Event.GetScreenSpacePosition()) && Operation->TryConsume())
     {
-        Source->RequestDropInventorySlot(Operation->FromIndex);
+        if (Operation->IsAttachmentDrag())
+        {
+            OnWeaponAttachmentDropRequested.Broadcast(Source->InventoryName, Operation->FromIndex, Operation->GetSourceAttachmentSlot());
+        }
+        else
+        {
+            Source->RequestDropInventorySlot(Operation->FromIndex);
+        }
     }
     Operation->Invalidate();
     return true;
@@ -202,6 +273,19 @@ void UPlayerDisplayWidget::RequestWeaponAttachmentTransfer(const UInventoryUIWid
         (&WeaponInventory == PrimaryWeaponInventoryUIWidget || &WeaponInventory == SecondaryWeaponInventoryUIWidget))
     {
         OnWeaponAttachmentTransferRequested.Broadcast(WeaponInventory.InventoryName, WeaponIndex, SlotType, ItemIndex, bAttach);
+    }
+}
+
+void UPlayerDisplayWidget::RequestWeaponAttachmentMove(const UInventoryUIWidget& From, int32 FromIndex, EWeaponAttachmentSlot FromSlot,
+    const UInventoryUIWidget& To, int32 ToIndex, EWeaponAttachmentSlot ToSlot)
+{
+    const auto IsWeaponInventory = [this](const UInventoryUIWidget& Inventory)
+    {
+        return &Inventory == PrimaryWeaponInventoryUIWidget || &Inventory == SecondaryWeaponInventoryUIWidget;
+    };
+    if (IsInventoryOpen() && IsWeaponInventory(From) && IsWeaponInventory(To))
+    {
+        OnWeaponAttachmentMoveRequested.Broadcast(From.InventoryName, FromIndex, FromSlot, To.InventoryName, ToIndex, ToSlot);
     }
 }
 
@@ -277,6 +361,16 @@ void UPlayerDisplayWidget::UpdateSecondaryWeaponInventorySlots(const TArray<FInv
         SecondaryWeaponInventoryUIWidget->InventoryName = TEXT("SecondaryWeaponInventory");
         SecondaryWeaponInventoryUIWidget->SetOwnerDisplay(this);
         SecondaryWeaponInventoryUIWidget->UpdateInventorySlots(Inventory);
+    }
+}
+
+void UPlayerDisplayWidget::UpdateMeleeWeaponInventorySlots(const TArray<FInventorySlot>& Inventory)
+{
+    if (IsValid(MeleeWeaponInventoryUIWidget))
+    {
+        MeleeWeaponInventoryUIWidget->InventoryName = TEXT("MeleeWeaponInventory");
+        MeleeWeaponInventoryUIWidget->SetOwnerDisplay(this);
+        MeleeWeaponInventoryUIWidget->UpdateInventorySlots(Inventory);
     }
 }
 

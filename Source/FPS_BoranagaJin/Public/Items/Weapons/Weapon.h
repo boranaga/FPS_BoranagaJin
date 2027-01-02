@@ -29,6 +29,8 @@ class ACharacterPlayer;
 class AProjectileShell;
 class AProjectile;
 class AWeaponAttachmentItem;
+class AWeaponSuppressorAttachmentItem;
+class AWeaponOpticAttachmentItem;
 class UWeaponInventorySlotWidget;
 
 class UAmmoCounterWidget;
@@ -97,25 +99,48 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Weapon|Attachments")
 	bool IsAttachmentSlotEnabled(EWeaponAttachmentSlot SlotType) const;
 	bool TryToggleMountedLight();
+	/** The battery of the mounted light. So the inventory can swap it without taking the light off. */
+	virtual bool NeedsBatteryReplacement() const override;
+	virtual bool ReplaceBatteryByCharge(float NewBatteryCharge) override;
 
 	UFUNCTION(BlueprintPure, Category = "Weapon|Attachments")
 	AWeaponAttachmentItem* GetMountedAttachment(EWeaponAttachmentSlot SlotType) const;
 
 	TSubclassOf<UWeaponInventorySlotWidget> GetInventorySlotWidgetOverride() const;
 
+	/** nullptr without a suppressor in the Muzzle slot. */
+	const AWeaponSuppressorAttachmentItem* GetMountedSuppressor() const;
+	/** nullptr without a sight or scope in the Optic slot. */
+	const AWeaponOpticAttachmentItem* GetMountedOptic() const;
+	/** The point to look through: the mounted optic, else the Aim socket. False = the weapon has neither. */
+	bool GetSightTransform(FTransform& OutTransform) const;
+
 	virtual bool WriteItemSaveData(FItemInstanceSaveData& OutSaveData) override;
 	virtual bool LoadItemSaveData(const FItemInstanceSaveData& SaveData) override;
 
 private:
 	friend class UInventorySystemComponent;
+	/** The slot, the item type and the socket fit. Does not look at what is mounted now. */
+	bool CanMountAttachment(EWeaponAttachmentSlot SlotType, const AWeaponAttachmentItem* Item) const;
 	bool TryMountAttachment(EWeaponAttachmentSlot SlotType, AWeaponAttachmentItem* Item);
 	AWeaponAttachmentItem* RemoveAttachment(EWeaponAttachmentSlot SlotType);
 	void ReleaseAttachments();
 	void RefreshAttachmentPresentation();
+	/** The optic changes the sight, the zoom and what the right mouse button does. */
+	void HandleOpticChanged();
+	void RefreshBuiltInSight();
 
 	// Keys enable slots. None as a socket name mounts directly on WeaponMesh.
 	UPROPERTY(EditDefaultsOnly, Category = "Weapon|Attachments")
 	TMap<EWeaponAttachmentSlot, FName> AttachmentSockets;
+
+	/** Optics with a higher magnification do not fit on this weapon. 1 = red dot sight only. */
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon|Attachments", meta = (ClampMin = "1.0"))
+	float MaxOpticMagnification = 1.f;
+
+	/** Names of components that make room for an optic, like the built-in sight of the rifle. */
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon|Attachments")
+	TArray<FName> ComponentsHiddenByOptic;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Weapon|Attachments")
 	TSubclassOf<UWeaponInventorySlotWidget> InventorySlotWidgetOverride;
@@ -476,6 +501,9 @@ public:
 protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Audio")
 	USoundBase* ChargeSound = nullptr;
+	/** The trigger of a gun without ammo. Only the player hears it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Audio")
+	TObjectPtr<USoundBase> DryFireSound;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Audio")
 	UAudioComponent* WeaponAudioComponent = nullptr;
 
@@ -487,7 +515,7 @@ protected:
 
 	/** Combat noise sent once per actual shot through EnemyCombatNoiseLibrary. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|AI|CombatNoise", meta = (ClampMin = "0.0"))
-	float FiringSoundLoudness = 2.0f;
+	float FiringSoundLoudness = 2.5f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|AI|CombatNoise", meta = (ClampMin = "0.0"))
 	float FiringSoundRange = 3000.f;
@@ -495,6 +523,8 @@ protected:
 
 	void ReportReloadingSoundToAI();
 	void ReportFiringSoundToAI();
+	/** Quieter and muffled with a suppressor. */
+	void PlayFireSound(USoundBase* FireSound);
 #pragma endregion
 
 #pragma region Niagara
@@ -662,7 +692,7 @@ public:
 	virtual void ReloadingEnd() override;
 
 	int32 GetLeftAmmoInCurrentMag() const { return LeftAmmoInCurrMag; }
-	int32 GetMaxAmmoPerMag() { return MaxAmmoPerMag; }
+	int32 GetMaxAmmoPerMag() const { return MaxAmmoPerMag; }
 #pragma endregion
 
 #pragma region UI
@@ -701,6 +731,15 @@ protected:
 	void HandleSingleFire(bool bIsLeftInput = true, bool bSingleProjectile = true, int32 NumPenetrable = 0);
 	void HandleBurstFire(bool bIsLeftInput = true, bool bSingleProjectile = true, int32 NumPenetrable = 0);
 	void HandleFullAutoFire();
+
+	/** Pulls the trigger of a gun that has no ammo left: a click and the flash of the quick slot, once for each press.
+	 *  @return true if there is nothing to shoot and nothing to reload, so the caller must not fire. */
+	bool TryDryFire(const FWeaponFireParams& FireData);
+private:
+	/** Inputs that are held come every frame. */
+	uint64 LastDryFireFrame = 0;
+	/** The last shot of a magazine must not hide the click when the button stays down. */
+	double DryFireAllowedAt = 0.0;
 #pragma endregion
 
 #pragma region Fire Mode - Single Shot

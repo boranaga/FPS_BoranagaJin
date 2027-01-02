@@ -37,6 +37,7 @@ bool FGameSettingsValuesTest::RunTest(const FString& Parameters)
 	Settings->CrosshairColor = 99;
 	Settings->ColorVisionMode = -1;
 	Settings->AimMode = static_cast<EHoldToggleMode>(7);
+	Settings->ThrowableWheelInput = static_cast<EThrowableWheelInputMode>(7);
 	Settings->ValidateSettings();
 	TestEqual(TEXT("FOV 최댓값"), Settings->FieldOfView, 110.f);
 	TestEqual(TEXT("NaN 감도는 기본값"), Settings->MouseSensitivity, 1.f);
@@ -45,6 +46,7 @@ bool FGameSettingsValuesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("조준점 색상 범위"), Settings->CrosshairColor, UFPSGameUserSettings::GetCrosshairColors().Num());
 	TestEqual(TEXT("색각 보정 범위"), Settings->ColorVisionMode, 0);
 	TestTrue(TEXT("알 수 없는 조준 방식은 누르고 있기"), Settings->AimMode == EHoldToggleMode::Hold);
+	TestTrue(TEXT("알 수 없는 휠 선택 방식은 마우스 방향"), Settings->ThrowableWheelInput == EThrowableWheelInputMode::MouseDirection);
 
 	// 감도
 	Settings->SetToDefaults();
@@ -56,7 +58,16 @@ bool FGameSettingsValuesTest::RunTest(const FString& Parameters)
 	Settings->MouseYScale = 2.f;
 	TestTrue(TEXT("조준 배율, 확대 비율, 반전"), Settings->GetLookScale(0.5f, 1.f).Equals(FVector2D(0.25f, -0.5f)));
 	TestTrue(TEXT("조준 배율은 조준할 때만"), Settings->GetLookScale(1.f, 0.f).Equals(FVector2D(1.f, -2.f)));
+	Settings->Scope2xSensitivityMultiplier = 0.8f;
+	Settings->Scope4xSensitivityMultiplier = 1.f;
+	Settings->Scope8xSensitivityMultiplier = 2.f;
+	TestTrue(TEXT("레드도트는 일반 조준 배율"), Settings->GetLookScale(1.f, 1.f, 1.f).Equals(FVector2D(0.5f, -1.f)));
+	TestTrue(TEXT("2배율"), Settings->GetLookScale(1.f, 1.f, 2.f).Equals(FVector2D(0.4f, -0.8f)));
+	TestTrue(TEXT("4배율"), Settings->GetLookScale(1.f, 1.f, 4.f).Equals(FVector2D(0.25f, -0.5f)));
+	TestTrue(TEXT("8배율"), Settings->GetLookScale(1.f, 1.f, 8.f).Equals(FVector2D(0.25f, -0.5f)));
+	TestTrue(TEXT("조준경 배율도 조준할 때만"), Settings->GetLookScale(1.f, 0.f, 8.f).Equals(FVector2D(1.f, -2.f)));
 	Settings->bAdsFovCompensation = false;
+	TestTrue(TEXT("보정을 꺼도 조준경 배율은 적용"), Settings->GetLookScale(1.f, 1.f, 8.f).Equals(FVector2D(2.f, -4.f)));
 	TestTrue(TEXT("보정 끔"), Settings->GetLookScale(0.5f, 0.f).Equals(FVector2D(1.f, -2.f)));
 
 	TestEqual(TEXT("음량 0"), UFPSGameUserSettings::VolumeToGain(0.f), 0.f);

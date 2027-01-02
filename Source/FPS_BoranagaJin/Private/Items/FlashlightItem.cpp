@@ -26,6 +26,7 @@ AFlashlightItem::AFlashlightItem()
 	FlashlightLight = CreateDefaultSubobject<USpotLightComponent>(TEXT("FlashlightLight"));
 
 	ItemName = EItemName::ItemName_FlashLight;
+	bIsStackable = false;
 
 	if (ItemMesh)
 	{
@@ -602,12 +603,6 @@ EFlashlightBatteryState AFlashlightItem::GetBatteryState() const
 {
 	if (!HasBatteryCharge()) { return EFlashlightBatteryState::Depleted; }
 	return GetBatteryPercent() <= LowBatteryPercent ? EFlashlightBatteryState::Low : EFlashlightBatteryState::Normal;
-}
-
-bool AFlashlightItem::HasSpareBattery() const
-{
-	const UInventorySystemComponent* Inventory = IsValid(Character) ? Character->GetInventorySystemComponent() : nullptr;
-	return IsValid(Inventory) && Inventory->HasFlashlightBattery();
 }
 
 void AFlashlightItem::NotifyBatteryStateChanged() const

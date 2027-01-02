@@ -36,7 +36,7 @@ float FEnemyUtilityEvaluator::BaseUtility(EEnemyStrategy Strategy, const FEnemyD
 bool FEnemyUtilityEvaluator::IsStealthStrategy(EEnemyStrategy Strategy)
 {
 	return Strategy == EEnemyStrategy::Observe || Strategy == EEnemyStrategy::Stalk ||
-		Strategy == EEnemyStrategy::Ambush;
+		Strategy == EEnemyStrategy::Ambush || Strategy == EEnemyStrategy::Creep;
 }
 
 const TCHAR* FEnemyUtilityEvaluator::CheckRequirements(EEnemyStrategy Strategy,
@@ -47,6 +47,7 @@ const TCHAR* FEnemyUtilityEvaluator::CheckRequirements(EEnemyStrategy Strategy,
 		if (!Settings.bEnableDeceiveStrategies) { return TEXT("deceive off"); }
 		if (Context.bImmediateDanger) { return TEXT("danger"); }
 		if (Context.bCanAttack) { return TEXT("attack range"); }
+		if (Context.bPlayerInLight) { return TEXT("player in light"); }
 	}
 
 	if (IsStealthStrategy(Strategy))
@@ -76,12 +77,21 @@ const TCHAR* FEnemyUtilityEvaluator::CheckRequirements(EEnemyStrategy Strategy,
 		if (!Context.bHasLastVisualMemory) { return TEXT("never seen"); }
 		return Context.SelfStamina01 < 0.2f ? TEXT("stamina") : nullptr;
 
+	case EEnemyStrategy::Creep:
+		if (!Settings.bEnableCreep) { return TEXT("creep off"); }
+		if (!Context.bSightConfirmed) { return TEXT("no contact"); }
+		if (Context.bPlayerInLight) { return TEXT("player in light"); }
+		if (Context.DistanceToTargetCm < Settings.CreepMinStartDistance || Context.DistanceToTargetCm > Settings.CreepMaxStartDistance) { return TEXT("distance"); }
+		return Context.SelfStamina01 < 0.2f ? TEXT("stamina") : nullptr;
+
 	case EEnemyStrategy::Ambush:
 		if (!Context.bHasAmbushCandidate) { return TEXT("no ambush point"); }
 		return Context.ExpectedEncounter01 <= 0.f ? TEXT("no expected encounter") : nullptr;
 
 	case EEnemyStrategy::DirectEngage:
 		if (!Context.bSightConfirmed && !Context.bHasLastVisualMemory) { return TEXT("no target"); }
+		// The edge of the light is not safe.
+		if (Context.bPlayerInLight && !Context.bCanAttack) { return TEXT("player in light"); }
 		return Context.bChaseAllowed ? nullptr : TEXT("exhausted");
 
 	case EEnemyStrategy::GenuineRetreat:
@@ -155,7 +165,7 @@ FEnemyDecisionResult FEnemyUtilityEvaluator::Evaluate(const FEnemyDecisionContex
 		FEnemyStrategyScore& Score = Result.Scores.AddDefaulted_GetRef();
 		Score.Strategy = Strategy;
 
-		if (!(CandidateMask & Bit(Strategy)))
+		if (!(CandidateMask & Bit(Strategy)) || Strategy == EEnemyStrategy::Creep)
 		{
 			Score.bExcluded = true;
 			Score.ExcludedReason = TEXT("not offered");

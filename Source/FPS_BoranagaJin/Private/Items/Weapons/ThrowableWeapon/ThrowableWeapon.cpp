@@ -32,6 +32,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Components/SphereComponent.h"
 #include "CollisionQueryParams.h"
+#include "UObject/ConstructorHelpers.h"
 
 AThrowableWeapon::AThrowableWeapon()
 {
@@ -50,6 +51,9 @@ AThrowableWeapon::AThrowableWeapon()
 	HandMesh->SetVisibility(false);
 
 	//---------------------------------------------------------------------------------
+
+	static ConstructorHelpers::FObjectFinder<USoundBase> EmptyThrowFinder(TEXT("/Game/BORANAGA/Sound/Throwable/Clips/SW_Throwable_Empty.SW_Throwable_Empty"));
+	EmptyThrowSound = EmptyThrowFinder.Object;
 
 	bIsWeapon = true;
 	bIsStackable = false;
@@ -317,123 +321,6 @@ void AThrowableWeapon::LoadData()
 	DownwardPitchOffset = WeaponData->DownwardPitchOffset;
 }
 
-void AThrowableWeapon::LoadDataPost()
-{
-	if (WeaponDataTable.IsNull() || WeaponRowName.IsNone()) return;
-	LoadedWeaponTable = WeaponDataTable.LoadSynchronous();
-	if (!LoadedWeaponTable) return;
-
-	FThrowableWeaponData* WeaponData = LoadedWeaponTable->FindRow<FThrowableWeaponData>(WeaponRowName, TEXT("LoadWeaponData"));
-	if (!WeaponData) return;
-	if (!WeaponData->ThrowableWeaponPDA.IsValid()) return;
-
-	UAssetManager& AM = UAssetManager::Get();
-
-	TSharedPtr<FStreamableHandle> H = AM.LoadPrimaryAsset(WeaponData->ThrowableWeaponPDA);
-	if (H.IsValid()) { H->WaitUntilComplete(); }
-
-	auto* Obj = UAssetManager::Get().GetPrimaryAssetObject(WeaponData->ThrowableWeaponPDA);
-	UThrowableWeaponPrimaryDataAsset* Def = Cast<UThrowableWeaponPrimaryDataAsset>(Obj);
-	if (!Def) return;
-
-	FireData.ProjectileClass = Def->ProjectileClass.LoadSynchronous();
-
-	TArray<FSoftObjectPath> Paths;
-	auto Push = [&Paths](const FSoftObjectPath& P) {if (P.IsValid()) Paths.Add(P); };
-
-	// <Effects>
-	Push(Def->FireEffect.ToSoftObjectPath());
-	Push(Def->ChargeEffect.ToSoftObjectPath());
-
-	// <Sound>
-	Push(Def->FireSound.ToSoftObjectPath());
-	Push(Def->ChargeSound.ToSoftObjectPath());
-
-	if (Paths.Num() > 0)
-	{
-		auto& SM = UAssetManager::GetStreamableManager();
-		TWeakObjectPtr <AThrowableWeapon > WeakThis(this);
-
-		WeaponAssetsHandle = SM.RequestAsyncLoad(
-			Paths,
-			FStreamableDelegate::CreateWeakLambda(this, [this, WeakThis, Def]() {
-				if (!WeakThis.IsValid()) return;
-
-				FireData.MuzzleFireEffect = Def->FireEffect.Get();
-				ChargeEffect = Def->ChargeEffect.Get();
-				FireData.FireSound = Def->FireSound.Get();
-				ChargeSound = Def->ChargeSound.Get();
-
-				bWeaponAssetsReady = true;
-				//UE_LOG(LogTemp, Warning, TEXT("AsyncLoad Weapon Data Complete!"));
-				WeaponAssetsHandle.Reset();
-				}));
-	}
-	else
-	{
-		bWeaponAssetsReady = true;
-	}
-
-	//-------------------------------------
-	// <WeaponSocket>
-	WeaponSocketName = WeaponData->WeaponSocket;
-	bIsTwoHandedWeapon = WeaponData->bIsTwoHandedWeapon;
-
-	// <Action>
-	LeftMouseAction = WeaponData->LeftMouseAction;
-	RightMouseAction = WeaponData->RightMouseAction;
-
-	// <Effect>
-	ChargeEffectLocation = WeaponData->ChargeEffectLocation;
-	ChargeEffectRotation = WeaponData->ChargeEffectRotation;
-	ChargeEffenctScale = WeaponData->ChargeEffenctScale;
-
-	// <Reload>
-	ReloadingTime = WeaponData->ReloadingTime;
-	MaxAmmo = FMath::Max(0, WeaponData->MaxAmmo);
-	FireData.AmmoCost = WeaponData->AmmoConsumedPerShot;
-
-	// <HitScan>
-	bIsHitScan = WeaponData->bIsHitScan;
-
-	// <SingleShot>
-	SingleShotDelay = WeaponData->SingleShotDelay;
-
-	// <BurstShot>
-	BurstShotDelay = WeaponData->BurstShotDelay;
-	BurstShotFireRate = WeaponData->BurstShotFireRate;
-	BurstShotCount = WeaponData->BurstShotCount;
-
-	// <Animation>
-	RightHandSocketTransform_Default = WeaponData->RightHandSocketTransform_Idle;
-	RightHandSocketTransform_Crouch = WeaponData->RightHandSocketTransform_Crouch;
-	RightHandSocketTransform_Aim_Default = WeaponData->RightHandSocketTransform_Aim_Idle;
-	RightHandSocketTransform_Aim_Crouch = WeaponData->RightHandSocketTransform_Aim_Crouch;
-
-	// <Camera Shake>
-	ChargingCameraShakeClass = WeaponData->ChargingCameraShakeClass;
-
-	FireData.CamShake = WeaponData->FiringCameraShakeClass;
-
-	// <Charging>
-	bAutoFireAtMaxChargeTime = WeaponData->bAutoFireAtMaxChargeTime;
-	ChargeTimeThreshold = WeaponData->ChargeTimeThreshold;
-	MaxChargeTime = WeaponData->MaxChargeTime;
-	ChargingAdditionalDamageBase = WeaponData->ChargingAdditionalDamageBase;
-
-	// <Penetration>
-	MaxPenetrableObjectsNum = WeaponData->MaxPenetrableObjectsNum;
-
-
-	// <Throw>
-	ThrowReleaseDelay = WeaponData->ThrowReleaseDelay;
-	ThrowAnimationDuration = WeaponData->ThrowAnimationDuration;
-	UpwardThrowStrength = WeaponData->UpwardThrowStrength;
-	UpwardPitchOffset = WeaponData->UpwardPitchOffset;
-	DownwardThrowStrength = WeaponData->DownwardThrowStrength;
-	DownwardPitchOffset = WeaponData->DownwardPitchOffset;
-}
-
 void AThrowableWeapon::OnActivateFromPool()
 {
 	Super::OnActivateFromPool();
@@ -464,7 +351,7 @@ void AThrowableWeapon::OnDeactivateToPool()
 	if (UWorld* World = GetWorld())
 	{
 		auto& Timers = World->GetTimerManager();
-		for (FTimerHandle* Handle : { &SwitchingTimer, &ReloadingTimer, &SingleShotTimer, &BurstShotTimer, &ChargingTimer, &FuseTimerHandle })
+		for (FTimerHandle* Handle : { &SwitchingTimer, &ReloadingTimer, &SingleShotTimer, &BurstShotTimer, &ChargingTimer })
 			Timers.ClearTimer(*Handle);
 	}
 	ResetInputActionBinding();
@@ -526,7 +413,7 @@ void AThrowableWeapon::DetachItemFromPlayer()
 
 void AThrowableWeapon::Equip(ACharacterPlayer* TargetCharacter)
 {
-	UE_LOG(LogTemp, Error, TEXT("void AThrowableWeapon::Equip(ACharacterPlayer* TargetCharacter)"));
+	UE_LOG(LogTemp, Verbose, TEXT("void AThrowableWeapon::Equip(ACharacterPlayer* TargetCharacter)"));
 
 	if (CurrentState == EThrowableWeaponStateType::Reloading)
 	{
@@ -598,14 +485,14 @@ void AThrowableWeapon::Unequip(ACharacterPlayer* TargetCharacter)
 
 void AThrowableWeapon::OnEquipEnded(ACharacterPlayer* TargetCharacter)
 {
-	UE_LOG(LogTemp, Error, TEXT("void AThrowableWeapon::OnEquipEnded(ACharacterPlayer* TargetCharacter) 1"));
+	UE_LOG(LogTemp, Verbose, TEXT("void AThrowableWeapon::OnEquipEnded(ACharacterPlayer* TargetCharacter) 1"));
 
 	if (!TargetCharacter) { return; }
 
 	SetInputActionBinding();
 	SetState(EThrowableWeaponStateType::Idle);
 
-	UE_LOG(LogTemp, Error, TEXT("void AThrowableWeapon::OnEquipEnded(ACharacterPlayer* TargetCharacter) 2"));
+	UE_LOG(LogTemp, Verbose, TEXT("void AThrowableWeapon::OnEquipEnded(ACharacterPlayer* TargetCharacter) 2"));
 }
 
 void AThrowableWeapon::OnUnequipEnded(ACharacterPlayer* TargetCharacter)
@@ -730,7 +617,7 @@ void AThrowableWeapon::Throw(const FVector& BaseThrowDirection)
 		);
 	}
 
-	UE_LOG(LogTemp, Error, TEXT("void AThrowableWeapon::Throw(const FVector& BaseThrowDirection)"));
+	UE_LOG(LogTemp, Verbose, TEXT("void AThrowableWeapon::Throw(const FVector& BaseThrowDirection)"));
 }
 
 void AThrowableWeapon::ToggleFireMode()
@@ -753,13 +640,13 @@ void AThrowableWeapon::ToggleFireMode()
 	case EThrowableWeaponFireMode::Upward:
 		SetFireMode(EThrowableWeaponFireMode::Downward);
 
-		UE_LOG(LogTemp, Error, TEXT("void AThrowableWeapon::ToggleFireMode() -> Downward"));
+		UE_LOG(LogTemp, Verbose, TEXT("void AThrowableWeapon::ToggleFireMode() -> Downward"));
 		break;
 
 	case EThrowableWeaponFireMode::Downward:
 		SetFireMode(EThrowableWeaponFireMode::Upward);
 
-		UE_LOG(LogTemp, Error, TEXT("void AThrowableWeapon::ToggleFireMode() -> Upward"));
+		UE_LOG(LogTemp, Verbose, TEXT("void AThrowableWeapon::ToggleFireMode() -> Upward"));
 		break;
 
 	default:
@@ -825,7 +712,7 @@ void AThrowableWeapon::ExecuteThrow()
 	FireSingleProjectile(&FireData, PendingThrowDirection, ThrowSpeed);
 	UpdateHandMesh();
 
-	UE_LOG(LogTemp, Error, TEXT("void AThrowableWeapon::ExecuteThrow()"));
+	UE_LOG(LogTemp, Verbose, TEXT("void AThrowableWeapon::ExecuteThrow()"));
 }
 
 void AThrowableWeapon::FinishThrowSequence()
@@ -851,7 +738,7 @@ void AThrowableWeapon::FinishThrowSequence()
 		SetState(EThrowableWeaponStateType::Idle);
 	}
 
-	UE_LOG(LogTemp, Error, TEXT("void AThrowableWeapon::FinishThrowSequence()"));
+	UE_LOG(LogTemp, Verbose, TEXT("void AThrowableWeapon::FinishThrowSequence()"));
 }
 
 void AThrowableWeapon::PlayThrowAnimation()
@@ -1032,12 +919,12 @@ bool AThrowableWeapon::IsHandOpen() const
 bool AThrowableWeapon::IsHandMeshShown() const
 {
 	return CurrentState != EThrowableWeaponStateType::None && CurrentState != EThrowableWeaponStateType::Unequiped
-		&& TotalAmmo > 0 && !IsHandOpen();
+		&& (TotalAmmo > 0 || IsThrowablePaid()) && !IsHandOpen();
 }
 
 bool AThrowableWeapon::IsHandEmpty() const
 {
-	return TotalAmmo <= 0 && !IsHandOpen();
+	return TotalAmmo <= 0 && !IsThrowablePaid() && !IsHandOpen();
 }
 
 FVector AThrowableWeapon::GetLaunchLocation(const FThrowableProjectileTrajectoryPhysics& Physics) const
@@ -1090,20 +977,20 @@ void AThrowableWeapon::StartTrajectoryPreview()
 	if (IsGameplayItemInputBlocked()) return;
 	if (!IsValid(Character) || !Character->IsLocallyControlled())
 	{
-		UE_LOG(LogTemp, Error, TEXT("void AThrowableWeapon::StartTrajectoryPreview() 1"));
+		UE_LOG(LogTemp, Verbose, TEXT("void AThrowableWeapon::StartTrajectoryPreview() 1"));
 		return;
 	}
 
 	UWorld* World = GetWorld();
 	if (!IsValid(World))
 	{
-		UE_LOG(LogTemp, Error, TEXT("void AThrowableWeapon::StartTrajectoryPreview() 2"));
+		UE_LOG(LogTemp, Verbose, TEXT("void AThrowableWeapon::StartTrajectoryPreview() 2"));
 		return;
 	}
 
 	if (!IsValid(TrajectoryIndicator))
 	{
-		UE_LOG(LogTemp, Error, TEXT("void AThrowableWeapon::StartTrajectoryPreview() 3"));
+		UE_LOG(LogTemp, Verbose, TEXT("void AThrowableWeapon::StartTrajectoryPreview() 3"));
 		UClass* IndicatorClass = TrajectoryIndicatorClass ? TrajectoryIndicatorClass.Get() : AThrowableTrajectoryIndicator::StaticClass();
 
 		FActorSpawnParameters SpawnParams;
@@ -1114,7 +1001,7 @@ void AThrowableWeapon::StartTrajectoryPreview()
 		TrajectoryIndicator = World->SpawnActor<AThrowableTrajectoryIndicator>(IndicatorClass, FVector::ZeroVector, FRotator::ZeroRotator, SpawnParams);
 	}
 
-	UE_LOG(LogTemp, Error, TEXT("void AThrowableWeapon::StartTrajectoryPreview() 4"));
+	UE_LOG(LogTemp, Verbose, TEXT("void AThrowableWeapon::StartTrajectoryPreview() 4"));
 
 	TrajectoryRefreshAccumulator = 0.f;
 	UpdateTrajectoryPreview();
@@ -1129,7 +1016,7 @@ void AThrowableWeapon::StopTrajectoryPreview()
 		TrajectoryIndicator->HideTrajectory();
 	}
 
-	UE_LOG(LogTemp, Error, TEXT("void AThrowableWeapon::StopTrajectoryPreview()"));
+	UE_LOG(LogTemp, Verbose, TEXT("void AThrowableWeapon::StopTrajectoryPreview()"));
 }
 
 void AThrowableWeapon::UpdateTrajectoryPreview()
@@ -1159,8 +1046,6 @@ void AThrowableWeapon::UpdateTrajectoryPreview()
 		StopTrajectoryPreview();
 		return;
 	}
-	// -> TODO: DT를 Tick으로 계속 접근하는 것은 좋지 않은듯함. 최초 발생시 값 복사해놓고 사용하는 것이 좋을 것 같음
-
 
 	const FVector StartLocation = GetLaunchLocation(Physics);
 	const FVector AimDirection = Camera->GetForwardVector();
@@ -1481,7 +1366,7 @@ void AThrowableWeapon::ActivateAimUIWidget(bool bFlag)
 	{
 		if (AimUIWidget)
 		{
-			UE_LOG(LogTemp, Error, TEXT("void AThrowableWeapon::ActivateAimUIWidget(bool bFlag): AimUIWidget"));
+			UE_LOG(LogTemp, Verbose, TEXT("void AThrowableWeapon::ActivateAimUIWidget(bool bFlag): AimUIWidget"));
 
 			AimUIWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
 			AimUIWidget->ResetAimUISize();
@@ -1549,6 +1434,7 @@ void AThrowableWeapon::EnterState(EThrowableWeaponStateType NewState)
 	case EThrowableWeaponStateType::Aiming:
 		ActivateAimUIWidget(true);
 		StartTrajectoryPreview();
+		OnAimStarted();
 		break;
 	case EThrowableWeaponStateType::Firing:
 		break;
@@ -1623,120 +1509,24 @@ void AThrowableWeapon::UpdateState(float DeltaTime)
 	}
 }
 
-void AThrowableWeapon::UpdateIdle(float DeltaTime)
-{
-}
-
-void AThrowableWeapon::UpdateAiming(float DeltaTime)
-{
-}
-
-void AThrowableWeapon::UpdateThrown(float DeltaTime)
-{
-}
-
-void AThrowableWeapon::UpdateSwitching(float DeltaTime)
-{
-}
-
-void AThrowableWeapon::OnEnterIdle()
-{
-}
-
-void AThrowableWeapon::OnEnterAiming()
-{
-}
-
-void AThrowableWeapon::OnEnterThrown()
-{
-}
-
-void AThrowableWeapon::StartFuse()
-{
-}
-
-void AThrowableWeapon::OnFuseExpired()
-{
-}
-
-void AThrowableWeapon::ActivateThrowable()
-{
-}
-
-void AThrowableWeapon::ResetThrowable()
-{
-}
-
 void AThrowableWeapon::FireSingleProjectile(FThrowableWeaponFireParams* InFireData, int32 NumPenetrable, float AdditionalDamage)
 {
 	if (IsGameplayItemInputBlocked()) return;
-	// <New>
+	if (CurrentState == EThrowableWeaponStateType::Unequiped || !InFireData || !IsValid(Character)) return;
+	const UCameraComponent* Camera = Character->GetCameraComponent();
+	const AThrowableWeaponProjectile* ProjectileCDO = InFireData->ProjectileClass ? InFireData->ProjectileClass.GetDefaultObject() : nullptr;
+	if (!IsValid(Camera) || !IsValid(ProjectileCDO)) return;
 
-	if (CurrentState == EThrowableWeaponStateType::Unequiped) return;
-	if (!InFireData) return;
-	if (!Character) return;
-	if (Character->GetController() == nullptr) return;
+	// Burst and charge throws use the same launch as a single throw: it is what starts the fuse and the life timer.
+	FThrowableProjectileTrajectoryPhysics Physics;
+	ProjectileCDO->GetTrajectoryPhysics(Physics);
+	PendingThrowStartLocation = GetLaunchLocation(Physics);
+	bPendingThrowStartLocationValid = true;
+	FireSingleProjectile(InFireData, CalculateThrowDirection(Camera->GetForwardVector(), CurrentFireMode),
+		GetThrowStrength(CurrentFireMode), 0, AdditionalDamage);
+	bPendingThrowStartLocationValid = false;
 
-	const auto* Cam = Character->GetCameraComponent();
-	if (!Cam) return;
-
-	if (!HasAmmo(InFireData->AmmoCost) || !InFireData->ProjectileClass || !IsValid(MuzzlePoint) || !IsValid(GetWorld())) return;
-
-	FVector ProjectileStartLocation = Cam->GetComponentLocation();
-	FVector ProjectileDirection = Cam->GetForwardVector();
-
-	if (InFireData->ProjectileClass != nullptr)
-	{
-		const FVector SpawnLocation = ProjectileStartLocation;
-		FVector MuzzleLocation;
-		if (MuzzlePoint)
-		{
-			MuzzleLocation = MuzzlePoint->GetComponentLocation();
-		}
-		else
-		{
-			return;
-		}
-
-		const FRotator SpawnRotation = ProjectileDirection.Rotation();
-
-		UObjectPoolSubsystem* PoolSubsystem = GetWorld()->GetSubsystem<UObjectPoolSubsystem>();
-		if (PoolSubsystem == nullptr) { return; }
-		AThrowableWeaponProjectile* NewProjectile = nullptr;
-		NewProjectile = PoolSubsystem->SpawnFromPool(InFireData->ProjectileClass, SpawnLocation, SpawnRotation);
-		if (!IsValid(NewProjectile)) return;
-		NewProjectile->InitProjectile(Character, this, AdditionalDamage, NumPenetrable, false);
-		ConsumeAmmo(InFireData->AmmoCost);
-
-		NewProjectile->InitProjectileMovement(ProjectileStartLocation, ProjectileDirection, MuzzleLocation);
-
-
-		if (bWeaponAssetsReady)
-		{
-			//TODO: SpawnRotation ����ȭ
-			if (InFireData->MuzzleFireEffect)
-			{
-				UNiagaraFunctionLibrary::SpawnSystemAtLocation(
-					GetWorld(),
-					InFireData->MuzzleFireEffect,
-					MuzzleLocation,
-					SpawnRotation,
-					FVector(1.0f),
-					true, true, ENCPoolMethod::AutoRelease);
-			}
-		}
-	}
-
-	ReportFiringSoundToAI();
-	if (InFireData->FireSound) //TODO: SoundSystem�� ���ս�Ű��
-	{
-		UGameplayStatics::PlaySoundAtLocation(this, InFireData->FireSound, Character->GetActorLocation());
-	}
-
-	StartFireAnimation(AM_Throw_Up_Character);
-
-	// <CamShake>
-	ApplyCameraShake(InFireData->CamShake);
+	if (!GetThrowMotion()) StartFireAnimation(AM_Throw_Up_Character);
 }
 
 void AThrowableWeapon::FireSingleProjectile(FThrowableWeaponFireParams* InFireData, const FVector& ThrowDirection, float ThrowSpeed, int32 NumPenetrable, float AdditionalDamage)
@@ -1794,7 +1584,8 @@ void AThrowableWeapon::FireSingleProjectile(FThrowableWeaponFireParams* InFireDa
 		NewProjectile->DeactivateProjectile();
 		return;
 	}
-	ConsumeAmmo(InFireData->AmmoCost);
+	if (!IsThrowablePaid()) ConsumeAmmo(InFireData->AmmoCost);
+	OnProjectileLaunched(NewProjectile);
 
 	//NewProjectile->InitProjectileMovement(SpawnLocation, NormalizedDirection, SpawnLocation);
 
@@ -1914,6 +1705,7 @@ void AThrowableWeapon::FireSingleHitScan(FThrowableWeaponFireParams* InFireData,
 void AThrowableWeapon::HandleSingleFire(int32 NumPenetrable)
 {
 	if (IsGameplayItemInputBlocked()) return;
+	if (TryThrowWithoutAmmo()) return;
 	if (CurrentState == EThrowableWeaponStateType::Aiming)
 	{
 		// <Old>
@@ -1921,7 +1713,7 @@ void AThrowableWeapon::HandleSingleFire(int32 NumPenetrable)
 		//StartSingleShot(NumPenetrable);
 
 
-		UE_LOG(LogTemp, Error, TEXT("void AThrowableWeapon::HandleSingleFire(int32 NumPenetrable)"));
+		UE_LOG(LogTemp, Verbose, TEXT("void AThrowableWeapon::HandleSingleFire(int32 NumPenetrable)"));
 
 		if (!IsValid(Character)) { return; }
 
@@ -1944,6 +1736,7 @@ void AThrowableWeapon::HandleSingleFire(int32 NumPenetrable)
 void AThrowableWeapon::HandleBurstFire(int32 NumPenetrable)
 {
 	if (IsGameplayItemInputBlocked()) return;
+	if (TryThrowWithoutAmmo()) return;
 	if (CurrentState == EThrowableWeaponStateType::Idle)
 	{
 		SetState(EThrowableWeaponStateType::Firing);
@@ -2002,18 +1795,35 @@ void AThrowableWeapon::EndBurstShot()
 	SetState(EThrowableWeaponStateType::Idle);
 }
 
+bool AThrowableWeapon::TryThrowWithoutAmmo()
+{
+	if (CurrentState != EThrowableWeaponStateType::Idle && CurrentState != EThrowableWeaponStateType::Aiming) return false;
+	if (HasAmmo(FMath::Max(1, FireData.AmmoCost))) return false;
+
+	const bool bHeld = GFrameCounter <= LastEmptyThrowFrame + 1;
+	LastEmptyThrowFrame = GFrameCounter;
+	if (!bHeld && IsValid(Character))
+	{
+		if (EmptyThrowSound) { UGameplayStatics::PlaySoundAtLocation(this, EmptyThrowSound, Character->GetActorLocation()); }
+		Character->OnFireWithoutAmmo.Broadcast();
+	}
+	return true;
+}
+
 void AThrowableWeapon::PrepareToFire()
 {
 	if (IsGameplayItemInputBlocked()) return;
+	// Aiming is the first half of a throw, so it answers as well. An aim that is still up can go down.
+	if (CurrentState == EThrowableWeaponStateType::Idle && TryThrowWithoutAmmo()) return;
 	if (CurrentState == EThrowableWeaponStateType::Idle && HasAmmo(FireData.AmmoCost))
 	{
-		UE_LOG(LogTemp, Error, TEXT("void AThrowableWeapon::PrepareToFire() -> Aim"));
+		UE_LOG(LogTemp, Verbose, TEXT("void AThrowableWeapon::PrepareToFire() -> Aim"));
 
 		SetState(EThrowableWeaponStateType::Aiming);
 	}
 	else if (CurrentState == EThrowableWeaponStateType::Aiming)
 	{
-		UE_LOG(LogTemp, Error, TEXT("void AThrowableWeapon::PrepareToFire() -> Idle"));
+		UE_LOG(LogTemp, Verbose, TEXT("void AThrowableWeapon::PrepareToFire() -> Idle"));
 
 		SetState(EThrowableWeaponStateType::Idle);
 	}
@@ -2022,6 +1832,7 @@ void AThrowableWeapon::PrepareToFire()
 void AThrowableWeapon::StartCharge()
 {
 	if (IsGameplayItemInputBlocked()) return;
+	if (TryThrowWithoutAmmo()) return;
 	if (CurrentState == EThrowableWeaponStateType::Idle)
 	{
 		SetState(EThrowableWeaponStateType::Charging);
@@ -2162,12 +1973,12 @@ void AThrowableWeapon::ReloadAmmo()
 
 bool AThrowableWeapon::HasAmmo()
 {
-	return TotalAmmo > 0;
+	return TotalAmmo > 0 || IsThrowablePaid();
 }
 
 bool AThrowableWeapon::HasAmmo(int32 AmmoCost)
 {
-	return AmmoCost > 0 && TotalAmmo >= AmmoCost;
+	return AmmoCost > 0 && (TotalAmmo >= AmmoCost || IsThrowablePaid());
 }
 
 void AThrowableWeapon::StartFireAnimation(UAnimMontage* CharacterFireAnimation)

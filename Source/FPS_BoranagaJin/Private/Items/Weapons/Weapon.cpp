@@ -16,6 +16,8 @@
 #include "ObjectPoolSubsystem.h"
 #include "Items/Weapons/WeaponCamShakeBase.h"
 #include "Items/Weapons/WeaponInterface.h"
+#include "Items/Weapons/WeaponSuppressorAttachmentItem.h"
+#include "Items/Weapons/WeaponOpticAttachmentItem.h"
 #include "UI/AmmoCounterWidget.h"
 #include "UI/WeaponAimUIWidget.h"
 #include "PlayerUISubsystem.h"
@@ -45,6 +47,7 @@
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
+#include "UObject/ConstructorHelpers.h"
 
 #pragma region Construction And Initialization
 AWeapon::AWeapon()
@@ -70,6 +73,9 @@ AWeapon::AWeapon()
 
 	//---------------------------------------------------------------------------------
 	LeftAmmoInCurrMag = MaxAmmoPerMag;
+
+	static ConstructorHelpers::FObjectFinder<USoundBase> DryFireFinder(TEXT("/Game/BORANAGA/Sound/Weapon/SW_Weapon_DryFire.SW_Weapon_DryFire"));
+	DryFireSound = DryFireFinder.Object;
 
 	bIsWeapon = true;
 	bIsStackable = false;
@@ -1142,7 +1148,7 @@ void AWeapon::FireSingleProjectile(FWeaponFireParams* FireData, int32 NumPenetra
 	ReportFiringSoundToAI();
 	if (FireData->FireSound)
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, FireData->FireSound, Character->GetActorLocation());
+		PlayFireSound(FireData->FireSound);
 	}
 
 	StartFireAnimation(AM_Fire_Character, AM_Fire_Weapon);
@@ -1257,7 +1263,7 @@ void AWeapon::FireMultiProjectile(FWeaponFireParams* FireData, int32 NumPenetrab
 	{
 		if (FireData != nullptr && FireData->FireSound != nullptr)
 		{
-			UGameplayStatics::PlaySoundAtLocation(this, FireData->FireSound, Character->GetActorLocation());
+			PlayFireSound(FireData->FireSound);
 		}
 	}
 
@@ -1564,7 +1570,7 @@ void AWeapon::FireSingleHitScan(FWeaponFireParams* FireData, int32 NumPenetrable
 	ReportFiringSoundToAI();
 	if (FireData != nullptr && FireData->FireSound != nullptr)
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, FireData->FireSound, Character->GetActorLocation());
+		PlayFireSound(FireData->FireSound);
 	}
 
 	if (AM_Fire_Character && AM_Fire_Weapon)
@@ -1673,7 +1679,7 @@ void AWeapon::FireSingleAutoAim(FWeaponFireParams* FireData, int32 NumPenetrable
 	{
 		if (FireData->FireSound != nullptr)
 		{
-			UGameplayStatics::PlaySoundAtLocation(this, FireData->FireSound, Character->GetActorLocation());
+			PlayFireSound(FireData->FireSound);
 		}
 	}
 
@@ -1792,6 +1798,8 @@ bool AWeapon::ShouldHoldToAim() const
 bool AWeapon::ShouldBindRightMouseToAds() const
 {
 	if (!AdsSettings.bEnableADS) return false;
+	// An optic is for aiming, so it replaces the alt fire of weapons like the shotgun.
+	if (GetMountedOptic()) return true;
 	return AdsSettings.bRightMouseOverridesAltFire || RightMouseAction == EWeaponAction::WeaponAction_Zoom;
 }
 
@@ -1813,6 +1821,13 @@ void AWeapon::RequestAdsCameraZoom()
 	if (!IsValid(Character)) return;
 	UPlayerCameraComponent* CameraComponent = Character->GetPlayerCameraComponent();
 	if (!IsValid(CameraComponent)) return;
+	// A scope magnifies only inside its lens.
+	const AWeaponOpticAttachmentItem* Optic = GetMountedOptic();
+	if (Optic && Optic->IsMagnified())
+	{
+		ReleaseAdsCameraZoom();
+		return;
+	}
 
 	if (AdsZoomRequestHandle.IsValid() && CameraComponent->UpdateZoomRequest(AdsZoomRequestHandle, AdsSettings.ZoomRequest))
 	{
@@ -1977,9 +1992,31 @@ void AWeapon::ReportFiringSoundToAI()
 	}
 
 	AActor* Shooter = IsValid(Character) ? static_cast<AActor*>(Character) : this;
+	const AWeaponSuppressorAttachmentItem* Suppressor = GetMountedSuppressor();
+	const float Loudness = FiringSoundLoudness * (Suppressor ? Suppressor->NoiseLoudnessMultiplier : 1.f);
 	UEnemyCombatNoiseLibrary::ReportGunshot(
-		this, SourceLocation, Shooter, FiringSoundLoudness, FiringSoundRange);
+		this, SourceLocation, Shooter, Loudness, FiringSoundRange);
 
+}
+
+void AWeapon::PlayFireSound(USoundBase* FireSound)
+{
+	if (!FireSound || !IsValid(Character)) return;
+
+	const AWeaponSuppressorAttachmentItem* Suppressor = GetMountedSuppressor();
+	if (!Suppressor)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, FireSound, Character->GetActorLocation());
+		return;
+	}
+
+	UAudioComponent* Audio = UGameplayStatics::SpawnSoundAtLocation(
+		this, FireSound, Character->GetActorLocation(), FRotator::ZeroRotator, Suppressor->FireSoundVolumeMultiplier);
+	if (Audio && Suppressor->FireSoundLowPassFrequency > 0.f)
+	{
+		Audio->SetLowPassFilterEnabled(true);
+		Audio->SetLowPassFilterFrequency(Suppressor->FireSoundLowPassFrequency);
+	}
 }
 
 #pragma endregion
@@ -1987,14 +2024,21 @@ void AWeapon::ReportFiringSoundToAI()
 #pragma region Niagara
 void AWeapon::SpawnMuzzleFireEffect(UNiagaraSystem* FireEffect, FVector SpawnLocation, FRotator SpawnRotation)
 {
-	if (FireEffect)
+	float Scale = 1.f;
+	if (const AWeaponSuppressorAttachmentItem* Suppressor = GetMountedSuppressor())
+	{
+		Scale = Suppressor->MuzzleFlashScale;
+		SpawnLocation = Suppressor->GetMuzzleTipLocation();
+	}
+
+	if (FireEffect && Scale > 0.f)
 	{
 		UNiagaraFunctionLibrary::SpawnSystemAtLocation(
 			GetWorld(),
 			FireEffect,
 			SpawnLocation,
 			SpawnRotation,
-			FVector(1.0f),
+			FVector(Scale),
 			true, true, ENCPoolMethod::AutoRelease);
 	}
 }
@@ -2930,6 +2974,7 @@ float AWeapon::GetFiringMovementSpeedMultiplier() const
 void AWeapon::HandleSingleFire(bool bIsLeftInput, bool bSingleProjectile, int32 NumPenetrable)
 {
 	if (IsGameplayItemInputBlocked()) return;
+	if (TryDryFire(bIsLeftInput ? FireData_L : FireData_R)) return;
 	//UE_LOG(LogTemp, Warning, TEXT("Handle Single Fire"));
 	if (CurrentState == EWeaponStateType::WeaponStateType_Idle)
 	{
@@ -2952,6 +2997,7 @@ void AWeapon::HandleSingleFire(bool bIsLeftInput, bool bSingleProjectile, int32 
 void AWeapon::HandleBurstFire(bool bIsLeftInput, bool bSingleProjectile, int32 NumPenetrable)
 {
 	if (IsGameplayItemInputBlocked()) return;
+	if (TryDryFire(bIsLeftInput ? FireData_L : FireData_R)) return;
 	if (CurrentState == EWeaponStateType::WeaponStateType_Idle)
 	{
 		SetState(EWeaponStateType::WeaponStateType_Firing);
@@ -2972,6 +3018,24 @@ void AWeapon::HandleFullAutoFire() //TODO: ï¿½È¾ï¿½ï¿½ï¿½. ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿
 		SetState(EWeaponStateType::WeaponStateType_FullAutoFiring);
 		StartSingleShot();
 	}
+}
+
+bool AWeapon::TryDryFire(const FWeaponFireParams& FireData)
+{
+	if (CurrentState != EWeaponStateType::WeaponStateType_Idle || FireData.AmmoCost <= 0) return false;
+	if (FireData.bAllowFireWithInsufficientAmmo ? LeftAmmoInCurrMag > 0 : HasAmmoInCurrentMag(FireData.AmmoCost)) return false;
+	// The usual way through the firing state starts the automatic reload.
+	if (bCanAutoReload && !HasAmmoInCurrentMag() && TotalAmmo > 0) return false;
+
+	const UWorld* World = GetWorld();
+	if (!World || World->GetTimeSeconds() < DryFireAllowedAt) return true;
+	const bool bHeld = GFrameCounter <= LastDryFireFrame + 1;
+	LastDryFireFrame = GFrameCounter;
+	if (bHeld || !IsValid(Character)) return true;
+
+	if (DryFireSound) { UGameplayStatics::PlaySoundAtLocation(this, DryFireSound, Character->GetActorLocation()); }
+	Character->OnFireWithoutAmmo.Broadcast();
+	return true;
 }
 #pragma endregion
 
@@ -3101,6 +3165,7 @@ void AWeapon::EndBurstShot()
 void AWeapon::StartFullAutoShot(bool bIsLeftInput, bool bSingleProjectile, int32 NumPenetrable)
 {
 	if (IsGameplayItemInputBlocked()) return;
+	if (TryDryFire(bIsLeftInput ? FireData_L : FireData_R)) return;
 	if (CurrentState == EWeaponStateType::WeaponStateType_Idle)
 	{
 		SetState(EWeaponStateType::WeaponStateType_FullAutoFiring);
@@ -3185,6 +3250,7 @@ void AWeapon::UpdateFullAutoShot(bool bIsLeftInput, bool bSingleProjectile, int3
 	}
 	else
 	{
+		DryFireAllowedAt = GetWorld()->GetTimeSeconds() + FullAutoShotFireRate;
 		StopFullAutoShot();
 	}
 }
@@ -3588,6 +3654,7 @@ void AWeapon::StopFullAutoShot()
 void AWeapon::StartCharge()
 {
 	if (IsGameplayItemInputBlocked()) return;
+	if (TryDryFire(LeftMouseAction == EWeaponAction::WeaponAction_Charge ? FireData_L : FireData_R)) return;
 	if (CurrentState == EWeaponStateType::WeaponStateType_Idle)
 	{
 		SetState(EWeaponStateType::WeaponStateType_Charging);

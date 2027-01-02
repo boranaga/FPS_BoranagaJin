@@ -13,6 +13,10 @@
 
 ADestructibleWindow::ADestructibleWindow()
 {
+    bRepairable = true;
+    RepairSettings = FRepairSettings(4.f, 1, 8.f, 2);
+    // A pane that is gone cannot be put back. Holes can be sealed.
+    RepairSettings.bCanRepairDestroyed = false;
     MaxHealth = 100.f;
     CurrentHealth = MaxHealth;
     bCanBurn = false;
@@ -211,6 +215,37 @@ void ADestructibleWindow::RestoreDestructibleObject()
     Holes.Reset();
     RefreshHoleVisuals();
     // Repair closes this leak; it does not magically refill the compartment.
+}
+
+bool ADestructibleWindow::HasRepairableDamage() const
+{
+    return !Holes.IsEmpty() || Super::HasRepairableDamage();
+}
+
+void ADestructibleWindow::HandleDamageRepaired()
+{
+    Super::HandleDamageRepaired();
+    Holes.Reset();
+    RefreshHoleVisuals();
+}
+
+FVector ADestructibleWindow::GetRepairPoint(const FVector& ViewLocation) const
+{
+    if (bDestroyed || Holes.IsEmpty() || !IsValid(IntactMesh)) return Super::GetRepairPoint(ViewLocation);
+    FVector Best = FVector::ZeroVector;
+    double BestDistance = MAX_dbl;
+    for (const FWindowHole& Hole : Holes)
+    {
+        const FVector Point = IntactMesh->GetComponentTransform().TransformPosition(Hole.LocalPosition);
+        const double Distance = FVector::DistSquared(Point, ViewLocation);
+        if (Distance < BestDistance) { Best = Point; BestDistance = Distance; }
+    }
+    return Best;
+}
+
+float ADestructibleWindow::GetRepairViewRadius() const
+{
+    return FMath::Min(Super::GetRepairViewRadius(), 60.f);
 }
 
 void ADestructibleWindow::OnAfterLoad()

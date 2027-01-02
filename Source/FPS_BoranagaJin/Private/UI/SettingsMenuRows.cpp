@@ -235,8 +235,11 @@ TArray<FSettingRow> USettingsMenuWidget::BuildRows(ESettingsTab Tab)
 		Rows.Add(Header(LOCTEXT("MouseHeader", "마우스")));
 		Rows.Add(Slider(LOCTEXT("Sensitivity", "마우스 감도"), &FSettings::MouseSensitivity, FPSSettingRanges::Sensitivity, 0.01f, false, LOCTEXT("SensitivityDesc", "시점이 움직이는 속도입니다. 숫자를 직접 입력할 수도 있습니다.")));
 		Rows.Add(Slider(LOCTEXT("YScale", "세로 감도 배율"), &FSettings::MouseYScale, FPSSettingRanges::YScale, 0.01f, false, LOCTEXT("YScaleDesc", "세로 방향 감도만 따로 조절합니다.")));
-		Rows.Add(Slider(LOCTEXT("AdsSensitivity", "조준 감도 배율"), &FSettings::AdsSensitivityMultiplier, FPSSettingRanges::AdsSensitivity, 0.01f, false, LOCTEXT("AdsSensitivityDesc", "무기를 조준할 때 감도에 곱하는 값입니다.")));
-		Rows.Add(Toggle(LOCTEXT("AdsComp", "조준 감도 시야각 보정"), &FSettings::bAdsFovCompensation, LOCTEXT("AdsCompDesc", "확대한 만큼 감도를 낮춰 화면에서 같은 속도로 느껴지게 합니다.")));
+		Rows.Add(Slider(LOCTEXT("AdsSensitivity", "조준 감도 배율"), &FSettings::AdsSensitivityMultiplier, FPSSettingRanges::AdsSensitivity, 0.01f, false, LOCTEXT("AdsSensitivityDesc", "기계식 조준기나 레드도트 사이트로 조준할 때 감도에 곱하는 값입니다.")));
+		Rows.Add(Slider(LOCTEXT("Scope2xSensitivity", "2배율 조준경 감도 배율"), &FSettings::Scope2xSensitivityMultiplier, FPSSettingRanges::AdsSensitivity, 0.01f, false, LOCTEXT("Scope2xSensitivityDesc", "2배율 조준경으로 조준할 때 감도에 곱하는 값입니다.")));
+		Rows.Add(Slider(LOCTEXT("Scope4xSensitivity", "4배율 조준경 감도 배율"), &FSettings::Scope4xSensitivityMultiplier, FPSSettingRanges::AdsSensitivity, 0.01f, false, LOCTEXT("Scope4xSensitivityDesc", "4배율 조준경으로 조준할 때 감도에 곱하는 값입니다.")));
+		Rows.Add(Slider(LOCTEXT("Scope8xSensitivity", "8배율 조준경 감도 배율"), &FSettings::Scope8xSensitivityMultiplier, FPSSettingRanges::AdsSensitivity, 0.01f, false, LOCTEXT("Scope8xSensitivityDesc", "8배율 조준경으로 조준할 때 감도에 곱하는 값입니다.")));
+		Rows.Add(Toggle(LOCTEXT("AdsComp", "조준 감도 시야각 보정"), &FSettings::bAdsFovCompensation, LOCTEXT("AdsCompDesc", "확대한 만큼 감도를 낮춰 화면에서 같은 속도로 느껴지게 합니다. 조준경 배율에도 적용됩니다.")));
 		Rows.Add(Slider(LOCTEXT("MonitorSensitivity", "모니터 조작 감도 배율"), &FSettings::MonitorSensitivityMultiplier, FPSSettingRanges::MonitorSensitivity, 0.01f, false, LOCTEXT("MonitorSensitivityDesc", "CCTV 같은 모니터 화면을 보며 조작할 때 마우스 감도에 곱하는 값입니다.")));
 		Rows.Add(Toggle(LOCTEXT("InvertY", "Y축 반전"), &FSettings::bInvertY, LOCTEXT("InvertYDesc", "마우스를 위로 움직이면 아래를 봅니다.")));
 		Rows.Add(Header(LOCTEXT("HoldHeader", "누르고 있기 / 토글")));
@@ -249,6 +252,11 @@ TArray<FSettingRow> USettingsMenuWidget::BuildRows(ESettingsTab Tab)
 			LOCTEXT("PanelInputDesc", "엘리베이터 같은 조작 패널에서 조준한 버튼을 누르는 방법입니다. 마우스 클릭을 고르면 패널을 보는 동안 왼쪽 버튼으로 사격하지 않습니다."),
 			[](const FSettings& Settings) { return static_cast<int32>(Settings.ControlPanelInput); },
 			[](FSettings& Settings, int32 Index) { Settings.ControlPanelInput = static_cast<EControlPanelInputMode>(Index); }));
+		Rows.Add(Header(LOCTEXT("WheelHeader", "투척 무기 휠")));
+		Rows.Add(Choice(LOCTEXT("WheelInput", "무기 선택 방식"), { LOCTEXT("WheelDirection", "마우스 방향"), LOCTEXT("WheelCursor", "커서 위치") },
+			LOCTEXT("WheelInputDesc", "마우스 방향은 커서 없이 마우스를 움직인 쪽의 무기를 고릅니다. 커서 위치는 화면에 보이는 커서로 무기를 가리킵니다."),
+			[](const FSettings& Settings) { return static_cast<int32>(Settings.ThrowableWheelInput); },
+			[](FSettings& Settings, int32 Index) { Settings.ThrowableWheelInput = static_cast<EThrowableWheelInputMode>(Index); }));
 		break;
 
 	case ESettingsTab::Keys:
@@ -288,6 +296,13 @@ TArray<FSettingRow> USettingsMenuWidget::BuildRows(ESettingsTab Tab)
 			LOCTEXT("CrosshairColorDesc", "배경과 구분되는 색을 고르세요."),
 			[](const FSettings& Settings) { return Settings.CrosshairColor; },
 			[](FSettings& Settings, int32 Index) { Settings.CrosshairColor = Index; }));
+		// 순서는 ENightVisionViewShape와 같다.
+		Rows.Add(Choice(LOCTEXT("NightVisionShape", "야간 투시경 화면 모양"),
+			{ LOCTEXT("NVItemDefault", "아이템 기본"), LOCTEXT("NVFullScreen", "전체 화면"), LOCTEXT("NVMonocular", "단안"), LOCTEXT("NVBinocular", "쌍안"),
+				LOCTEXT("NVPanoramic", "파노라마 3안"), LOCTEXT("NVQuad", "파노라마 4안"), LOCTEXT("NVGoggles", "고글") },
+			LOCTEXT("NightVisionShapeDesc", "야간 투시경을 켰을 때 렌즈로 보이는 범위입니다. 켜 둔 상태에서 바꾸면 바로 적용됩니다."),
+			[](const FSettings& Settings) { return static_cast<int32>(Settings.NightVisionViewShape); },
+			[](FSettings& Settings, int32 Index) { Settings.NightVisionViewShape = static_cast<ENightVisionViewShape>(Index); }));
 		break;
 
 	case ESettingsTab::Accessibility:
@@ -295,6 +310,10 @@ TArray<FSettingRow> USettingsMenuWidget::BuildRows(ESettingsTab Tab)
 		Rows.Add(ShakeRow());
 		Rows.Add(Percent(LOCTEXT("Bob", "화면 보빙"), &FSettings::HeadBobScale, LOCTEXT("BobDesc", "걷거나 달릴 때 화면이 위아래로 움직이는 정도입니다.")));
 		Rows.Add(FlashRow());
+		Rows.Add(Choice(LOCTEXT("GasMaskFog", "방독면 김 서림"), { LOCTEXT("Off", "끔"), LOCTEXT("Weak", "약하게"), LOCTEXT("Normal", "보통") },
+			LOCTEXT("GasMaskFogDesc", "방독면을 썼을 때 숨에 맞춰 유리창 가장자리에 서리는 김의 진하기입니다."),
+			[](const FSettings& Settings) { return FMath::RoundToInt(Settings.GasMaskFogScale * 2.f); },
+			[](FSettings& Settings, int32 Index) { Settings.GasMaskFogScale = Index * 0.5f; }));
 		Rows.Add(Choice(LOCTEXT("ColorVision", "색각 보정"),
 			{ LOCTEXT("Off", "끔"), LOCTEXT("Deuteranope", "녹색약"), LOCTEXT("Protanope", "적색약"), LOCTEXT("Tritanope", "청색약") },
 			LOCTEXT("ColorVisionDesc", "구분하기 어려운 색을 다른 색으로 옮깁니다."),

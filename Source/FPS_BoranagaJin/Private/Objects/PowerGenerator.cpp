@@ -1,9 +1,13 @@
 ﻿#include "Objects/PowerGenerator.h"
+#include "Objects/DestructibleElectricWire.h"
 #include "Objects/DestructibleElevator.h"
 #include "Objects/DestructibleLight.h"
 #include "Objects/EmergencyLight.h"
+#include "Objects/PowerSwitchPanel.h"
 #include "Objects/Room.h"
+#include "Objects/TemperatureRegulator.h"
 #include "Components/AudioComponent.h"
+#include "Components/ChildActorComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
 #include "TimerManager.h"
@@ -11,7 +15,16 @@
 
 APowerGenerator::APowerGenerator()
 {
+	bRepairable = true;
+	RepairSettings = FRepairSettings(5.f, 1, 15.f, 3);
 	PrimaryActorTick.bCanEverTick = false;
+
+	ControlPanel = CreateDefaultSubobject<UChildActorComponent>(TEXT("ControlPanel"));
+	ControlPanel->SetupAttachment(SceneRoot);
+	ControlPanel->SetUsingAbsoluteScale(true);
+	// On the front of BP_PowerGenerator, low enough for the units that hang high.
+	ControlPanel->SetRelativeLocation(FVector(34.f, 45.f, -45.f));
+	ControlPanel->SetChildActorClass(APowerSwitchPanel::StaticClass());
 }
 
 void APowerGenerator::BeginPlay()
@@ -103,6 +116,16 @@ void APowerGenerator::ApplyPowerStateToLinkedActors()
 		if (IsValid(Elevator)) Elevator->SetExternalPowerAvailable(bIsPowered);
 	}
 
+	for (ATemperatureRegulator* Regulator : PoweredTemperatureRegulators)
+	{
+		if (IsValid(Regulator)) Regulator->SetExternalPowerAvailable(bIsPowered);
+	}
+
+	for (ADestructibleElectricWire* Wire : PoweredElectricWires)
+	{
+		if (IsValid(Wire)) Wire->SetExternalPowerAvailable(bIsPowered);
+	}
+
 	for (AEmergencyLight* EmergencyLight : EmergencyLights)
 	{
 		if (!IsValid(EmergencyLight))
@@ -118,6 +141,19 @@ void APowerGenerator::ApplyPowerStateToLinkedActors()
 			EmergencyLight->ActivateEmergencyLight();
 		}
 	}
+
+	PowerSwitchStateChanged.Broadcast();
+}
+
+EPowerSwitchState APowerGenerator::GetPowerSwitchState() const
+{
+	if (bDestroyed) { return EPowerSwitchState::Broken; }
+	return bIsPowered ? EPowerSwitchState::On : EPowerSwitchState::Off;
+}
+
+bool APowerGenerator::PowersTemperatureRegulator(const ATemperatureRegulator* Regulator) const
+{
+	return PoweredTemperatureRegulators.Contains(Regulator);
 }
 
 void APowerGenerator::UpdateRunningSound()

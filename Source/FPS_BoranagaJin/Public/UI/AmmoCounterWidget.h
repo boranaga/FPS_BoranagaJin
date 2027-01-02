@@ -23,4 +23,12 @@ public:
 
 	void UpdateAmmoCount(int32 NewAmmoCount);
 	void UpdateTotalAmmo(int32 NewTotalAmmo);
+
+	/** True while the quick slot HUD shows the ammo instead (UQuickSlotWidget::bShowOldAmmoCounter is off). */
+	bool IsReplacedByQuickSlot() const;
+protected:
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
+private:
+	// Weapons set the visibility of this widget, so only its content is hidden.
+	void RefreshContentVisibility();
 };

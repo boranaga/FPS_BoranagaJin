@@ -30,6 +30,7 @@ bool UEnemyStateMachineComponent::CanOpenDoorsInState(EEnemyStateType State)
 	case EEnemyStateType::Relocate:
 	case EEnemyStateType::Deceive:
 	case EEnemyStateType::InteractEnvironment:
+	case EEnemyStateType::CabinetSearch:
 	case EEnemyStateType::Flee: // Only when no cover has a free way, see FindHideRoute.
 		return true;
 	default:
@@ -66,9 +67,9 @@ ADestructibleDoor* UEnemyStateMachineComponent::FindClosedDoorOnSegment(const FV
 		FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllObjects), Params);
 	for (const FHitResult& Hit : Hits)
 	{
-		// Only parts that stop a pawn: not the interaction box or the button panels.
+		// Only parts that stop a pawn: not the interaction box or the button panels. An automatic door is no obstacle.
 		ADestructibleDoor* Door = Cast<ADestructibleDoor>(Hit.GetActor());
-		if (Door && !Door->IsDoorOpen() && !Door->IsDead() && Hit.GetComponent() &&
+		if (Door && !Door->IsDoorOpen() && !Door->IsDead() && !Door->OpensByItselfFor(Enemy) && Hit.GetComponent() &&
 			Hit.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block)
 		{
 			if (OutHit) { *OutHit = Hit.ImpactPoint; }
@@ -93,7 +94,7 @@ UEnemyStateMachineComponent::EEnemyHideRoute UEnemyStateMachineComponent::FindHi
 	const FVector& Location, const FVector& ThreatLocation) const
 {
 	const FNavPathSharedPtr Path = FindCompletePath(Location);
-	if (!Path.IsValid()) { return EEnemyHideRoute::None; }
+	if (!Path.IsValid() || IsFireOnPath(*Path) || IsLightAvoidedAt(Location) || IsLightOnPath(*Path)) { return EEnemyHideRoute::None; }
 
 	EEnemyHideRoute Route = EEnemyHideRoute::Free;
 	const FVector Feet = Enemy->GetNavAgentLocation();
@@ -281,6 +282,7 @@ bool UEnemyStateMachineComponent::UpdateDoorOpen(float DeltaTime)
 	if (bFacing && Now >= DoorOpenPressAt)
 	{
 		Button->Press(Enemy); // The same button, rules and lamps as for the player.
+		DoorPressedAt = Now;
 		UE_LOG(LogEnemyAI, Log, TEXT("[%s] opens %s with its panel (%s)"), *GetNameSafe(Enemy), *GetNameSafe(Door),
 			*EnemyAIText::StateName(CurrentState));
 		if (!Door->IsDoorOpen())
@@ -312,7 +314,12 @@ void UEnemyStateMachineComponent::FinishDoorOpen(bool bOpened)
 	}
 	CancelDoorOpen();
 	Task_StopMovement();
+	ResumeStateAfterPause(Elapsed, bOpened);
+}
 
+void UEnemyStateMachineComponent::ResumeStateAfterPause(float Elapsed, bool bKeepHideLocation)
+{
+	const float Now = GetWorld()->GetTimeSeconds();
 	// The stop does not count against the time limits of the state, and its move starts again.
 	switch (CurrentState)
 	{
@@ -330,8 +337,11 @@ void UEnemyStateMachineComponent::FinishDoorOpen(bool bOpened)
 	case EEnemyStateType::Flee:
 		FleeProgressTime = Now;
 		FleeProgressLocation = Enemy->GetActorLocation();
-		if (bOpened) { Task_MoveToHideLocation(); }
+		if (bKeepHideLocation) { Task_MoveToHideLocation(); }
 		else { bHasValidHideLocation = false; } // UpdateFlee takes another location at once.
+		break;
+	case EEnemyStateType::CabinetSearch:
+		LastCabinetMoveTime = -BIG_NUMBER;
 		break;
 	case EEnemyStateType::Search:
 		SearchStartTime += Elapsed;
@@ -342,6 +352,7 @@ void UEnemyStateMachineComponent::FinishDoorOpen(bool bOpened)
 		if (IsStrategyOwnedState(CurrentState))
 		{
 			StrategyStateStartTime += Elapsed;
+			EnvironmentPhaseStartTime += Elapsed;
 			IssueStrategicMove(LastStrategicGoal, LastStrategicAcceptance);
 		}
 		break; // TrackBlood requests its move every Tick.

@@ -527,6 +527,10 @@ void UPlayerUISubsystem::BindCharacterDelegates()
         {
             Inventory->OnHeadgearSlotChanged.AddUObject(this, &ThisClass::HandleHeadgearSlotChanged);
         }
+        if (!Inventory->OnMeleeWeaponInventoryChanged.IsBoundToObject(this))
+        {
+            Inventory->OnMeleeWeaponInventoryChanged.AddUObject(this, &ThisClass::HandleMeleeWeaponInventoryChanged);
+        }
         if (!Inventory->OnItemDepletionChanged.IsBoundToObject(this))
         {
             Inventory->OnItemDepletionChanged.AddUObject(this, &ThisClass::HandleItemDepletionChanged);
@@ -591,6 +595,7 @@ void UPlayerUISubsystem::UnbindCharacterDelegates()
     {
         Inventory->OnHeadgearSlotChanged.RemoveAll(this);
         Inventory->OnItemDepletionChanged.RemoveAll(this);
+        Inventory->OnMeleeWeaponInventoryChanged.RemoveAll(this);
         Inventory->OnInventoryOperationResolved.RemoveAll(this);
     }
     CharacterPlayer->OnInteractionUIPopUpDelegate.RemoveAll(this);
@@ -624,6 +629,7 @@ void UPlayerUISubsystem::UnbindCharacterDelegates()
             if (!IsValid(Widget)) { continue; }
             CharacterPlayer->OnQuickSlotUpdatedDelegate.RemoveAll(Widget);
             CharacterPlayer->OnQuickSlotSelectionChanged.RemoveAll(Widget);
+            CharacterPlayer->OnFireWithoutAmmo.RemoveAll(Widget);
         }
     }
 }
@@ -647,6 +653,8 @@ void UPlayerUISubsystem::ReleaseWidgetsOfType(EUIType UIType)
             Display->ResetInventoryInteraction();
             Display->OnHeadgearSlotTransferRequested.RemoveAll(this);
             Display->OnWeaponAttachmentTransferRequested.RemoveAll(this);
+            Display->OnWeaponAttachmentMoveRequested.RemoveAll(this);
+            Display->OnWeaponAttachmentDropRequested.RemoveAll(this);
             auto UnbindInventory = [this](auto Inventory)
                 {
                     if (!Inventory) { return; }
@@ -659,6 +667,7 @@ void UPlayerUISubsystem::ReleaseWidgetsOfType(EUIType UIType)
             UnbindInventory(Display->GetPrimaryWeaponInventoryUIWidget());
             UnbindInventory(Display->GetSecondaryWeaponInventoryUIWidget());
             UnbindInventory(Display->GetHeadgearInventoryUIWidget());
+            UnbindInventory(Display->GetMeleeWeaponInventoryUIWidget());
         }
         Widget->OnVisibilityChanged.RemoveDynamic(this, &ThisClass::HandleModalVisibilityChanged);
         Widget->RemoveFromParent();
@@ -873,13 +882,20 @@ void UPlayerUISubsystem::InitStaminaUI(TSubclassOf<UStaminaWidget> WidgetClass)
     if (EnsureVitalWidget(WidgetClass, EUIType::Stamina)) { RefreshStaminaUI(); }
 }
 
+void UPlayerUISubsystem::ToggleVitalBars()
+{
+    bShowVitalBars = !bShowVitalBars;
+    RefreshHealthUI();
+    RefreshStaminaUI();
+}
+
 void UPlayerUISubsystem::RefreshHealthUI()
 {
     UHealthWidget* Widget = Cast<UHealthWidget>(GetUIWidget(EUIType::Health));
     if (!IsValid(Widget)) { return; }
     if (UHealthComponent* Health = BoundHealthComponent.Get())
     {
-        Widget->SetVisibility(ESlateVisibility::HitTestInvisible);
+        Widget->SetVisibility(bShowVitalBars ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
         HandleHealthChanged(Health->GetMaxHealth(), Health->GetCurrentHealth());
     }
     else { Widget->SetVisibility(ESlateVisibility::Collapsed); }
@@ -891,7 +907,7 @@ void UPlayerUISubsystem::RefreshStaminaUI()
     if (!IsValid(Widget)) { return; }
     if (UStaminaComponent* Stamina = BoundStaminaComponent.Get())
     {
-        Widget->SetVisibility(ESlateVisibility::HitTestInvisible);
+        Widget->SetVisibility(bShowVitalBars ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
         HandleStaminaChanged(Stamina->GetCurrentStamina(), Stamina->GetMaxStamina());
     }
     else { Widget->SetVisibility(ESlateVisibility::Collapsed); }
@@ -941,6 +957,7 @@ namespace
         if (const auto* Slots = Inventory->GetInventoryConst(EInventoryName::PrimaryWeapon)) Display->UpdatePrimaryWeaponInventorySlots(*Slots);
         if (const auto* Slots = Inventory->GetInventoryConst(EInventoryName::SecondaryWeapon)) Display->UpdateSecondaryWeaponInventorySlots(*Slots);
         Display->UpdateHeadgearInventorySlot(Inventory->GetHeadgearSlot());
+        if (const auto* Slots = Inventory->GetInventoryConst(EInventoryName::MeleeWeapon)) Display->UpdateMeleeWeaponInventorySlots(*Slots);
     }
 }
 
@@ -949,6 +966,14 @@ void UPlayerUISubsystem::HandleHeadgearSlotChanged(const FInventorySlot& Headgea
     if (UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory)))
     {
         Display->UpdateHeadgearInventorySlot(HeadgearSlot);
+    }
+}
+
+void UPlayerUISubsystem::HandleMeleeWeaponInventoryChanged(const TArray<FInventorySlot>& Slots)
+{
+    if (UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory)))
+    {
+        Display->UpdateMeleeWeaponInventorySlots(Slots);
     }
 }
 
@@ -985,20 +1010,29 @@ void UPlayerUISubsystem::InitInventoryUI(TSubclassOf<UPlayerDisplayWidget> Widge
         InventoryWidget->GetPrimaryWeaponInventoryUIWidget()->OnDropInventorySlotRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestDropInventorySlot);
         InventoryWidget->GetPrimaryWeaponInventoryUIWidget()->OnSwapInventorySlotsRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestSwapInventorySlots);
         InventoryWidget->GetPrimaryWeaponInventoryUIWidget()->OnUseInventorySlotRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestUseInventorySlot);
+        InventoryWidget->GetPrimaryWeaponInventoryUIWidget()->OnReplaceBatteryRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestReplaceBattery);
     }
     if (InventoryWidget->GetSecondaryWeaponInventoryUIWidget())
     {
         InventoryWidget->GetSecondaryWeaponInventoryUIWidget()->OnDropInventorySlotRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestDropInventorySlot);
         InventoryWidget->GetSecondaryWeaponInventoryUIWidget()->OnSwapInventorySlotsRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestSwapInventorySlots);
         InventoryWidget->GetSecondaryWeaponInventoryUIWidget()->OnUseInventorySlotRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestUseInventorySlot);
+        InventoryWidget->GetSecondaryWeaponInventoryUIWidget()->OnReplaceBatteryRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestReplaceBattery);
     }
     if (UInventoryUIWidget* HeadgearInventory = InventoryWidget->GetHeadgearInventoryUIWidget())
     {
         HeadgearInventory->OnDropInventorySlotRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestDropInventorySlot);
         HeadgearInventory->OnUseInventorySlotRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestUseInventorySlot);
+        HeadgearInventory->OnReplaceBatteryRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestReplaceBattery);
+    }
+    if (UInventoryUIWidget* MeleeInventory = InventoryWidget->GetMeleeWeaponInventoryUIWidget())
+    {
+        MeleeInventory->OnDropInventorySlotRequestedDelegate.AddUObject(this, &UPlayerUISubsystem::RequestDropInventorySlot);
     }
     InventoryWidget->OnHeadgearSlotTransferRequested.AddUObject(this, &UPlayerUISubsystem::RequestHeadgearSlotTransfer);
     InventoryWidget->OnWeaponAttachmentTransferRequested.AddUObject(this, &UPlayerUISubsystem::RequestWeaponAttachmentTransfer);
+    InventoryWidget->OnWeaponAttachmentMoveRequested.AddUObject(this, &UPlayerUISubsystem::RequestWeaponAttachmentMove);
+    InventoryWidget->OnWeaponAttachmentDropRequested.AddUObject(this, &UPlayerUISubsystem::RequestWeaponAttachmentDrop);
 
     CharacterPlayer->OnInventoryCreatedDelegate.AddUObject(InventoryWidget, &UPlayerDisplayWidget::CreateItemInventorySlots);
     CharacterPlayer->OnInventoryUpdatedDelegate.AddUObject(InventoryWidget, &UPlayerDisplayWidget::UpdateItemInventorySlots);
@@ -1045,6 +1079,7 @@ void UPlayerUISubsystem::InitQuickSlotUI(TSubclassOf<UQuickSlotWidget> WidgetCla
     CharacterPlayer->OnQuickSlotUpdatedDelegate.AddUObject(QuickSlotWidget, &UQuickSlotWidget::UpdateQuickSlots);
 
     CharacterPlayer->OnQuickSlotSelectionChanged.AddUObject(QuickSlotWidget, &UQuickSlotWidget::HandleQuickSlotSelectionChanged); //TODO: �ʿ��Ѱ�?
+    CharacterPlayer->OnFireWithoutAmmo.AddUObject(QuickSlotWidget, &UQuickSlotWidget::PlayEmptyEffect);
 }
 
 //void UPlayerUISubsystem::InitGameplayUI(TSubclassOf<UBaseUIWidget> WidgetClass)
@@ -1582,6 +1617,29 @@ void UPlayerUISubsystem::RequestWeaponAttachmentTransfer(FName WeaponInventoryNa
     }
 }
 
+void UPlayerUISubsystem::RequestWeaponAttachmentMove(FName FromInventoryName, int32 FromIndex, EWeaponAttachmentSlot FromSlot,
+    FName ToInventoryName, int32 ToIndex, EWeaponAttachmentSlot ToSlot)
+{
+    const UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory));
+    if (!IsValid(CharacterPlayer) || !IsValid(Display) || !Display->IsInventoryOpen()) return;
+    if (UInventorySystemComponent* Inventory = CharacterPlayer->GetInventorySystemComponent())
+    {
+        const bool bSucceeded = Inventory->TryMoveWeaponAttachment(FromInventoryName, FromIndex, FromSlot, ToInventoryName, ToIndex, ToSlot);
+        PlayUISound(bSucceeded ? ESoundID::UI_DropSuccess : ESoundID::UI_Error);
+    }
+}
+
+void UPlayerUISubsystem::RequestWeaponAttachmentDrop(FName WeaponInventoryName, int32 WeaponIndex, EWeaponAttachmentSlot SlotType)
+{
+    const UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory));
+    if (!IsValid(CharacterPlayer) || !IsValid(Display) || !Display->IsInventoryOpen()) return;
+    if (UInventorySystemComponent* Inventory = CharacterPlayer->GetInventorySystemComponent())
+    {
+        const bool bSucceeded = Inventory->TryDropWeaponAttachment(WeaponInventoryName, WeaponIndex, SlotType);
+        PlayUISound(bSucceeded ? ESoundID::UI_DropSuccess : ESoundID::UI_Error);
+    }
+}
+
 void UPlayerUISubsystem::RequestHeadgearSlotTransfer(int32 ItemSlotIndex, bool bEquip)
 {
     const UPlayerDisplayWidget* Display = Cast<UPlayerDisplayWidget>(GetUIWidget(EUIType::Inventory));
@@ -1628,31 +1686,55 @@ void UPlayerUISubsystem::OpenThrowableWeaponInventory()
     }
     CharacterPlayer->OnThrowableWeaponInventoryUpdateRequestedDelegate.Broadcast();
 
+    const UInventorySystemComponent* Inventory = CharacterPlayer->GetInventorySystemComponent();
+    const int32 QuickSlotIndex = IsValid(Inventory) ? Inventory->GetCurrentQuickSlotIndex() : INDEX_NONE;
+    const bool bHasSelection = QuickSlotIndex != INDEX_NONE && Inventory->GetQuickSlotInventory().IsValidIndex(QuickSlotIndex);
+    const UFPSGameUserSettings* Settings = UFPSGameUserSettings::Get();
+    const bool bUseCursor = Settings && Settings->ThrowableWheelInput == EThrowableWheelInputMode::Cursor;
+    ThrowableWeaponInventoryWidget->BeginSelection(bHasSelection ? Inventory->GetQuickSlotInventory()[QuickSlotIndex].GetItem() : nullptr, bUseCursor);
+
     const bool bWasOpen = ThrowableWeaponInventoryWidget->IsVisible();
     ShowUI(EUIType::ThrowableWeaponInventory);
-    if (!bWasOpen && ThrowableWeaponInventoryWidget->IsVisible()) PlayUISound(ESoundID::UI_Open);
+    // 커서로 고를 때도 클릭은 받지 않는다. 휠이 커서 위치나 마우스 이동량을 직접 읽는다.
+    ThrowableWeaponInventoryWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
+    if (!bWasOpen) PlayUISound(ESoundID::UI_Open);
 
-    PlayerController->SetShowMouseCursor(true);
-
-    FInputModeGameAndUI InputMode;
-    //FInputModeUIOnly InputMode;
-    InputMode.SetWidgetToFocus(ThrowableWeaponInventoryWidget->TakeWidget());
-    //InputMode.SetHideCursorDuringCapture(false);
-
-    PlayerController->SetInputMode(InputMode);
-
-    //---------------
-    //if (!ThrowableWeaponInventoryWidget) return;
-    //ThrowableWeaponInventoryWidget->OpenUI();
+    PlayerController->SetShowMouseCursor(bUseCursor);
+    if (bUseCursor)
+    {
+        FInputModeGameAndUI InputMode;
+        InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways);
+        InputMode.SetHideCursorDuringCapture(false);
+        PlayerController->SetInputMode(InputMode);
+        return;
+    }
+    // 인벤토리를 닫고 열 때 게임 화면이 포커스를 얻으면서 누르고 있는 키가 떼어지지 않게 한다. 키가 떼어지면 휠이 바로 닫힌다.
+    struct FInputModeWheel : public FInputModeGameOnly
+    {
+        virtual bool ShouldFlushInputOnViewportFocus() const override { return false; }
+    };
+    PlayerController->SetInputMode(FInputModeWheel());
 }
 
-void UPlayerUISubsystem::CloseThrowableWeaponInventory()
+bool UPlayerUISubsystem::IsThrowableWeaponInventoryOpen() const
+{
+    const UBaseUIWidget* Widget = GetUIWidget(EUIType::ThrowableWeaponInventory);
+    return IsValid(Widget) && Widget->IsInViewport() && Widget->IsVisible();
+}
+
+void UPlayerUISubsystem::CloseThrowableWeaponInventory(bool bEquipSelection)
 {
     APlayerController* PlayerController = GetCustomPlayerController();
     if (!IsValid(PlayerController)) { return; }
-    UBaseUIWidget* Widget = GetUIWidget(EUIType::ThrowableWeaponInventory);
+    UThrowableWeaponInventoryWidget* Widget = Cast<UThrowableWeaponInventoryWidget>(GetUIWidget(EUIType::ThrowableWeaponInventory));
     if (!IsValid(Widget) || !Widget->IsVisible()) return;
+    if (bEquipSelection) Widget->ConfirmSelection();
     HideUI(EUIType::ThrowableWeaponInventory);
+    // 휠은 키 입력을 가져가지 않으므로 누르고 있는 이동 키를 떼지 않는다.
+    if (UInventorySystemComponent* Inventory = IsValid(CharacterPlayer) ? CharacterPlayer->GetInventorySystemComponent() : nullptr)
+    {
+        Inventory->KeepPressedKeysAfterUI();
+    }
     PlayUISound(ESoundID::UI_Close);
 
     PlayerController->SetShowMouseCursor(false);
@@ -1660,10 +1742,6 @@ void UPlayerUISubsystem::CloseThrowableWeaponInventory()
     FInputModeGameOnly InputMode;
     PlayerController->SetInputMode(InputMode);
 
-    //-----------
-
-    //if (!ThrowableWeaponInventoryWidget) return;
-    //ThrowableWeaponInventoryWidget->CloseUI();
     // Restore the proximity UI cursor if the exit is still active.
     if (AExitDoor* Door = ActiveExitDoor.Get())
     {

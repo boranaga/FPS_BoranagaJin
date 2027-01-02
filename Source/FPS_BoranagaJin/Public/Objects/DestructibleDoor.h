@@ -102,6 +102,11 @@ public:
 	/** False for doors that something other than the player's hand controls. They always keep their own interaction. */
 	virtual bool SupportsControlPanel() const { return true; }
 
+	/** The door has a sensor instead of a prompt or buttons (AAutomaticDoor). */
+	virtual bool IsAutomatic() const { return false; }
+	/** Whoever walks toward the closed door does not have to do anything to get through. */
+	virtual bool OpensByItselfFor(const AActor* Actor) const { return false; }
+
 	UFUNCTION(BlueprintPure, Category = "Door|Control Panel")
 	bool UsesControlPanel() const { return InteractionType == EDoorInteractionType::ControlPanel && SupportsControlPanel(); }
 
@@ -129,7 +134,7 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Door|Emergency")
 	bool IsEmergencyLocked() const { return bEmergencyLocked; }
-	void RequestEmergencyClosure(bool bLockPermanently);
+	virtual void RequestEmergencyClosure(bool bLockPermanently);
 
 	/** The extra traceable region; the intact door mesh remains independently traceable. */
 	UFUNCTION(BlueprintPure, Category = "Door|Interaction")
@@ -218,13 +223,16 @@ protected:
 	void PlaceControlPanels();
 	/** In the space of SceneRoot. Frame includes the visible meshes added in Blueprint. */
 	bool GetPanelBoxes(FBox& OutDoor, FBox& OutFrame) const;
-	/** Lets paths of Enemies lead through the closed door from every side that has a panel. */
+	/** Lets paths of Enemies lead through the closed door from every side that has a panel, or both if it opens by itself. */
 	void UpdateNavLink();
 	/** How far static level geometry sticks out in front of a surface point of the door, up to PanelWallSearchDistance. */
 	double FindWallInFront(const FVector& Surface, const FVector& Outward) const;
 
 	/** Re-evaluate local interaction targets after movement/destruction changes. */
 	void RefreshDoorInteraction(bool bOnlyCurrentTarget);
+
+	/** Whether a request to open (or close) turns a door around that is on its way to the other side. Otherwise it is ignored. */
+	virtual bool CanReverseMovement(bool bOpen) const { return false; }
 
 	/** Speed of the current movement. Children can start it gently. */
 	virtual float GetDoorInterpSpeed() const { return bIsOpen ? OpenInterpSpeed : CloseInterpSpeed; }

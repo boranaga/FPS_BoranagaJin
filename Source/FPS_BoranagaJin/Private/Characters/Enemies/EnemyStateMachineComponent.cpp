@@ -1,6 +1,8 @@
 ﻿#include "Characters/Enemies/EnemyStateMachineComponent.h"
 #include "Characters/Enemies/EnemyStateMachineSettings.h"
+#include "Objects/Fire/FireSubsystem.h"
 #include "Characters/Enemies/EnemyBase.h"
+#include "Characters/Enemies/Traversal/EnemyTraversalComponent.h"
 #include "Characters/Enemies/AIControllers/EnemyBaseAIController.h"
 #include "Characters/Enemies/EnemyPatrolPoint.h"
 #include "Characters/Enemies/Cognition/EnemyMemoryComponent.h"
@@ -190,6 +192,12 @@ bool UEnemyStateMachineComponent::ReloadSettingsFromDataTable()
 	MaximumTrackableBloodAge = Row->MaximumTrackableBloodAge;
 	BloodSearchInterval = Row->BloodSearchInterval;
 	BloodTrailLostWaitTime = Row->BloodTrailLostWaitTime;
+	Traversal = Row->Traversal;
+	Traversal.Validate();
+	Cabinet = Row->Cabinet;
+	Cabinet.Validate();
+	AttackMotion = Row->AttackMotion;
+	AttackMotion.Validate();
 
 	if (!bEnableChaseHitReaction)
 	{
@@ -303,6 +311,74 @@ void UEnemyStateMachineComponent::TickComponent(
 	{
 		AIController = Cast<AEnemyBaseAIController>(Enemy->GetController());
 	}
+	UpdateGaze(DeltaTime);
+	if (UEnemyTraversalComponent* Mover = Enemy ? Enemy->GetTraversalComponent() : nullptr) { Mover->UpdateCrouch(IsSneaking()); }
+	// First: on a ladder it cannot stop for anything else.
+	if (UpdateTraversal(DeltaTime))
+	{
+		CancelAttackAction();
+		ApplyStateMovementSpeed(DeltaTime, true);
+		return;
+	}
+	// A grip on the player is not let go for anything but a flash or gas in the face.
+	if (IsPullingPlayer())
+	{
+		if (!bFlashStunned && !bGasPanicking && !Enemy->IsDead())
+		{
+			UpdateCabinetSearch(DeltaTime);
+			ApplyStateMovementSpeed(DeltaTime, true);
+			return;
+		}
+		FinishCabinetSearch(true, true);
+	}
+	if (UpdateFlashStun(DeltaTime))
+	{
+		ApplyStateMovementSpeed(DeltaTime, true);
+		return;
+	}
+	// Before it stops in front of a fire or a light.
+	if (TryCeilingChase(DeltaTime))
+	{
+		ApplyStateMovementSpeed(DeltaTime, true);
+		return;
+	}
+	if (UpdateFireHazard(DeltaTime))
+	{
+		CancelAttackAction();
+		ApplyStateMovementSpeed(DeltaTime, true);
+		return;
+	}
+	if (UpdateGasPanic(DeltaTime))
+	{
+		ApplyStateMovementSpeed(DeltaTime, true);
+		return;
+	}
+	if (UpdateHitStagger(DeltaTime))
+	{
+		ApplyStateMovementSpeed(DeltaTime, true);
+		return;
+	}
+	// A blow that has begun is carried out.
+	if (UpdateAttackAction(DeltaTime))
+	{
+		ApplyStateMovementSpeed(DeltaTime, true);
+		return;
+	}
+	if (UpdateFlareLight(DeltaTime))
+	{
+		ApplyStateMovementSpeed(DeltaTime, true);
+		return;
+	}
+	if (UpdateLadderApproach(DeltaTime))
+	{
+		ApplyStateMovementSpeed(DeltaTime, true);
+		return;
+	}
+	if (UpdateAimDodge(DeltaTime))
+	{
+		ApplyStateMovementSpeed(DeltaTime, true);
+		return;
+	}
 	UpdateChaseExhaustion();
 	RefreshThreatFromSight();
 	UpdateState(DeltaTime);
@@ -354,7 +430,9 @@ float UEnemyStateMachineComponent::SelectBaseMovementSpeed(EEnemyStateType State
 	case EEnemyStateType::Investigate: return InvestigateMovementSpeed;
 	case EEnemyStateType::Search:      return InvestigateMovementSpeed;
 	case EEnemyStateType::Observe:     return ObserveMovementSpeed;
-	case EEnemyStateType::Stalk:       return StalkMovementSpeed;
+	case EEnemyStateType::Stalk:
+		if (!IsCreeping()) { return StalkMovementSpeed; }
+		return CreepPhase == EEnemyCreepPhase::ToCover ? RelocateMovementSpeed : GetStrategySettings().CreepSpeed;
 	case EEnemyStateType::Relocate:    return RelocateMovementSpeed;
 	case EEnemyStateType::AmbushWait:  return 0.f;
 	case EEnemyStateType::Deceive:
@@ -375,6 +453,7 @@ float UEnemyStateMachineComponent::SelectBaseMovementSpeed(EEnemyStateType State
 	case EEnemyStateType::Dead:        return DeadMovementSpeed;
 	case EEnemyStateType::EvadeImpact: return EvadeImpactMovementSpeed;
 	case EEnemyStateType::BreachDoor:  return BreachDoorMovementSpeed;
+	case EEnemyStateType::CabinetSearch: return GetCabinetMovementSpeed();
 	default:
 		return bHasCapturedOriginalMovementSpeed ? InitialCharacterMaxWalkSpeed : 0.f;
 	}
@@ -389,6 +468,11 @@ bool UEnemyStateMachineComponent::IsStationaryMovementState(EEnemyStateType Stat
 
 float UEnemyStateMachineComponent::GetDesiredStateMovementSpeed() const
 {
+	if (bFlashStunned) { return 0.f; }
+	if (bGasPanicking) { return GetGasPanicSpeed(); }
+	if (bHitStaggering) { return 0.f; }
+	if (IsStriking()) { return LungeSpeed; }
+	if (bAimDodging) { return AimDodgeMovementSpeed * GetChaseHitSpeedMultiplier() * GetLegHitSpeedScale(); }
 	// Preserve the old behavior if per-state movement is disabled, but still
 	// allow a short hit reaction when ordinary Chase is active.
 	const float BaseSpeed = bEnableStateMovementSpeed
@@ -400,7 +484,7 @@ float UEnemyStateMachineComponent::GetDesiredStateMovementSpeed() const
 	const float RuntimeScale = bEnableStateMovementSpeed
 		? FMath::Max(0.f, RuntimeMovementSpeedMultiplier) : 1.f;
 
-	return BaseSpeed * StateScale * RuntimeScale * GetChaseHitSpeedMultiplier();
+	return BaseSpeed * StateScale * RuntimeScale * GetChaseHitSpeedMultiplier() * GetLegHitSpeedScale();
 }
 
 float UEnemyStateMachineComponent::GetAppliedMovementSpeed() const
@@ -897,6 +981,7 @@ void UEnemyStateMachineComponent::UpdatePlayerMemoryChase(float DeltaTime)
 
 	if (bAtGoal)
 	{
+		if (TrySearchCabinetAfterChase()) { return; }
 		// Wait at the predicted point for either a fresh clue or memory expiry.
 		// Also cancel a previously active MoveToActor on the very first
 		// sight-lost frame: otherwise it could keep following a hidden player.
@@ -1009,6 +1094,7 @@ void UEnemyStateMachineComponent::ClearTarget()
 
 void UEnemyStateMachineComponent::OnTargetFound()
 {
+	bCabinetSightLost = false;
 	const bool bSightJustRegained = !bTargetCurrentlyVisible;
 	bTargetCurrentlyVisible = true;
 	LastSeenTargetTime = GetWorld() ? GetWorld()->GetTimeSeconds() : -BIG_NUMBER;
@@ -1050,6 +1136,8 @@ void UEnemyStateMachineComponent::OnTargetMissed()
 		LastSeenTargetTime = GetWorld()->GetTimeSeconds();
 	}
 	ResetPlayerMemoryMove();
+	bCabinetSightLost = bHasLastSeenTargetLocation;
+	bCabinetSightJudged = false;
 	if (bHasLastSeenTargetLocation)
 	{
 		RememberEvidence(FEnemyEvidence::At(EEnemyEvidenceKind::SightLost,
@@ -1092,12 +1180,19 @@ bool UEnemyStateMachineComponent::RequestStateTransition(
 
 	const EEnemyStateType From = CurrentState;
 	// Strategy-layer states exist only with the strategic AI on; legacy Enemies never enter them.
-	const bool bStrategyOnly = static_cast<uint8>(NewState) >= static_cast<uint8>(EEnemyStateType::Search);
+	const bool bStrategyOnly = static_cast<uint8>(NewState) >= static_cast<uint8>(EEnemyStateType::Search) && NewState != EEnemyStateType::CabinetSearch;
 	// The committed part of an environment action yields only to death, emergency and survival.
 	const bool bCommitHolds = From == EEnemyStateType::InteractEnvironment && bEnvironmentCommitted &&
 		Priority > EEnemyTransitionPriority::Survival;
+	// Out of the fire first, whatever else happens.
+	const bool bFireHolds = From == EEnemyStateType::EvadeImpact && bEvadingFire && Priority > EEnemyTransitionPriority::Emergency;
+	const bool bLightHolds = From == EEnemyStateType::EvadeImpact && bEvadingLight && Priority > EEnemyTransitionPriority::Survival;
+	// Hanging on a ladder. Taken up again on the floor.
+	const bool bTraversalHolds = IsTraversing() && Priority > EEnemyTransitionPriority::Death && IsTransitionAllowed(From, NewState, Priority);
 	const bool bAccepted = IsTransitionAllowed(From, NewState, Priority) &&
-		(!bStrategyOnly || IsStrategicModeActive()) && !bCommitHolds;
+		(!bStrategyOnly || IsStrategicModeActive()) && !bCommitHolds && !bFireHolds && !bLightHolds && !bTraversalHolds &&
+		!HoldsCabinetTransition(Reason, Priority) && !HoldsAttackTransition(Priority);
+	if (bTraversalHolds && (!bStrategyOnly || IsStrategicModeActive())) { HoldTransition(NewState, Reason, Priority); }
 
 	FEnemyTransitionRecord Record;
 	Record.Time = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
@@ -1204,8 +1299,13 @@ void UEnemyStateMachineComponent::SetState(EEnemyStateType NewState)
 	if (CurrentState == NewState) return;
 
 	CancelDoorOpen();
+	CancelLadderWait();
+	// After the blow the arms go back while it walks on.
+	if (IsStriking() || NewState == EEnemyStateType::Dead) { CancelAttackAction(); }
 	ExitState(CurrentState);
 	CurrentState = NewState;
+	if (!CanAimDodgeInState()) { StopAimDodge(); }
+	if (NewState == EEnemyStateType::Dead) { StopHitStagger(); }
 
 	// Transition effects belong to the state lifecycle; no AI-priority policy here.
 	ApplyStateMovementSpeed(0.f);
@@ -1324,6 +1424,10 @@ void UEnemyStateMachineComponent::EnterState(EEnemyStateType NewState)
 		EnterInteractEnvironment();
 		break;
 
+	case EEnemyStateType::CabinetSearch:
+		EnterCabinetSearch();
+		break;
+
 	case EEnemyStateType::TrackBlood:
 	{
 		if (CurrentBloodStain && AIController)
@@ -1405,6 +1509,9 @@ void UEnemyStateMachineComponent::ExitState(EEnemyStateType OldState)
 	case EEnemyStateType::InteractEnvironment:
 		ExitInteractEnvironment();
 		break;
+	case EEnemyStateType::CabinetSearch:
+		ExitCabinetSearch();
+		break;
 	case EEnemyStateType::Idle:
 		if (GetWorld())
 		{
@@ -1476,9 +1583,14 @@ void UEnemyStateMachineComponent::UpdateState(float DeltaTime)
 
 	if (UpdateSightDecisionPending(DeltaTime)) { return; }
 	if (UpdateDoorOpen(DeltaTime)) { return; }
+	if (UpdateCabinetSighting()) { return; }
 
 	switch (CurrentState)
 	{
+	case EEnemyStateType::CabinetSearch:
+		UpdateCabinetSearch(DeltaTime);
+		break;
+
 	case EEnemyStateType::Idle:
 		UpdateIdle(DeltaTime);
 		break;
@@ -1721,7 +1833,7 @@ bool UEnemyStateMachineComponent::FindDoorBlockingDestination(
 
 	// A door that can be opened with its panel, or one that is weak enough to be breached.
 	ADestructibleDoor* Candidate = Cast<ADestructibleDoor>(Hit.GetActor());
-	if (!IsValid(Candidate) || (!Candidate->CanEnemyBreachDoor() &&
+	if (!IsValid(Candidate) || Candidate->OpensByItselfFor(Enemy) || (!Candidate->CanEnemyBreachDoor() &&
 		!CanOpenDoorFrom(Candidate, Enemy->GetActorLocation()))) return false;
 	const FVector Surface = Candidate->GetEnemyBreachSurfacePoint(Enemy->GetActorLocation());
 	if (FVector::DistSquared2D(Enemy->GetActorLocation(), Surface) >
@@ -1865,7 +1977,7 @@ void UEnemyStateMachineComponent::UpdateBreachDoor(float DeltaTime)
 		RotateToTargetDirection(DeltaTime, Surface);
 		// CanAttack() requires a Player target in the original implementation;
 		// door damage must use the same cooldown even after sight memory expires.
-		const bool bCooldownReady = Now - LastAttackTime >= Enemy->AttackCooldown;
+		const bool bCooldownReady = Now - LastAttackTime >= GetAttackCooldown();
 		if (bCooldownReady)
 		{
 			if (StaminaComponent && !StaminaComponent->CanConsume(AttackStaminaCost))
@@ -1874,9 +1986,8 @@ void UEnemyStateMachineComponent::UpdateBreachDoor(float DeltaTime)
 				return;
 			}
 			if (StaminaComponent) StaminaComponent->ConsumeStamina(AttackStaminaCost);
-			LastAttackTime = Now;
-			// Uses AEnemyBase's existing montage, melee damage and DamageInterface.
-			Enemy->AttackTarget(Door);
+			// The damage is done when the hands reach the door.
+			BeginAttackAction(Door, AttackReach);
 		}
 		return;
 	}
@@ -1908,7 +2019,7 @@ void UEnemyStateMachineComponent::UpdateBreachDoor(float DeltaTime)
 	RotateToTargetDirection(DeltaTime, FacingPoint);
 
 #if ENABLE_DRAW_DEBUG
-	if (bDrawDoorBreachDebug)
+	if (bDrawDoorBreachDebug && EnemyAIConsole::ShouldDrawOverhead())
 	{
 		DrawDebugSphere(GetWorld(), Surface, 18.f, 10, FColor::Orange, false, 0.15f);
 		if (bHasDoorBreachApproachPosition)
@@ -2099,7 +2210,7 @@ void UEnemyStateMachineComponent::UpdateAttack(float DeltaTime)
 			StaminaComponent->ConsumeStamina(AttackStaminaCost);
 		}
 
-		Task_AttackTarget();
+		BeginAttackAction(TargetActor);
 	}
 }
 
@@ -2316,7 +2427,7 @@ bool UEnemyStateMachineComponent::CanAttack() const
 
 	const float CurrentTime = GetWorld()->GetTimeSeconds();
 
-	return CurrentTime - LastAttackTime >= Enemy->AttackCooldown;
+	return CurrentTime - LastAttackTime >= GetAttackCooldown();
 }
 
 bool UEnemyStateMachineComponent::ShouldLoseTarget() const
@@ -2860,6 +2971,8 @@ bool UEnemyStateMachineComponent::IsForcedEngageCondition() const
 {
 	if (ShouldPrioritizeDirectChase()) { return true; }
 	if (bTargetCurrentlyVisible && IsTargetInAttackRange()) { return true; }
+	// Damage does not drive it into the light.
+	if (IsKnownPlayerInLight()) { return false; }
 
 	return GetWorld() && HasPriorityPlayerPositionMemory() &&
 		GetWorld()->GetTimeSeconds() - LastDamageTakenTime <= ForcedEngageAfterDamageWindow;
@@ -2870,6 +2983,8 @@ bool UEnemyStateMachineComponent::CanStartChaseFromMemory() const
 	if (!HasPriorityPlayerPositionMemory()) { return false; }
 	// Strategic mode: a remembered player is a lead for Decision, not an order to Chase (2.5.3).
 	if (IsStrategicModeActive() && DecisionComponent && !IsStrategyChaseAllowed()) { return false; }
+	// It would only stand in front of the light. A legacy Enemy has nothing better to do.
+	if (IsStrategicModeActive() && DecisionComponent && IsKnownPlayerInLight() && !(bTargetCurrentlyVisible && IsTargetInAttackRange())) { return false; }
 	return !bChaseExhausted || IsForcedEngageCondition();
 }
 
@@ -2886,7 +3001,7 @@ void UEnemyStateMachineComponent::UpdateChaseExhaustion()
 
 bool UEnemyStateMachineComponent::RequestChaseFromSight()
 {
-	if (CurrentState == EEnemyStateType::BreachDoor || IsDefensiveState()) { return false; }
+	if (CurrentState == EEnemyStateType::BreachDoor || IsDefensiveState() || IsOccupiedWithCabinet()) { return false; }
 	if (IsStrategicModeActive() && DecisionComponent)
 	{
 		return HandleSightAcquired(EEnemyTransitionReason::SightAcquired);
@@ -3017,6 +3132,7 @@ void UEnemyStateMachineComponent::StopChase()
 	{
 		return;
 	}
+	if (TrySearchCabinetAfterChase()) { return; }
 
 	if (CanStartChaseFromMemory())
 	{
@@ -3351,6 +3467,12 @@ void UEnemyStateMachineComponent::OnInvestigateWaitFinished()
 		// Looked here and found nothing: lowers that room's belief in Phase 2.
 		RememberEvidence(FEnemyEvidence::At(EEnemyEvidenceKind::ClearSearch,
 			LastHeardLocation, 0.6f, InvestigateAcceptanceRadius));
+		if (TrySearchCabinetNear(LastHeardLocation, Cabinet.SearchRadius, EEnemyCabinetClue::Search, -BIG_NUMBER))
+		{
+			bHasHeardLocation = false;
+			bHasGunshotMemory = false;
+			return;
+		}
 	}
 	bHasHeardLocation = false;
 
@@ -3363,7 +3485,7 @@ void UEnemyStateMachineComponent::OnInvestigateWaitFinished()
 }
 
 void UEnemyStateMachineComponent::NotifyDamageReceived(
-	float DamageAmount, AActor* DamageInstigator, EGameDamageType DamageType)
+	float DamageAmount, AActor* DamageInstigator, EGameDamageType DamageType, bool bMeleeWeapon)
 {
 	if (!Enemy || !HealthComponent || HealthComponent->IsDead())
 	{
@@ -3371,6 +3493,7 @@ void UEnemyStateMachineComponent::NotifyDamageReceived(
 	}
 
 	if (DamageAmount <= 0.f) { return; }
+	Enemy->GetTraversalComponent()->NotifyDamage(DamageAmount, HealthComponent->GetMaxHealth());
 	// A DamageCauser/Instigator pointer is NOT visual confirmation. Do not
 	// make the shooter a Chase target merely because the Enemy took damage.
 	// Only OnTargetFound (Sight) grants that authority.
@@ -3382,6 +3505,14 @@ void UEnemyStateMachineComponent::NotifyDamageReceived(
 		);
 	}
 
+	if (DamageType == EGameDamageType::Fire)
+	{
+		// NotifyCaughtFire already decided what to do. The many small hits must neither bring the Enemy back
+		// to the chase nor tell it where someone is.
+		if (DecisionComponent) { DecisionComponent->NotifyDamageTaken(DamageAmount, HealthComponent->GetMaxHealth()); }
+		return;
+	}
+
 	const float CurrentTime = GetWorld()->GetTimeSeconds();
 
 	if (CurrentTime > BurstDamageWindowEndTime)
@@ -3390,7 +3521,8 @@ void UEnemyStateMachineComponent::NotifyDamageReceived(
 		BurstDamageWindowEndTime = CurrentTime + BurstDamageWindow;
 	}
 
-	AccumulatedBurstDamage += DamageAmount;
+	// Melee weapons drive it back, but never away.
+	if (!bMeleeWeapon) { AccumulatedBurstDamage += DamageAmount; }
 	LastDamageTakenTime = CurrentTime;
 	if (DecisionComponent)
 	{
@@ -3404,7 +3536,7 @@ void UEnemyStateMachineComponent::NotifyDamageReceived(
 			(DamageInstigator->GetActorLocation() - Enemy->GetActorLocation()).GetSafeNormal2D(), 1.f));
 	}
 
-	if (ShouldFlee())
+	if (!bMeleeWeapon && ShouldFlee())
 	{
 		BeginFlee(DamageInstigator);
 		return;
@@ -3653,7 +3785,7 @@ void UEnemyStateMachineComponent::NotifyProjectileImpactHeard(
 {
 	float Audibility = 0.f;
 	if (!TryHearCombatNoise(ImpactLocation, Loudness, MaxRange, Audibility) ||
-		!Enemy || IsDefensiveState())
+		!Enemy || IsDefensiveState() || bEvadingFire || bEvadingLight)
 	{
 		return;
 	}
@@ -3800,8 +3932,11 @@ void UEnemyStateMachineComponent::NotifyProjectileImpactHeard(
 bool UEnemyStateMachineComponent::FindImpactEvadeLocation(FVector& OutLocation) const
 {
 	if (!Enemy || !GetWorld()) { return false; }
+	if (bEvadingFire) { return FindFireExit(OutLocation); }
+	if (bEvadingLight) { return FindLightExit(OutLocation); }
 	UNavigationSystemV1* Navigation = UNavigationSystemV1::GetCurrent(GetWorld());
 	if (!Navigation) { return false; }
+	const UFireSubsystem* Fires = GetWorld()->GetSubsystem<UFireSubsystem>();
 
 	const FVector EnemyLocation = Enemy->GetActorLocation();
 	const float CurrentDistanceFromImpact = FVector::Dist2D(EnemyLocation, LastImpactLocation);
@@ -3838,7 +3973,7 @@ bool UEnemyStateMachineComponent::FindImpactEvadeLocation(FVector& OutLocation) 
 
 		const FVector Position = Candidate.Location;
 		const float DistanceFromImpact = FVector::Dist2D(Position, LastImpactLocation);
-		if (DistanceFromImpact <= CurrentDistanceFromImpact + 80.f)
+		if (DistanceFromImpact <= CurrentDistanceFromImpact + 80.f || (Fires && Fires->FindFireAt(Position, 30.f)) || IsLightAvoidedAt(Position))
 		{
 			continue;
 		}
@@ -3876,15 +4011,38 @@ void UEnemyStateMachineComponent::MoveToImpactEvadeLocation()
 	}
 	if (!AIController) { return; }
 
-	// Reuse the project's existing ground-adjusting movement API.
-	AIController->MoveToLocationPoint_Upgrade(
-		ImpactEvadeLocation, ImpactEvadeAcceptanceRadius);
+	if (bEvadingFire || bEvadingLight)
+	{
+		// The exit is just outside the flames. Close to it is still in the fire.
+		AIController->MoveToExactLocationPoint(ImpactEvadeLocation, 10.f);
+	}
+	else
+	{
+		// Reuse the project's existing ground-adjusting movement API.
+		AIController->MoveToLocationPoint_Upgrade(
+			ImpactEvadeLocation, ImpactEvadeAcceptanceRadius);
+	}
 	LastImpactMoveTime = GetWorld()->GetTimeSeconds();
 }
 
 void UEnemyStateMachineComponent::UpdateEvadeImpact(float DeltaTime)
 {
 	if (!Enemy || !GetWorld()) { return; }
+
+	if (bEvadingFire || bEvadingLight)
+	{
+		// UpdateFireHazard or UpdateFlareLight ends it. The flames may still spread and the player may carry the flare,
+		// so look again from time to time.
+		if (GetWorld()->GetTimeSeconds() - LastImpactMoveTime >= (bEvadingFire ? 0.5f : 0.25f))
+		{
+			LastImpactMoveTime = GetWorld()->GetTimeSeconds();
+			bHasImpactEvadeLocation = FindImpactEvadeLocation(ImpactEvadeLocation);
+			if (!bHasImpactEvadeLocation && bEvadingLight) { Task_StopMovement(); }
+			MoveToImpactEvadeLocation();
+		}
+		RotateToTargetDirection(DeltaTime, Enemy->GetActorLocation() + Enemy->GetVelocity());
+		return;
+	}
 
 	// The player can move into this radius after an evasion has already begun.
 	// Do not wait for ImpactEvadeMinimumTime/ImpactEvadeMaximumTime in that case.
@@ -4049,7 +4207,7 @@ bool UEnemyStateMachineComponent::ShouldPrioritizeDirectChase() const
 		DirectChaseOverrideDistance > 0.f &&
 		IsValid(Enemy) && HasTarget() && bTargetCurrentlyVisible &&
 		FVector::DistSquared2D(Enemy->GetActorLocation(), TargetActor->GetActorLocation())
-		<= FMath::Square(DirectChaseOverrideDistance);
+		<= FMath::Square(DirectChaseOverrideDistance) && !IsKnownPlayerInLight();
 }
 
 bool UEnemyStateMachineComponent::IsCombatDodgeActive() const
@@ -4251,10 +4409,8 @@ bool UEnemyStateMachineComponent::UpdateCombatDodgeChase()
 
 void UEnemyStateMachineComponent::DrawDebug() const
 {
-	if (!Enemy)
-	{
-		return;
-	}
+	// The M key hides everything that is drawn here.
+	if (!Enemy || !EnemyAIConsole::ShouldDrawOverhead()) { return; }
 
 	const UEnum* Enum = StaticEnum<EEnemyStateType>();
 
@@ -4263,52 +4419,50 @@ void UEnemyStateMachineComponent::DrawDebug() const
 		: TEXT("Unknown");
 
 	const FVector BaseLocation = Enemy->GetActorLocation() + FVector(0.f, 0.f, 140.f);
+	if (EnemyAIConsole::ShouldDrawTraversal()) { Enemy->GetTraversalComponent()->DrawDebug(); }
 
-	if (EnemyAIConsole::ShouldDrawOverhead())
+	DrawDebugString(
+		GetWorld(),
+		BaseLocation,
+		FString::Printf(TEXT("State : %s"), *StateString),
+		nullptr,
+		FColor::Cyan,
+		0.f,
+		true
+	);
+
+	if (HealthComponent)
 	{
 		DrawDebugString(
 			GetWorld(),
-			BaseLocation,
-			FString::Printf(TEXT("State : %s"), *StateString),
+			BaseLocation + FVector(0.f, 0.f, -15.f),
+			FString::Printf(
+				TEXT("HP : %.0f / %.0f"),
+				HealthComponent->GetCurrentHealth(),
+				HealthComponent->GetMaxHealth()
+			),
 			nullptr,
-			FColor::Cyan,
+			FColor::Green,
 			0.f,
 			true
 		);
+	}
 
-		if (HealthComponent)
-		{
-			DrawDebugString(
-				GetWorld(),
-				BaseLocation + FVector(0.f, 0.f, -15.f),
-				FString::Printf(
-					TEXT("HP : %.0f / %.0f"),
-					HealthComponent->GetCurrentHealth(),
-					HealthComponent->GetMaxHealth()
-				),
-				nullptr,
-				FColor::Green,
-				0.f,
-				true
-			);
-		}
-
-		if (StaminaComponent)
-		{
-			DrawDebugString(
-				GetWorld(),
-				BaseLocation + FVector(0.f, 0.f, -30.f),
-				FString::Printf(
-					TEXT("ST : %.0f / %.0f"),
-					StaminaComponent->GetCurrentStamina(),
-					StaminaComponent->GetMaxStamina()
-				),
-				nullptr,
-				FColor::Yellow,
-				0.f,
-				true
-			);
-		}
+	if (StaminaComponent)
+	{
+		DrawDebugString(
+			GetWorld(),
+			BaseLocation + FVector(0.f, 0.f, -30.f),
+			FString::Printf(
+				TEXT("ST : %.0f / %.0f"),
+				StaminaComponent->GetCurrentStamina(),
+				StaminaComponent->GetMaxStamina()
+			),
+			nullptr,
+			FColor::Yellow,
+			0.f,
+			true
+		);
 	}
 
 	if (bDrawPlayerMemoryDebug && GetWorld())
@@ -4470,7 +4624,7 @@ bool UEnemyStateMachineComponent::FindInitialBloodStain(ABloodStainActor*& OutBl
 
 		const float DistanceSquared = FVector::DistSquared2D(Enemy->GetActorLocation(), BloodStain->GetActorLocation());
 
-		if (DistanceSquared > FMath::Square(BloodDetectionRadius))
+		if (DistanceSquared > FMath::Square(BloodDetectionRadius) || IsInClosedCabinet(BloodStain->GetActorLocation()))
 		{
 			continue;
 		}
@@ -4520,7 +4674,8 @@ bool UEnemyStateMachineComponent::FindNextBloodStain(ABloodStainActor*& OutBlood
 
 		const float DistanceSquared = FVector::DistSquared2D(CurrentBloodStain->GetActorLocation(), Candidate->GetActorLocation());
 
-		if (DistanceSquared > FMath::Square(BloodTrailLinkRadius))
+		// Blood behind a closed door cannot be seen: the trail ends in front of it.
+		if (DistanceSquared > FMath::Square(BloodTrailLinkRadius) || IsInClosedCabinet(Candidate->GetActorLocation()))
 		{
 			continue;
 		}
@@ -4621,13 +4776,18 @@ void UEnemyStateMachineComponent::ClearBloodTrail()
 void UEnemyStateMachineComponent::ReturnFromBloodTracking()
 {
 	FVector LastBloodLocation = FVector::ZeroVector;
+	float LastBloodTime = -BIG_NUMBER;
 
 	if (CurrentBloodStain)
 	{
 		LastBloodLocation = CurrentBloodStain->GetActorLocation();
+		LastBloodTime = CurrentBloodStain->GetBloodSpawnTime();
 	}
 
 	ClearBloodTrail();
+	// The trail ends in front of a cabinet.
+	if (!LastBloodLocation.IsNearlyZero() &&
+		TrySearchCabinetNear(LastBloodLocation, Cabinet.BloodRadius, EEnemyCabinetClue::Blood, LastBloodTime)) { return; }
 
 	if (CanStartChaseFromMemory())
 	{

@@ -36,6 +36,8 @@ public:
     float ReceiveDamageAtHit(const FDamageParams& DamageData, const FHitResult& Hit);
     virtual void RestoreDestructibleObject() override;
     virtual void OnAfterLoad() override;
+    virtual FVector GetRepairPoint(const FVector& ViewLocation) const override;
+    virtual float GetRepairViewRadius() const override;
 
     UFUNCTION(BlueprintPure, Category="Window|Damage")
     bool IsWindowBroken() const { return bDestroyed; }
@@ -56,6 +58,8 @@ public:
         float PressureRatio, bool bInsideRoom) const;
 
 protected:
+    virtual bool HasRepairableDamage() const override;
+    virtual void HandleDamageRepaired() override;
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual void BreakObject(const FVector& HitLocation, const FVector& HitDirection) override;

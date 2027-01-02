@@ -17,5 +17,6 @@ enum class EPickupResult : uint8
 	ThrowableSlotsFull,
 	AmmoFull,
 	NoMatchingWeapon,
-	AlreadyOwnedWeapon
+	AlreadyOwnedWeapon,
+	MeleeSlotFull
 };
