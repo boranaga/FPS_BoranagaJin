@@ -282,6 +282,7 @@ bool UEnemyStateMachineComponent::UpdateDoorOpen(float DeltaTime)
 	if (bFacing && Now >= DoorOpenPressAt)
 	{
 		Button->Press(Enemy); // The same button, rules and lamps as for the player.
+		DoorPressedAt = Now;
 		UE_LOG(LogEnemyAI, Log, TEXT("[%s] opens %s with its panel (%s)"), *GetNameSafe(Enemy), *GetNameSafe(Door),
 			*EnemyAIText::StateName(CurrentState));
 		if (!Door->IsDoorOpen())
@@ -351,6 +352,7 @@ void UEnemyStateMachineComponent::ResumeStateAfterPause(float Elapsed, bool bKee
 		if (IsStrategyOwnedState(CurrentState))
 		{
 			StrategyStateStartTime += Elapsed;
+			EnvironmentPhaseStartTime += Elapsed;
 			IssueStrategicMove(LastStrategicGoal, LastStrategicAcceptance);
 		}
 		break; // TrackBlood requests its move every Tick.

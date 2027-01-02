@@ -40,6 +40,7 @@ class AEnemyTacticalPoint;
 class UEnemyTacticalSubsystem;
 class ADestructibleDoor;
 class ADoorControlPanel;
+class APowerSwitchPanel;
 class ADestructibleLadder;
 class ADestructibleCabinet;
 class AController;
@@ -510,6 +511,10 @@ public:
 	const FEnemyCabinetSettings& GetCabinetSettings() const { return Cabinet; }
 	/** Has hold of the player in the cabinet. */
 	bool IsPullingPlayer() const;
+	/** The button under a hand that presses a panel now: of a machine (12.44) or of a door (12.14). */
+	bool GetPressHand(FVector& OutPlace, bool& bOutRight) const;
+	/** For the debug panel: which machine it turns off or on. Empty when it does not. */
+	FString DescribeMachineAction() const;
 	/** Where its hands are on the door or the player (world space). */
 	bool GetCabinetHands(FVector& OutLeft, FVector& OutRight, bool& bOutLeft, bool& bOutRight) const;
 	/** One line for the debug displays, empty in other states. */
@@ -768,6 +773,16 @@ private:
 	bool bEnvironmentCommitted = false;
 
 	EEnemyEnvironmentAction GetEnvironmentAction() const;
+	/** No fight, no clue to follow and the player out of sight. Turning on is for the quiet states only. */
+	bool CanStartMachineAction(bool bTurnOff) const;
+	/** On the floor in front of the panel, with the buttons within reach and a way to it. */
+	bool FindMachineStandLocation(const APowerSwitchPanel& Panel, float ReachHeight, FVector& OutLocation) const;
+	bool IsMachineAction() const;
+	bool IsAtMachinePanel() const;
+	bool IsFacingPanel(const AActor* Panel) const;
+	/** Negative until the button is pressed. */
+	float MachinePressedAt = -1.f;
+	float DoorPressedAt = -BIG_NUMBER;
 	void EnterInteractEnvironment();
 	void ExitInteractEnvironment();
 	void UpdateInteractEnvironment(float DeltaTime);

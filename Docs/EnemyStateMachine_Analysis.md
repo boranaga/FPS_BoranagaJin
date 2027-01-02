@@ -746,6 +746,7 @@ HealAmount = min(8 × DeltaTime, RecoveryHealthCap - HP)
 | 부위별 피격 반응 | `HitReaction`(컴포넌트 설정) | 머리 2발, 몸통 8발, 팔 5발, 다리 5발. 간격 6초. 전체 목록은 EnemyAI_Design §12.28 |
 | 캐비닛 수색 | `Cabinet`: PullChance / ListenTime / RecheckTime | 0.7 / 1 / 60. 전체 목록은 EnemyAI_Design §12.40 |
 | 공격 모션 | `AttackMotion`: WindupTime / TrackingPortion / HitTolerance / LungeDistance | 0.5 / 0.7 / 40 / 130. 전체 목록은 EnemyAI_Design §12.42 |
+| 장치 조작 | `Machines`(전략 설정): MinimumScore / EnemyCooldown / TurnOffCooldown / PlayerRestoredProtection | 0.25 / 60 / 180 / 120. 발전기와 온도 유지장치의 패널을 `InteractEnvironment` State에서 누른다. 전체 목록은 EnemyAI_Design §12.44 |
 | 문 파괴 | DoorBreachDetectionRadius / DetourRatio / MaximumDuration / FailureCooldown | 750 / 1.85 / 12 / 5 |
 | 문 열기 | bEnableDoorOpen / DoorOpenTriggerDistance / Reach / PressDelay / MaximumDuration / FailureCooldown | true / 350 / 150 / 0.4 / 8 / 10 |
 | 방어 | FleeHealthThresholdPercent / BurstDamageThreshold / BurstDamageWindow | 0.3 / 35 / 1.5 |
@@ -763,7 +764,7 @@ HealAmount = min(8 × DeltaTime, RecoveryHealthCap - HP)
 | Stamina | Chase 매 프레임 소모, Attack/문 공격마다 비용. UStaminaComponent가 자체 Tick/회복 지연 후 회복. Recover 상태의 직접 회복 대상은 HP이지 ST가 아님 |
 | DamageableInterface | Enemy의 근접 공격 및 문 공격에 공통 사용. 문 자체의 CanBeDamagedByAI / CanEnemyBreachDoor 정책이 선행 |
 | BloodTrail | Health에서 출혈 시작 조건을 평가하고 BloodTrailComponent가 혈흔을 생성. Enemy는 활성 ABloodStainActor의 Owner 및 SequenceIndex로 플레이어 혈흔만 추적 |
-| Animation | EnemyAnimInstance.NativeUpdateAnimation에서 수평 GroundSpeed, IsFalling, bIsDead, FSM 현재 Enum을 읽음. 공격 자세는 `UpdateAttackPose`가 코드로 그린다(§12.42). AttackMontage 실행은 AEnemyBase이며 사다리 공격에만 쓴다. 플레이어가 보이고(`IsTargetCurrentlyVisible`) 몸이 그쪽을 향하면 목과 머리를 플레이어의 얼굴로 돌림(2027-01-01 추가, [EnemyAI_Design.md](EnemyAI_Design.md) §12.39) |
+| Animation | EnemyAnimInstance.NativeUpdateAnimation에서 수평 GroundSpeed, IsFalling, bIsDead, FSM 현재 Enum을 읽음. 공격 자세는 `UpdateAttackPose`가 코드로 그린다(§12.42). 문과 장치의 패널을 누르는 손은 `UpdateReachPose`가 뻗는다(§12.44). AttackMontage 실행은 AEnemyBase이며 사다리 공격에만 쓴다. 플레이어가 보이고(`IsTargetCurrentlyVisible`) 몸이 그쪽을 향하면 목과 머리를 플레이어의 얼굴로 돌림(2027-01-01 추가, [EnemyAI_Design.md](EnemyAI_Design.md) §12.39) |
 | Audio | SetState → NotifyStateChanged → 상태별 Vocal, 공격 NotifyAttack, 피해 NotifyDamage, Dead NotifyDeath. ChaseStart가 EnterState와 HandleStateAudio 양쪽에 있어 점검 필요 |
 | Breathing | `UEnemyBreathingComponent`가 매 0.05초 현재 상태, 속도, 스태미나, 체력을 읽어 숨소리를 재생. Stalk·AmbushWait는 무음, Vocal 재생 중에는 멈춤. FSM에는 영향 없음 ([EnemyBreathing_System.md](EnemyBreathing_System.md)) |
 | Footstep | EnemyBase가 발소리 Mesh 지정. FootstepComponent의 Hearing 보고는 일반 소음이며 Enemy 태그 소리는 기본 무시 |

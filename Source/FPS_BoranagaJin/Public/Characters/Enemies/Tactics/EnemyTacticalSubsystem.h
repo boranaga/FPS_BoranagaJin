@@ -8,6 +8,7 @@
 class ADestructibleDoor;
 class ARoom;
 class AEnemySearchZone;
+class UControlPanelButtonComponent;
 
 /** One graph node: an ARoom or an AEnemySearchZone (EnemyAI_Design.md 3.3). */
 struct FEnemyTacticalNode
@@ -25,6 +26,18 @@ struct FEnemyTacticalPortal
 	FVector Location = FVector::ZeroVector;
 	TWeakObjectPtr<ADestructibleDoor> Door;
 	bool HasDoor() const { return Door.IsValid(); }
+};
+
+/** Who last switched a generator or temperature regulator. Shared by all Enemies (12.44). */
+struct FEnemyMachineRecord
+{
+	bool bOn = false;
+	bool bOffByEnemy = false;
+	bool bLastByEnemy = false;
+	double EnemyOffAt = -1.0e9;
+	double EnemyOnAt = -1.0e9;
+	/** Turned on or repaired by someone else. */
+	double PlayerOnAt = -1.0e9;
 };
 
 /**
@@ -82,6 +95,13 @@ public:
 	const TArray<TWeakObjectPtr<AActor>>& GetInteractables();
 	void MarkInteractablesDirty() { bInteractablesDirty = true; }
 
+	// ---- Machines with an APowerSwitchPanel (12.44) ----
+	FEnemyMachineRecord GetMachineRecord(const AActor* Machine) const { return Machines.FindRef(Machine); }
+	/** The press of an Enemy, so that it is not taken for the player's. */
+	void PressMachineButton(const AActor* Machine, UControlPanelButtonComponent& Button, AActor* Enemy);
+	/** A generator of this room was last switched by an Enemy: what its lights do says nothing about the player. */
+	bool IsRoomPowerFromEnemy(FName NodeId);
+
 	void DrawDebugGraph();
 
 private:
@@ -91,6 +111,11 @@ private:
 		int32 PlanId = INDEX_NONE;
 		double ExpiresAt = 0.0;
 	};
+
+	void TrackMachine(AActor* Machine);
+	void HandleMachineChanged(const AActor* Machine);
+	TMap<TWeakObjectPtr<const AActor>, FEnemyMachineRecord> Machines;
+	const AActor* PressedByEnemy = nullptr;
 
 	void AddLink(FName A, FName B, const FEnemyTacticalPortal& Portal);
 	static TPair<FName, FName> MakePair(FName A, FName B);

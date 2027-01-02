@@ -2,7 +2,10 @@
 #include "Characters/Enemies/Tactics/EnemySearchZone.h"
 #include "Characters/Enemies/EnemyAITypes.h"
 #include "Characters/Enemies/Environment/EnemyEnvironmentAdapter.h"
+#include "Components/ControlPanelButtonComponent.h"
 #include "Objects/DestructibleDoor.h"
+#include "Objects/PowerGenerator.h"
+#include "Objects/PowerSwitchPanel.h"
 #include "Objects/Room.h"
 
 #include "DrawDebugHelpers.h"
@@ -412,11 +415,57 @@ const TArray<TWeakObjectPtr<AActor>>& UEnemyTacticalSubsystem::GetInteractables(
 		{
 			for (TActorIterator<AActor> It(World); It; ++It)
 			{
-				if (EnemyEnvironment::IsCandidate(*It)) { Interactables.Add(*It); }
+				if (!EnemyEnvironment::IsCandidate(*It)) { continue; }
+				Interactables.Add(*It);
+				if (const APowerSwitchPanel* Panel = Cast<APowerSwitchPanel>(*It)) { TrackMachine(Panel->GetMachine()); }
 			}
 		}
 	}
 	return Interactables;
+}
+
+void UEnemyTacticalSubsystem::TrackMachine(AActor* Machine)
+{
+	IPowerSwitchInterface* Switch = Cast<IPowerSwitchInterface>(Machine);
+	if (!Switch || Machines.Contains(Machine)) { return; }
+	Machines.Add(Machine).bOn = Switch->GetPowerSwitchState() == EPowerSwitchState::On;
+	Switch->OnPowerSwitchStateChanged().AddWeakLambda(this, [this, Weak = TWeakObjectPtr<const AActor>(Machine)] { HandleMachineChanged(Weak.Get()); });
+}
+
+void UEnemyTacticalSubsystem::HandleMachineChanged(const AActor* Machine)
+{
+	const IPowerSwitchInterface* Switch = Cast<IPowerSwitchInterface>(Machine);
+	FEnemyMachineRecord* Record = Switch ? Machines.Find(Machine) : nullptr;
+	// An outage does not move the switch of a regulator.
+	if (!Record || Switch->GetPowerSwitchState() == EPowerSwitchState::NoPower) { return; }
+	const bool bOn = Switch->GetPowerSwitchState() == EPowerSwitchState::On;
+	if (Record->bOn == bOn) { return; }
+
+	Record->bOn = bOn;
+	Record->bLastByEnemy = PressedByEnemy == Machine;
+	Record->bOffByEnemy = !bOn && Record->bLastByEnemy;
+	if (bOn) { (Record->bLastByEnemy ? Record->EnemyOnAt : Record->PlayerOnAt) = GetNow(); }
+	else if (Record->bLastByEnemy) { Record->EnemyOffAt = GetNow(); }
+}
+
+void UEnemyTacticalSubsystem::PressMachineButton(const AActor* Machine, UControlPanelButtonComponent& Button, AActor* Enemy)
+{
+	TrackMachine(const_cast<AActor*>(Machine));
+	TGuardValue<const AActor*> Guard(PressedByEnemy, Machine);
+	Button.Press(Enemy);
+}
+
+bool UEnemyTacticalSubsystem::IsRoomPowerFromEnemy(FName NodeId)
+{
+	const FEnemyTacticalNode* Node = GetNode(NodeId);
+	const ARoom* Room = Node ? Cast<ARoom>(Node->Source.Get()) : nullptr;
+	if (!Room) { return false; }
+	for (const TPair<TWeakObjectPtr<const AActor>, FEnemyMachineRecord>& Pair : Machines)
+	{
+		const APowerGenerator* Generator = Cast<APowerGenerator>(Pair.Key.Get());
+		if (Generator && Pair.Value.bLastByEnemy && Generator->GetPoweredRooms().Contains(Room)) { return true; }
+	}
+	return false;
 }
 
 void UEnemyTacticalSubsystem::DrawDebugGraph()

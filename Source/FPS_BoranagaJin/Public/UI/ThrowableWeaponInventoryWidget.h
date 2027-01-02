@@ -160,8 +160,8 @@ private:
 	void RestartInfoFade() { InfoTime = 0.f; }
 	FText GetWeaponName(FName ItemID) const;
 
-	void PaintWheel(struct FThrowableWheelPainter& Painter) const;
-	void PaintInfo(struct FThrowableWheelPainter& Painter) const;
+	void PaintWheel(struct FWheelPainter& Painter) const;
+	void PaintInfo(struct FWheelPainter& Painter) const;
 
 	TArray<FOwnedWeapon> Owned;
 	TArray<FSector> Sectors;

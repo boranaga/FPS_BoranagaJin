@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
+#include "Characters/Enemies/EnemyMachineSettings.h"
 #include "EnemyStrategySettings.generated.h"
 
 /**
@@ -282,6 +283,10 @@ struct FPS_BORANAGAJIN_API FEnemyStrategySettings : public FTableRowBase
 	/** Tactical points in nodes remembered at least this dangerous are skipped. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Environment", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float HazardAvoidThreshold = 0.6f;
+
+	/** Turns generators and temperature regulators off and on (12.44). Not part of bEnableEnvironmentalActions. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Environment")
+	FEnemyMachineSettings Machines;
 
 	/**
 	 * Fixes negative, NaN and reversed (Min > Max) values in place.

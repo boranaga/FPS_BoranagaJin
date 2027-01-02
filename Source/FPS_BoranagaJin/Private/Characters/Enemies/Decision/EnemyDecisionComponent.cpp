@@ -8,6 +8,7 @@
 #include "Objects/DestructibleDoor.h"
 #include "Objects/Atmosphere/RoomTemperatureModel.h"
 #include "Objects/Atmosphere/TemperatureSettings.h"
+#include "Objects/PowerSwitchPanel.h"
 #include "Objects/Room.h"
 #include "Characters/Enemies/Tactics/EnemyTacticalPoint.h"
 #include "Characters/Enemies/Tactics/EnemyTacticalSubsystem.h"
@@ -128,6 +129,7 @@ void UEnemyDecisionComponent::OnTimer()
 		GetWorld()->GetTimeSeconds() - LastEnvironmentScanTime >= Settings.EnvironmentScanInterval)
 	{
 		ScanEnvironment();
+		if (TryStartMachineAction()) { return; }
 	}
 	EvaluateNow();
 }
@@ -193,7 +195,7 @@ EEnemyStrategy UEnemyDecisionComponent::EvaluateNow()
 	return LastResult.Chosen;
 }
 
-bool UEnemyDecisionComponent::SubmitStrategy(EEnemyStrategy Strategy, const FEnemyDecisionContext& Context)
+bool UEnemyDecisionComponent::SubmitStrategy(EEnemyStrategy Strategy, const FEnemyDecisionContext& Context, const FEnemyEnvironmentOffer* GivenOffer)
 {
 	UWorld* World = GetWorld();
 	const float Now = World->GetTimeSeconds();
@@ -313,13 +315,15 @@ bool UEnemyDecisionComponent::SubmitStrategy(EEnemyStrategy Strategy, const FEne
 	{
 		FEnemyEnvironmentOffer Offer;
 		float Score = 0.f;
-		if (!FindBestEnvironmentOffer(Offer, Score) || !Offer.Target.IsValid()) { return false; }
+		if (GivenOffer) { Offer = *GivenOffer; }
+		else if (!FindBestEnvironmentOffer(Offer, Score)) { return false; }
+		if (!Offer.Target.IsValid()) { return false; }
 		Intent.ExecState = EEnemyStateType::InteractEnvironment;
 		Intent.SubAction = static_cast<uint8>(Offer.Action);
 		Intent.InteractTarget = Offer.Target;
 		Intent.GoalLocation = Offer.InteractionLocation;
 		Intent.bHasGoal = true;
-		Intent.ExpireTime = Now + Settings.EnvironmentApproachTimeout + Settings.EnvironmentTelegraphSeconds +
+		Intent.ExpireTime = Now + (GivenOffer ? Settings.Machines.ApproachTimeout : Settings.EnvironmentApproachTimeout) + Settings.EnvironmentTelegraphSeconds +
 			Settings.EnvironmentConfirmSeconds + 2.f;
 		ActiveEnvironmentTarget = Offer.Target;
 		break;
@@ -408,6 +412,7 @@ void UEnemyDecisionComponent::HandlePlanFinished(int32 PlanId, EEnemyPlanResult 
 	{
 		Memory->NoteObjectFailed(ActiveEnvironmentTarget.Get(), Now + Settings.EnvironmentFailureCooldown);
 	}
+	if (Finished == EEnemyStrategy::ManipulateEnvironment) { NoteMachinePlanFinished(ActiveEnvironmentTarget.Get(), Result); }
 	ActiveEnvironmentTarget.Reset();
 
 	ReleaseReservation();
@@ -877,12 +882,22 @@ void UEnemyDecisionComponent::ScanEnvironment()
 		Params.ClearIgnoredSourceObjects();
 		Params.AddIgnoredActor(Enemy);
 		Params.AddIgnoredActor(Actor);
+		const APowerSwitchPanel* Panel = Cast<APowerSwitchPanel>(Actor);
+		if (Panel)
+		{
+			// Readable only from its front. The machine behind it does not hide it.
+			if (((Eyes - Panel->GetActorLocation()) | Panel->GetActorForwardVector()) <= 0.0) { continue; }
+			Params.AddIgnoredActor(Panel->GetMachine());
+		}
 		FHitResult Hit;
 		if (World->LineTraceSingleByChannel(Hit, Eyes, Actor->GetActorLocation(), ECC_Visibility, Params)) { continue; }
 
 		const bool bChanged = Memory->NoteObjectSeen(Actor, Tactics->FindNodeAt(Actor->GetActorLocation()), Now);
-		const FEnemyKnownObject* Known = Memory->FindKnownObject(Actor);
-		if (bChanged && Known && Now > Known->SelfChangedUntil)
+		FEnemyKnownObject* Known = Memory->FindKnownObject(Actor);
+		// What an Enemy switched, with the lights of that room, says nothing about the player.
+		const bool bByEnemy = Known && bChanged && (Panel ? Tactics->GetMachineRecord(Panel->GetMachine()).bLastByEnemy : Known->bPowerChanged && Tactics->IsRoomPowerFromEnemy(Known->NodeId));
+		if (Panel && bChanged && Known && Known->MachineState == EPowerSwitchState::Off) { Known->bOffByOther = !bByEnemy; }
+		if (bChanged && !bByEnemy && Known && Now > Known->SelfChangedUntil)
 		{
 			// Somebody turned a light or moved a door: a weak lead at the object, not the player's position.
 			Memory->AddEvidence(FEnemyEvidence::At(EEnemyEvidenceKind::EnvironmentalChange, Actor->GetActorLocation(), 0.4f, 400.f));

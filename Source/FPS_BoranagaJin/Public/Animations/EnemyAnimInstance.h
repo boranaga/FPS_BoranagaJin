@@ -190,6 +190,8 @@ private:
 	FEnemyClimbPose ClimbPose;
 	void UpdateReachPose(float DeltaSeconds);
 	FEnemyClimbPose ReachPose;
+	/** How far it goes down to press a low button. */
+	float PressSquat = 0.f;
 	void UpdateCrawlPose(float DeltaSeconds);
 	/** The next place on the surface for a limb whose own place is Home. */
 	void FindCrawlHold(const FVector& Home, FVector& OutPlace, FVector& OutNormal) const;

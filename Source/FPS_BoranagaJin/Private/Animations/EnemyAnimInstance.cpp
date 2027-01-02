@@ -526,6 +526,7 @@ void UEnemyAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	Proxy.Climb = ClimbPose;
 	UpdateReachPose(DeltaSeconds);
 	Proxy.Reach = ReachPose;
+	Proxy.Climb.Squat += PressSquat;
 	UpdateCrawlPose(DeltaSeconds);
 	Proxy.Crawl = CrawlPose;
 	UpdateAttackPose(DeltaSeconds);
@@ -550,7 +551,9 @@ void UEnemyAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		EnemyState = StateMachine->GetCurrentState();
 		// The blueprint runs in every state of a fight. While it stands there and strikes, the legs have to stand too.
 		const bool bFights = EnemyState == EEnemyStateType::Attack || EnemyState == EEnemyStateType::BreachDoor;
-		if (StateMachine->IsStriking() || (bFights && GroundSpeed < 10.f)) { EnemyState = EEnemyStateType::Idle; }
+		FVector Button;
+		bool bRight = false;
+		if (StateMachine->IsStriking() || ((bFights || StateMachine->GetPressHand(Button, bRight)) && GroundSpeed < 10.f)) { EnemyState = EEnemyStateType::Idle; }
 	}
 }
 
@@ -625,11 +628,37 @@ void UEnemyAnimInstance::UpdateClimbPose(float DeltaSeconds)
 void UEnemyAnimInstance::UpdateReachPose(float DeltaSeconds)
 {
 	constexpr float BlendTime = 0.25f;
+	constexpr float LowestPress = 45.f;
+	bool bPresses = false;
 	FVector Places[2];
 	bool bHolds[2] = { false, false };
 	const UEnemyStateMachineComponent* State = EnemyCharacter->GetStateMachineComponent();
 	if (State && !EnemyCharacter->IsDead()) { State->GetCabinetHands(Places[0], Places[1], bHolds[0], bHolds[1]); }
+	if (!bHolds[0] && !bHolds[1] && State && !EnemyCharacter->IsDead())
+	{
+		FVector Button;
+		bool bRight = false;
+		if (State->GetPressHand(Button, bRight))
+		{
+			Places[bRight] = Button;
+			bHolds[bRight] = true;
+			bPresses = true;
+		}
+	}
 	const FTransform& Mesh = GetSkelMeshComponent()->GetComponentTransform();
+	// Down to a button that is too low for the arm, until it is long enough.
+	float Missing = 0.f;
+	if (bPresses)
+	{
+		const TCHAR* Side = bHolds[1] ? TEXT("r") : TEXT("l");
+		const FVector Shoulder = GetSkelMeshComponent()->GetSocketLocation(*FString::Printf(TEXT("upperarm_%s"), Side));
+		const FVector Elbow = GetSkelMeshComponent()->GetSocketLocation(*FString::Printf(TEXT("lowerarm_%s"), Side));
+		const FVector Wrist = GetSkelMeshComponent()->GetSocketLocation(*FString::Printf(TEXT("hand_%s"), Side));
+		const FVector Place = Places[bHolds[1]];
+		if (Place.Z < Shoulder.Z) { Missing = FVector::Dist(Place, Shoulder) - 12.f - FVector::Dist(Shoulder, Elbow) - FVector::Dist(Elbow, Wrist); }
+	}
+	if (!bPresses) { PressSquat = FMath::Max(0.f, PressSquat - LowestPress * DeltaSeconds / BlendTime); }
+	else if (Missing > 0.f) { PressSquat = FMath::Min(LowestPress, PressSquat + FMath::Min(Missing, LowestPress * DeltaSeconds / BlendTime)); }
 	ReachPose.Weight = 0.f;
 	for (int32 Index = 0; Index < 2; ++Index)
 	{

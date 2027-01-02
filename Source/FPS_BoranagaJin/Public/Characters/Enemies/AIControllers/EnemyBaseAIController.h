@@ -187,7 +187,7 @@ public:
     /** Complete paths only, and stops within AcceptanceRadius of the exact point (no agent radius added). */
     bool MoveToExactLocationPoint(const FVector& Location, float AcceptanceRadius = 30.f);
     /** Returns the move request id (invalid when no ground point or path was found). */
-    FAIRequestID MoveToLocationPoint_Upgrade(const FVector& Location, float AcceptanceRadius = 50.f);
+    FAIRequestID MoveToLocationPoint_Upgrade(const FVector& Location, float AcceptanceRadius = 50.f, bool bExact = false);
     FOnEnemyLocationMoveFinished OnLocationMoveFinished;
     void StopAIMovement();
     void DisablePerception();

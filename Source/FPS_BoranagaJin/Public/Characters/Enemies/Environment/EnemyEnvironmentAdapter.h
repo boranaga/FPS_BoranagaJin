@@ -4,6 +4,7 @@
 #include "Characters/Enemies/Environment/EnemyEnvironmentTypes.h"
 
 class IEnemyTacticalInteractable;
+class UControlPanelButtonComponent;
 
 /**
  * One entry point for every object an Enemy may use (Step 5-1, 5-3, 5-4).
@@ -31,6 +32,12 @@ namespace EnemyEnvironment
 
 	FPS_BORANAGAJIN_API IEnemyTacticalInteractable* FindInterface(AActor* Actor);
 	FPS_BORANAGAJIN_API const IEnemyTacticalInteractable* FindInterface(const AActor* Actor);
+
+	/** The button an Enemy presses for TurnOnMachine or TurnOffMachine. Null when Target is no panel. */
+	FPS_BORANAGAJIN_API UControlPanelButtonComponent* GetMachineButton(const AActor* Target, EEnemyEnvironmentAction Action);
+
+	/** A player is in or on an elevator that this generator powers: it must not stop now. */
+	FPS_BORANAGAJIN_API bool IsPlayerInPoweredElevator(const AActor* Generator);
 
 	FPS_BORANAGAJIN_API FString ActionName(EEnemyEnvironmentAction Action);
 }

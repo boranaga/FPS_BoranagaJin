@@ -143,6 +143,19 @@ bool FEnemyStrategySettings::Validate()
 	Fix(HazardTolerance, 0.f, 1.f, 0.f, bChanged);
 	Fix(HazardAvoidThreshold, 0.f, 1.f, 0.6f, bChanged);
 
+	const FEnemyMachineSettings Defaults;
+	Fix(Machines.MaxDistance, 100.f, Big, Defaults.MaxDistance, bChanged);
+	Fix(Machines.ReachHeight, 0.f, Big, Defaults.ReachHeight, bChanged);
+	Fix(Machines.ApproachTimeout, 1.f, Big, Defaults.ApproachTimeout, bChanged);
+	Fix(Machines.MinimumScore, 0.f, 1.f, Defaults.MinimumScore, bChanged);
+	Fix(Machines.MinPlayerDistance, 0.f, Big, Defaults.MinPlayerDistance, bChanged);
+	Fix(Machines.DarkHoldTime, 0.f, Big, Defaults.DarkHoldTime, bChanged);
+	Fix(Machines.ColdHoldTime, 0.f, Big, Defaults.ColdHoldTime, bChanged);
+	Fix(Machines.EnemyCooldown, 0.f, Big, Defaults.EnemyCooldown, bChanged);
+	Fix(Machines.TurnOffCooldown, 0.f, Big, Defaults.TurnOffCooldown, bChanged);
+	Fix(Machines.TurnOnCooldown, 0.f, Big, Defaults.TurnOnCooldown, bChanged);
+	Fix(Machines.PlayerRestoredProtection, 0.f, Big, Defaults.PlayerRestoredProtection, bChanged);
+
 	return bChanged;
 }
 

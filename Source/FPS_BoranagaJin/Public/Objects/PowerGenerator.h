@@ -51,6 +51,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Generator")
 	bool IsGeneratorPowered() const { return bIsPowered; }
 
+	const TArray<TObjectPtr<ARoom>>& GetPoweredRooms() const { return PoweredRooms; }
+	const TArray<TObjectPtr<ADestructibleElevator>>& GetPoweredElevators() const { return PoweredElevators; }
 	bool PowersTemperatureRegulator(const ATemperatureRegulator* Regulator) const;
 
 	/** Re-send the current power state to every assigned actor. */

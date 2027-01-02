@@ -744,7 +744,7 @@ bool AEnemyBaseAIController::MoveToExactLocationPoint(const FVector& Location, f
 }
 
 FAIRequestID AEnemyBaseAIController::MoveToLocationPoint_Upgrade(
-    const FVector& Location, float AcceptanceRadius)
+    const FVector& Location, float AcceptanceRadius, bool bExact)
 {
     ResetChaseMoveCache();
     FVector GroundLocation;
@@ -762,6 +762,8 @@ FAIRequestID AEnemyBaseAIController::MoveToLocationPoint_Upgrade(
     Request.SetUsePathfinding(true);
     Request.SetProjectGoalLocation(false);
     Request.SetAllowPartialPath(false);
+    // Exact: the capsule radius is not added to the acceptance radius.
+    Request.SetReachTestIncludesAgentRadius(!bExact);
     FNavPathSharedPtr Path;
     const FPathFollowingRequestResult Result = MoveTo(Request, &Path);
     return Result.Code == EPathFollowingRequestResult::Failed ? FAIRequestID::InvalidRequest : Result.MoveId;

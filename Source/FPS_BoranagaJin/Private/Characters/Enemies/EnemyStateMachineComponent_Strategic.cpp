@@ -541,7 +541,7 @@ bool UEnemyStateMachineComponent::IssueStrategicMove(const FVector& Goal, float 
 	}
 
 	EnsureMoveDelegateBound();
-	StrategicMoveRequestID = AIController->MoveToLocationPoint_Upgrade(Goal, AcceptanceRadius);
+	StrategicMoveRequestID = AIController->MoveToLocationPoint_Upgrade(Goal, AcceptanceRadius, IsMachineAction());
 	bStrategicMoveFailed = !StrategicMoveRequestID.IsValid();
 	return !bStrategicMoveFailed;
 }
@@ -1319,7 +1319,7 @@ namespace EnemyEnvironmentPhase
 EEnemyEnvironmentAction UEnemyStateMachineComponent::GetEnvironmentAction() const
 {
 	return static_cast<EEnemyEnvironmentAction>(FMath::Min<uint8>(ActiveIntent.SubAction,
-		static_cast<uint8>(EEnemyEnvironmentAction::CloseDoor)));
+		static_cast<uint8>(EEnemyEnvironmentAction::TurnOnMachine)));
 }
 
 bool UEnemyStateMachineComponent::IsEnvironmentTargetStillValid() const
@@ -1329,6 +1329,12 @@ bool UEnemyStateMachineComponent::IsEnvironmentTargetStillValid() const
 	if (FVector::Dist(Target->GetActorLocation(), EnvironmentTargetStart) > GetStrategySettings().EnvironmentTargetMoveTolerance)
 	{
 		return false;
+	}
+	// On the way it goes by the state it remembers; the scan corrects that as soon as the panel is in view.
+	const FEnemyKnownObject* Known = EnvironmentPhase == EnemyEnvironmentPhase::Approach && IsMachineAction() && MemoryComponent ? MemoryComponent->FindKnownObject(Target) : nullptr;
+	if (Known)
+	{
+		return Known->MachineState == (GetEnvironmentAction() == EEnemyEnvironmentAction::TurnOnMachine ? EPowerSwitchState::Off : EPowerSwitchState::On);
 	}
 	TArray<FEnemyEnvironmentOffer> Offers;
 	EnemyEnvironment::QueryOffers(const_cast<AActor*>(Target), Enemy, Offers);
@@ -1342,6 +1348,7 @@ void UEnemyStateMachineComponent::EnterInteractEnvironment()
 	StrategyStateStartTime = Now;
 	EnvironmentPhase = EnemyEnvironmentPhase::Approach;
 	EnvironmentPhaseStartTime = Now;
+	MachinePressedAt = -1.f;
 	bEnvironmentCommitted = false;
 	bStrategicMoveFailed = false;
 	StrategicMoveRequestID = FAIRequestID::InvalidRequest;
@@ -1351,9 +1358,9 @@ void UEnemyStateMachineComponent::EnterInteractEnvironment()
 	{
 		EnvironmentTargetStart = Target->GetActorLocation();
 	}
-	if (ActiveIntent.bHasGoal && !HasStrategicArrived(ActiveIntent.GoalLocation, 120.f))
+	if (ActiveIntent.bHasGoal && (IsMachineAction() ? !IsAtMachinePanel() : !HasStrategicArrived(ActiveIntent.GoalLocation, 120.f)))
 	{
-		IssueStrategicMove(ActiveIntent.GoalLocation, 60.f);
+		IssueStrategicMove(ActiveIntent.GoalLocation, IsMachineAction() ? 10.f : 60.f);
 	}
 }
 
@@ -1378,6 +1385,7 @@ void UEnemyStateMachineComponent::UpdateInteractEnvironment(float DeltaTime)
 	const float Now = GetWorld()->GetTimeSeconds();
 	const float Elapsed = Now - EnvironmentPhaseStartTime;
 	AActor* Target = ActiveIntent.InteractTarget.Get();
+	const bool bMachine = IsMachineAction();
 
 	auto Finish = [this](EEnemyPlanResult Result)
 	{
@@ -1391,19 +1399,26 @@ void UEnemyStateMachineComponent::UpdateInteractEnvironment(float DeltaTime)
 	case EnemyEnvironmentPhase::Approach:
 		// Before the commit a close player still wins (forced engage).
 		if (CheckStrategyForcedEngage()) { return; }
+		// Not with the player in view.
+		if (bMachine && bTargetCurrentlyVisible && HasTarget())
+		{
+			Finish(EEnemyPlanResult::Interrupted);
+			return;
+		}
 		if (!IsEnvironmentTargetStillValid())
 		{
 			Finish(EEnemyPlanResult::InvalidGoal);
 			return;
 		}
-		if (HasStrategicArrived(ActiveIntent.GoalLocation, 120.f))
+		if (bMachine ? IsAtMachinePanel() : HasStrategicArrived(ActiveIntent.GoalLocation, 120.f))
 		{
 			Task_StopMovement();
 			EnvironmentPhase = EnemyEnvironmentPhase::Telegraph;
 			EnvironmentPhaseStartTime = Now;
 			bEnvironmentCommitted = true;
 			// The warning is a real sound at the Enemy (animation is editor work).
-			if (EnemyAudioComponent) { EnemyAudioComponent->PlayEvent(EEnemyAudioEvent::Alert); }
+			// A machine is switched in secret: its button and its motor are heard instead.
+			if (EnemyAudioComponent && !bMachine) { EnemyAudioComponent->PlayEvent(EEnemyAudioEvent::Alert); }
 			return;
 		}
 		if (bStrategicMoveFailed)
@@ -1411,20 +1426,21 @@ void UEnemyStateMachineComponent::UpdateInteractEnvironment(float DeltaTime)
 			Finish(EEnemyPlanResult::Unreachable);
 			return;
 		}
-		if (Elapsed >= Settings.EnvironmentApproachTimeout)
+		if (Elapsed >= (bMachine ? Settings.Machines.ApproachTimeout : Settings.EnvironmentApproachTimeout))
 		{
 			Finish(EEnemyPlanResult::Timeout);
 			return;
 		}
 		if (IsValid(AIController) && !AIController->IsFollowingAPath() && Now - LastStrategicMoveTime > 1.f)
 		{
-			IssueStrategicMove(ActiveIntent.GoalLocation, 60.f);
+			IssueStrategicMove(ActiveIntent.GoalLocation, bMachine ? 10.f : 60.f);
 		}
 		break;
 
 	case EnemyEnvironmentPhase::Telegraph:
 		if (Target) { RotateToTargetDirection(DeltaTime, Target->GetActorLocation()); }
 		if (Elapsed < Settings.EnvironmentTelegraphSeconds) { return; }
+		if (bMachine && !IsFacingPanel(Target) && Elapsed < Settings.EnvironmentTelegraphSeconds + 1.5f) { return; }
 		// The object may have changed during the warning: cancel instead of forcing it (E01).
 		if (!IsEnvironmentTargetStillValid() ||
 			!EnemyEnvironment::TryExecute(Target, Enemy, ActiveIntent.PlanId, GetEnvironmentAction()))
@@ -1436,7 +1452,9 @@ void UEnemyStateMachineComponent::UpdateInteractEnvironment(float DeltaTime)
 		{
 			// Its own change is no clue about the player.
 			MemoryComponent->NoteObjectChangedBySelf(Target, Now + 5.f);
+			if (bMachine) { MemoryComponent->NoteObjectSeen(Target, GetTacticalSubsystem() ? GetTacticalSubsystem()->FindNodeAt(Target->GetActorLocation()) : NAME_None, Now); }
 		}
+		MachinePressedAt = Now;
 		EnvironmentPhase = EnemyEnvironmentPhase::Confirm;
 		EnvironmentPhaseStartTime = Now;
 		break;
