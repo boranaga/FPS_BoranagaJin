@@ -58,6 +58,8 @@ public:
     bool IsPausingUnseenLeaks() const { return bPauseUnseenLeaks; }
     /** Pauses the steam of this pipe when no camera has drawn it for a while, and lets it go on as soon as one does. Called every frame. */
     void UpdateUnseenLeaks();
+    /** Starts, moves and ends the sound of the gas inside the pipe as the listener comes and goes. Called every frame. */
+    void UpdateFlowSound();
     // Use for callers with a genuine FHitResult. Does not apply damage a second time.
     float ReceiveDamageAtHit(const FDamageParams& DamageData, const FHitResult& Hit);
     void Simulate(float DeltaSeconds);
@@ -123,8 +125,16 @@ protected:
     // Optional masked pipe material: clips the rendered surface around each impact.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Gas|Visual")
     bool bUseMaskedHoleMaterial = false;
+    /** Gas inside the undamaged pipe, heard at the nearest part of the pipe. Plays only while the supply is on and the listener is in reach. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Gas|Audio")
+    TObjectPtr<USoundBase> FlowLoopSound;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Gas|Audio", meta=(ClampMin="0.0"))
+    float FlowVolume = 1.f;
+    /** Gas that shoots out of a hole, one sound for each hole. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Gas|Audio")
     TObjectPtr<USoundBase> LeakLoopSound;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Gas|Audio", meta=(ClampMin="0.0"))
+    float LeakVolume = 1.f;
     UPROPERTY(VisibleInstanceOnly, SaveGame, BlueprintReadOnly, Category="Gas|Holes")
     TArray<FGasPipeHole> Holes;
 private:
@@ -139,6 +149,10 @@ private:
     TArray<TObjectPtr<UDecalComponent>> Decals;
     UPROPERTY(Transient)
     TArray<TObjectPtr<UAudioComponent>> LeakSounds;
+    UPROPERTY(Transient)
+    TObjectPtr<UAudioComponent> FlowSound;
+    /** Points on the surface of the pipe, in the space of the mesh. Found when the listener first comes near. */
+    TArray<FVector> SurfacePoints;
     float ReceiveDamageInternal(const FDamageParams& Data, const FHitResult* ExactHit);
     bool ResolvePuncture(const FDamageParams& Data, FVector& Point, FVector& Normal) const;
     bool AddHole(const FVector& Point, const FVector& Normal);
@@ -150,6 +164,11 @@ private:
     /** Moves the jet with the pipe and lets it end at the first thing in its way. */
     void UpdateJet(int32 Index);
     void UpdateHoleMaterial();
+    /** One playing sound for each hole. Sounds of holes that stay go on without a break. */
+    void UpdateLeakSounds();
+    UAudioComponent* StartLoop(USoundBase* Sound, const FVector& Location, float Volume, float Pitch, float FadeSeconds);
+    static void EndLoop(UAudioComponent* Loop, float FadeSeconds);
+    void FindSurfacePoints();
     void RebuildEffects();
     void ClearEffects();
 };

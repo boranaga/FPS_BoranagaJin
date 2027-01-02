@@ -433,12 +433,12 @@ EstimateGunshotLocation은 Audibility에 따라 최대~최소 오차 반경을 �
 | --- | --- | --- |
 | ADestructibleObject | BreakSound를 파괴 지점에서 재생; 화재 시작 효과 및 FireLoopSound를 Root에 부착; ActiveFireLoopSound 정지/참조 해제 | 아니오 |
 | AExplosiveDestructibleObject | 폭발 발생 지점에서 폭발음 재생 | 아니오 |
-| AGasPipe | Holes 각각 LeakLoopSound UAudioComponent를 생성/등록/배치/재생; ClearEffects에서 Stop/Destroy, 공급 차단 등 변경 시 RebuildEffects | 아니오 |
+| AGasPipe | FlowLoopSound: 손상 없고 공급 중인 파이프에서, 청취자가 가청 거리 안일 때만 파이프의 가장 가까운 지점에 루프 1개. LeakLoopSound: 구멍마다 루프 1개. 공급 차단, 파괴, 수리와 연동 | 아니오 |
 | ASiren | IntactMesh의 고정 SirenAudio 컴포넌트; AutoActivate=false, AutoDestroy=false; 상태에 따라 Play/Stop | 아니오 |
 | ASirenTriggerVolume / ARoom | 환경 조건에 따라 Siren 활성화에 기여하는 간접 경로 | 해당 없음 |
 | ASaveCheckPoint | 활성화 시 EffectLocation에 ActivationSound 재생 | 아니오 |
 
-GasPipe는 구멍 수만큼 루프를 만들며 Niagara/Decal 관리와 한 번에 재구축한다. DedicatedServer에서는 연출 생성이 차단된다. 개별 hole 위치를 추적할 수 있는 장점은 있지만 구멍 추가/재구축 시 기존 루프를 모두 다시 생성하며 다수 구멍·파이프에서 Audio Voice/Component 수가 커질 수 있다. 거리 기반 활성화, 파이프 대표 루프/최대 개수, 사운드 강도 파라미터 기반 집약을 고려할 수 있다.
+GasPipe의 분사음은 구멍 수만큼 루프를 만들지만, 구멍이 추가되어도 기존 루프는 끊기지 않고 이어진다(2027-01-02 갱신). 동시에 들리는 수는 `SCon_GasLeak`(5개)과 `SCon_GasFlow`(3개)가 가까운 순서로 제한한다. DedicatedServer에서는 재생하지 않는다. 음원은 `Tools/Gas/make_gas_sounds.py`로 합성하고 `import_gas_sounds.py`로 가져오며, 거리와 음량은 `Content/BORANAGA/Sound/Gas` 에셋과 BP의 `Gas|Audio`에서 조절한다. 테스트: `FPS.GasPipe.Sound`, `FPS.GasPipe.FlowPlace`, `FPS.GasPipeRuntime.Hear`.
 
 Siren은 회전하는 조명 Pivot이 아닌 IntactMesh에 오디오를 붙인다. 수동 활성 또는 여러 트리거 소스 집합에 의해 활성 상태를 계산하며 파괴되면 비활성화한다. DedicatedServer 재생 방지, Sound 누락 시 경고, 중복 Play 방지가 구현되어 있다. 실제 에셋이 루프가 아니면 부드러운 지속 사이렌을 보장할 수 없다. EndPlay 정리 경로가 존재한다. Authority에서 바뀌는 상태가 각 클라이언트로 복제되어 재생되는지 멀티플레이가 필요할 때 확인한다.
 

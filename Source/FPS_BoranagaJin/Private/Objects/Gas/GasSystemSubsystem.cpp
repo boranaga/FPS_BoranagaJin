@@ -46,7 +46,7 @@ void UGasSystemSubsystem::Tick(float DeltaTime)
 {
     if (!GetWorld() || !GetWorld()->HasBegunPlay()) return;
     // Every frame, so that the steam moves again at once when the player turns to it.
-    for (const auto& Entry : Pipes) if (AGasPipe* Pipe = Entry.Get()) Pipe->UpdateUnseenLeaks();
+    for (const auto& Entry : Pipes) if (AGasPipe* Pipe = Entry.Get()) { Pipe->UpdateUnseenLeaks(); Pipe->UpdateFlowSound(); }
     if (GetWorld()->GetNetMode() == NM_Client) return;
     if (Rooms.IsEmpty() && Pipes.IsEmpty()) { Accumulator = 0.f; return; }
     Accumulator = FMath::Min(Accumulator + FMath::Max(0.f, DeltaTime), 1.f);

@@ -178,6 +178,9 @@ protected:
 	void EndBurstShot();
 
 	void PrepareToFire();
+	/** Reaches for a throwable that is not there: a sound and the flash of the quick slot, once for each press.
+	 *  @return true if there is nothing left to throw. */
+	bool TryThrowWithoutAmmo();
 
 	// Charge handling
 	void StartCharge();
@@ -381,4 +384,9 @@ protected:
 	//Sound
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sound")
 	USoundBase* ChargeSound = nullptr;
+	/** An empty hand that reaches for a throwable. Only the player hears it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sound")
+	TObjectPtr<USoundBase> EmptyThrowSound;
+	/** Inputs that are held come every frame. */
+	uint64 LastEmptyThrowFrame = 0;
 };

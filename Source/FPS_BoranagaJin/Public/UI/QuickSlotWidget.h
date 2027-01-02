@@ -90,6 +90,11 @@ public:
 	/** 흐려진 퀵슬롯을 다시 또렷하게 보여준다. */
 	UFUNCTION(BlueprintCallable, Category = "QuickSlot")
 	void WakeUp() { IdleTime = 0.f; }
+	/** 탄약이 없는데 발사하려 했을 때 선택한 칸을 번쩍이고 탄약 숫자를 흔든다. 재생 중이면 처음부터 다시 한다. */
+	UFUNCTION(BlueprintCallable, Category = "QuickSlot")
+	void PlayEmptyEffect();
+	/** 효과가 시작할 때 1이고 끝나면 0이다. */
+	float GetEmptyEffectAlpha() const;
 	/** 1이면 또렷한 상태, 0이면 완전히 흐려지거나 줄어든 상태. */
 	float GetAwakeAlpha() const;
 	/** 칸에 표시하는 개수. 표시하지 않으면 비어 있다. */
@@ -112,6 +117,18 @@ public:
 	FLinearColor LowAmmoColor = FLinearColor(0.96f, 0.65f, 0.23f);
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QuickSlot|Ammo")
 	FLinearColor EmptyAmmoColor = FLinearColor(0.94f, 0.32f, 0.29f);
+
+	/** 탄약이 없는데 발사하려 했을 때의 효과. 0이면 효과가 없다. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QuickSlot|Empty", meta = (ClampMin = "0.0", Units = "s"))
+	float EmptyEffectTime = 0.45f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QuickSlot|Empty")
+	FLinearColor EmptyFlashColor = FLinearColor(0.86f, 0.13f, 0.11f, 0.9f);
+	/** 탄약 숫자가 좌우로 흔들리는 거리. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QuickSlot|Empty", meta = (ClampMin = "0.0"))
+	float EmptyShakeDistance = 9.f;
+	/** 탄약 숫자가 커지는 배율. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QuickSlot|Empty", meta = (ClampMin = "1.0", ClampMax = "2.0"))
+	float EmptyNumberScale = 1.35f;
 
 	/** 아이템이 바뀌지 않으면 흐려지거나 줄어든다. 끄면 항상 또렷하게 보인다. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QuickSlot|Idle")
@@ -174,6 +191,8 @@ private:
 	/** 손전등의 배터리가 적거나 없을 때만 그린다. */
 	void PaintBattery(const struct FWheelPainter& Painter, const FEntry& Entry, const FVector2f& Position, float Width) const;
 
+	/** 탄약이 없을 때의 번쩍임을 섞은 색. 화면에 보이는 값이다. */
+	FLinearColor Flash(const FLinearColor& Color) const;
 	/** 숫자의 색. 화면에 보이는 값이므로 브러시와 글자에는 WheelStyle::ToBrushColor로 바꿔 쓴다. */
 	FLinearColor GetAmmoColor(const FQuickSlotAmmo& Ammo) const;
 	/** 선택한 무기의 탄약을 크게 쓴다. AlignX는 FWheelPainter::Text와 같다. */
@@ -189,6 +208,8 @@ private:
 	FEntry Entries[SlotCount];
 	int32 SelectedIndex = INDEX_NONE;
 	float IdleTime = 0.f;
+	/** 효과가 끝날 때까지 남은 시간. */
+	float EmptyEffectLeft = 0.f;
 
 	/** 브러시는 그리는 동안 유지되어야 한다. ImageSize는 원래 그림의 크기다. */
 	UPROPERTY(Transient)

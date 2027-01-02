@@ -12,11 +12,14 @@
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
 #include "Sound/SoundBase.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "UObject/ConstructorHelpers.h"
 
 AGasPipe::AGasPipe()
 {
@@ -30,6 +33,12 @@ AGasPipe::AGasPipe()
     bDestroyActorAfterBreak = false;
 
     FireAreaComponent->SetVisibility(false);
+
+    // Made by Tools/Gas/make_gas_sounds.py. Set here, so that every pipe Blueprint has them.
+    static ConstructorHelpers::FObjectFinder<USoundBase> Flow(TEXT("/Game/BORANAGA/Sound/Gas/SW_Gas_Flow.SW_Gas_Flow"));
+    static ConstructorHelpers::FObjectFinder<USoundBase> Leak(TEXT("/Game/BORANAGA/Sound/Gas/SW_Gas_Leak.SW_Gas_Leak"));
+    FlowLoopSound = Flow.Object;
+    LeakLoopSound = Leak.Object;
 }
 void AGasPipe::BeginPlay()
 {
@@ -42,6 +51,10 @@ void AGasPipe::EndPlay(const EEndPlayReason::Type Reason)
 {
     if (GetWorld()) if (auto* S = GetWorld()->GetSubsystem<UGasSystemSubsystem>()) S->UnregisterPipe(this);
     ClearEffects();
+    for (UAudioComponent* Loop : LeakSounds) EndLoop(Loop, 0.f);
+    LeakSounds.Reset();
+    EndLoop(FlowSound, 0.f);
+    FlowSound = nullptr;
     Super::EndPlay(Reason);
 }
 void AGasPipe::OnBeforeSave() { Super::OnBeforeSave(); }
@@ -216,8 +229,112 @@ void AGasPipe::ClearEffects()
     // Gas that is already out drifts away by itself. At EndPlay it goes with the actor.
     for (auto& C:Jets) if (IsValid(C)) { C->SetAutoDestroy(true); C->Deactivate(); }
     for (auto& C:Decals) if (IsValid(C)) C->DestroyComponent();
-    for (auto& C:LeakSounds) if (IsValid(C)) { C->Stop(); C->DestroyComponent(); }
-    Jets.Reset(); Decals.Reset(); LeakSounds.Reset();
+    Jets.Reset(); Decals.Reset();
+}
+UAudioComponent* AGasPipe::StartLoop(USoundBase* Sound, const FVector& Location, float Volume, float Pitch, float FadeSeconds)
+{
+    auto* Loop=NewObject<UAudioComponent>(this);
+    Loop->SetupAttachment(SceneRoot); Loop->bAutoActivate=false; Loop->SetSound(Sound);
+    Loop->SetPitchMultiplier(Pitch);
+    Loop->RegisterComponent(); Loop->SetWorldLocation(Location);
+    // Every loop starts somewhere else. Equal loops in step would add up to one loud, hollow sound.
+    Loop->FadeIn(FadeSeconds,Volume,FMath::FRand()*9.f);
+    return Loop;
+}
+void AGasPipe::EndLoop(UAudioComponent* Loop, float FadeSeconds)
+{
+    if (!IsValid(Loop)) return;
+    if (FadeSeconds>0.f && Loop->IsPlaying()) { Loop->bAutoDestroy=true; Loop->FadeOut(FadeSeconds,0.f); }
+    else { Loop->Stop(); Loop->DestroyComponent(); }
+}
+void AGasPipe::UpdateLeakSounds()
+{
+    const bool bAudible=GetWorld() && HasActorBegunPlay() && GetNetMode()!=NM_DedicatedServer && IntactMesh && SceneRoot && bGasSupplyEnabled && LeakLoopSound;
+    const int32 Wanted=bAudible?Holes.Num():0;
+    while (LeakSounds.Num()>Wanted) EndLoop(LeakSounds.Pop(),0.4f);
+    for (int32 I=0; I<Wanted; ++I)
+    {
+        FVector P,N; GetWorldHole(Holes[I],P,N);
+        P+=N*10.f; // Out of the pipe and of a wall close behind it
+        if (LeakSounds.IsValidIndex(I)) { if (IsValid(LeakSounds[I])) LeakSounds[I]->SetWorldLocation(P); }
+        // No two neighbouring holes hiss at the same pitch.
+        else LeakSounds.Add(StartLoop(LeakLoopSound,P,LeakVolume,1.f+0.05f*((I*3)%5-2)*0.5f,0.06f));
+    }
+}
+void AGasPipe::UpdateFlowSound()
+{
+    const APlayerController* Listener=GetWorld()?GetWorld()->GetFirstPlayerController():nullptr;
+    bool bAudible=Listener && Listener->IsLocalController() && GetNetMode()!=NM_DedicatedServer && FlowLoopSound && IntactMesh && SceneRoot
+        && bGasSupplyEnabled && !bDestroyed && Holes.IsEmpty();
+    FVector Ear=FVector::ZeroVector;
+    if (bAudible)
+    {
+        FVector Front,Right;
+        Listener->GetAudioListenerPosition(Ear,Front,Right);
+        const float Reach=FlowLoopSound->GetMaxDistance()*(FlowSound?1.1f:1.f);
+        bAudible=IntactMesh->Bounds.GetBox().ComputeSquaredDistanceToPoint(Ear)<=FMath::Square(Reach);
+    }
+    if (!bAudible)
+    {
+        if (FlowSound) EndLoop(FlowSound,0.5f);
+        FlowSound=nullptr;
+        return;
+    }
+    if (SurfacePoints.IsEmpty()) FindSurfacePoints();
+    const FTransform& T=IntactMesh->GetComponentTransform();
+    FVector Nearest=IntactMesh->Bounds.Origin;
+    double Best=MAX_dbl;
+    for (const FVector& Local : SurfacePoints)
+    {
+        const FVector Point=T.TransformPosition(Local);
+        const double Distance=FVector::DistSquared(Point,Ear);
+        if (Distance<Best) { Best=Distance; Nearest=Point; }
+    }
+    // A little in front of the surface, so that a wall the pipe lies on does not count as in the way.
+    Nearest+=(Ear-Nearest).GetClampedToMaxSize(10.0);
+    // Slides along the pipe beside a walking listener instead of jumping from point to point.
+    if (IsValid(FlowSound)) FlowSound->SetWorldLocation(FMath::VInterpTo(FlowSound->GetComponentLocation(),Nearest,GetWorld()->GetDeltaSeconds(),6.f));
+    else FlowSound=StartLoop(FlowLoopSound,Nearest,FlowVolume,1.f,1.f);
+}
+void AGasPipe::FindSurfacePoints()
+{
+    // The mesh can be a whole group of bent pipes, far from filling its box. Balls rolled through the box from six sides find the pipes.
+    const FBox Box=IntactMesh->Bounds.GetBox();
+    const FVector Size=Box.GetSize();
+    const double Spacing=FMath::Max(40.0,Size.GetMax()/10.0);
+    const FCollisionShape Ball=FCollisionShape::MakeSphere(static_cast<float>(Spacing*0.5));
+    const FTransform& T=IntactMesh->GetComponentTransform();
+    for (int32 Axis=0; Axis<3; ++Axis)
+    {
+        const int32 U=(Axis+1)%3, V=(Axis+2)%3;
+        const int32 CountU=FMath::Max(1,FMath::CeilToInt32(Size[U]/Spacing)), CountV=FMath::Max(1,FMath::CeilToInt32(Size[V]/Spacing));
+        for (int32 Cell=0; Cell<CountU*CountV; ++Cell)
+        {
+            FVector Start, End;
+            Start[U]=End[U]=Box.Min[U]+Size[U]*(Cell%CountU+0.5)/CountU;
+            Start[V]=End[V]=Box.Min[V]+Size[V]*(Cell/CountU+0.5)/CountV;
+            Start[Axis]=Box.Min[Axis]-Spacing;
+            End[Axis]=Box.Max[Axis]+Spacing;
+            FHitResult Hit;
+            if (IntactMesh->SweepComponent(Hit,Start,End,FQuat::Identity,Ball,true)) SurfacePoints.Add(T.InverseTransformPosition(Hit.ImpactPoint));
+            if (IntactMesh->SweepComponent(Hit,End,Start,FQuat::Identity,Ball,true)) SurfacePoints.Add(T.InverseTransformPosition(Hit.ImpactPoint));
+        }
+    }
+    if (!SurfacePoints.IsEmpty() || !IntactMesh->GetStaticMesh()) return;
+    // No collision: the edges of the box of the mesh. Pipes around a doorway run along them, its middle is where people walk.
+    const FBox Mesh=IntactMesh->GetStaticMesh()->GetBoundingBox();
+    for (int32 Edge=0; Edge<12; ++Edge)
+    {
+        const int32 Axis=Edge/4;
+        for (int32 Step=0; Step<=10; ++Step)
+        {
+            FVector Point;
+            Point[Axis]=FMath::Lerp(Mesh.Min[Axis],Mesh.Max[Axis],Step/10.0);
+            Point[(Axis+1)%3]=(Edge&1)?Mesh.Max[(Axis+1)%3]:Mesh.Min[(Axis+1)%3];
+            Point[(Axis+2)%3]=(Edge&2)?Mesh.Max[(Axis+2)%3]:Mesh.Min[(Axis+2)%3];
+            SurfacePoints.Add(Point);
+        }
+    }
 }
 void AGasPipe::SetShareCloud(bool bShare)
 {
@@ -272,6 +389,7 @@ float AGasPipe::GetCloudRate(const FVector& End, const TArray<FVector>& Ends) co
 void AGasPipe::RebuildEffects()
 {
     ClearEffects();
+    UpdateLeakSounds();
     JetsStartedAt = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
     if (!GetWorld() || !HasActorBegunPlay() || GetNetMode()==NM_DedicatedServer || !IntactMesh || !SceneRoot) return;
     UpdateHoleMaterial();
@@ -307,12 +425,6 @@ void AGasPipe::RebuildEffects()
             J->SetVariableFloat(TEXT("User.HoleRadius"),HoleRadius);
             J->Activate(true); Jets.Add(J);
         }
-        if (LeakLoopSound)
-        {
-            auto* S=NewObject<UAudioComponent>(this);
-            S->SetupAttachment(SceneRoot); S->bAutoActivate=false; S->SetSound(LeakLoopSound);
-            S->RegisterComponent(); S->SetWorldLocation(P); S->Play(); LeakSounds.Add(S);
-        }
     }
 }
 bool AGasPipe::AssignToRoom(ARoom* Room)
@@ -343,7 +455,7 @@ void AGasPipe::Simulate(float Dt)
     {
         FVector P,N; GetWorldHole(Holes[I],P,N);
         if (Jets.IsValidIndex(I) && IsValid(Jets[I]) && !Jets[I]->IsPaused()) UpdateJet(I);
-        if (LeakSounds.IsValidIndex(I) && IsValid(LeakSounds[I])) LeakSounds[I]->SetWorldLocation(P);
+        if (LeakSounds.IsValidIndex(I) && IsValid(LeakSounds[I])) LeakSounds[I]->SetWorldLocation(P+N*10.f);
         const FVector Start=P+N*2.f;
         ARoom* Room = AssignedRoom.Get();
         if (!Room) Room = IsValid(TargetRoom) ? TargetRoom.Get() : (System ? System->FindRoomAt(Start) : nullptr);

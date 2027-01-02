@@ -46,6 +46,9 @@
 | `bShowOldAmmoCounter` | 꺼짐 | 켜면 무기의 `AmmoCounterWidget`(이전 탄약 표시)도 함께 보여준다 |
 | `LowAmmoRatio` | 0.25 | 탄창이 이 비율 이하로 남으면 `LowAmmoColor`로 바뀐다 |
 | `LowAmmoColor`, `EmptyAmmoColor` | 주황, 빨강 | 탄약이 적을 때와 없을 때의 색 |
+| `EmptyEffectTime` | 0.45초 | 탄약이 없는데 발사하려 했을 때의 효과 시간. 0이면 효과가 없다 |
+| `EmptyFlashColor` | 빨강 | 그때 선택한 칸이 번쩍이는 색 |
+| `EmptyShakeDistance`, `EmptyNumberScale` | 9, 1.35배 | 그때 탄약 숫자가 흔들리는 거리와 커지는 배율 |
 | `ItemIcons` | 16개 | 아이템별 퀵슬롯 아이콘 |
 | `SilhouetteMaterial` | `M_QuickSlotSilhouette` | B와 C의 흰 실루엣. 비우면 컬러 아이콘을 그린다 |
 
@@ -60,6 +63,23 @@
 - 예비 탄약이 999발을 넘으면 `999+`로 줄인다. 지금 샷건의 예비 탄약이 9999999다.
 - 손전등의 배터리가 적으면 주황색 막대, 다 쓰면 빨간 막대가 나온다.
 - 이전에 칸 아래에 있던 PRIMARY 같은 종류 글자는 뺐다.
+
+### 탄약이 없는데 발사할 때
+
+![줄은 퀵슬롯 디자인 A~D, 칸은 평소, 누른 직후, 돌아오는 중](Images/QuickSlot_Empty.jpg)
+
+총알은 나가지 않는다. 소리가 한 번 나고, 선택한 칸이 빨갛게 번쩍이며 탄약 숫자가 커졌다가 좌우로 흔들린다. 흐려져 있던 퀵슬롯은 다시 또렷해진다.
+
+| | 총 (`AWeapon`) | 투척 무기 (`AThrowableWeapon`) |
+|---|---|---|
+| 조건 | 쏠 탄약도, 자동으로 재장전할 예비 탄약도 없다. 자동 재장전을 끈 총은 탄창만 비어도 된다 | 남은 수가 0이다 |
+| 입력 | 발사 | 던지기와 조준. 조준해야 던질 수 있어서 둘 다 반응한다 |
+| 소리 | `DryFireSound`, 방아쇠 소리 | `EmptyThrowSound`, 빈 주머니를 더듬는 소리 |
+
+- 버튼을 한 번 누를 때 한 번만 나온다. 누른 채로 마지막 탄을 쏘면 그다음 발사 간격에 한 번 나온다.
+- 소리는 무기 블루프린트마다 다른 것으로 바꿀 수 있다. 지금 소리는 `Tools/DryFire`의 스크립트로 만든 임시 소리다.
+- Enemy는 이 소리를 듣지 못한다.
+- 다른 효과를 붙이려면 `ACharacterPlayer::OnFireWithoutAmmo`에 연결한다. 블루프린트에서 효과만 재생할 때는 `PlayEmptyEffect`를 쓴다.
 
 ## 4. 새 아이템 추가
 

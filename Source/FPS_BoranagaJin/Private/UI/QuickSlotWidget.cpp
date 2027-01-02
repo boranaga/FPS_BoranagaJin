@@ -174,10 +174,27 @@ float UQuickSlotWidget::GetAwakeAlpha() const
 	return 1.f - FMath::Clamp((IdleTime - IdleDelay) / IdleFadeTime, 0.f, 1.f);
 }
 
+void UQuickSlotWidget::PlayEmptyEffect()
+{
+	EmptyEffectLeft = EmptyEffectTime;
+	WakeUp();
+}
+
+float UQuickSlotWidget::GetEmptyEffectAlpha() const
+{
+	return EmptyEffectTime > 0.f ? FMath::Clamp(EmptyEffectLeft / EmptyEffectTime, 0.f, 1.f) : 0.f;
+}
+
+FLinearColor UQuickSlotWidget::Flash(const FLinearColor& Color) const
+{
+	return FMath::Lerp(Color, EmptyFlashColor, GetEmptyEffectAlpha());
+}
+
 void UQuickSlotWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 	IdleTime += InDeltaTime;
+	EmptyEffectLeft = FMath::Max(EmptyEffectLeft - InDeltaTime, 0.f);
 	for (int32 Index = 0; Index < SlotCount; ++Index)
 	{
 		Entries[Index].Expand = FMath::FInterpTo(Entries[Index].Expand, Index == SelectedIndex ? 1.f : 0.f, InDeltaTime, 16.f);
@@ -280,11 +297,19 @@ void UQuickSlotWidget::PaintAmmoNumber(const FWheelPainter& Painter, const FQuic
 	if (!Ammo.IsValid()) { return; }
 	const FAmmoText Text(Ammo, FontSize);
 	const float Left = Position.X - Text.Width * AlignX;
-	FLinearColor Color = WheelStyle::ToBrushColor(GetAmmoColor(Ammo));
+	const float Empty = GetEmptyEffectAlpha();
+	// 빨간 칸 위에서 숫자가 읽히도록 번쩍이는 동안은 흰색에 가깝다.
+	FLinearColor Color = WheelStyle::ToBrushColor(FMath::Lerp(GetAmmoColor(Ammo), FLinearColor::White, Empty));
 	Color.A = Opacity;
-	Painter.Text(Text.Current, FVector2f(Left, Position.Y), 0.f, Text.FontSize, Color, "Bold");
+	// 좌우로 세 번 흔들린다. 숫자는 예비 탄약을 가리지 않도록 왼쪽으로만 커진다.
+	const float NumberScale = FMath::Lerp(1.f, FMath::Max(EmptyNumberScale, 1.f), Empty * Empty);
+	const FVector2f Pivot(Left + Text.CurrentWidth, Position.Y);
+	const FVector2f Shake(EmptyShakeDistance * Empty * FMath::Sin((1.f - Empty) * 3.f * UE_TWO_PI), 0.f);
+	const FGeometry Geometry = Painter.Geometry.MakeChild(FVector2f(Painter.Geometry.GetLocalSize()), FSlateLayoutTransform(NumberScale, Pivot * (1.f - NumberScale) + Shake));
+	const FWheelPainter Number{ Geometry, Painter.Elements, Painter.Layer, Painter.Opacity, Painter.Center };
+	Number.Text(Text.Current, FVector2f(Left, Position.Y), 0.f, Text.FontSize, Color, "Bold");
 	const float SmallY = Position.Y + FWheelPainter::TextBaseline(Text.FontSize, "Bold") - FWheelPainter::TextBaseline(Text.SmallFontSize);
-	Painter.Text(Text.Reserve, FVector2f(Left + Text.Width, SmallY), 1.f, Text.SmallFontSize, FLinearColor(0.58f, 0.64f, 0.71f, Opacity));
+	Painter.Text(Text.Reserve, FVector2f(Left + Text.Width, SmallY) + Shake, 1.f, Text.SmallFontSize, FLinearColor(0.58f, 0.64f, 0.71f, Opacity));
 }
 
 void UQuickSlotWidget::PaintAmmoGauge(const FWheelPainter& Painter, const FQuickSlotAmmo& Ammo, const FVector2f& Position, float Width) const
@@ -295,14 +320,14 @@ void UQuickSlotWidget::PaintAmmoGauge(const FWheelPainter& Painter, const FQuick
 	if (!ShowsRounds(Ammo))
 	{
 		const FVector2f At = Position - FVector2f(0.f, BarHeight);
-		Painter.Box(At, FVector2f(Width, BarHeight), White, GaugeBackground);
+		Painter.Box(At, FVector2f(Width, BarHeight), White, WheelStyle::ToBrushColor(Flash(GaugeBackground)));
 		Painter.Box(At, FVector2f(Width * Ammo.GetRatio(), BarHeight), White, Color);
 		return;
 	}
 	const float Step = FMath::Min(Width / Ammo.Max, 16.f);
 	for (int32 Round = 0; Round < Ammo.Max; ++Round)
 	{
-		Painter.Box(Position + FVector2f(Round * Step, -RoundHeight), FVector2f(FMath::Max(Step - 2.f, 1.f), RoundHeight), White, Round < Ammo.Current ? Color : GaugeBackground);
+		Painter.Box(Position + FVector2f(Round * Step, -RoundHeight), FVector2f(FMath::Max(Step - 2.f, 1.f), RoundHeight), White, Round < Ammo.Current ? Color : WheelStyle::ToBrushColor(Flash(GaugeBackground)));
 	}
 }
 
@@ -321,9 +346,9 @@ void UQuickSlotWidget::PaintWheelBar(FWheelPainter& Painter, const FVector2f& Si
 		const FVector2f At = Start + FVector2f(Index * (Width + Gap), 0.f);
 		Painter.Opacity = BaseOpacity * (Entry.bHasItem ? 1.f : EmptyOpacity);
 		Painter.Layer = BaseLayer;
-		const FLinearColor Outline = Painter.Fade(bSelected ? WheelStyle::ToBrushColor(EquippedColor) : FLinearColor(1.f, 1.f, 1.f, 0.11f));
+		const FLinearColor Outline = Painter.Fade(bSelected ? WheelStyle::ToBrushColor(Flash(EquippedColor)) : FLinearColor(1.f, 1.f, 1.f, 0.11f));
 		const FSlateRoundedBoxBrush Brush(FLinearColor::White, 5.f, Outline, bSelected ? 2.f : 1.f);
-		Painter.Box(At, FVector2f(Width, Height), &Brush, WheelStyle::ToBrushColor(bSelected ? HighlightColor : SlotColor));
+		Painter.Box(At, FVector2f(Width, Height), &Brush, WheelStyle::ToBrushColor(bSelected ? Flash(HighlightColor) : SlotColor));
 		++Painter.Layer;
 		PaintIcon(Painter, Entry, At + FVector2f(Width * 0.5f, Height * 0.5f + 3.f), FVector2f(76.f, 48.f), false);
 		++Painter.Layer;
@@ -388,8 +413,8 @@ void UQuickSlotWidget::PaintWeaponList(FWheelPainter& Painter, const FVector2f& 
 
 		Painter.Opacity = BaseOpacity * Shown * (Entry.bHasItem ? 1.f : EmptyOpacity);
 		Painter.Layer = BaseLayer;
-		Painter.FadeInBox(At, Row, 0.45f, bSelected ? HighlightColor : SlotColor);
-		if (bSelected) { Painter.Box(FVector2f(End - 4.f, At.Y), FVector2f(4.f, Row.Y), FCoreStyle::Get().GetBrush("WhiteBrush"), WheelStyle::ToBrushColor(EquippedColor)); }
+		Painter.FadeInBox(At, Row, 0.45f, bSelected ? Flash(HighlightColor) : SlotColor);
+		if (bSelected) { Painter.Box(FVector2f(End - 4.f, At.Y), FVector2f(4.f, Row.Y), FCoreStyle::Get().GetBrush("WhiteBrush"), WheelStyle::ToBrushColor(Flash(EquippedColor))); }
 		++Painter.Layer;
 		const FVector2f IconBox(FMath::Lerp(84.f, 150.f, Entry.Expand), FMath::Lerp(28.f, 60.f, Entry.Expand) * Shown);
 		const FVector2f IconCenter(End - 40.f - IconBox.X * 0.5f, Middle);
@@ -427,7 +452,7 @@ void UQuickSlotWidget::PaintMinimal(FWheelPainter& Painter, const FVector2f& Siz
 		const bool bSelected = Index == SelectedIndex;
 		const float X = StartX + Index * (Width + Gap);
 		Painter.Opacity = BaseOpacity * (bSelected ? 1.f : Entries[Index].bHasItem ? 0.7f : 0.25f);
-		Painter.Box(FVector2f(X, NumberY - 17.f), FVector2f(Width, 3.f), White, bSelected ? WheelStyle::ToBrushColor(EquippedColor) : FLinearColor(1.f, 1.f, 1.f, 0.65f));
+		Painter.Box(FVector2f(X, NumberY - 17.f), FVector2f(Width, 3.f), White, bSelected ? WheelStyle::ToBrushColor(Flash(EquippedColor)) : FLinearColor(1.f, 1.f, 1.f, 0.65f));
 		Painter.Text(SlotNumber(Index), FVector2f(X + Width * 0.5f, NumberY), 0.5f, 11, FLinearColor::White, "Bold");
 		if (!bSelected) { Painter.Text(GetUnselectedAmmoText(Entries[Index].Ammo, true), FVector2f(X + Width * 0.5f, NumberY + 17.f), 0.5f, 9, FLinearColor::White, "Bold"); }
 	}
@@ -439,6 +464,17 @@ void UQuickSlotWidget::PaintMinimal(FWheelPainter& Painter, const FVector2f& Siz
 		const bool bGauge = HasAmmoGauge(Entry.Ammo);
 		AmmoHeight = bGauge ? 50.f : 36.f;
 		Painter.Opacity = HudOpacity;
+		const float Empty = GetEmptyEffectAlpha();
+		if (Empty > 0.f)
+		{
+			// 이 디자인에는 칸의 배경이 없어 숫자 뒤에 잠깐 빨간 판을 놓는다.
+			const FSlateRoundedBoxBrush Plate(FLinearColor::White, 6.f);
+			FLinearColor PlateColor = WheelStyle::ToBrushColor(EmptyFlashColor);
+			PlateColor.A *= Empty;
+			const FVector2f PlateSize(190.f, 42.f);
+			Painter.Box(FVector2f((Size.X - PlateSize.X) * 0.5f, NumberY - (bGauge ? 51.f : 37.f) - PlateSize.Y * 0.5f), PlateSize, &Plate, PlateColor);
+			++Painter.Layer;
+		}
 		PaintAmmoNumber(Painter, Entry.Ammo, FVector2f(Size.X * 0.5f, NumberY - (bGauge ? 51.f : 37.f)), 0.5f, 24);
 		const float GaugeWidth = ShowsRounds(Entry.Ammo) ? FMath::Min(330.f, Entry.Ammo.Max * 16.f) : 190.f;
 		PaintAmmoGauge(Painter, Entry.Ammo, FVector2f((Size.X - GaugeWidth) * 0.5f, NumberY - 24.f), GaugeWidth);
@@ -469,8 +505,8 @@ void UQuickSlotWidget::PaintCornerArc(FWheelPainter& Painter, const FVector2f& S
 		const FVector2f Middle = Painter.Center + Direction * (Inner + Outer) * 0.5f;
 		Painter.Opacity = BaseOpacity * (Entry.bHasItem ? 1.f : EmptyOpacity);
 		Painter.Layer = BaseLayer;
-		Painter.Arc(Inner, Outer, Start, End, bSelected ? HighlightColor : SlotColor);
-		if (bSelected) { Painter.Arc(Outer + 3.f, Outer + 9.f, Start, End, EquippedColor); }
+		Painter.Arc(Inner, Outer, Start, End, bSelected ? Flash(HighlightColor) : SlotColor);
+		if (bSelected) { Painter.Arc(Outer + 3.f, Outer + 9.f, Start, End, Flash(EquippedColor)); }
 		++Painter.Layer;
 		const FString AmmoText = bSelected ? FString() : GetUnselectedAmmoText(Entry.Ammo, true);
 		PaintIcon(Painter, Entry, Middle - FVector2f(0.f, AmmoText.IsEmpty() ? 0.f : 8.f), FVector2f(76.f, AmmoText.IsEmpty() ? 54.f : 44.f), false);
@@ -497,11 +533,11 @@ void UQuickSlotWidget::PaintCornerArc(FWheelPainter& Painter, const FVector2f& S
 		for (int32 Round = 0; Round < Entry.Ammo.Max; ++Round)
 		{
 			const float From = GaugeStart + Round * RoundStep;
-			Painter.Arc(GaugeRadius - 6.f, GaugeRadius + 6.f, From, From + RoundStep - 0.6f, Round < Entry.Ammo.Current ? Color : GaugeBackground);
+			Painter.Arc(GaugeRadius - 6.f, GaugeRadius + 6.f, From, From + RoundStep - 0.6f, Round < Entry.Ammo.Current ? Color : Flash(GaugeBackground));
 		}
 		return;
 	}
-	Painter.Arc(GaugeRadius - 3.f, GaugeRadius + 3.f, GaugeStart, GaugeEnd, GaugeBackground);
+	Painter.Arc(GaugeRadius - 3.f, GaugeRadius + 3.f, GaugeStart, GaugeEnd, Flash(GaugeBackground));
 	if (Entry.Ammo.Current > 0) { Painter.Arc(GaugeRadius - 3.f, GaugeRadius + 3.f, GaugeStart, FMath::Lerp(GaugeStart, GaugeEnd, Entry.Ammo.GetRatio()), Color); }
 }
 #pragma endregion

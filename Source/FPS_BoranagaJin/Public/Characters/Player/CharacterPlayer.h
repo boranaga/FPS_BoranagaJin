@@ -76,6 +76,8 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnThrowableWeaponEquipRequested, int32 Slot
 DECLARE_MULTICAST_DELEGATE(FOnQuickSlotInventoryChanged);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnQuickSlotUpdated, const TArray<FQuickSlot>& QuickSlots, int32 CurrIdx);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnQuickSlotSelectionChanged, int32, int32);
+/** The fire input of a gun or throwable that has no ammo left. */
+DECLARE_MULTICAST_DELEGATE(FOnFireWithoutAmmo);
 
 DECLARE_MULTICAST_DELEGATE(FOnThrowableWeaponReleaseNotify);
 
@@ -240,6 +242,7 @@ public:
 	FOnQuickSlotInventoryChanged OnQuickSlotInventoryChanged;
 	FOnQuickSlotUpdated OnQuickSlotUpdatedDelegate;
 	FOnQuickSlotSelectionChanged OnQuickSlotSelectionChanged;
+	FOnFireWithoutAmmo OnFireWithoutAmmo;
 
 	FOnThrowableWeaponReleaseNotify OnThrowableWeaponReleaseNotify;
 

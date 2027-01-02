@@ -1134,7 +1134,7 @@ Enemy마다 필요 시 다음 항목을 표시한다(Shipping에서 비활성화
 - Player Model 표본 수와 추정치, 자기 HP/Stamina, Confidence/Suspicion
 - 예약 소유자/기한, 경로 요청 실패, 환경 인터랙션 결과, Director 예산
 
-디버그 콘솔 옵션(v1.1 확정 명칭): `ai.Enemy.StrategicAI`, `ai.Enemy.Debug`, `ai.Enemy.LogTransitions`, `ai.Enemy.LogDecisions`, `ai.Enemy.DrawMemory`, `ai.Enemy.DrawRoomGraph`, `ai.Enemy.DrawTacticalPoints`. 2026-12-26에 `ai.Enemy.InfoPanel`(N 키, 화면 왼쪽 중간의 전략·상태 패널)과 `ai.Enemy.DrawOverhead`(M 키, 머리 위 글자와 은신처 검색 표시)를 추가했다. 코드 위치는 [EnemyAI_DebugLog_Map.md](EnemyAI_DebugLog_Map.md)에 있다. 모두 `!UE_BUILD_SHIPPING`에서만 등록한다. 기존 `DrawDebug()` 및 각 State의 디버그 플래그를 보존하고 중복 선/텍스트를 줄인다. PIE에서만 가시화하며 플레이어 일반 UI에 내부 실제 타겟 정보와 판단 근거를 노출하지 않는다.
+디버그 콘솔 옵션(v1.1 확정 명칭): `ai.Enemy.StrategicAI`, `ai.Enemy.Debug`, `ai.Enemy.LogTransitions`, `ai.Enemy.LogDecisions`, `ai.Enemy.DrawMemory`, `ai.Enemy.DrawRoomGraph`, `ai.Enemy.DrawTacticalPoints`. 2026-12-26에 `ai.Enemy.InfoPanel`(N 키, 화면 왼쪽 중간의 전략·상태 패널)과 `ai.Enemy.DrawOverhead`(M 키, 머리 위 글자와 은신처 검색 표시)를 추가했다. 2027-01-02부터 M 키는 Enemy가 월드에 그리는 디버그 표시 전체의 스위치다. 코드 위치는 [EnemyAI_DebugLog_Map.md](EnemyAI_DebugLog_Map.md)에 있다. 모두 `!UE_BUILD_SHIPPING`에서만 등록한다. 기존 `DrawDebug()` 및 각 State의 디버그 플래그를 보존하고 중복 선/텍스트를 줄인다. PIE에서만 가시화하며 플레이어 일반 UI에 내부 실제 타겟 정보와 판단 근거를 노출하지 않는다.
 
 ```text
 [EnemyAI] Enemy=E_03 Plan=42 Strategy=Ambush State=Relocate

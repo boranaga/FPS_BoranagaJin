@@ -1053,7 +1053,7 @@ void AEnemyBaseAIController::PollVisiblePlayerLights()
     SM->NotifyPlayerLightObserved(BestEstimate, bBestDirect, BestLight->GetOwner());
 
 #if ENABLE_DRAW_DEBUG
-    if (bDrawLightObservationDebug)
+    if (bDrawLightObservationDebug && EnemyAIConsole::ShouldDrawOverhead())
     {
         DrawDebugSphere(GetWorld(), BestEstimate, 24.f, 8,
             bBestDirect ? FColor::Yellow : FColor::Cyan, false,

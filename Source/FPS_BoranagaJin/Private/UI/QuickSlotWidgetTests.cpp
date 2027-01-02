@@ -292,4 +292,149 @@ bool FQuickSlotLongAmmoTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// 탄약이 없는 무기의 발사 버튼을 실제 입력으로 누른다. 오래 걸리므로 나눠서 동시에 실행할 수 있게 했다.
+#define EMPTY_TEST(ClassName, Name, ...) IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(ClassName, FQuickSlotEmptyTestBase, "FPS.QuickSlotRuntime." Name, \
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter) \
+	bool ClassName::RunTest(const FString& Parameters) { return RunEmpty(__VA_ARGS__); }
+
+class FQuickSlotEmptyTestBase : public FQuickSlotTestBase
+{
+public:
+	using FQuickSlotTestBase::FQuickSlotTestBase;
+
+protected:
+	bool RunEmpty(const TArray<TPair<const TCHAR*, int32>>& Guns, bool bGrenade, bool bLook);
+};
+
+bool FQuickSlotEmptyTestBase::RunEmpty(const TArray<TPair<const TCHAR*, int32>>& Guns, bool bGrenade, bool bLook)
+{
+	static int32 Count = 0;
+	Count = 0;
+	ADD_LATENT_AUTOMATION_COMMAND(FUntilCommand([] { return Player() != nullptr && Player()->HasActorBegunPlay() && QuickSlot() != nullptr; },
+		[this] { AddError(TEXT("플레이어가 있는 맵에서 실행해야 한다.")); return true; }, 60.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEngineWaitLatentCommand(3.f));
+	Step([this] { Player()->OnFireWithoutAmmo.AddLambda([] { ++Count; }); }, 0.1f);
+
+	const auto Key = [](const FKey& Button, bool bDown) { Controller()->InputKey(FInputKeyEventArgs::CreateSimulated(Button, bDown ? IE_Pressed : IE_Released, bDown ? 1.f : 0.f)); };
+	const auto Press = [Key](const FKey& Button, float Seconds)
+	{
+		Step([Key, Button] { Count = 0; Key(Button, true); }, Seconds);
+		Step([Key, Button] { Key(Button, false); }, 0.2f);
+	};
+	const auto Give = [this](const TCHAR* Name, int32 SlotIndex)
+	{
+		const FString Path = FString::Printf(TEXT("/Game/BORANAGA/Weapons/PickUp/BP_PickUp_%s.BP_PickUp_%s_C"), Name, Name);
+		AItemPickUp* PickUp = Player()->GetWorld()->GetSubsystem<UObjectPoolSubsystem>()->SpawnFromPool<AItemPickUp>(
+			LoadClass<AItemPickUp>(nullptr, *Path), Player()->GetActorLocation(), FRotator::ZeroRotator, true);
+		TestTrue(Path, PickUp && Inventory()->TryStorePickup(PickUp) == EPickupResult::Stored);
+		Inventory()->SelectQuickSlot(SlotIndex);
+	};
+	const auto Held = [] { return Inventory()->GetQuickSlotInventory()[FMath::Max(Inventory()->GetCurrentQuickSlotIndex(), 0)].GetItem(); };
+	const auto SoundOf = [](AItem* Item, const TCHAR* Property)
+	{
+		const FObjectPropertyBase* Found = Item ? FindFProperty<FObjectPropertyBase>(Item->GetClass(), Property) : nullptr;
+		return Found ? Found->GetObjectPropertyValue_InContainer(Item) : nullptr;
+	};
+
+	for (const TPair<const TCHAR*, int32>& Entry : Guns)
+	{
+		const FString Name = Entry.Key;
+		Step([Give, Entry] { Give(Entry.Key, Entry.Value); }, 3.f);
+		Step([this, Held, SoundOf, Name]
+		{
+			AWeapon* Gun = Cast<AWeapon>(Held());
+			if (!TestNotNull(Name, Gun)) { return; }
+			TestNotNull(Name + TEXT(": 방아쇠 소리"), SoundOf(Gun, TEXT("DryFireSound")));
+			Gun->SetAmmo(0, 0);
+		}, 0.2f);
+		Press(EKeys::LeftMouseButton, 1.f);
+		Step([this, Name]
+		{
+			TestEqual(Name + TEXT(": 오래 눌러도 한 번"), Count, 1);
+			TestEqual(Name + TEXT(": 효과가 끝났다"), QuickSlot()->GetEmptyEffectAlpha(), 0.f);
+		}, 0.1f);
+		Press(EKeys::LeftMouseButton, 0.05f);
+		Press(EKeys::LeftMouseButton, 0.05f);
+		Step([this, Name] { TestEqual(Name + TEXT(": 다시 누르면 다시"), Count, 1); }, 0.1f);
+		Step([Held] { if (AWeapon* Gun = Cast<AWeapon>(Held())) { Gun->SetAmmo(0, 2); } }, 0.1f);
+		Press(EKeys::LeftMouseButton, 0.05f);
+		Step([this, Held, Name]
+		{
+			const AWeapon* Gun = Cast<AWeapon>(Held());
+			TestTrue(Name + TEXT(": 탄약이 있으면 쏜다"), Gun && Gun->GetLeftAmmoInCurrentMag() < 2);
+			TestEqual(Name + TEXT(": 탄약이 있으면 효과가 없다"), Count, 0);
+		}, 1.5f);
+		Step([Held] { if (AWeapon* Gun = Cast<AWeapon>(Held())) { Gun->SetAmmo(20, 0); } }, 0.1f);
+		Press(EKeys::LeftMouseButton, 0.05f);
+		Step([] {}, 5.f);
+		Step([this, Held, Name]
+		{
+			const AWeapon* Gun = Cast<AWeapon>(Held());
+			TestTrue(Name + TEXT(": 예비 탄약이 있으면 재장전한다"), Gun && Gun->GetLeftAmmoInCurrentMag() > 0);
+			TestEqual(Name + TEXT(": 재장전할 때는 효과가 없다"), Count, 0);
+		}, 0.1f);
+	}
+
+	if (bGrenade)
+	{
+		// 누른 채로 마지막 탄을 쏘면 한 번 나온다.
+		Step([] { Inventory()->SelectQuickSlot(0); }, 3.f);
+		Step([Held] { if (AWeapon* Gun = Cast<AWeapon>(Held())) { Gun->SetAmmo(0, 3); } }, 0.1f);
+		Press(EKeys::LeftMouseButton, 2.f);
+		Step([this, Held]
+		{
+			const AWeapon* Gun = Cast<AWeapon>(Held());
+			TestTrue(TEXT("소총: 남은 탄을 모두 쐈다"), Gun && Gun->GetLeftAmmoInCurrentMag() == 0);
+			TestEqual(TEXT("소총: 누른 채로 비면 한 번"), Count, 1);
+		}, 0.1f);
+
+		Step([Give] { Give(TEXT("Grenade"), 3); }, 3.f);
+		Step([this, Held, SoundOf]
+		{
+			AThrowableWeapon* Grenade = Cast<AThrowableWeapon>(Held());
+			if (!TestNotNull(TEXT("수류탄"), Grenade)) { return; }
+			TestNotNull(TEXT("수류탄: 빈손 소리"), SoundOf(Grenade, TEXT("EmptyThrowSound")));
+		}, 0.1f);
+		Press(EKeys::RightMouseButton, 0.05f);
+		Step([this] { TestEqual(TEXT("수류탄: 남아 있으면 조준한다"), Count, 0); }, 0.1f);
+		Press(EKeys::RightMouseButton, 0.05f);
+		Step([this, Held] { TestTrue(TEXT("수류탄: 0개로 만든다"), Cast<AThrowableWeapon>(Held()) && Cast<AThrowableWeapon>(Held())->SetAmmoForPickup(0)); }, 0.3f);
+		for (const FKey& Button : { EKeys::LeftMouseButton, EKeys::RightMouseButton })
+		{
+			Press(Button, 1.f);
+			Step([this, Button] { TestEqual(TEXT("수류탄: 던지기와 조준 모두 한 번 ") + Button.ToString(), Count, 1); }, 0.1f);
+		}
+
+	}
+	if (!bLook) { return true; }
+
+	// 화면: 총과 투척 무기에서 시작 직후와 흔들리는 중.
+	Step([Give] { Give(TEXT("Rifle"), 0); Give(TEXT("Grenade"), 3); }, 3.f);
+	Step([]
+	{
+		if (AWeapon* Gun = Cast<AWeapon>(Inventory()->GetQuickSlotInventory()[0].GetItem())) { Gun->SetAmmo(0, 0); }
+		if (AThrowableWeapon* Grenade = Cast<AThrowableWeapon>(Inventory()->GetQuickSlotInventory()[3].GetItem())) { Grenade->SetAmmoForPickup(0); }
+	}, 0.1f);
+	for (const int32 SlotIndex : { 0, 3 })
+	{
+		Step([SlotIndex] { Inventory()->SelectQuickSlot(SlotIndex); }, 3.f);
+		for (int32 Index = 0; Index < static_cast<int32>(EQuickSlotStyle::Count); ++Index)
+		{
+			const FString Name = FString::Printf(TEXT("%c_slot%d"), TEXT('A') + Index, SlotIndex + 1);
+			Step([Index] { QuickSlot()->EmptyEffectTime = 2.f; QuickSlot()->SetStyle(static_cast<EQuickSlotStyle>(Index)); QuickSlot()->SetAmmoStyle(EQuickSlotAmmoStyle::NumberAndBar); }, 0.3f);
+			Step([Name] { Shot(Name + TEXT("_0.png")); }, 0.2f);
+			Step([Key] { Key(EKeys::LeftMouseButton, true); }, 0.05f);
+			Step([Key, Name] { Key(EKeys::LeftMouseButton, false); Shot(Name + TEXT("_1.png")); }, 0.5f);
+			Step([this, Name] { TestTrue(Name + TEXT(": 재생 중"), QuickSlot()->GetEmptyEffectAlpha() > 0.f); Shot(Name + TEXT("_2.png")); }, 1.7f);
+		}
+	}
+	return true;
+}
+
+using FEmptyGuns = TArray<TPair<const TCHAR*, int32>>;
+EMPTY_TEST(FQuickSlotEmptyGunsTest, "EmptyGuns", FEmptyGuns{ { TEXT("Rifle"), 0 }, { TEXT("ShotGun"), 1 }, { TEXT("Pistol"), 2 } }, true, false)
+EMPTY_TEST(FQuickSlotEmptyHeavyTest, "EmptyHeavy", FEmptyGuns{ { TEXT("Flamethrower"), 0 }, { TEXT("RocketLauncher"), 1 }, { TEXT("Flaregun"), 2 } }, false, false)
+EMPTY_TEST(FQuickSlotEmptySniperTest, "EmptySniper", FEmptyGuns{ { TEXT("SniperRifle"), 0 } }, false, false)
+EMPTY_TEST(FQuickSlotEmptyLookTest, "EmptyLook", FEmptyGuns(), false, true)
+
 #endif

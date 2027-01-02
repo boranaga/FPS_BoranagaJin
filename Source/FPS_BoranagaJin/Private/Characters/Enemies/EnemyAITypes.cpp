@@ -48,7 +48,7 @@ namespace
 
 	TAutoConsoleVariable<int32> CVarEnemyDrawOverhead(
 		TEXT("ai.Enemy.DrawOverhead"), 1,
-		TEXT("1: draw State / HP / ST above Enemies and the hide-location search shapes (M key)."),
+		TEXT("0: hide everything Enemies draw in the world, whatever the other ai.Enemy.Draw* variables say (M key). 1: draw State / HP / ST above Enemies, the hide-location search shapes and what else is turned on."),
 		ECVF_Cheat);
 
 	TAutoConsoleVariable<int32> CVarEnemyLadderPursuit(
@@ -89,19 +89,19 @@ const FEnemyTransitionRecord* FEnemyTransitionLog::GetRecent(int32 IndexFromNewe
 
 namespace EnemyAIConsole
 {
+	bool ShouldDrawOverhead() { return CVarEnemyDrawOverhead.GetValueOnGameThread() != 0; }
 	bool IsStrategicAIAllowed() { return CVarEnemyStrategicAI.GetValueOnGameThread() != 0; }
 	bool ShouldLogTransitions() { return CVarEnemyLogTransitions.GetValueOnGameThread() != 0; }
 	bool ShouldLogDecisions() { return CVarEnemyLogDecisions.GetValueOnGameThread() != 0; }
-	bool ShouldDrawStrategyDebug() { return CVarEnemyDebug.GetValueOnGameThread() != 0; }
-	bool ShouldDrawMemory() { return CVarEnemyDrawMemory.GetValueOnGameThread() != 0; }
-	bool ShouldDrawRoomGraph() { return CVarEnemyDrawRoomGraph.GetValueOnGameThread() != 0; }
-	bool ShouldDrawTacticalPoints() { return CVarEnemyDrawTacticalPoints.GetValueOnGameThread() != 0; }
+	bool ShouldDrawStrategyDebug() { return ShouldDrawOverhead() && CVarEnemyDebug.GetValueOnGameThread() != 0; }
+	bool ShouldDrawMemory() { return ShouldDrawOverhead() && CVarEnemyDrawMemory.GetValueOnGameThread() != 0; }
+	bool ShouldDrawRoomGraph() { return ShouldDrawOverhead() && CVarEnemyDrawRoomGraph.GetValueOnGameThread() != 0; }
+	bool ShouldDrawTacticalPoints() { return ShouldDrawOverhead() && CVarEnemyDrawTacticalPoints.GetValueOnGameThread() != 0; }
 	bool ShouldDrawInfoPanel() { return CVarEnemyInfoPanel.GetValueOnGameThread() != 0; }
-	bool ShouldDrawOverhead() { return CVarEnemyDrawOverhead.GetValueOnGameThread() != 0; }
 
 	int32 GetLadderPursuitOverride() { return FMath::Clamp(CVarEnemyLadderPursuit.GetValueOnGameThread(), -1, 1); }
 	int32 GetSurfacePathModeOverride() { return FMath::Clamp(CVarEnemySurfacePathMode.GetValueOnGameThread(), -1, 1); }
-	bool ShouldDrawTraversal() { return CVarEnemyDrawTraversal.GetValueOnGameThread() != 0; }
+	bool ShouldDrawTraversal() { return ShouldDrawOverhead() && CVarEnemyDrawTraversal.GetValueOnGameThread() != 0; }
 
 	void ToggleInfoPanel()
 	{

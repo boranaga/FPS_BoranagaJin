@@ -629,6 +629,7 @@ void UPlayerUISubsystem::UnbindCharacterDelegates()
             if (!IsValid(Widget)) { continue; }
             CharacterPlayer->OnQuickSlotUpdatedDelegate.RemoveAll(Widget);
             CharacterPlayer->OnQuickSlotSelectionChanged.RemoveAll(Widget);
+            CharacterPlayer->OnFireWithoutAmmo.RemoveAll(Widget);
         }
     }
 }
@@ -1078,6 +1079,7 @@ void UPlayerUISubsystem::InitQuickSlotUI(TSubclassOf<UQuickSlotWidget> WidgetCla
     CharacterPlayer->OnQuickSlotUpdatedDelegate.AddUObject(QuickSlotWidget, &UQuickSlotWidget::UpdateQuickSlots);
 
     CharacterPlayer->OnQuickSlotSelectionChanged.AddUObject(QuickSlotWidget, &UQuickSlotWidget::HandleQuickSlotSelectionChanged); //TODO: �ʿ��Ѱ�?
+    CharacterPlayer->OnFireWithoutAmmo.AddUObject(QuickSlotWidget, &UQuickSlotWidget::PlayEmptyEffect);
 }
 
 //void UPlayerUISubsystem::InitGameplayUI(TSubclassOf<UBaseUIWidget> WidgetClass)

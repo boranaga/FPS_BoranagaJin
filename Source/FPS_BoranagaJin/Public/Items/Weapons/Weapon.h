@@ -501,6 +501,9 @@ public:
 protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Audio")
 	USoundBase* ChargeSound = nullptr;
+	/** The trigger of a gun without ammo. Only the player hears it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Audio")
+	TObjectPtr<USoundBase> DryFireSound;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Audio")
 	UAudioComponent* WeaponAudioComponent = nullptr;
 
@@ -728,6 +731,15 @@ protected:
 	void HandleSingleFire(bool bIsLeftInput = true, bool bSingleProjectile = true, int32 NumPenetrable = 0);
 	void HandleBurstFire(bool bIsLeftInput = true, bool bSingleProjectile = true, int32 NumPenetrable = 0);
 	void HandleFullAutoFire();
+
+	/** Pulls the trigger of a gun that has no ammo left: a click and the flash of the quick slot, once for each press.
+	 *  @return true if there is nothing to shoot and nothing to reload, so the caller must not fire. */
+	bool TryDryFire(const FWeaponFireParams& FireData);
+private:
+	/** Inputs that are held come every frame. */
+	uint64 LastDryFireFrame = 0;
+	/** The last shot of a magazine must not hide the click when the button stays down. */
+	double DryFireAllowedAt = 0.0;
 #pragma endregion
 
 #pragma region Fire Mode - Single Shot

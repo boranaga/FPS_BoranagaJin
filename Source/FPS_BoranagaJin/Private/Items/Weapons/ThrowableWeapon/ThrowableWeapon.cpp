@@ -32,6 +32,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Components/SphereComponent.h"
 #include "CollisionQueryParams.h"
+#include "UObject/ConstructorHelpers.h"
 
 AThrowableWeapon::AThrowableWeapon()
 {
@@ -50,6 +51,9 @@ AThrowableWeapon::AThrowableWeapon()
 	HandMesh->SetVisibility(false);
 
 	//---------------------------------------------------------------------------------
+
+	static ConstructorHelpers::FObjectFinder<USoundBase> EmptyThrowFinder(TEXT("/Game/BORANAGA/Sound/Throwable/Clips/SW_Throwable_Empty.SW_Throwable_Empty"));
+	EmptyThrowSound = EmptyThrowFinder.Object;
 
 	bIsWeapon = true;
 	bIsStackable = false;
@@ -1701,6 +1705,7 @@ void AThrowableWeapon::FireSingleHitScan(FThrowableWeaponFireParams* InFireData,
 void AThrowableWeapon::HandleSingleFire(int32 NumPenetrable)
 {
 	if (IsGameplayItemInputBlocked()) return;
+	if (TryThrowWithoutAmmo()) return;
 	if (CurrentState == EThrowableWeaponStateType::Aiming)
 	{
 		// <Old>
@@ -1731,6 +1736,7 @@ void AThrowableWeapon::HandleSingleFire(int32 NumPenetrable)
 void AThrowableWeapon::HandleBurstFire(int32 NumPenetrable)
 {
 	if (IsGameplayItemInputBlocked()) return;
+	if (TryThrowWithoutAmmo()) return;
 	if (CurrentState == EThrowableWeaponStateType::Idle)
 	{
 		SetState(EThrowableWeaponStateType::Firing);
@@ -1789,9 +1795,26 @@ void AThrowableWeapon::EndBurstShot()
 	SetState(EThrowableWeaponStateType::Idle);
 }
 
+bool AThrowableWeapon::TryThrowWithoutAmmo()
+{
+	if (CurrentState != EThrowableWeaponStateType::Idle && CurrentState != EThrowableWeaponStateType::Aiming) return false;
+	if (HasAmmo(FMath::Max(1, FireData.AmmoCost))) return false;
+
+	const bool bHeld = GFrameCounter <= LastEmptyThrowFrame + 1;
+	LastEmptyThrowFrame = GFrameCounter;
+	if (!bHeld && IsValid(Character))
+	{
+		if (EmptyThrowSound) { UGameplayStatics::PlaySoundAtLocation(this, EmptyThrowSound, Character->GetActorLocation()); }
+		Character->OnFireWithoutAmmo.Broadcast();
+	}
+	return true;
+}
+
 void AThrowableWeapon::PrepareToFire()
 {
 	if (IsGameplayItemInputBlocked()) return;
+	// Aiming is the first half of a throw, so it answers as well. An aim that is still up can go down.
+	if (CurrentState == EThrowableWeaponStateType::Idle && TryThrowWithoutAmmo()) return;
 	if (CurrentState == EThrowableWeaponStateType::Idle && HasAmmo(FireData.AmmoCost))
 	{
 		UE_LOG(LogTemp, Verbose, TEXT("void AThrowableWeapon::PrepareToFire() -> Aim"));
@@ -1809,6 +1832,7 @@ void AThrowableWeapon::PrepareToFire()
 void AThrowableWeapon::StartCharge()
 {
 	if (IsGameplayItemInputBlocked()) return;
+	if (TryThrowWithoutAmmo()) return;
 	if (CurrentState == EThrowableWeaponStateType::Idle)
 	{
 		SetState(EThrowableWeaponStateType::Charging);

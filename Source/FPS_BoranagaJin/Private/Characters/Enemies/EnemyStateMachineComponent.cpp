@@ -2019,7 +2019,7 @@ void UEnemyStateMachineComponent::UpdateBreachDoor(float DeltaTime)
 	RotateToTargetDirection(DeltaTime, FacingPoint);
 
 #if ENABLE_DRAW_DEBUG
-	if (bDrawDoorBreachDebug)
+	if (bDrawDoorBreachDebug && EnemyAIConsole::ShouldDrawOverhead())
 	{
 		DrawDebugSphere(GetWorld(), Surface, 18.f, 10, FColor::Orange, false, 0.15f);
 		if (bHasDoorBreachApproachPosition)
@@ -4409,10 +4409,8 @@ bool UEnemyStateMachineComponent::UpdateCombatDodgeChase()
 
 void UEnemyStateMachineComponent::DrawDebug() const
 {
-	if (!Enemy)
-	{
-		return;
-	}
+	// The M key hides everything that is drawn here.
+	if (!Enemy || !EnemyAIConsole::ShouldDrawOverhead()) { return; }
 
 	const UEnum* Enum = StaticEnum<EEnemyStateType>();
 
@@ -4423,51 +4421,48 @@ void UEnemyStateMachineComponent::DrawDebug() const
 	const FVector BaseLocation = Enemy->GetActorLocation() + FVector(0.f, 0.f, 140.f);
 	if (EnemyAIConsole::ShouldDrawTraversal()) { Enemy->GetTraversalComponent()->DrawDebug(); }
 
-	if (EnemyAIConsole::ShouldDrawOverhead())
+	DrawDebugString(
+		GetWorld(),
+		BaseLocation,
+		FString::Printf(TEXT("State : %s"), *StateString),
+		nullptr,
+		FColor::Cyan,
+		0.f,
+		true
+	);
+
+	if (HealthComponent)
 	{
 		DrawDebugString(
 			GetWorld(),
-			BaseLocation,
-			FString::Printf(TEXT("State : %s"), *StateString),
+			BaseLocation + FVector(0.f, 0.f, -15.f),
+			FString::Printf(
+				TEXT("HP : %.0f / %.0f"),
+				HealthComponent->GetCurrentHealth(),
+				HealthComponent->GetMaxHealth()
+			),
 			nullptr,
-			FColor::Cyan,
+			FColor::Green,
 			0.f,
 			true
 		);
+	}
 
-		if (HealthComponent)
-		{
-			DrawDebugString(
-				GetWorld(),
-				BaseLocation + FVector(0.f, 0.f, -15.f),
-				FString::Printf(
-					TEXT("HP : %.0f / %.0f"),
-					HealthComponent->GetCurrentHealth(),
-					HealthComponent->GetMaxHealth()
-				),
-				nullptr,
-				FColor::Green,
-				0.f,
-				true
-			);
-		}
-
-		if (StaminaComponent)
-		{
-			DrawDebugString(
-				GetWorld(),
-				BaseLocation + FVector(0.f, 0.f, -30.f),
-				FString::Printf(
-					TEXT("ST : %.0f / %.0f"),
-					StaminaComponent->GetCurrentStamina(),
-					StaminaComponent->GetMaxStamina()
-				),
-				nullptr,
-				FColor::Yellow,
-				0.f,
-				true
-			);
-		}
+	if (StaminaComponent)
+	{
+		DrawDebugString(
+			GetWorld(),
+			BaseLocation + FVector(0.f, 0.f, -30.f),
+			FString::Printf(
+				TEXT("ST : %.0f / %.0f"),
+				StaminaComponent->GetCurrentStamina(),
+				StaminaComponent->GetMaxStamina()
+			),
+			nullptr,
+			FColor::Yellow,
+			0.f,
+			true
+		);
 	}
 
 	if (bDrawPlayerMemoryDebug && GetWorld())

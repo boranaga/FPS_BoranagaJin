@@ -47,6 +47,7 @@
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
+#include "UObject/ConstructorHelpers.h"
 
 #pragma region Construction And Initialization
 AWeapon::AWeapon()
@@ -72,6 +73,9 @@ AWeapon::AWeapon()
 
 	//---------------------------------------------------------------------------------
 	LeftAmmoInCurrMag = MaxAmmoPerMag;
+
+	static ConstructorHelpers::FObjectFinder<USoundBase> DryFireFinder(TEXT("/Game/BORANAGA/Sound/Weapon/SW_Weapon_DryFire.SW_Weapon_DryFire"));
+	DryFireSound = DryFireFinder.Object;
 
 	bIsWeapon = true;
 	bIsStackable = false;
@@ -2970,6 +2974,7 @@ float AWeapon::GetFiringMovementSpeedMultiplier() const
 void AWeapon::HandleSingleFire(bool bIsLeftInput, bool bSingleProjectile, int32 NumPenetrable)
 {
 	if (IsGameplayItemInputBlocked()) return;
+	if (TryDryFire(bIsLeftInput ? FireData_L : FireData_R)) return;
 	//UE_LOG(LogTemp, Warning, TEXT("Handle Single Fire"));
 	if (CurrentState == EWeaponStateType::WeaponStateType_Idle)
 	{
@@ -2992,6 +2997,7 @@ void AWeapon::HandleSingleFire(bool bIsLeftInput, bool bSingleProjectile, int32 
 void AWeapon::HandleBurstFire(bool bIsLeftInput, bool bSingleProjectile, int32 NumPenetrable)
 {
 	if (IsGameplayItemInputBlocked()) return;
+	if (TryDryFire(bIsLeftInput ? FireData_L : FireData_R)) return;
 	if (CurrentState == EWeaponStateType::WeaponStateType_Idle)
 	{
 		SetState(EWeaponStateType::WeaponStateType_Firing);
@@ -3012,6 +3018,24 @@ void AWeapon::HandleFullAutoFire() //TODO: ï¿½È¾ï¿½ï¿½ï¿½. ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿
 		SetState(EWeaponStateType::WeaponStateType_FullAutoFiring);
 		StartSingleShot();
 	}
+}
+
+bool AWeapon::TryDryFire(const FWeaponFireParams& FireData)
+{
+	if (CurrentState != EWeaponStateType::WeaponStateType_Idle || FireData.AmmoCost <= 0) return false;
+	if (FireData.bAllowFireWithInsufficientAmmo ? LeftAmmoInCurrMag > 0 : HasAmmoInCurrentMag(FireData.AmmoCost)) return false;
+	// The usual way through the firing state starts the automatic reload.
+	if (bCanAutoReload && !HasAmmoInCurrentMag() && TotalAmmo > 0) return false;
+
+	const UWorld* World = GetWorld();
+	if (!World || World->GetTimeSeconds() < DryFireAllowedAt) return true;
+	const bool bHeld = GFrameCounter <= LastDryFireFrame + 1;
+	LastDryFireFrame = GFrameCounter;
+	if (bHeld || !IsValid(Character)) return true;
+
+	if (DryFireSound) { UGameplayStatics::PlaySoundAtLocation(this, DryFireSound, Character->GetActorLocation()); }
+	Character->OnFireWithoutAmmo.Broadcast();
+	return true;
 }
 #pragma endregion
 
@@ -3141,6 +3165,7 @@ void AWeapon::EndBurstShot()
 void AWeapon::StartFullAutoShot(bool bIsLeftInput, bool bSingleProjectile, int32 NumPenetrable)
 {
 	if (IsGameplayItemInputBlocked()) return;
+	if (TryDryFire(bIsLeftInput ? FireData_L : FireData_R)) return;
 	if (CurrentState == EWeaponStateType::WeaponStateType_Idle)
 	{
 		SetState(EWeaponStateType::WeaponStateType_FullAutoFiring);
@@ -3225,6 +3250,7 @@ void AWeapon::UpdateFullAutoShot(bool bIsLeftInput, bool bSingleProjectile, int3
 	}
 	else
 	{
+		DryFireAllowedAt = GetWorld()->GetTimeSeconds() + FullAutoShotFireRate;
 		StopFullAutoShot();
 	}
 }
@@ -3628,6 +3654,7 @@ void AWeapon::StopFullAutoShot()
 void AWeapon::StartCharge()
 {
 	if (IsGameplayItemInputBlocked()) return;
+	if (TryDryFire(LeftMouseAction == EWeaponAction::WeaponAction_Charge ? FireData_L : FireData_R)) return;
 	if (CurrentState == EWeaponStateType::WeaponStateType_Idle)
 	{
 		SetState(EWeaponStateType::WeaponStateType_Charging);
