@@ -4,6 +4,7 @@
 - 대상: Unreal Engine 5.7 기반 우주정거장 생존 FPS
 - 범위: 조합 시스템 추천, 조합 아이템 후보 30종, 재료 배치 및 구현 우선순위
 - 상태: **기획안**. 아래 신규 아이템, 레시피, 수치, 동작은 제안이며 구현된 기능이 아니다. 현재 작업 트리의 C++ 헤더와 관련 설계 문서를 기준으로 작성했다. Blueprint, DataTable 내부 설정 및 실제 플레이는 검증하지 않았다.
+- 구현 현황: 2027-01-02에 재료 6종(센서, 접착제, 에탄올, 금속, 플라스틱, 오일)이 아이템으로 구현되었다. 실제 상태는 [ItemCraftingSystem.md](ItemCraftingSystem.md)를 본다.
 
 ## 목차
 
@@ -89,6 +90,12 @@
 | 정화 카트리지 원재료 | `Material_PurifierMedia` | 공조실, 위험물 관리실 | 필터, 가스 완화 |
 | 산업용 캡슐 | `Material_UtilityCapsule` | 소방함, 공조실 | 소화 소모품, 비상 장비 |
 | 인증 모듈 | `Material_AccessModule` | 보안실, 제어실 | 설비 접근, 임무 부품 |
+| 접착제 | `Material_Adhesive` | 미정 | 미정 (2027-01-02 추가) |
+| 에탄올 | `Material_Ethanol` | 미정 | 미정 (2027-01-02 추가) |
+| 플라스틱 | `Material_Plastic` | 미정 | 미정 (2027-01-02 추가) |
+| 오일 | `Material_Oil` | 미정 | 미정 (2027-01-02 추가) |
+
+"센서"와 "금속"은 위의 센서 소자, 금속 부품과 같은 재료다. 추가된 4종을 쓰는 레시피는 아직 없고, 4장의 레시피 30종은 바꾸지 않았다.
 
 기존 `Bandage`, `Battery`, `ChemLight`, `Flare`, `SmokeGrenade` 등은 필요에 따라 레시피 입력으로 재사용한다. 기존 아이템의 실제 DataTable RowName은 구현 시 확인한다. 특히 손전등용 `Battery`와 탈출용 `ExitDoor_Battery`는 코드상 별개 종류이므로 임의로 합치지 않는다.
 

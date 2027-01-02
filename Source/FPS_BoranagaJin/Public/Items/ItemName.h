@@ -37,9 +37,16 @@ enum class EItemName : uint8
 	ItemName_SniperRifle UMETA(DisplayName = "SniperRifle"),
 	ItemName_Flamethrower UMETA(DisplayName = "Flamethrower"),
 	ItemName_Crowbar UMETA(DisplayName = "Crowbar"),
-	ItemName_PipeWrench UMETA(DisplayName = "Pipe Wrench")
+	ItemName_PipeWrench UMETA(DisplayName = "Pipe Wrench"),
+	// Crafting materials (ACraftingMaterialItem)
+	ItemName_Sensor UMETA(DisplayName = "Sensor"),
+	ItemName_Adhesive UMETA(DisplayName = "Adhesive"),
+	ItemName_Ethanol UMETA(DisplayName = "Ethanol"),
+	ItemName_Metal UMETA(DisplayName = "Metal"),
+	ItemName_Plastic UMETA(DisplayName = "Plastic"),
+	ItemName_Oil UMETA(DisplayName = "Oil")
 };
-ENUM_RANGE_BY_FIRST_AND_LAST(EItemName, EItemName::ItemName_Base, EItemName::ItemName_PipeWrench);
+ENUM_RANGE_BY_FIRST_AND_LAST(EItemName, EItemName::ItemName_Base, EItemName::ItemName_Oil);
 
 UCLASS()
 class FPS_BORANAGAJIN_API AItemName : public AActor

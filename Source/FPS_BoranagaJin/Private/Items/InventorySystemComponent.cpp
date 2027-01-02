@@ -2251,14 +2251,15 @@ bool UInventorySystemComponent::RequestQuickSlotEquip(AItem* Item)
 void UInventorySystemComponent::HandleQuickSlotScroll(const FInputActionValue& Value)
 {
 	if (IsGameplayItemInputBlocked()) return;
+	// 휠을 위로 굴리면 이전 칸, 아래로 굴리면 다음 칸이다.
 	const float ScrollValue = Value.Get<float>();
 	if (ScrollValue > 0.0f)
 	{
-		SelectNextQuickSlot();
+		SelectPreviousQuickSlot();
 	}
 	else if (ScrollValue < 0.0f)
 	{
-		SelectPreviousQuickSlot();
+		SelectNextQuickSlot();
 	}
 }
 

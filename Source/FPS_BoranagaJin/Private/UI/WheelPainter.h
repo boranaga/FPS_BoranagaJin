@@ -95,6 +95,19 @@ struct FWheelPainter
 		FSlateDrawElement::MakeBox(Elements, Layer, Geometry.ToPaintGeometry(Size, FSlateLayoutTransform(Position)), Brush, ESlateDrawEffect::None, Fade(Color));
 	}
 
+	static float TextWidth(const FString& String, int32 Size, const ANSICHAR* Typeface = "Regular")
+	{
+		return String.IsEmpty() ? 0.f : FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(String, FCoreStyle::GetDefaultFontStyle(Typeface, Size)).X;
+	}
+
+	/** 글자의 세로 가운데에서 밑줄(baseline)까지의 거리. 크기가 다른 글자를 나란히 놓을 때 쓴다. */
+	static float TextBaseline(int32 Size, const ANSICHAR* Typeface = "Regular")
+	{
+		const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+		const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle(Typeface, Size);
+		return Measure->GetMaxCharacterHeight(Font) * 0.5f + Measure->GetBaseline(Font);
+	}
+
 	/** AlignX: 0이면 X가 왼쪽 끝, 0.5면 가운데, 1이면 오른쪽 끝. Y는 글자의 세로 가운데다. */
 	void Text(const FString& String, const FVector2f& Position, float AlignX, int32 Size, const FLinearColor& Color, const ANSICHAR* Typeface = "Regular") const
 	{

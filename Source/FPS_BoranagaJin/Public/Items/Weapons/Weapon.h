@@ -689,7 +689,7 @@ public:
 	virtual void ReloadingEnd() override;
 
 	int32 GetLeftAmmoInCurrentMag() const { return LeftAmmoInCurrMag; }
-	int32 GetMaxAmmoPerMag() { return MaxAmmoPerMag; }
+	int32 GetMaxAmmoPerMag() const { return MaxAmmoPerMag; }
 #pragma endregion
 
 #pragma region UI

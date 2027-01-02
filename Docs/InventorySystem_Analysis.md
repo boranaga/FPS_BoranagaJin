@@ -165,6 +165,7 @@ AItemPickUp ─ UInteractionComponent::TryPickUpItem
 - **원인**: 위젯은 `FQuickSlot::Count`를 읽지만 이 값을 쓰는 코드가 없어 항상 0이다. 항목 위젯은 수량이 1보다 클 때만 숫자를 표시한다.
 - **수정안**: `Count`를 제거하고 위젯에서 `Item->GetItemNum()`을 읽는다.
 - **수정 결과**: `FQuickSlot::Count`를 제거하고 위젯이 `Item->GetItemNum()`을 읽는다.
+- **변경** (2027-01-02): 겹칠 수 없는 아이템은 수량을 표시하지 않기로 해서 퀵슬롯과 인벤토리에서 투척 무기의 숫자도 뺐다. 남은 수는 투척 무기 휠에서 본다.
 
 ### C-10. 장착 중인 손전등을 취소하면 늦게 장착된다 — 중간
 

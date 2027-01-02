@@ -28,10 +28,40 @@ enum class EQuickSlotStyle : uint8
 	Count UMETA(Hidden)
 };
 
+/** 퀵슬롯에 넣는 탄약 표시의 디자인. 어느 퀵슬롯 디자인과도 함께 쓸 수 있다. */
+UENUM(BlueprintType)
+enum class EQuickSlotAmmoStyle : uint8
+{
+	/** 선택한 무기의 탄창 / 예비 탄약. */
+	Number UMETA(DisplayName = "1. 숫자"),
+	/** 숫자와 탄창의 남은 비율. */
+	NumberAndBar UMETA(DisplayName = "2. 숫자 + 막대"),
+	/** 숫자와 한 발에 한 칸인 탄알. */
+	NumberAndRounds UMETA(DisplayName = "3. 숫자 + 탄알"),
+	/** 들지 않은 무기의 탄약도 보여준다. */
+	AllSlots UMETA(DisplayName = "4. 모든 칸에 숫자"),
+	Count UMETA(Hidden)
+};
+
+/** 퀵슬롯에 표시하는 탄약. 총은 탄창과 예비 탄약, 투척 무기는 남은 수만 있다. */
+struct FQuickSlotAmmo
+{
+	int32 Current = 0;
+	/** 투척 무기는 INDEX_NONE이다. */
+	int32 Reserve = INDEX_NONE;
+	/** 탄창의 크기 또는 투척 무기의 최대 수. 0이면 탄약이 없는 아이템이다. */
+	int32 Max = 0;
+
+	bool IsValid() const { return Max > 0; }
+	bool IsThrowable() const { return Reserve == INDEX_NONE; }
+	float GetRatio() const { return Max > 0 ? FMath::Clamp(static_cast<float>(Current) / Max, 0.f, 1.f) : 0.f; }
+};
+
 /**
  * 퀵슬롯 HUD. 디자인은 WBP_QuickSlot의 클래스 기본값 Style에서 고른다. 디자이너 화면에 예시가 보인다.
  * 화면은 NativePaint에서 직접 그리므로 WBP의 디자이너 레이아웃은 쓰지 않는다.
- * 실행 중에는 콘솔 변수 fps.QuickSlotStyle(0~3, -1이면 Style을 따름)로 비교할 수 있다.
+ * 탄약 표시는 AmmoStyle에서 따로 고른다.
+ * 실행 중에는 콘솔 변수 fps.QuickSlotStyle과 fps.QuickSlotAmmoStyle(0~3, -1이면 클래스 기본값을 따름)로 비교할 수 있다.
  * Docs/QuickSlot.md
  */
 UCLASS()
@@ -51,16 +81,37 @@ public:
 	/** 지금 그리는 디자인. 콘솔 변수가 정해져 있으면 그 값이다. */
 	UFUNCTION(BlueprintPure, Category = "QuickSlot")
 	EQuickSlotStyle GetActiveStyle() const;
+	UFUNCTION(BlueprintCallable, Category = "QuickSlot")
+	void SetAmmoStyle(EQuickSlotAmmoStyle NewStyle);
+	/** 지금 그리는 탄약 표시. 콘솔 변수가 정해져 있으면 그 값이다. */
+	UFUNCTION(BlueprintPure, Category = "QuickSlot")
+	EQuickSlotAmmoStyle GetActiveAmmoStyle() const;
+	const FQuickSlotAmmo& GetAmmo(int32 Index) const { return Entries[Index].Ammo; }
 	/** 흐려진 퀵슬롯을 다시 또렷하게 보여준다. */
 	UFUNCTION(BlueprintCallable, Category = "QuickSlot")
 	void WakeUp() { IdleTime = 0.f; }
 	/** 1이면 또렷한 상태, 0이면 완전히 흐려지거나 줄어든 상태. */
 	float GetAwakeAlpha() const;
+	/** 칸에 표시하는 개수. 표시하지 않으면 비어 있다. */
+	const FString& GetCountText(int32 Index) const { return Entries[Index].Count; }
 
 	static constexpr int32 SlotCount = 6;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "QuickSlot")
 	EQuickSlotStyle Style = EQuickSlotStyle::WeaponList;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "QuickSlot|Ammo")
+	EQuickSlotAmmoStyle AmmoStyle = EQuickSlotAmmoStyle::NumberAndBar;
+	/** 켜면 퀵슬롯과 별개로 무기의 AmmoCounterWidget(이전 탄약 표시)도 보여준다. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QuickSlot|Ammo")
+	bool bShowOldAmmoCounter = false;
+	/** 탄창이 이 비율 이하로 남으면 LowAmmoColor로 바뀐다. 투척 무기는 마지막 하나일 때 바뀐다. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QuickSlot|Ammo", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float LowAmmoRatio = 0.25f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QuickSlot|Ammo")
+	FLinearColor LowAmmoColor = FLinearColor(0.96f, 0.65f, 0.23f);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QuickSlot|Ammo")
+	FLinearColor EmptyAmmoColor = FLinearColor(0.94f, 0.32f, 0.29f);
 
 	/** 아이템이 바뀌지 않으면 흐려지거나 줄어든다. 끄면 항상 또렷하게 보인다. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QuickSlot|Idle")
@@ -103,12 +154,14 @@ private:
 		bool bHasItem = false;
 		EItemName ItemName = EItemName::ItemName_None;
 		FString Name;
-		/** 비어 있으면 개수를 표시하지 않는다. */
+		/** 비어 있으면 개수를 표시하지 않는다. 겹칠 수 없는 아이템은 항상 비어 있다. */
 		FString Count;
+		FQuickSlotAmmo Ammo;
 		/** B에서 커진 정도. 0이면 작은 칸, 1이면 선택한 칸. */
 		float Expand = 0.f;
 	};
 
+	static FQuickSlotAmmo ReadAmmo(const AItem* Item);
 	void AddIcon(EItemName ItemName, UTexture2D* FallbackTexture);
 	void ShowDesignPreview();
 
@@ -120,6 +173,18 @@ private:
 	void PaintIcon(const struct FWheelPainter& Painter, const FEntry& Entry, const FVector2f& Center, const FVector2f& Box, bool bSilhouette, float Opacity = 1.f) const;
 	/** 손전등의 배터리가 적거나 없을 때만 그린다. */
 	void PaintBattery(const struct FWheelPainter& Painter, const FEntry& Entry, const FVector2f& Position, float Width) const;
+
+	/** 숫자의 색. 화면에 보이는 값이므로 브러시와 글자에는 WheelStyle::ToBrushColor로 바꿔 쓴다. */
+	FLinearColor GetAmmoColor(const FQuickSlotAmmo& Ammo) const;
+	/** 선택한 무기의 탄약을 크게 쓴다. AlignX는 FWheelPainter::Text와 같다. */
+	void PaintAmmoNumber(const struct FWheelPainter& Painter, const FQuickSlotAmmo& Ammo, const FVector2f& Position, float AlignX, int32 FontSize, float Opacity = 1.f) const;
+	/** 막대나 탄알을 그린다. Position은 왼쪽 아래다. 숫자만 쓰는 디자인에서는 그리지 않는다. */
+	void PaintAmmoGauge(const struct FWheelPainter& Painter, const FQuickSlotAmmo& Ammo, const FVector2f& Position, float Width) const;
+	/** 선택하지 않은 칸의 짧은 탄약 글자. 모든 칸에 표시하는 디자인이 아니면 비어 있다. */
+	FString GetUnselectedAmmoText(const FQuickSlotAmmo& Ammo, bool bTotalOnly) const;
+	bool HasAmmoGauge(const FQuickSlotAmmo& Ammo) const;
+	/** 칸이 너무 작아지는 큰 탄창은 탄알 대신 막대를 그린다. */
+	bool ShowsRounds(const FQuickSlotAmmo& Ammo) const;
 
 	FEntry Entries[SlotCount];
 	int32 SelectedIndex = INDEX_NONE;

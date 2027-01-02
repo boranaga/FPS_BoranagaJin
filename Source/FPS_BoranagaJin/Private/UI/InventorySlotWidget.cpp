@@ -334,13 +334,15 @@ void UInventorySlotWidget::ApplySnapshot(FName RowName, EItemName Name, int32 Qu
 
 void UInventorySlotWidget::RefreshSlotVisuals()
 {
-    if (TextItemQuantity) TextItemQuantity->SetText(bHasItem ? FText::AsNumber(ItemNum) : FText::GetEmpty());
+    // Items that never stack (weapons, lights, headgear, attachments) show no quantity.
+    const bool bShowQuantity = bHasItem && (!bHasRuntimeItem || FInventorySlot::CanRepresentStack(CurrentItem.Get()));
+    if (TextItemQuantity) TextItemQuantity->SetText(bShowQuantity ? FText::AsNumber(ItemNum) : FText::GetEmpty());
     if (ItemIcon) ItemIcon->SetBrushFromTexture(bHasItem ? CurrentIcon.Get() : nullptr);
     // Keep layout and slot hit area stable even when content is empty.
     // The overlay may also contain the slot button/background in existing WBP assets.
     if (OverlayInventorySlot) OverlayInventorySlot->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
     if (ItemIcon) ItemIcon->SetVisibility(bHasItem ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
-    if (TextItemQuantity) TextItemQuantity->SetVisibility(bHasItem ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+    if (TextItemQuantity) TextItemQuantity->SetVisibility(bShowQuantity ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
 }
 
 void UInventorySlotWidget::SetItemData() { RefreshSlotVisuals(); }

@@ -26,6 +26,7 @@ AFlashlightItem::AFlashlightItem()
 	FlashlightLight = CreateDefaultSubobject<USpotLightComponent>(TEXT("FlashlightLight"));
 
 	ItemName = EItemName::ItemName_FlashLight;
+	bIsStackable = false;
 
 	if (ItemMesh)
 	{

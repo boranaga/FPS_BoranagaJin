@@ -18,10 +18,13 @@
 #include "ObjectPoolSubsystem.h"
 #include "PlayerUISubsystem.h"
 #include "Tests/AutomationCommon.h"
+#include "Items/Item.h"
+#include "Items/QuickSlot.h"
 #include "UI/InventorySlotWidget.h"
 #include "UI/InventoryUIWidget.h"
 #include "UI/PlayerDisplayWidget.h"
 #include "Components/ScrollBox.h"
+#include "Components/TextBlock.h"
 #include "Components/WrapBox.h"
 #include "Widgets/SViewport.h"
 
@@ -83,7 +86,10 @@ bool FInventoryLookTest::RunTest(const FString& Parameters)
 			TEXT("/Game/BORANAGA/Weapons/PickUp/BP_PickUp_Pistol.BP_PickUp_Pistol_C"),
 			TEXT("/Game/BORANAGA/Items/ItemPickUp/BP_PickUp_WeaponLight.BP_PickUp_WeaponLight_C"),
 			TEXT("/Game/BORANAGA/Items/ItemPickUp/BP_PickUp_Suppressor.BP_PickUp_Suppressor_C"),
-			TEXT("/Game/BORANAGA/Items/ItemPickUp/BP_PickUp_GasMask.BP_PickUp_GasMask_C") })
+			TEXT("/Game/BORANAGA/Items/ItemPickUp/BP_PickUp_GasMask.BP_PickUp_GasMask_C"),
+			TEXT("/Game/BORANAGA/Items/ItemPickUp/BP_PickUp_FlashLight.BP_PickUp_FlashLight_C"),
+			TEXT("/Game/BORANAGA/Items/ItemPickUp/BP_PickUp_Bandage.BP_PickUp_Bandage_C"),
+			TEXT("/Game/BORANAGA/Items/ItemPickUp/BP_PickUp_Bandage.BP_PickUp_Bandage_C") })
 		{
 			AItemPickUp* PickUp = Player()->GetWorld()->GetSubsystem<UObjectPoolSubsystem>()->SpawnFromPool<AItemPickUp>(
 				LoadClass<AItemPickUp>(nullptr, Path), Player()->GetActorLocation(), FRotator::ZeroRotator, true);
@@ -91,6 +97,25 @@ bool FInventoryLookTest::RunTest(const FString& Parameters)
 		}
 	}, 3.f);
 	Step([] { PlayerUI()->OpenInventory(); MoveTo(FVector2D(5, 5)); }, 1.f);
+	Step([this]
+	{
+		// 겹칠 수 있는 아이템(붕대 2개)만 수량을 보여준다.
+		int32 Quantities = 0;
+		for (UInventoryUIWidget* Panel : { Display()->GetItemInventoryUIWidget(), Display()->GetPrimaryWeaponInventoryUIWidget(), Display()->GetSecondaryWeaponInventoryUIWidget(),
+			Display()->GetHeadgearInventoryUIWidget(), Display()->GetMeleeWeaponInventoryUIWidget() })
+		{
+			for (int32 Index = 0; Index < Panel->WrapBoxInventory->GetChildrenCount(); ++Index)
+			{
+				const UTextBlock* Text = SlotAt(Panel, Index)->TextItemQuantity;
+				if (!Text->IsVisible() || Text->GetText().IsEmpty()) { continue; }
+				++Quantities;
+				TestEqual(TEXT("붕대 수량"), Text->GetText().ToString(), FString(TEXT("2")));
+			}
+		}
+		TestEqual(TEXT("수량이 보이는 칸은 붕대 하나"), Quantities, 1);
+		const AItem* Light = Player()->GetInventorySystemComponent()->GetQuickSlotInventory()[4].GetItem();
+		TestTrue(TEXT("손전등은 겹칠 수 없는 아이템이다"), Light && !Light->IsStackable());
+	});
 	Step([this]
 	{
 		TestTrue(TEXT("열림"), Display()->IsInventoryOpen());
